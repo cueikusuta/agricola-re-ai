@@ -287,6 +287,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B154 羊持ち (Sheep Keeper): playable only with fewer than 7 sheep
+        // (spec prerequisite `animal_count_less`); after any animal acquisition,
+        // if the owner has at least 7 sheep, +3 bonus points and 2 food.
+        // Once per game. Spec eligibility is 4 players only; encoded as
+        // `MinimumPlayers(4)`, the same pattern A155/A143 use.
+        CardDefinition {
+            use_limit: None,
+            id: "B154".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Sheep,
+                        number: 7,
+                    },
+                },
+                CardEffect::AfterAnimalAcquisitionBonusPoints {
+                    animal: Animal::Sheep,
+                    threshold: 7,
+                    points: 3,
+                    food: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
         // played; each time an occupation or improvement is placed after
         // this card, if the improvements in front and the occupations
