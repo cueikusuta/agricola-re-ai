@@ -211,6 +211,14 @@ pub struct FirstRenovationStoneDiscount {
     pub direct_to_stone: bool,
 }
 
+/// serde skip helper for `Player::animal_acquisition_bonus_points`: a zero
+/// total serializes as absent, so pre-A153/B154 saves stay byte-identical and
+/// the v5 state hash is unchanged (same pattern as D032's
+/// `field_goods_before_final_harvest`).
+fn animal_bonus_points_is_zero(points: &i32) -> bool {
+    *points == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -243,12 +251,17 @@ pub struct Player {
     /// summed into the `cards` scoring category at game end. Kept separate
     /// from `card_points` because `card_points` must equal the printed-points
     /// sum of played cards at all times (`validate_card_points`).
-    #[serde(default)]
+    /// `skip_serializing_if` keeps a zero total out of JSON so pre-A153/B154
+    /// saves stay byte-identical and the v5 state hash is unchanged (the
+    /// D032 `field_goods_before_final_harvest` pattern).
+    #[serde(default, skip_serializing_if = "animal_bonus_points_is_zero")]
     pub animal_acquisition_bonus_points: i32,
     /// Card ids for which an `AfterAnimalAcquisitionBonusPoints` bonus
     /// (A153 豚持ち / B154 羊持ち) has already been awarded this game
-    /// (once_per_game frequency in the spec).
-    #[serde(default)]
+    /// (once_per_game frequency in the spec). Same skip rationale as
+    /// `animal_acquisition_bonus_points`: an empty ledger serializes as
+    /// absent, keeping legacy saves and the v5 hash stable.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub animal_acquisition_bonus_fired: BTreeSet<String>,
     #[serde(default)]
     pub pasture_capacity_bonus: u32,
@@ -2813,7 +2826,12 @@ impl Game {
                         + plan.cook
                         + plan.discard,
                 )
-                .map_err(|e| format!("animal placement failed: {e}"))
+                .map_err(|e| format!("animal placement failed: {e}"))?;
+                // A153/B154: pending-resolution placement completed — the spec
+                // trigger `after_animal_acquisition` evaluates after every
+                // acquisition route.
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                Ok(())
             }
             (
                 PendingKind::AfterRenovationBuildStable { .. },

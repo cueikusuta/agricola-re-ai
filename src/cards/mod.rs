@@ -719,6 +719,12 @@ pub enum CardEffect {
     /// scan; awarded once per game per card (tracked on
     /// `Player::animal_acquisition_bonus_fired`).
     ///
+    /// Fire routes: market/accumulation spaces (`engine::execute_work`),
+    /// card-granted placement (`engine::place_animals` via on-play and the
+    /// pending-resolution path), and breeding births (`harvest::harvest`).
+    /// Each calls `card_events::award_animal_acquisition_bonuses` directly
+    /// after placement — no new event site, no serialization change.
+    ///
     /// Serialization compatibility: appended as the final variant so that
     /// existing variants' serialized representation is unaffected.
     AfterAnimalAcquisitionBonusPoints {
