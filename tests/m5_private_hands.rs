@@ -1,4 +1,4 @@
-use agricola_re_ai::cards::{CardDefinition, CardEffect, CardKind, CardSet};
+use agricola_re_ai::cards::{CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination};
 use agricola_re_ai::model::{Config, Game, Good, Space};
 
 fn sample_set(players: usize) -> CardSet {
@@ -15,6 +15,7 @@ fn sample_set(players: usize) -> CardSet {
                 good: Good::Food,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         });
         definitions.push(CardDefinition {
             use_limit: None,
@@ -26,11 +27,15 @@ fn sample_set(players: usize) -> CardSet {
                 good: Good::Wood,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         });
     }
     CardSet { definitions }
 }
 #[test]
+// The loop pairs each seat id with every opponent hand index for the
+// cross-seat privacy assertion; keep the explicit index form.
+#[allow(clippy::needless_range_loop)]
 fn private_deal_is_deterministic_and_observer_scoped() {
     for players in 2..=4 {
         let config = Config {
@@ -47,7 +52,7 @@ fn private_deal_is_deterministic_and_observer_scoped() {
             assert_eq!(obs.hand.len(), 14);
             assert_eq!(obs.hand_counts, vec![14; players]);
             assert_eq!(obs.hand, game.cards.hands[id]);
-            for opponent in 0..players {
+            for (opponent, _) in game.cards.hands.iter().enumerate().take(players) {
                 if opponent != id {
                     assert_ne!(obs.hand, game.cards.hands[opponent]);
                 }
