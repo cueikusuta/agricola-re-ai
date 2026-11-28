@@ -7005,6 +7005,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
+        // played; each time an occupation or improvement is placed after
+        // this card, if the improvements in front and the occupations
+        // become equal in number, gain 2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "B049".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -7099,26 +7120,6 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::LeftNeighborHand,
         },
-        // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
-        // played; each time an occupation or improvement is placed after
-        // this card, if the improvements in front and the occupations
-        // become equal in number, gain 2 food.
-        CardDefinition {
-            use_limit: None,
-            id: "B049".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumOccupations(0),
-                },
-                CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
-                    good: Good::Food,
-                    amount: 2,
-                },
-            ],
-        },
         // ---- Chapter 1 (restack 2026-11-23): on-play simple gains ----
         // Cards below print exactly one constant gain_resource step on their
         // on_play trigger; each is modelled with the existing OnPlayGain
@@ -7139,6 +7140,7 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 2,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B117 情報屋 (Informant): occupation, no cost; on play gain 1 wood.
         // Eligibility 2/3/4 = yes (85-126 rule). Still prints an
@@ -7154,6 +7156,7 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B151 小百姓 (Little Peasant): occupation, no cost; on play gain
         // 1 stone. 4 players only (148-168 rule), so the effect is guarded by
@@ -7176,6 +7179,7 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B160 飲み屋の亭主 (Pub Owner): occupation, no cost; on play gain
         // 1 grain. 4 players only (148-168 rule) -> MinimumPlayers(4) guard.
@@ -7197,6 +7201,7 @@ pub fn verified_b_onplay_simple_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: PostPlayDestination::PlayedArea,
         },
     ]
 }
@@ -7765,6 +7770,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::EndGameBonus {
                 rule: ScoreBonusRule::ColumnsWithRoom,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
 }

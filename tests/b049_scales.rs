@@ -22,7 +22,7 @@
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     apply_on_play_effects, can_play, verified_band_b_cards, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CardSet,
+    CardRequirement, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Player, Space};
@@ -44,6 +44,7 @@ fn occ_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
@@ -55,6 +56,7 @@ fn minor_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
@@ -307,6 +309,7 @@ fn filler_occ(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
@@ -318,6 +321,7 @@ fn filler_minor(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
