@@ -687,6 +687,19 @@ pub enum CardEffect {
     AfterRenovationBuildStable {
         free_stables: u32,
     },
+    /// B049 天秤 (Scales): each time the owner places an occupation or a
+    /// minor improvement AFTER this card, if the counts of improvements in
+    /// front (base improvements + played minor-improvement cards) and
+    /// occupations are equal, gain `amount` of `good`. Fired from the play
+    /// dispatcher's two dedicated after-play scans (the occupation scan and
+    /// the improvement scan); the legacy `cards::play` helper does not
+    /// re-scan earlier cards and therefore never fires it. The comparison
+    /// reads the state AFTER the new card's zone move, so both counts
+    /// include the newly placed card (snapshot=after_event).
+    AfterPlacementGainIfImprovementsEqualOccupations {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// One printed option of a harvest-feeding owner-chosen exchange.
@@ -782,6 +795,9 @@ impl CardEffect {
             CardEffect::OnPlayExchangeGain { .. } => "on_play_exchange_gain",
             CardEffect::OnPlayGainOrExchangeAnimal { .. } => "on_play_gain_or_exchange_animal",
             CardEffect::AfterImprovementPlayedGain { .. } => "after_improvement_played_gain",
+            CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
+                "after_placement_gain_if_improvements_equal_occupations"
+            }
             CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => {
                 "harvest_field_gain_if_grain_harvested_at_least"
             }
@@ -1208,6 +1224,10 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                            amount,
+                            ..
+                        } => *amount,
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other

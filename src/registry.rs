@@ -386,6 +386,12 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                // B049 fires from dispatch_play's two after-play scans when an
+                // occupation or an improvement is placed, so it is indexed under
+                // the card-play event.
+                crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                    ..
+                } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestFieldGain { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
                     EventKind::Harvest
@@ -620,7 +626,10 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
-                        | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. } => {
+                        | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. }
+                        | crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                            amount, ..
+                        } => {
                             *amount
                         }
                         // C142: the owner's bundle total bounds the gain amount.

@@ -287,6 +287,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
+        // played; each time an occupation or improvement is placed after
+        // this card, if the improvements in front and the occupations
+        // become equal in number, gain 2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "B049".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B054 肥料運搬車 (Tumbrel): cost 1 wood; on play gain 2 food.
         // Eligibility 2/3/4 = yes. Still prints an after_sow "1 food per
         // stable" step (follow-up; the harvest/sow chapter owns that trigger).
@@ -754,7 +775,7 @@ mod verified_band_b_tests {
         // A155 sits in the A-deck band pool rather than the B-deck one, but it
         // is covered here too: neither band pool may leak into the A/B
         // two-player preset.
-        for id in ["B122", "B142", "B144", "B058", "A155", "B153"] {
+        for id in ["B122", "B142", "B144", "B049", "B058", "A155", "B153"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
