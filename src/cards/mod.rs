@@ -969,6 +969,21 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
+    /// first non-accumulating space that is occupied by exactly one other
+    /// player. This is tracked per-round in the game state.
+    BassinetFirstOccupied,
+    /// A026 寝室 (Sleeping Corner): the owner may use the Wish for Children
+    /// space (FamilyGrowthWithRoom, the 2016 "Basic Wish for Children" with a
+    /// room required) even when it is occupied by exactly one other player.
+    SleepingCornerWishForChildren,
+    /// A085 家政婦 (Homekeeper): exactly one clay or stone room orthogonally
+    /// adjacent to both a field and a pasture holds one additional person.
+    HomekeeperRoomCapacity,
+    /// A087 修理屋 (Conservator): the owner may renovate directly from a
+    /// wooden house to a stone house at the normal stone renovation cost,
+    /// skipping the clay house stage.
+    ConservatorWoodToStone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2153,6 +2168,18 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // D081 屋根梯子: each renovation pays `n` less reed. The engine's
                 // renovation gate and payment consult the accumulated field.
                 PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
+                PassiveRule::BassinetFirstOccupied => {
+                    // A025: ability is checked in legal_spaces; reset flag at round start
+                }
+                PassiveRule::SleepingCornerWishForChildren => {
+                    player.has_sleeping_corner = true;
+                }
+                PassiveRule::HomekeeperRoomCapacity => {
+                    player.has_homekeeper = true;
+                }
+                PassiveRule::ConservatorWoodToStone => {
+                    player.has_conservator = true;
+                }
             },
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
@@ -3612,10 +3639,12 @@ mod p1_2_repro_tests {
         // の追加により 39 -> 41 defs（content_hash 再計測済み、意図的変更）。
         // 加えて C013 木製スライドハンマー（PR #487 merge、+1 minor）後に再々計測。
         // PR #452 union（D081/B016/A037、+3 minors: 48 -> 51 defs）後に再計測。
+        // PR #472 merge（A025/A026 minors + A085/A087 occupations: 51 -> 55 defs）
+        // 後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
                     preset.content_hash(),
-                    "f2aeda07a00fc53dc3239418984dbef900044a7a80065c438c254a4ad0084624",
+                    "5a65443e62ac2ef37cbc980fee6387981c1210503730b77ab9e8b26c529b3ab4",
                     "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge)"
                 );
 

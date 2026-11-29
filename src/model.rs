@@ -279,6 +279,14 @@ pub struct Player {
     pub stone_cost_discount: u32,
     #[serde(default)]
     pub extra_housing: u8,
+    #[serde(default)]
+    pub bassinet_first_occupied_used: bool,
+    #[serde(default)]
+    pub has_sleeping_corner: bool,
+    #[serde(default)]
+    pub has_homekeeper: bool,
+    #[serde(default)]
+    pub has_conservator: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -335,6 +343,10 @@ impl Player {
             major_stone_discount_by_rooms: false,
             stone_cost_discount: 0,
             extra_housing: 0,
+            bassinet_first_occupied_used: false,
+            has_sleeping_corner: false,
+            has_homekeeper: false,
+            has_conservator: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
@@ -402,6 +414,29 @@ impl Player {
                     _ => 0,
                 })
                 .sum::<u32>()
+    }
+    /// A085 Homekeeper: returns 1 if the player has the Homekeeper occupation
+    /// and has at least one clay or stone room orthogonally adjacent to both
+    /// a field and a pasture. Only one such room counts.
+    pub fn homekeeper_extra_capacity(&self) -> u8 {
+        if !self.has_homekeeper {
+            return 0;
+        }
+        for (i, cell) in self.farm.iter().enumerate() {
+            if matches!(cell.tile, Tile::Room) && self.house != House::Wood {
+                let neighbors = neighbors(i);
+                let has_field = neighbors
+                    .iter()
+                    .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. }));
+                let has_pasture = neighbors
+                    .iter()
+                    .any(|&j| matches!(self.farm[j].tile, Tile::Pasture { .. }));
+                if has_field && has_pasture {
+                    return 1;
+                }
+            }
+        }
+        0
     }
 }
 
@@ -686,6 +721,27 @@ pub struct PublicState {
     pub revealed: Vec<RoundCard>,
     pub accumulations: BTreeMap<Space, u32>,
     pub animal_accumulations: BTreeMap<Space, u32>,
+    /// Number of workers placed on each space this round. Used by A025/A026
+    /// to check space occupancy. Cleared at round start.
+    #[serde(default)]
+    pub space_occupants: BTreeMap<Space, u8>,
+    /// A025 Bassinet: the first NON-accumulating space a worker was placed
+    /// on this round, in chronological use order. `space_occupants` is a
+    /// BTreeMap and carries no time information, so the "first used" space
+    /// (official text: 各労働フェイズに最初に使われた累積でないアクションスペース)
+    /// is recorded here instead of being derived from pool order.
+    /// Cleared at round start; `serde(default)` keeps pre-A025 saves loading.
+    #[serde(default)]
+    pub first_non_accum_space_used: Option<Space>,
+    /// A025/A026 shared entry: the first player who placed a worker on each
+    /// space this round. The official texts let the owner enter a space that
+    /// ANOTHER player is using alone (「他のプレイヤーが1人で使っている場合」),
+    /// so a player may never re-enter a space their own worker already
+    /// occupies — the first occupant identity makes that checkable. Cleared
+    /// at round start; `serde(default)` + `skip_serializing_if` keep
+    /// pre-A025 saves byte-identical (PR #327 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_occupant_owner: BTreeMap<Space, usize>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1103,6 +1159,9 @@ impl Game {
             revealed: vec![],
             accumulations: BTreeMap::new(),
             animal_accumulations: BTreeMap::new(),
+            space_occupants: BTreeMap::new(),
+            space_occupant_owner: BTreeMap::new(),
+            first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
@@ -1450,6 +1509,17 @@ impl Game {
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         self.public.revealed.push(card);
         self.public.used.clear();
+        // Reset per-round Bassinet (A025) flag for all players.
+        for p in &mut self.public.players {
+            p.bassinet_first_occupied_used = false;
+        }
+        // Reset per-round space occupancy tracker for A025/A026 (counts and
+        // first-occupant identities).
+        self.public.space_occupants.clear();
+        self.public.space_occupant_owner.clear();
+        // Reset the chronological first-non-accumulating-space record for
+        // A025 (next work phase starts from scratch).
+        self.public.first_non_accum_space_used = None;
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
@@ -1604,13 +1674,33 @@ impl Game {
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());
         }
-        if p.used.len()
-            != p.workers_placed
-                .iter()
-                .map(|&n| usize::from(n))
-                .sum::<usize>()
-        {
+        // A025 Bassinet / A026 Sleeping Corner re-entry: two workers may
+        // share one already-used space, so the placement total can exceed
+        // `used.len()` by the shared entries recorded in `space_occupants`.
+        // The incremental validator proves exactly this case legal, and its
+        // soundness contract forbids `validate_full` from rejecting a state
+        // it passes. Saves written before the occupancy map existed carry
+        // none, so the strict count stands for them.
+        let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
+        let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
+        let placements_ok = if p.space_occupants.is_empty() {
+            p.used.len() == placed
+        } else {
+            occupants == placed && p.used.len() <= placed
+        };
+        if !placements_ok {
             return Err("worker placements do not match used spaces".into());
+        }
+        // A025/A026 shared-entry occupancy bounds: each recorded space holds
+        // its original occupant plus at most one sharer (2 people — official
+        // texts cover exactly "another player uses the space alone"), and a
+        // zero entry can never exist because the map is only written on
+        // placement. Legacy states without the map keep the strict count
+        // above untouched.
+        for (&space, &n) in &p.space_occupants {
+            if n == 0 || usize::from(n) > 2 {
+                return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+            }
         }
         let all_cards = p
             .revealed
@@ -1790,20 +1880,29 @@ impl Game {
         // enforced instead of re-running the availability filter, which by
         // definition excludes the action's own used space.
         if let crate::pending::Continuation::PostWork {
-            completion, resume, ..
+            player,
+            completion,
+            resume,
+            ..
         } = &pending.continuation
         {
             let space = completion.action.space;
+            let available = self.available_spaces_for_resume();
             if resume.space_applied {
                 if !self.public.used.contains(&space) {
                     return Err(format!(
                         "resume claims space {space:?} already applied, but it is not marked used"
                     ));
                 }
-            } else if !self.available_spaces_for_resume().contains(&space) {
+            } else if !available.contains(&space)
+                && !self.passive_shared_space_allowed(*player, space)
+            {
+                // A025/A026 shared entry: the target space is already in
+                // `used` (another player occupies it), so the availability
+                // filter cannot see it; the same passive gate the original
+                // apply used keeps the resume legal.
                 return Err(format!(
-                    "resume cannot use space {:?}: not available at resume time",
-                    space
+                    "resume cannot use space {space:?}: not available at resume time"
                 ));
             }
         }
@@ -1882,10 +1981,12 @@ impl Game {
                     "resume claims space {space:?} already applied, but it is not marked used"
                 ));
             }
-        } else if !available.contains(&space) {
+        } else if !available.contains(&space) && !self.passive_shared_space_allowed(player, space) {
+            // A025/A026 shared entry: same passive-gate exception as the
+            // pre-resume re-check in `resolve_pending_and_resume` — the
+            // target space is in `used` by definition when it is shared.
             return Err(format!(
-                "resume cannot use space {:?}: not available at resume time",
-                space
+                "resume cannot use space {space:?}: not available at resume time"
             ));
         }
         // Re-apply the work action to advance used/workers_placed and run
@@ -1897,8 +1998,12 @@ impl Game {
         // (`space_applied == true`) must find it already in place — enforced
         // by the guard above — and must not re-apply it (Round 2 P0-2).
         if !resume.space_applied {
-            next.public.used.insert(completion.action.space);
-            next.public.workers_placed[player] += 1;
+            // Same shared bookkeeping as the one-shot apply path (A025
+            // chronological-first record, occupant counts, used set) so a
+            // paused-then-resumed placement cannot skip the Bassinet
+            // consumption or the space occupancy tracking.
+            next.consume_bassinet_share(player, completion.action.space);
+            next.commit_worker_placement(player, completion.action.space);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -2988,14 +3093,29 @@ pub fn validate_search_public(
     if public.finished && (public.round != 14 || public.workers_placed != public.work_quota) {
         return Err("game ended before all workers were placed".into());
     }
-    if public.used.len()
-        != public
-            .workers_placed
-            .iter()
-            .map(|&n| usize::from(n))
-            .sum::<usize>()
-    {
+    // Same shared-space rule as `Game::validate` (see the comment there):
+    // an occupancy record makes the placement count authoritative, while
+    // legacy states without one keep the strict `used.len()` count.
+    let placed: usize = public.workers_placed.iter().map(|&n| usize::from(n)).sum();
+    let occupants: usize = public
+        .space_occupants
+        .values()
+        .map(|&n| usize::from(n))
+        .sum();
+    let placements_ok = if public.space_occupants.is_empty() {
+        public.used.len() == placed
+    } else {
+        occupants == placed && public.used.len() <= placed
+    };
+    if !placements_ok {
         return Err("worker placements do not match used spaces".into());
+    }
+    // Same shared-entry occupancy bounds as `Game::validate`: 1..=2 people
+    // per recorded space (original occupant + at most one sharer).
+    for (&space, &n) in &public.space_occupants {
+        if n == 0 || usize::from(n) > 2 {
+            return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+        }
     }
 
     Ok(())

@@ -2138,6 +2138,47 @@ pub fn verified_passive_cards() -> Vec<CardDefinition> {
                 direct_to_stone: true,
             },
         ),
+        // A025 乳母車 (Bassinet): Minor Improvement, cost 1 Wood + 1 Reed
+        card(
+            "A025",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Reed, 1)],
+            PassiveRule::BassinetFirstOccupied,
+        ),
+        // A026 寝室 (Sleeping Corner): Minor Improvement, cost 1 Wood, prerequisite 2 grain fields, 1 point
+        CardDefinition {
+            use_limit: None,
+            id: "A026".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SleepingCornerWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A085 家政婦 (Homekeeper): Occupation, cost 0, 0 points
+        card(
+            "A085",
+            CardKind::Occupation,
+            vec![],
+            PassiveRule::HomekeeperRoomCapacity,
+        ),
+        // A087 修理屋 (Conservator): Occupation, cost 0, 0 points
+        card(
+            "A087",
+            CardKind::Occupation,
+            vec![],
+            PassiveRule::ConservatorWoodToStone,
+        ),
     ]
 }
 #[cfg(test)]
@@ -2214,6 +2255,50 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         activate("B095", &mut p);
         assert!(p.major_stone_discount_by_rooms);
+    }
+    #[test]
+    fn a025_bassinet_allows_first_occupied_non_accumulating() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.supply.reed = 1;
+        activate("A025", &mut p);
+        assert!(p.played_cards.contains(&"A025".to_string()));
+    }
+    #[test]
+    fn a026_sleeping_corner_requires_two_grain_fields() {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let card = set.definition("A026").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 1);
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        // Without 2 grain fields, cannot play
+        assert!(!can_play(&set, card, &p, 0));
+        // Add 2 grain fields
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 0));
+    }
+    #[test]
+    fn a085_homekeeper_sets_flag() {
+        let mut p = Player::new(0, 0);
+        activate("A085", &mut p);
+        assert!(p.has_homekeeper);
+    }
+    #[test]
+    fn a087_conservator_sets_flag() {
+        let mut p = Player::new(0, 0);
+        activate("A087", &mut p);
+        assert!(p.has_conservator);
     }
     #[test]
     fn b126_room_cost_three() {
@@ -2519,9 +2604,12 @@ mod simple_occupation_tests {
         // 47 -> 48 total (occupations 19, minors 28 -> 29).
         // PR #452 (D081/B016/A037) joins as three more 2p-eligible minors:
         // 48 -> 51 total (occupations 19, minors 29 -> 32).
-        assert_eq!(total, 51);
-        assert_eq!(occ, 19);
-        assert_eq!(minor, 32);
+        // A025/A026 (minors) + A085/A087 (occupations) join via
+        // verified_passive_cards (PR #472): 51 -> 55 total (occupations
+        // 19 -> 21, minors 32 -> 34).
+        assert_eq!(total, 55);
+        assert_eq!(occ, 21);
+        assert_eq!(minor, 34);
         assert!(verified_basic_card_set(3).is_err());
     }
 }

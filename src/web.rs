@@ -1550,10 +1550,13 @@ mod tests {
     #[test]
     fn draft_web_separates_fixture_and_verified_pools() {
         let mut session = Session::new(Config::default()).unwrap();
-        // 10-7 is blocked for the implemented pool instead of being padded.
+        // 10-7 stays blocked for the implemented pool instead of being padded.
+        // The pool grew past 2 x 10 occupations (21 with PR #472), so the
+        // probe uses 4 players (40 needed per kind, 21 implemented) where the
+        // supply gap still exists.
         assert!(session
             .start_draft(&json!({
-                "mode":"draft_10_7_simultaneous","players":2,"seed":1,
+                "mode":"draft_10_7_simultaneous","players":4,"seed":1,
                 "direction_occupation":"right","direction_minor":"right",
                 "pool":"verified_basic"
             }))
