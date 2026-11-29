@@ -331,7 +331,14 @@ CARDS = {
                                        occupied_by_others=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Wish for Children spaces stay usable when one other player occupies them.",
+        "notes": (
+            "Wish for Children spaces stay usable when one other player occupies them. "
+            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
+            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
+            "not named \"wish_for_children\" in the spec vocabulary, so it is "
+            "intentionally excluded (see PR notes)."
+        ),
+        "implementation_status": "implemented",
         "tests": [
             case("A026-normal", {"space_occupied_by_other": True}, {"use_space": "wish_for_children"},
                  {"action_allowed": True}),
@@ -561,6 +568,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "First time after playing that the owner has 5 wild boars: 3 points, once.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A153-normal", {"wild_boar": 4}, {"acquire_wild_boar": 1},
                  {"points_delta": 3}),
@@ -1156,6 +1164,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
+        "implementation_status": "in_progress",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),
@@ -2832,6 +2841,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "Each work phase: may use the first non-accumulating space used by any player while it holds exactly 1 person.",
+        "implementation_status": "implemented",
         "tests": [
             case("A025-normal", {"first_space": "farmland", "occupants": 1},
                  {"use_space": "farmland"}, {"action_allowed": True}),

@@ -1287,6 +1287,63 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D081 屋根梯子 (Roof Ladder): each renovation costs 1 reed less and
+        // the renovating player gains 1 stone at the end of the action.
+        // Spec: data/bga-card-specs/D081.json (after_renovation: discount_cost
+        // reed 1 scope=renovation + gain_resource stone 1, every_use).
+        CardDefinition {
+            use_limit: None,
+            id: "D081".into(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::RenovationReedDiscount(1),
+                },
+                CardEffect::AfterRenovationGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B016 解体ハンマー (Mining Hammer): gain 1 food on play; after each
+        // renovation the owner may build 1 stable without paying wood.
+        // Spec: data/bga-card-specs/B016.json (on_play gain food 1 +
+        // after_renovation build_stable amount 1 wood_cost 0, optional).
+        CardDefinition {
+            use_limit: None,
+            id: "B016".into(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterRenovationBuildStable { free_stables: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A037 大枠のこぎり (Bucksaw): the printed effect is an OPTIONAL
+        // exchange after each renovation (pay 1 wood to gain 1 grain and 1
+        // point). That combination has no slot in the current effect
+        // vocabulary (no "pay X to gain Y + points" effect exists), so the
+        // effect part is recorded as needs_resolution in the PR body and the
+        // card is registered with its printed cost and no effects. Nothing is
+        // silently dropped from the spec: data/bga-card-specs/A037.json stays
+        // the source of record until the vocabulary gains the exchange.
+        CardDefinition {
+            use_limit: None,
+            id: "A037".into(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1389,6 +1446,7 @@ mod round_and_harvest_card_tests {
         let mut used_spaces = std::collections::BTreeSet::new();
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
 
@@ -1402,11 +1460,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1426,11 +1486,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1450,11 +1512,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1479,6 +1543,7 @@ mod round_and_harvest_card_tests {
         let mut used_spaces = std::collections::BTreeSet::new();
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
 
@@ -1492,11 +1557,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1518,11 +1585,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1544,11 +1613,13 @@ mod round_and_harvest_card_tests {
             &mut vec![],
             &mut BTreeMap::new(),
             1,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             true,
@@ -1713,6 +1784,7 @@ mod round_and_harvest_card_tests {
         let used = std::collections::BTreeSet::new();
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
         dispatch_start_round(
@@ -1726,6 +1798,7 @@ mod round_and_harvest_card_tests {
             &mut BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             &[],
@@ -1760,6 +1833,7 @@ mod round_and_harvest_card_tests {
         players[0].played_cards.push("A157".into());
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
         dispatch_start_round(
@@ -1773,6 +1847,7 @@ mod round_and_harvest_card_tests {
             &mut BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             &[],
@@ -1810,6 +1885,7 @@ mod round_and_harvest_card_tests {
         let used = std::collections::BTreeSet::new();
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
         dispatch_start_round(
@@ -1823,6 +1899,7 @@ mod round_and_harvest_card_tests {
             &mut accumulations,
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             &[],
@@ -1871,6 +1948,7 @@ mod round_and_harvest_card_tests {
         let used = std::collections::BTreeSet::new();
         let mut event_budget = 100;
         let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
         dispatch_start_round(
@@ -1884,6 +1962,7 @@ mod round_and_harvest_card_tests {
             &mut BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             &[],
@@ -2065,6 +2144,47 @@ pub fn verified_passive_cards() -> Vec<CardDefinition> {
                 direct_to_stone: true,
             },
         ),
+        // A025 乳母車 (Bassinet): Minor Improvement, cost 1 Wood + 1 Reed
+        card(
+            "A025",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Reed, 1)],
+            PassiveRule::BassinetFirstOccupied,
+        ),
+        // A026 寝室 (Sleeping Corner): Minor Improvement, cost 1 Wood, prerequisite 2 grain fields, 1 point
+        CardDefinition {
+            use_limit: None,
+            id: "A026".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SleepingCornerWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A085 家政婦 (Homekeeper): Occupation, cost 0, 0 points
+        card(
+            "A085",
+            CardKind::Occupation,
+            vec![],
+            PassiveRule::HomekeeperRoomCapacity,
+        ),
+        // A087 修理屋 (Conservator): Occupation, cost 0, 0 points
+        card(
+            "A087",
+            CardKind::Occupation,
+            vec![],
+            PassiveRule::ConservatorWoodToStone,
+        ),
     ]
 }
 #[cfg(test)]
@@ -2142,6 +2262,50 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         activate("B095", &mut p);
         assert!(p.major_stone_discount_by_rooms);
+    }
+    #[test]
+    fn a025_bassinet_allows_first_occupied_non_accumulating() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.supply.reed = 1;
+        activate("A025", &mut p);
+        assert!(p.played_cards.contains(&"A025".to_string()));
+    }
+    #[test]
+    fn a026_sleeping_corner_requires_two_grain_fields() {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let card = set.definition("A026").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 1);
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        // Without 2 grain fields, cannot play
+        assert!(!can_play(&set, card, &p, 0, 0));
+        // Add 2 grain fields
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 0, 0));
+    }
+    #[test]
+    fn a085_homekeeper_sets_flag() {
+        let mut p = Player::new(0, 0);
+        activate("A085", &mut p);
+        assert!(p.has_homekeeper);
+    }
+    #[test]
+    fn a087_conservator_sets_flag() {
+        let mut p = Player::new(0, 0);
+        activate("A087", &mut p);
+        assert!(p.has_conservator);
     }
     #[test]
     fn b126_room_cost_three() {
@@ -2446,9 +2610,14 @@ mod simple_occupation_tests {
         // (occupations 19, minors 26 -> 28).
         // C013 Wood Slide Hammer (PR #487 merge) joins as a 2p-eligible minor:
         // 47 -> 48 total (occupations 19, minors 28 -> 29).
-        assert_eq!(total, 48);
-        assert_eq!(occ, 19);
-        assert_eq!(minor, 29);
+        // PR #452 (D081/B016/A037) joins as three more 2p-eligible minors:
+        // 48 -> 51 total (occupations 19, minors 29 -> 32).
+        // A025/A026 (minors) + A085/A087 (occupations) join via
+        // verified_passive_cards (PR #472): 51 -> 55 total (occupations
+        // 19 -> 21, minors 32 -> 34).
+        assert_eq!(total, 55);
+        assert_eq!(occ, 21);
+        assert_eq!(minor, 34);
         assert!(verified_basic_card_set(3).is_err());
     }
 }

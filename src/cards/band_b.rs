@@ -287,6 +287,57 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B154 羊持ち (Sheep Keeper): playable only with fewer than 7 sheep
+        // (spec prerequisite `animal_count_less`); after any animal acquisition,
+        // if the owner has at least 7 sheep, +3 bonus points and 2 food.
+        // Once per game. Spec eligibility is 4 players only; encoded as
+        // `MinimumPlayers(4)`, the same pattern A155/A143 use.
+        CardDefinition {
+            use_limit: None,
+            id: "B154".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Sheep,
+                        number: 7,
+                    },
+                },
+                CardEffect::AfterAnimalAcquisitionBonusPoints {
+                    animal: Animal::Sheep,
+                    threshold: 7,
+                    points: 3,
+                    food: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
+        // played; each time an occupation or improvement is placed after
+        // this card, if the improvements in front and the occupations
+        // become equal in number, gain 2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "B049".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B054 肥料運搬車 (Tumbrel): cost 1 wood; on play gain 2 food.
         // Eligibility 2/3/4 = yes. Still prints an after_sow "1 food per
         // stable" step (follow-up; the harvest/sow chapter owns that trigger).
@@ -300,6 +351,38 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 2,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B071 収穫小屋 (Harvest House): minor improvement, cost wood 1 +
+        // clay 1 + reed 1, 2 printed points. On play, when the number of
+        // completed harvests (HARVEST_ROUNDS strictly before the current
+        // round) equals the number of occupations the owner has played, gain
+        // 1 food, 1 grain and 1 vegetable. The printed bundle is three
+        // gains, so the definition carries three
+        // OnPlayGainIfHarvestsEqualOccupations effects (one per good); the
+        // occupation count never counts this minor improvement itself.
+        // Eligible at all player counts (spec 2/3/4 = yes;
+        // agricola.cloudfree.jp ?p=3186, cross-checked against cardlist_en).
+        CardDefinition {
+            use_limit: None,
+            id: "B071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1), (Good::Reed, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::OnPlayGainIfHarvestsEqualOccupations {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfHarvestsEqualOccupations {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfHarvestsEqualOccupations {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B117 情報屋 (Informant): occupation, no cost; on play gain 1 wood.
@@ -361,6 +444,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
+        // every farmyard space is used, gain 1 bonus point per vegetable
+        // harvested this field phase (agricola.cloudfree.jp ?p=3125).
+        // Eligible at 3+ players per the BGA wiki; no engine prerequisite is
+        // expressed on the printed card.
+        CardDefinition {
+            use_limit: None,
+            id: "B132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestFieldGainPointsIfFarmyardFull {
+                points_per_vegetable: 1,
+            }],
+            // Merge integration (PR #471 R1): `post_play` became a required
+            // `CardDefinition` field on main; B132 地主 is an Occupation that
+            // stays in the owner's played area (it does not pass left), so the
+            // default PlayedArea preserves the reviewed semantics exactly.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -840,7 +943,7 @@ mod verified_band_b_tests {
         // A155 sits in the A-deck band pool rather than the B-deck one, but it
         // is covered here too: neither band pool may leak into the A/B
         // two-player preset.
-        for id in ["B122", "B142", "B144", "B058", "A155", "B153"] {
+        for id in ["B122", "B142", "B144", "B049", "B058", "A155", "B153"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -1112,11 +1215,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             1,
+            0,
             &used_spaces,
             &mut accumulations,
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1285,11 +1390,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5, // round 5
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1325,11 +1432,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1347,11 +1456,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1392,11 +1503,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5, // round 5 -> reserves rounds 6, 7, 8
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1465,11 +1578,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1587,11 +1702,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5, // round 5
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1646,11 +1763,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1695,11 +1814,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1733,11 +1854,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             12,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,
@@ -1785,11 +1908,13 @@ mod verified_b_afterworker_simple_tests {
             &mut vec![],
             &mut well,
             5,
+            0,
             &used_spaces,
             &mut BTreeMap::new(),
             &BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
+            &mut BTreeMap::new(),
             &card_use_limits,
             &mut pending,
             true,

@@ -1200,8 +1200,17 @@ mod tests {
         // verified_passive_cards — it enters the two-player preset for all
         // player counts (47 -> 48 total), shifting the sample_game
         // distribution (intentional: C013 is implemented).
+        // Updated (union with PR #452): D081/B016/A037 joined
+        // verified_round_and_harvest_cards and therefore the two-player
+        // verified preset (48 -> 51 total); digest re-measured on the merge
+        // tree.
+        // Updated (PR #472 merge): A025 Bassinet / A026 Sleeping Corner /
+        // A085 Homekeeper / A087 Conservator added to
+        // verified_passive_cards — they enter the two-player preset for all
+        // player counts (51 -> 55 total); digest re-measured on the merge
+        // tree.
         assert_eq!(
-            digest, "7f7d7477436afbb250106ea803d92cd0010a8265ee77125849de5410130a847b",
+            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
