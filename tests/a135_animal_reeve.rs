@@ -22,7 +22,7 @@
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     apply_on_play_effects, verified_band_a_cards, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CardSet, ScoreBonusRule,
+    CardRequirement, CardSet, PostPlayDestination, ScoreBonusRule,
 };
 use agricola_re_ai::model::{Animal, Good, Player};
 use agricola_re_ai::registry::build_default_registry;
@@ -46,6 +46,7 @@ fn occ_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
