@@ -10,6 +10,7 @@ use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
 use crate::model::{Good, Player};
+use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -150,6 +151,12 @@ pub enum PendingKind {
     ChooseTriggerOrder {
         /// The phase in which triggers fire.
         phase: TriggerPhase,
+        /// The trigger site (event kind) where the triggers originated.
+        /// Defaults to WorkerPlaced for backward compatibility with saves
+        /// that lack this field; resume-time validation ensures the site
+        /// matches the actual execution context.
+        #[serde(default = "EventKind::default")]
+        site: EventKind,
         /// The triggerable effects: (card_id, effect_index, effect_description).
         triggers: Vec<(String, usize, String)>,
     },
@@ -169,6 +176,61 @@ pub enum PendingKind {
         /// Total amount of animals to place.
         amount: u32,
     },
+    /// A015 Carpenter's Axe: choose where to build a stable (costs 1 wood).
+    BuildStable {
+        /// Source card ID (always "A015").
+        source_card: String,
+        /// Valid farm indices where a stable can be built.
+        valid_sites: Vec<usize>,
+        /// Wood cost to build the stable.
+        wood_cost: u32,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+    },
+    /// A018 Wheel Plow: choose which fields to plow.
+    PlowFields {
+        /// Source card ID (always "A018").
+        source_card: String,
+        /// Valid farm indices where fields can be plowed.
+        valid_sites: Vec<usize>,
+        /// Number of fields to plow.
+        amount: u32,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether this is the first (and only) use this game.
+        once_per_game: bool,
+    },
+    /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
+    ImprovementAction {
+        /// Source card ID (always "A023").
+        source_card: String,
+        /// Available improvements with their indices and costs.
+        available_improvements: Vec<ImprovementOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether the improvement must cost at least 1 stone.
+        must_spend_stone: bool,
+    },
+    /// A024 Threshing Board: additional Bake Bread action.
+    BakeBread {
+        /// Source card ID (always "A024").
+        source_card: String,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+    },
+    /// B016 解体ハンマー (Mining Hammer): after a renovation the owner MAY build
+    /// `free_stables` stables without paying wood. The decision carries the farm
+    /// cells that were legal stable sites when the renovation resolved; the
+    /// player answers with one cell or declines. Appended at the enum tail so
+    /// pre-B016 saves keep loading.
+    AfterRenovationBuildStable {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Stable constructions the printed effect still owes the owner.
+        free_stables: u32,
+        /// Legal stable sites computed when the decision was created.
+        cells: Vec<usize>,
+    },
 }
 
 /// A single gain option.
@@ -182,6 +244,19 @@ pub struct GainOption {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentOption {
     pub cost: BTreeMap<Good, u32>,
+}
+
+/// An available improvement option for A023.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImprovementOption {
+    /// Index in the improvement market.
+    pub index: usize,
+    /// Name/ID of the improvement.
+    pub improvement_id: String,
+    /// Cost of the improvement.
+    pub cost: BTreeMap<Good, u32>,
+    /// Whether this improvement costs at least 1 stone.
+    pub costs_stone: bool,
 }
 
 /// A pending decision awaiting resolution.
@@ -204,12 +279,96 @@ pub struct PendingDecision {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PendingResolution {
-    ChooseGain { chosen: GainOption },
-    ChoosePayment { chosen: PaymentOption },
-    DelayedWellRelief { confirmed: bool },
-    ChooseTriggerOrder { chosen_order: Vec<usize> },
-    Custom { payload: serde_json::Value },
-    ChooseAnimalPlacement { plan: crate::engine::AnimalPlan },
+    ChooseGain {
+        chosen: GainOption,
+    },
+    ChoosePayment {
+        chosen: PaymentOption,
+    },
+    DelayedWellRelief {
+        confirmed: bool,
+    },
+    ChooseTriggerOrder {
+        chosen_order: Vec<usize>,
+    },
+    Custom {
+        payload: serde_json::Value,
+    },
+    ChooseAnimalPlacement {
+        plan: crate::engine::AnimalPlan,
+    },
+    /// A015: chosen site index to build a stable, or `None` to decline the
+    /// optional effect (spec A015 is `optional: true`).
+    BuildStable {
+        site_index: Option<usize>,
+    },
+    /// A018: chosen site indices to plow. Empty = decline the optional effect
+    /// (spec A018 is `optional: true`); otherwise exactly `amount` sites.
+    PlowFields {
+        site_indices: Vec<usize>,
+    },
+    /// A023: chosen improvement index.
+    ImprovementAction {
+        improvement_index: usize,
+    },
+    /// A024: confirmed to take the bake bread action.
+    BakeBread {
+        confirmed: bool,
+    },
+    /// B016 解体ハンマー stable placement: one of the offered farm cells, or
+    /// `None` to decline the optional (printed "may") construction.
+    AfterRenovationBuildStable {
+        cell: Option<usize>,
+    },
+}
+
+impl PendingKind {
+    /// Deterministic headless default for a decision (PR #392).
+    ///
+    /// The one-shot `apply` API (`apply` / `apply_with_harvest_policy`,
+    /// which the AI, headless runners and batch simulations use) cannot
+    /// represent a paused state. Decisions that have an obvious *legal*
+    /// default — the A-deck `after_worker_space` cards, whose handlers only
+    /// ever offer legal options — are resolved with that default inside the
+    /// same transaction, so a headless game never stalls on them. The
+    /// default is recorded as a real `pending_resolution` event, so replay
+    /// and the re-run hash stay exact.
+    ///
+    /// Returns `None` for decisions that genuinely need a player choice
+    /// (gain selection, payment selection, trigger order, animal
+    /// placement): those keep the precise "cannot represent an interrupt"
+    /// error on the one-shot path.
+    pub fn default_resolution(&self) -> Option<PendingResolution> {
+        match self {
+            // A015: the handler only lists legal stable sites; take the first.
+            Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
+                site_index: Some(0),
+            }),
+            // A018: take the first `amount` offered candidate POSITIONS, in offer
+            // order. The resolution addresses the offered list by position
+            // (the engine maps positions back to farm sites), so the default
+            // must be positions, not the farm indices themselves.
+            Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
+                site_indices: (0..*amount as usize).collect(),
+            }),
+            // A023: the handler only lists stone-affordable improvements; take
+            // the first candidate.
+            Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
+                improvement_index: 0,
+            }),
+            // A024: the granted action is baking; take it.
+            Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            // B016: the optional (printed "may") stable build is DECLINED on
+            // the one-shot headless path, matching the pre-split
+            // `pause_permitted = false` dispatcher behavior. The decline
+            // travels as a real `pending_resolution` event, so replay and the
+            // re-run hash stay exact.
+            Self::AfterRenovationBuildStable { .. } => {
+                Some(PendingResolution::AfterRenovationBuildStable { cell: None })
+            }
+            _ => None,
+        }
+    }
 }
 
 impl PendingDecision {
@@ -278,6 +437,79 @@ impl PendingDecision {
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
             ) => Ok(()),
+            (
+                PendingKind::BuildStable { valid_sites, .. },
+                PendingResolution::BuildStable { site_index },
+            ) => {
+                // `None` declines the optional effect (spec A015 is
+                // `optional: true`); a chosen site must be an offered one.
+                match site_index {
+                    None => Ok(()),
+                    Some(i) if *i < valid_sites.len() => Ok(()),
+                    Some(_) => Err("invalid site index for stable".into()),
+                }
+            }
+            (
+                PendingKind::PlowFields {
+                    valid_sites,
+                    amount,
+                    ..
+                },
+                PendingResolution::PlowFields { site_indices },
+            ) => {
+                // An empty choice declines the optional effect (spec A018 is
+                // `optional: true`). Otherwise exactly `amount` sites must be
+                // chosen, all offered and without duplicates.
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() != *amount as usize {
+                    return Err("must choose exactly the required number of fields to plow".into());
+                }
+                // Check all chosen sites are in valid_sites
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for plow".into());
+                    }
+                }
+                // Check no duplicates
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if seen[idx] {
+                        return Err("duplicate site index for plow".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ImprovementAction {
+                    available_improvements,
+                    ..
+                },
+                PendingResolution::ImprovementAction { improvement_index },
+            ) => {
+                if *improvement_index < available_improvements.len() {
+                    Ok(())
+                } else {
+                    Err("invalid improvement index".into())
+                }
+            }
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::AfterRenovationBuildStable { cells, .. },
+                PendingResolution::AfterRenovationBuildStable { cell },
+            ) => {
+                // Declining is always legal; a chosen cell must be one of the
+                // stable sites the decision offered when it was created.
+                match cell {
+                    None => Ok(()),
+                    Some(cell) if cells.contains(cell) => Ok(()),
+                    Some(_) => {
+                        Err("chosen stable site was not offered by the renovation decision".into())
+                    }
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -717,6 +949,7 @@ mod tests {
                     house: None,
                     rooms: None,
                 }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut players = vec![crate::model::Player::new(0, 0)];
@@ -727,6 +960,7 @@ mod tests {
         let mut market = vec![];
         let mut well = std::collections::BTreeMap::new();
         let mut uses = std::collections::BTreeMap::new();
+        let mut uses_game = std::collections::BTreeMap::new();
         let card_use_limits = std::collections::BTreeMap::new();
         let mut pending = None;
         let mut budget = 64u32;
@@ -740,15 +974,18 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
+            &mut uses_game,
             &card_use_limits,
             &mut pending,
+            &[],
         )
         .unwrap();
         assert_eq!(players[0].supply.food, 5);
         assert_eq!(
-            uses.get("LOOP"),
+            uses.get(&format!("LOOP:{:?}", EventKind::RoundStart)),
             Some(&5),
             "each resolution must be counted"
         );
@@ -760,6 +997,7 @@ mod tests {
             players2[0].played_cards.push("LOOP".into());
         }
         let mut uses2 = std::collections::BTreeMap::new();
+        let mut uses_game2 = std::collections::BTreeMap::new();
         let mut budget2 = 2u32;
         let mut pending2 = None;
         let err = dispatch_start_round(
@@ -770,10 +1008,13 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
+            &mut uses_game2,
             &card_use_limits,
             &mut pending2,
+            &[],
         )
         .unwrap_err();
         assert!(err.contains("budget exhausted"), "got: {err}");
@@ -906,6 +1147,7 @@ mod tests {
                 amount: 1,
             }],
             use_limit: Some(1),
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let set = CardSet {
             definitions: vec![card("LIMITED"), card("USER")],
@@ -968,6 +1210,7 @@ mod tests {
                     amount: 1,
                 }],
                 use_limit: None,
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut game = Game::new(Config {
@@ -1027,6 +1270,7 @@ mod tests {
             effects: vec![CardEffect::PendingProbe {
                 options: vec![(Good::Food, 2), (Good::Wood, 1)],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         // Add 13 more occupations to reach 14 total
         for i in 1..=13 {
@@ -1037,6 +1281,7 @@ mod tests {
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         // Add 14 minor improvements
@@ -1048,6 +1293,7 @@ mod tests {
                 cost: vec![],
                 points: 1,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         let set = CardSet { definitions };
@@ -1275,6 +1521,7 @@ mod tests {
             effects: vec![CardEffect::PendingProbe {
                 options: vec![(Good::Food, 2)],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let set = CardSet {
             definitions: vec![probe],
@@ -1501,5 +1748,123 @@ mod tests {
             "the choice must not be applied"
         );
         assert!(game.has_pending(), "the decision must stay resolvable");
+    }
+
+    /// ChooseTriggerOrder deserializes without `site` field (legacy save compat).
+    /// Missing `site` defaults to WorkerPlaced via serde(default).
+    #[test]
+    fn choose_trigger_order_legacy_without_site_deserializes() {
+        use crate::card_events::TriggerPhase;
+        use crate::registry::EventKind;
+
+        // JSON without `site` field (legacy format)
+        let json = r#"{
+                    "kind": "choose_trigger_order",
+                    "phase": "after",
+                    "triggers": [["CARD1", 0, "Effect 1"], ["CARD2", 1, "Effect 2"]]
+                }"#;
+
+        let kind: PendingKind = serde_json::from_str(json).unwrap();
+        match kind {
+            PendingKind::ChooseTriggerOrder {
+                phase,
+                site,
+                triggers,
+            } => {
+                assert_eq!(phase, TriggerPhase::After);
+                assert_eq!(
+                    site,
+                    EventKind::WorkerPlaced,
+                    "missing site defaults to WorkerPlaced"
+                );
+                assert_eq!(triggers.len(), 2);
+            }
+            other => panic!("expected ChooseTriggerOrder, got: {other:?}"),
+        }
+    }
+
+    /// PhaseTriggerData deserializes with legacy `event_kind` field only.
+    /// The custom Deserialize implementation converts `event_kind` to `site`.
+    #[test]
+    fn phase_trigger_data_legacy_event_kind_deserializes() {
+        use crate::model::Space;
+        use crate::registry::EventKind;
+
+        // JSON with legacy `event_kind` but no `site` field
+        let json = r#"{
+                    "space": "forest",
+                    "improvement": null,
+                    "baked": false,
+                    "previous_player": null,
+                    "used_spaces": [],
+                    "event_kind": "clay_construction"
+                }"#;
+
+        let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
+        assert_eq!(trigger.site, EventKind::ClayConstruction);
+        assert_eq!(trigger.event_kind, EventKind::ClayConstruction);
+        assert_eq!(trigger.space, Some(Space::Forest));
+    }
+
+    /// PhaseTriggerData deserializes with new `site` field (takes precedence over event_kind).
+    #[test]
+    fn phase_trigger_data_new_site_field_takes_precedence() {
+        use crate::registry::EventKind;
+
+        // JSON with both `site` and `event_kind` - site should win
+        let json = r#"{
+                    "space": null,
+                    "improvement": null,
+                    "baked": false,
+                    "previous_player": null,
+                    "used_spaces": [],
+                    "site": "bake",
+                    "event_kind": "worker_placed"
+                }"#;
+
+        let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
+        assert_eq!(trigger.site, EventKind::Bake);
+        assert_eq!(trigger.event_kind, EventKind::Bake); // synced to site
+    }
+
+    /// PhaseTriggerData: the `site` field wins by presence even when its value
+    /// is the WorkerPlaced default, matching the documented "site takes
+    /// precedence when present" behavior (review P3-2).
+    #[test]
+    fn phase_trigger_data_site_present_wins_over_event_kind() {
+        use crate::registry::EventKind;
+
+        let json = r#"{
+                    "space": null,
+                    "improvement": null,
+                    "baked": false,
+                    "previous_player": null,
+                    "used_spaces": [],
+                    "site": "worker_placed",
+                    "event_kind": "bake"
+                }"#;
+
+        let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
+        assert_eq!(trigger.site, EventKind::WorkerPlaced);
+        assert_eq!(trigger.event_kind, EventKind::WorkerPlaced); // synced to site
+    }
+
+    /// PhaseTriggerData: when both `site` and legacy `event_kind` are absent,
+    /// the site defaults to WorkerPlaced.
+    #[test]
+    fn phase_trigger_data_missing_site_fields_default_to_worker_placed() {
+        use crate::registry::EventKind;
+
+        let json = r#"{
+                    "space": null,
+                    "improvement": null,
+                    "baked": false,
+                    "previous_player": null,
+                    "used_spaces": []
+                }"#;
+
+        let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
+        assert_eq!(trigger.site, EventKind::WorkerPlaced);
+        assert_eq!(trigger.event_kind, EventKind::WorkerPlaced);
     }
 }

@@ -7,7 +7,9 @@
 //! - `CardSet` compat adapter — preserves existing API for saves/replays/observations
 
 use crate::card_pool::{CardReview, Eligibility, ReviewStatus};
-use crate::cards::{CardDefinition, CardKind, CardSet};
+use crate::cards::{
+    post_play_is_played_area, CardDefinition, CardKind, CardSet, PostPlayDestination,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -102,13 +104,19 @@ pub struct RegisteredCard {
     /// unlimited. Preserved losslessly through `to_card_definition`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_limit: Option<u32>,
+    /// Where the card goes after being played (pass-left support). Preserved
+    /// losslessly through `to_card_definition` so pool-derived card sets keep
+    /// the printed "pass left" behaviour.
+    #[serde(default, skip_serializing_if = "post_play_is_played_area")]
+    pub post_play: PostPlayDestination,
     /// Review metadata (official verification status, player-count eligibility)
     pub review: CardReview,
 }
 
 impl RegisteredCard {
     /// Convert to the legacy CardDefinition for compat adapter.
-    /// Preserves `use_limit` so registry -> CardSet conversion is lossless.
+    /// Preserves `use_limit` and `post_play` so registry -> CardSet conversion
+    /// is lossless.
     pub fn to_card_definition(&self) -> CardDefinition {
         CardDefinition {
             use_limit: self.use_limit,
@@ -117,8 +125,45 @@ impl RegisteredCard {
             cost: self.cost.clone(),
             points: self.points,
             effects: self.effects.clone(),
+            post_play: self.post_play,
         }
     }
+
+    /// Convert to CardDefinition with effects filtered for the given player count.
+    /// Only includes effects whose prerequisite guards are satisfied for `players`.
+    pub fn to_card_definition_for_players(&self, players: usize) -> CardDefinition {
+        let filtered_effects = filter_effects_for_players(&self.effects, players);
+        CardDefinition {
+            use_limit: self.use_limit,
+            id: self.external_id.clone(),
+            kind: self.kind,
+            cost: self.cost.clone(),
+            points: self.points,
+            effects: filtered_effects,
+            // Preserve the printed destination: only the effects are filtered
+            // here, the card's post-play zone is not player-count dependent.
+            post_play: self.post_play,
+        }
+    }
+}
+
+/// Filter a list of effects to only include those whose prerequisite guards
+/// are satisfied for the given player count.
+///
+/// Delegates to [`crate::cards::project_effects_for_players`] so the registry
+/// projection and the game-entry projection share exactly one run-grammar:
+/// a consecutive run of `MinimumPlayers`/`MaximumPlayers` prerequisites
+/// guards every following effect up to the next player-count run or the end
+/// of the list; an unsatisfied run drops its guards together with its
+/// covered effects, while a satisfied run is kept in place. A trailing run
+/// covering no effect is a whole-card requirement and is always kept (so
+/// [`crate::cards::CardSet::validate`] can reject an ineligible card instead
+/// of silently stripping the requirement).
+fn filter_effects_for_players(
+    effects: &[crate::cards::CardEffect],
+    players: usize,
+) -> Vec<crate::cards::CardEffect> {
+    crate::cards::project_effects_for_players(effects, players)
 }
 
 /// Event kind for static trigger indexing (minimal set for Step 1).
@@ -134,12 +179,19 @@ pub enum EventKind {
     CardPlayed,
     /// Round start
     RoundStart,
-    /// Harvest phase
+    /// Harvest phase (the field-phase trigger: fires BEFORE the fields yield
+    /// their crops; cards that watch the field state belong here)
     Harvest,
     /// Clay construction (room/stone upgrade)
     ClayConstruction,
     /// Baking
     Bake,
+    /// End of a whole harvest: fields + feeding + breeding all resolved.
+    /// Fires once per player at the harvest tail (A145 「各収穫の終わりに」,
+    /// C066 「各収穫の後に」). Added in the PR #385 review-fix round.
+    AfterHarvestComplete,
+    /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
+    ImprovementPlayed,
 }
 
 impl EventKind {
@@ -151,6 +203,8 @@ impl EventKind {
             EventKind::Harvest,
             EventKind::ClayConstruction,
             EventKind::Bake,
+            EventKind::AfterHarvestComplete,
+            EventKind::ImprovementPlayed,
         ]
     }
 }
@@ -230,6 +284,7 @@ impl CardRegistryBuilder {
         points: i32,
         effects: Vec<crate::cards::CardEffect>,
         use_limit: Option<u32>,
+        post_play: PostPlayDestination,
         review: CardReview,
     ) -> Result<Self, RegistryBuildError> {
         // Validate external ID is known
@@ -265,6 +320,7 @@ impl CardRegistryBuilder {
             points,
             effects,
             use_limit,
+            post_play,
             review,
         };
 
@@ -280,8 +336,27 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
+                | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
-                | crate::cards::CardEffect::OnPlayGainPerCount { .. } => EventKind::CardPlayed,
+                | crate::cards::CardEffect::OnPlayGainPerCount { .. }
+                                // B-deck on-play chapter 1
+                                | crate::cards::CardEffect::OnPlayBuildPasture { .. }
+                                | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
+                                | crate::cards::CardEffect::OnPlayExchangeGain { .. }
+                                | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
+                                | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::PostPlayPassLeft => {
+                                    EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
+                                    EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
+                    EventKind::ImprovementPlayed
+                }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
                 crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                     EventKind::RoundStart
@@ -289,29 +364,120 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                     EventKind::RoundStart
                 }
+                crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms { .. }
+                | crate::cards::CardEffect::StartRoundGainIfLessonsOccupants { .. }
+                | crate::cards::CardEffect::StartRoundGainIfAccumulationGrew { .. }
+                | crate::cards::CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+                | crate::cards::CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
+                    EventKind::RoundStart
+                }
+                // A015/A018/A021/A023/A024 after_worker_space effects
+                crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => {
                     EventKind::Harvest
                 }
                 crate::cards::CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                // B049 fires from dispatch_play's two after-play scans when an
+                // occupation or an improvement is placed, so it is indexed under
+                // the card-play event.
+                crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                    ..
+                } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestFieldGain { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterHarvestGain { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
+                crate::cards::CardEffect::AfterHarvestGainIfAtLeast { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
+                crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
+                crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. } => {
+                    EventKind::ClayConstruction
+                }
+                // D081 / B016 renovation follow-ups fire from the same clay
+                // construction dispatch as the legacy family.
+                crate::cards::CardEffect::AfterRenovationGain { .. }
+                | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
+                // A001/C002/E001: free stable builds fire at play time.
+                crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerOthersGain { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // A140 ショベル運搬人: after-worker dynamic-count effect.
+                crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
+                // Chapter 1 round-start cards
+                crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
+                    EventKind::RoundStart
+                }
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
-                | crate::cards::CardEffect::EndGameBonus { .. } => continue,
+                | crate::cards::CardEffect::EndGameBonus { .. }
+                | crate::cards::CardEffect::HarvestFeedingGain { .. }
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -381,11 +547,14 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
-                        | crate::cards::CardEffect::Passive { .. } => 1,
+                        | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. }
                         | crate::cards::CardEffect::StartRoundGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound {
                             amount,
@@ -398,6 +567,10 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed {
                             amount, ..
                         }
@@ -407,18 +580,136 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOccupationGain { amount, .. }
                         | crate::cards::CardEffect::HarvestFieldGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
+                            amount,
+                            ..
+                        } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
-                        | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
-                        | crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
+                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                                                | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
+                                                | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
+                                                    *amount
+                                                }
+                        crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
+                            amount,
+                            upgrade_amount,
+                            ..
+                        } => (*amount).max(*upgrade_amount),
+                        crate::cards::CardEffect::HarvestFieldOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
+                        // B016 builds a stable instead of granting goods; the
+                        // resource-amount sanity check reports the neutral unit.
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
-                        | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. } => {
+                        | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
+                            base_amount: amount, ..
+                        }
+                        | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
+                        | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfLessonsOccupants {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfAccumulationGrew {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfAccumulationAtLeast {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfNoHarvestAndAnimals {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. }
+                        | crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                            amount, ..
+                        } => {
                             *amount
                         }
-                    };
-                    amount == 0 || amount > 30
+                        // C142: the owner's bundle total bounds the gain amount.
+                        crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
+                            owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
+                        crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
+                            *food_cost
+                        }
+                        crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
+                        crate::cards::CardEffect::OnPlayExchangeGain {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        crate::cards::CardEffect::OnPlayGainOrExchangeAnimal {
+                            gain_amount,
+                            pay_amount,
+                            ..
+                        } => (*gain_amount).max(*pay_amount),
+                        crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                            options.iter().map(|o| o.amount).max().unwrap_or(1)
+                        }
+                        // Zone-move metadata carries no gain amount.
+                        crate::cards::CardEffect::PostPlayPassLeft => 1,
+                        // A001/C002/E001: the on-play stable build carries its
+                        // stable amount in the effect params.
+                        crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        // A140: the amount is read from the public
+                        // accumulations at resolution time, not fixed here.
+                        crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
+                        // Chapter 1 round-start cards: no direct resource amount to validate
+                        | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
+                        | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                        | crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused {
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. }
+                        | crate::cards::CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
+                        | crate::cards::CardEffect::StartRoundExchangeForFoodAndPoints { .. }
+                        | crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
+                            ..
+                        } => 1,
+                        // B132: no good-amount to validate (points only)
+                        crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
+                        | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                                                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
+                                                    options
+                                                        .iter()
+                                                        .map(|option| option.receive_food + if option.receive_animal { 1 } else { 0 })
+                                                        .max()
+                                                        .unwrap_or(1)
+                                                }
+                        // A015/A018/A021/A023/A024 after_worker_space amounts
+                        | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
+                            *amount
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth {
+                            food_amount,
+                            ..
+                        } => *food_amount,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildStable {
+                            wood_cost, ..
+                        } => *wood_cost,
+                        | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                                            };
+                                            amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(
@@ -590,15 +881,17 @@ impl CardPool {
     /// Build a pool from a registry for a specific player count.
     ///
     /// Official eligibility: review_status == Verified && eligibility_at(players) == Yes
-    /// Experimental eligibility: card exists in registry (implemented) regardless of review.
+    /// Experimental eligibility: card is implemented AND eligible for the player count (regardless of review).
     pub fn new(registry: &CardRegistry, players: usize, experimental_mode: bool) -> Self {
         let mut official = Vec::new();
         let mut experimental = Vec::new();
 
         for card in registry.iter() {
-            let in_experimental = true; // All implemented cards
-            let in_official = card.review.review_status == ReviewStatus::Verified
-                && matches!(card.review.eligibility_at(players), Some(Eligibility::Yes));
+            let eligible_for_players =
+                matches!(card.review.eligibility_at(players), Some(Eligibility::Yes));
+            let in_experimental = eligible_for_players; // Implemented cards eligible for this player count
+            let in_official =
+                card.review.review_status == ReviewStatus::Verified && eligible_for_players;
 
             if in_experimental {
                 experimental.push(card.id);
@@ -695,11 +988,12 @@ impl CardPool {
 
 /// Compat adapter: build a CardSet from registry + pool (for saves, observations, legacy API).
 pub fn card_set_from_pool(registry: &CardRegistry, pool: &CardPool) -> CardSet {
+    let players = pool.players();
     let definitions = pool
         .eligible()
         .iter()
         .filter_map(|id| registry.get(*id))
-        .map(|c| c.to_card_definition())
+        .map(|c| c.to_card_definition_for_players(players))
         .collect();
     CardSet { definitions }
 }
@@ -711,101 +1005,259 @@ pub fn card_set_from_registry(registry: &CardRegistry) -> CardSet {
 
 /// Build the default registry from all built-in card implementations.
 ///
-/// This mirrors `card_pool::builtin_implemented_cards()` but produces
-/// a validated, immutable CardRegistry with CardId assignments.
+/// This collects all card variants across player counts (2, 3, 4), merges
+/// player-count-specific variants into single entries with prerequisites,
+/// and builds a validated, immutable CardRegistry with CardId assignments.
 pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError> {
+    use std::collections::BTreeMap;
+
+    // Collect all cards from all player counts, grouped by external_id
+    let mut cards_by_id: BTreeMap<String, Vec<(usize, CardDefinition)>> = BTreeMap::new();
+
+    // Helper to collect cards from a function
+    fn collect_cards(
+        cards_by_id: &mut BTreeMap<String, Vec<(usize, CardDefinition)>>,
+        players: usize,
+        cards: Vec<CardDefinition>,
+    ) {
+        for card in cards {
+            cards_by_id
+                .entry(card.id.clone())
+                .or_default()
+                .push((players, card));
+        }
+    }
+
+    // Collect player-count-dependent cards
+    for players in 2..=4 {
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_scoring_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_minor_worker_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_worker_bonus_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_simple_occupations(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_multiplayer_passive_cards(players),
+        );
+    }
+
+    // Collect player-count-independent cards (add for all player counts)
+    let independent_cards = [
+        crate::cards::verified_immediate_resource_cards(),
+        crate::cards::verified_round_and_harvest_cards(),
+        crate::cards::verified_passive_cards(),
+        crate::cards::verified_extra_simple_cards(),
+        // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
+        crate::cards::verified_round_start_cards(),
+        crate::cards::verified_band_c_cards(),
+        crate::cards::verified_band_d_cards(),
+        crate::cards::verified_band_e_cards(),
+        crate::cards::verified_band_a_cards(),
+        crate::cards::verified_band_b_cards(),
+        // on_play build_stable chapter (A001 雨除け / C002 厩 / E001 簡易納屋);
+        // review stays Unverified, so these cards join the experimental pool
+        // only and the A/B two-player preset is untouched.
+        crate::cards::verified_build_stable_cards(),
+        // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
+        crate::cards::verified_b_onplay_simple_cards(),
+        // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
+        crate::cards::verified_after_worker_space_cards(),
+    ];
+    for cards in independent_cards {
+        for players in 2..=4 {
+            collect_cards(&mut cards_by_id, players, cards.clone());
+        }
+    }
+
+    // Now merge variants and build registry
     let mut builder = CardRegistryBuilder::new();
 
-    // Collect all cards from the existing verified_* functions
-    // We need to deduplicate by external_id across player counts
-    let mut seen = BTreeSet::new();
+    for (external_id, variants) in cards_by_id {
+        // Merge all variants for this external_id
+        let (merged_card, eligibility) = merge_card_variants(&external_id, variants);
 
-    // Helper function to add cards from a vec
-    fn add_cards_inner(
-        builder: CardRegistryBuilder,
-        cards: Vec<CardDefinition>,
-        seen: &mut BTreeSet<String>,
-    ) -> Result<CardRegistryBuilder, RegistryBuildError> {
-        let mut builder = builder;
-        for card in cards {
-            if seen.insert(card.id.clone()) {
-                // Default to unverified review; official verification is external
-                let review = CardReview::unverified(&card.id);
-                builder = builder.add_card(
-                    card.id,
-                    card.kind,
-                    card.cost,
-                    card.points,
-                    card.effects,
-                    card.use_limit,
-                    review,
-                )?;
-            }
-        }
-        Ok(builder)
-    }
+        // Build review with eligibility
+        let review = CardReview {
+            card_id: external_id.clone(),
+            review_status: ReviewStatus::Unverified,
+            eligible_at_2: if eligibility.contains(&2) {
+                Eligibility::Yes
+            } else {
+                Eligibility::No
+            },
+            eligible_at_3: if eligibility.contains(&3) {
+                Eligibility::Yes
+            } else {
+                Eligibility::No
+            },
+            eligible_at_4: if eligibility.contains(&4) {
+                Eligibility::Yes
+            } else {
+                Eligibility::No
+            },
+        };
 
-    // Add all cards across all player counts (2, 3, 4)
-    for players in 2..=4 {
-        builder = add_cards_inner(
-            builder,
-            crate::cards::verified_scoring_cards(players),
-            &mut seen,
-        )?;
-        builder = add_cards_inner(
-            builder,
-            crate::cards::verified_minor_worker_cards(players),
-            &mut seen,
-        )?;
-        builder = add_cards_inner(
-            builder,
-            crate::cards::verified_worker_bonus_cards(players),
-            &mut seen,
-        )?;
-        builder = add_cards_inner(
-            builder,
-            crate::cards::verified_simple_occupations(players),
-            &mut seen,
-        )?;
-        builder = add_cards_inner(
-            builder,
-            crate::cards::verified_multiplayer_passive_cards(players),
-            &mut seen,
+        builder = builder.add_card(
+            external_id,
+            merged_card.kind,
+            merged_card.cost,
+            merged_card.points,
+            merged_card.effects,
+            merged_card.use_limit,
+            merged_card.post_play,
+            review,
         )?;
     }
-    builder = add_cards_inner(
-        builder,
-        crate::cards::verified_immediate_resource_cards(),
-        &mut seen,
-    )?;
-    builder = add_cards_inner(
-        builder,
-        crate::cards::verified_round_and_harvest_cards(),
-        &mut seen,
-    )?;
-    builder = add_cards_inner(builder, crate::cards::verified_passive_cards(), &mut seen)?;
-    builder = add_cards_inner(
-        builder,
-        crate::cards::verified_extra_simple_cards(),
-        &mut seen,
-    )?;
-    // C-deck band 070-120 typed effects (kept out of the A/B two-player
-    // preset; see verified_band_c_cards).
-    builder = add_cards_inner(builder, crate::cards::verified_band_c_cards(), &mut seen)?;
-    // D-deck band 070-120 typed effects (kept out of the A/B two-player
-    // preset; see verified_band_d_cards).
-    builder = add_cards_inner(builder, crate::cards::verified_band_d_cards(), &mut seen)?;
-    // E-deck band 070-120 typed effects (kept out of the A/B two-player
-    // preset; see verified_band_e_cards).
-    builder = add_cards_inner(builder, crate::cards::verified_band_e_cards(), &mut seen)?;
-    // A-deck band 070-120 typed effects (kept out of the A/B two-player
-    // preset; see verified_band_a_cards).
-    builder = add_cards_inner(builder, crate::cards::verified_band_a_cards(), &mut seen)?;
-    // B-deck band cards with typed effects (kept out of the A/B two-player
-    // preset; see verified_band_b_cards).
-    builder = add_cards_inner(builder, crate::cards::verified_band_b_cards(), &mut seen)?;
-
     builder.freeze()
+}
+
+/// Merge multiple player-count variants of a card into a single definition.
+/// Returns the merged CardDefinition and the set of eligible player counts.
+fn merge_card_variants(
+    external_id: &str,
+    variants: Vec<(usize, CardDefinition)>,
+) -> (CardDefinition, Vec<usize>) {
+    use crate::cards::{CardEffect, CardRequirement};
+    use crate::model::Space;
+
+    // Group by player count
+    let mut by_players: BTreeMap<usize, CardDefinition> = BTreeMap::new();
+    for (players, card) in variants {
+        by_players.insert(players, card);
+    }
+
+    #[allow(unused_assignments)]
+    let mut eligible_players: Vec<usize> = by_players.keys().copied().collect();
+
+    // Start with the first variant as base
+    let base = by_players
+        .values()
+        .next()
+        .expect("at least one variant")
+        .clone();
+    let mut merged_effects = base.effects.clone();
+
+    // For each player count, compare effects and add missing ones with prerequisites
+    // This handles cases like B121 (extra effect at 3+) and B102 (different effect per player count)
+
+    // Special handling for known cards with player-count-dependent effects
+    match external_id {
+        "B121" => {
+            // B121: 2p has 2 effects (Forest, ReedBank), 3p/4p have 3 effects (+ClayPit)
+            // Use 2p variant as base, add ClayPit effect with MinimumPlayers(3) prerequisite
+            if let Some(card_2p) = by_players.get(&2) {
+                merged_effects = card_2p.effects.clone();
+            }
+            // Add ClayPit effect once (from 3p variant, same as 4p)
+            if let Some(card_3p) = by_players.get(&3) {
+                for effect in &card_3p.effects {
+                    if matches!(effect, CardEffect::AfterWorkerGain { space, .. } if *space == Space::ClayPit)
+                    {
+                        // Add this effect with MinimumPlayers(3) prerequisite
+                        merged_effects.push(CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(3),
+                        });
+                        merged_effects.push(effect.clone());
+                    }
+                }
+            }
+            // Eligible for all player counts
+            eligible_players = vec![2, 3, 4];
+        }
+        "B102" => {
+            // B102: 2p=Clay3, 3p=Reed2, 4p=Sheep2 (per official spec).
+            // cards.rs ships one plain variant per player count; each variant's
+            // effects are guarded here behind paired Minimum/MaximumPlayers
+            // prerequisites, so the merged card projects exactly one series at
+            // any player count. OnPlayGainAnimal (4p sheep) reuses the existing
+            // C083 on-play auto-placement path, so B102 is eligible at 4 too.
+            merged_effects.clear();
+            for (&players, card) in &by_players {
+                let count = players as u8;
+                merged_effects.push(CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(count),
+                });
+                merged_effects.push(CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumPlayers(count),
+                });
+                merged_effects.extend(card.effects.iter().cloned());
+            }
+
+            // Eligible for 2, 3 and 4 players (one implemented variant each)
+            eligible_players = vec![2, 3, 4];
+        }
+        "D035" => {
+            // D035 飼料部屋 (Fodder Chamber): per-player-count livestock
+            // threshold (2p: 7 animals/point, 3p: 5, 4p: 4). Every
+            // player-count variant carries the same cards.rs definition
+            // (all three guarded runs), so one variant suffices; eligibility
+            // covers all supported player counts and the per-player-run
+            // guards project exactly one end-game bonus per game.
+            if let Some(card) = by_players.get(&2) {
+                merged_effects = card.effects.clone();
+            }
+            eligible_players = vec![2, 3, 4];
+        }
+        _ => {
+            // For other cards, check if effects differ by player count
+            // If they do, we'd need more sophisticated merging, but for now
+            // assume the base variant is correct for all player counts
+            // (most cards don't have player-count-dependent effects)
+            // Use the lowest player count variant as base
+            if let Some((&min_players, _)) = by_players.iter().next() {
+                if let Some(base_card) = by_players.get(&min_players) {
+                    merged_effects = base_card.effects.clone();
+                }
+            }
+            // Derive eligibility from prerequisites in the merged effects
+            let mut min_players = 2;
+            let mut max_players = 4;
+            for effect in &merged_effects {
+                if let CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(min),
+                } = effect
+                {
+                    min_players = min_players.max(*min as usize);
+                }
+                if let CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumPlayers(max),
+                } = effect
+                {
+                    max_players = max_players.min(*max as usize);
+                }
+            }
+            eligible_players = (min_players..=max_players).collect();
+        }
+    }
+
+    (
+        CardDefinition {
+            use_limit: base.use_limit,
+            id: base.id,
+            kind: base.kind,
+            cost: base.cost,
+            points: base.points,
+            effects: merged_effects,
+            post_play: base.post_play,
+        },
+        eligible_players,
+    )
 }
 
 #[cfg(test)]
@@ -861,6 +1313,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap()
@@ -885,6 +1338,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap_err();
@@ -902,6 +1356,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review.clone(),
             )
             .unwrap()
@@ -912,6 +1367,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap_err();
@@ -929,6 +1385,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review.clone(),
             )
             .unwrap()
@@ -942,6 +1399,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap()
@@ -962,6 +1420,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review1,
             )
             .unwrap()
@@ -975,6 +1434,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review2,
             )
             .unwrap()
@@ -998,6 +1458,7 @@ mod tests {
                     amount: 1,
                 }],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap()
@@ -1018,7 +1479,15 @@ mod tests {
             eligible_at_3: Eligibility::Yes,
             eligible_at_4: Eligibility::Yes,
         };
-        let review_unverified = CardReview::unverified("A002");
+        // Unverified cards are still eligible in experimental mode; they just
+        // aren't official. Set eligibility to Yes so experimental includes them.
+        let review_unverified = CardReview {
+            card_id: "A002".into(),
+            review_status: ReviewStatus::Unverified,
+            eligible_at_2: Eligibility::Yes,
+            eligible_at_3: Eligibility::No,
+            eligible_at_4: Eligibility::No,
+        };
 
         let registry = CardRegistryBuilder::new()
             .add_card(
@@ -1028,6 +1497,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review_verified,
             )
             .unwrap()
@@ -1038,6 +1508,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review_unverified,
             )
             .unwrap()
@@ -1063,6 +1534,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap()
@@ -1128,6 +1600,7 @@ mod tests {
                 0,
                 vec![],
                 Some(3),
+                PostPlayDestination::PlayedArea,
                 review.clone(),
             )
             .unwrap()
@@ -1138,6 +1611,7 @@ mod tests {
                 0,
                 vec![],
                 None,
+                PostPlayDestination::PlayedArea,
                 review,
             )
             .unwrap()
