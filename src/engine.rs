@@ -4955,8 +4955,7 @@ mod grow_with_minor_regression_tests {
 
         // Both players need rooms > family to use family growth spaces.
         // Player 0 also needs 2 grain fields to play A026 (prerequisite).
-        for pid in 0..2 {
-            let p = &mut game.public.players[pid];
+        for p in game.public.players.iter_mut().take(2) {
             p.farm[1].tile = Tile::Room;
             p.farm[2].tile = Tile::Room;
             p.farm[3].tile = Tile::Room;
