@@ -402,6 +402,67 @@ fn a016_insufficient_resources_cannot_fence() {
 }
 
 #[test]
+fn a016_wood_fallback_when_clay_insufficient() {
+    // Clay insufficient (1) for due (6) but wood sufficient (10): all-or-nothing -> pays 6 wood
+    // Substitution is all-or-nothing per action: clay used only when it covers the whole due.
+    // Here clay=1 < due=6, so wood pays the full due (6).
+    let (set, hands) = full_set_with_a016();
+    let config = Config {
+        players: 2,
+        seed: 0,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .expect("game setup with A016");
+    if game.public.revealed[0] != RoundCard::Fencing {
+        let idx = game
+            .hidden_round_deck
+            .iter()
+            .position(|&x| x == RoundCard::Fencing)
+            .unwrap();
+        game.hidden_round_deck[idx] = game.public.revealed[0];
+        game.public.revealed[0] = RoundCard::Fencing;
+    }
+    game.public.players[0].supply.clay = 1; // only 1 clay (< due=6)
+    game.public.players[0].supply.wood = 10; // plenty of wood
+
+    // Seat 0 plays A016
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A016".to_string(),
+        },
+    })
+    .expect("play A016");
+    assert_eq!(game.public.players[0].supply.clay, 2, "on_play +1 clay");
+    assert!(game.public.players[0].fence_material_substitution);
+
+    // Seat 1 passes
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .expect("seat 1 acts");
+
+    // Seat 0 fences 6 segments - clay insufficient for due (1 < 6), so wood pays 6
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![13, 14]],
+        },
+    })
+    .expect("build 6-segment fence");
+    let p = &game.public.players[0];
+    assert_eq!(
+        p.supply.clay, 2,
+        "clay unchanged (all-or-nothing: clay < due)"
+    );
+    assert_eq!(p.supply.wood, 4, "6 wood spent (was 10, now 4)");
+    assert_eq!(p.fences.len(), 6);
+}
+
+#[test]
 fn a016_save_load_replay_preserves_substitution() {
     let (set, hands) = full_set_with_a016();
     // Seed 2 naturally has Fencing in round 1 and a minor play space available
