@@ -561,6 +561,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "First time after playing that the owner has 5 wild boars: 3 points, once.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A153-normal", {"wild_boar": 4}, {"acquire_wild_boar": 1},
                  {"points_delta": 3}),
@@ -1156,6 +1157,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
+        "implementation_status": "in_progress",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),

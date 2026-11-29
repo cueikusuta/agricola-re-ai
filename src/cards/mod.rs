@@ -1050,7 +1050,10 @@ pub enum CardRequirement {
     /// fewer than 7 sheep — the spec's `animal_count_less` predicate).
     /// Appended as the final variant so existing variants' serialized
     /// representation is unaffected.
-    AnimalCountLess { animal: Animal, number: u32 },
+    AnimalCountLess {
+        animal: Animal,
+        number: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
