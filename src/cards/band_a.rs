@@ -135,6 +135,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A153 豚持ち (Pig Owner): after any animal acquisition, if the owner
+        // has at least 5 wild boars, +3 bonus points. Once per game.
+        // Spec eligibility (data/bga-card-specs/A153.json) is 4 players only;
+        // encoded as `MinimumPlayers(4)`, the same pattern A155/A143 use.
+        CardDefinition {
+            use_limit: None,
+            id: "A153".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnimalAcquisitionBonusPoints {
+                    animal: Animal::Boar,
+                    threshold: 5,
+                    points: 3,
+                    food: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A008 食材かご (Food Basket): cost 1 reed; prerequisites 2 occupations and
         // 2 improvements in front; on play gain 1 grain and 1 vegetable.
         CardDefinition {

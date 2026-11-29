@@ -712,6 +712,27 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A153 豚持ち (Pig Owner) / B154 羊持ち (Sheep Keeper): after any animal
+    /// acquisition applied through `place_animals`, if the card owner has at
+    /// least `threshold` of `animal`, award `points` bonus points (and `food`
+    /// food when non-zero) to the owner. Re-evaluated on every acquisition
+    /// scan; awarded once per game per card (tracked on
+    /// `Player::animal_acquisition_bonus_fired`).
+    ///
+    /// Fire routes: market/accumulation spaces (`engine::execute_work`),
+    /// card-granted placement (`engine::place_animals` via on-play and the
+    /// pending-resolution path), and breeding births (`harvest::harvest`).
+    /// Each calls `card_events::award_animal_acquisition_bonuses` directly
+    /// after placement — no new event site, no serialization change.
+    ///
+    /// Serialization compatibility: appended as the final variant so that
+    /// existing variants' serialized representation is unaffected.
+    AfterAnimalAcquisitionBonusPoints {
+        animal: Animal,
+        threshold: u32,
+        points: i32,
+        food: u32,
+    },
 }
 
 /// One printed option of a harvest-feeding owner-chosen exchange.
@@ -868,6 +889,9 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
+            CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
+                "after_animal_acquisition_bonus_points"
+            }
         }
     }
 }
@@ -1021,6 +1045,15 @@ pub enum CardRequirement {
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
     MinimumFences(u8),
+    /// Strict upper bound on a species count ("fewer than N"), the mirror of
+    /// [`CardRequirement::MinimumAnimals`] (B154 羊持ち: playable only with
+    /// fewer than 7 sheep — the spec's `animal_count_less` predicate).
+    /// Appended as the final variant so existing variants' serialized
+    /// representation is unaffected.
+    AnimalCountLess {
+        animal: Animal,
+        number: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1198,7 +1231,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
-                        | CardEffect::Passive { .. } => 1,
+                        | CardEffect::Passive { .. }
+                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -1843,6 +1877,9 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
                     })
                     .count()
                     >= usize::from(*number)
+            }
+            CardRequirement::AnimalCountLess { animal, number } => {
+                player.animal_count(*animal) < *number
             }
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
