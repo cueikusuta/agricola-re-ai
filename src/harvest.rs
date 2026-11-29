@@ -207,6 +207,10 @@ impl Game {
                     &mut self.delayed_well,
                     self.public.round,
                     &self.public.used,
+                    // Current public accumulations, read-only: A104 木材収穫者
+                    // counts the wood accumulation spaces at the field phase.
+                    // The map is not consumed or mutated here.
+                    &self.public.accumulations,
                     &mut self.event_budget,
                     &mut self.public.card_uses,
                     &self.card_use_limits,

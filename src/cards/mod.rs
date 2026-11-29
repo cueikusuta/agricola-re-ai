@@ -1036,6 +1036,22 @@ pub enum HarvestFieldRule {
     /// that yield this phase count. A field with no crop (fallow/empty) is
     /// not harvested and never counts, even when it touches a room.
     FieldsAdjacentToHouse,
+    /// A104 木材収穫者 (Wood Harvester): one multiplier step per wood
+    /// accumulation space — a space whose [`Space::accumulation()`] is
+    /// [`Good::Wood`] (Forest/Copse/Grove on the current board) — holding
+    /// EXACTLY 2 wood at the field phase. The counts come from the public
+    /// accumulation map threaded read-only into the harvest dispatcher
+    /// (`DispatchContext::accumulations`); nothing is consumed. Spaces
+    /// holding 0/1 wood pay nothing, and non-wood spaces are never counted.
+    WoodAccumExactlyTwo,
+    /// A104 木材収穫者 (Wood Harvester): same space set as
+    /// [`HarvestFieldRule::WoodAccumExactlyTwo`], but one multiplier step
+    /// per wood accumulation space holding 3 or more wood (the card pays
+    /// food for large piles, hence a second variant instead of a
+    /// parameter — the A106 two-variant pattern). Appended as the final
+    /// variants so existing variants' serialized representation is
+    /// unaffected.
+    WoodAccumThreeOrMore,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2727,6 +2743,30 @@ fn grain_fields_growing(player: &Player) -> u32 {
         .count() as u32
 }
 
+/// A104 木材収穫者 (Wood Harvester): counts over the PUBLIC accumulation
+/// map — per wood accumulation space (a space whose
+/// [`Space::accumulation()`] is [`Good::Wood`]; Forest/Copse/Grove on the
+/// current board) returns `(spaces holding exactly 2 wood, spaces holding
+/// 3+ wood)`. The map is read read-only; nothing is consumed or mutated.
+/// Non-wood accumulation spaces (clay/reed/food/stone) never count.
+pub fn wood_accumulation_space_counts(
+    accumulations: &std::collections::BTreeMap<Space, u32>,
+) -> (u32, u32) {
+    let mut exactly_two = 0;
+    let mut three_or_more = 0;
+    for (space, amount) in accumulations {
+        if !matches!(space.accumulation(), Some((Good::Wood, _))) {
+            continue;
+        }
+        match *amount {
+            2 => exactly_two += 1,
+            3.. => three_or_more += 1,
+            _ => {}
+        }
+    }
+    (exactly_two, three_or_more)
+}
+
 /// Called before taking crops from fields; livestock and field layouts still
 /// represent the state at the start of the field phase.
 pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), String> {
@@ -2823,6 +2863,14 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         })
                         .count()
                         as u32,
+                    // A104 木材収穫者: the wood-accumulation counts need the
+                    // PUBLIC accumulation map, which only the dispatcher path
+                    // threads (`DispatchContext::accumulations`). This legacy
+                    // test helper has no accumulation context, so it must not
+                    // guess one — it grants nothing here. A104 coverage goes
+                    // through `dispatch_harvest_field` (production path).
+                    HarvestFieldRule::WoodAccumExactlyTwo
+                    | HarvestFieldRule::WoodAccumThreeOrMore => 0,
                 };
                 safe_gain(
                     player,
