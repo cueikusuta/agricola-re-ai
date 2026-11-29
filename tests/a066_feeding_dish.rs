@@ -48,10 +48,12 @@ fn dispatch(
     let mut well = BTreeMap::new();
     let mut budget = 100;
     let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
     let used = BTreeSet::new();
     let accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
     dispatch_after_worker(
         set,
         actor,
@@ -62,10 +64,13 @@ fn dispatch(
         &mut market,
         &mut well,
         1,
+        actor,
         &used,
         &accumulations,
+        &animal_accumulations,
         &mut budget,
         &mut uses,
+        &mut uses_game,
         &limits,
         &mut pending,
         false,
