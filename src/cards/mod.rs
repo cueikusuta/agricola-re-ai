@@ -746,6 +746,20 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
+    /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
+    /// rounds (including the current round) exactly equals `remaining_rounds`,
+    /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
+    /// is expressed as four effects of this variant, and only the one row whose
+    /// remaining-rounds count matches the owner exactly resolves. A dedicated
+    /// variant (instead of widening `OnPlayGainIfHouse`) keeps the serialized
+    /// shape of existing variants byte-identical for saves and content hashes.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    OnPlayGainIfRemainingRounds {
+        remaining_rounds: u8,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// One printed option of a harvest-feeding owner-chosen exchange.
@@ -907,6 +921,7 @@ impl CardEffect {
             }
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
         }
     }
 }
@@ -1153,6 +1168,12 @@ pub enum ScoreBonusRule {
     /// contains at least one room, computed from the final farm state. Several
     /// rooms standing in the same column still score that column only once.
     ColumnsWithRoom,
+    /// A135 家畜官 (Animal Reeve): at end scoring, if the owner has at least
+    /// 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
+    /// of each, gain 3 points; at least 4 of each, gain 5 points. Only the
+    /// lowest reached threshold scores (not cumulative). Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    AllAnimalThresholds,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -1301,7 +1322,8 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
-                        | CardEffect::OnPlayGainIfRoomCount { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRoomCount { amount, .. }
+                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -2485,6 +2507,22 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                                 .any(|cell| matches!(cell.tile, Tile::Room))
                         })
                         .count() as i32
+                }
+                ScoreBonusRule::AllAnimalThresholds => {
+                    // A135 家畜官 (Animal Reeve): at scoring, if the owner has at least
+                    // 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
+                    // of each, gain 3 points; at least 4 of each, gain 5 points. Only the
+                    // lowest reached threshold scores (not cumulative).
+                    let sheep = player.animal_count(Animal::Sheep);
+                    let boar = player.animal_count(Animal::Boar);
+                    let cattle = player.animal_count(Animal::Cattle);
+                    let min_count = sheep.min(boar).min(cattle);
+                    match min_count {
+                        0..=1 => 0,
+                        2 => 1,
+                        3 => 3,
+                        _ => 5,
+                    }
                 }
             },
             _ => 0,
