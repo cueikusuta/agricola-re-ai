@@ -682,6 +682,22 @@ impl Game {
                 list.push(target);
             }
         }
+        // B151 小百姓: every USED space except the Meeting Place is enterable
+        // while the owner lives in a 2-room wooden house — add them back so
+        // the AI candidates see them (the apply gate accepts them through
+        // `passive_shared_space_allowed`).
+        let little_peasant_open = self.little_peasant_active(self.public.active_player);
+        if little_peasant_open {
+            for s in self.space_pool() {
+                if s != Space::MeetingPlace
+                    && self.public.used.contains(&s)
+                    && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                    && !list.contains(&s)
+                {
+                    list.push(s);
+                }
+            }
+        }
         list.retain(|&s| {
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -689,7 +705,12 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            if (self.public.used.contains(&s) && !bassinet_allows && !sleeping_corner_allows)
+            // B151 小百姓: any used space except the Meeting Place.
+            let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            if (self.public.used.contains(&s)
+                && !bassinet_allows
+                && !sleeping_corner_allows
+                && !little_peasant_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -866,6 +887,15 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
+        // Place counts as unoccupied for the owner while they live in a
+        // 2-room wooden house — no exactly-one-occupant condition (unlike
+        // A025/A026 below). The additional-space mutual-exclusion rule stays
+        // engine-level data and is enforced separately by every caller, so
+        // it is not part of this gate.
+        if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
         let me = &self.public.players[player];
         let occupied = self
             .public
@@ -892,6 +922,64 @@ impl Game {
             && !me.bassinet_first_occupied_used
             && space.accumulation_for(self.config.players).is_none()
             && Some(space) == self.bassinet_first_shared_space(player)
+    }
+
+    /// B151 小百姓 (Little Peasant): true when `player` owns the card and
+    /// lives in a 2-room wooden house — the live condition of the printed
+    /// occupancy rule. The Meeting Place exception is checked by the callers.
+    fn little_peasant_active(&self, player: usize) -> bool {
+        let me = &self.public.players[player];
+        me.house == House::Wood
+            && me.rooms() == 2
+            && self.player_has_passive(
+                player,
+                crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace,
+            )
+    }
+
+    /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
+    /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
+    /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
+    /// after `engine::sow` succeeded with at least one planting.
+    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
+        crate::card_events::dispatch_after_sow(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
+    /// for every player (`card_events::dispatch_work_phase_end`). Called by
+    /// `next_worker_or_round` once the round's quota is filled, before the
+    /// harvest begins.
+    fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_work_phase_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
     }
 
     /// One-shot transactional apply that CANNOT represent a card-effect
@@ -1890,6 +1978,13 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
+        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
+        // player placed their quota — and the printed trigger resolves
+        // BEFORE the harvest starts. `public.used` still holds this round's
+        // occupied spaces for B160's all-spaces-occupied condition.
+        if self.card_set.enabled() {
+            self.dispatch_work_phase_end()?;
+        }
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
@@ -2321,15 +2416,26 @@ impl Game {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_bread(p, *bake)?;
+                    // B054 肥料運搬車: the after-sow trigger fires once the
+                    // sow resolved (official timing: after each Sow). An
+                    // action that only baked never sowed and never fires it.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 Detail::SowDetailed { plantings, baking } => {
                     if plantings.is_empty() && baking.is_empty() {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_allocated(p, baking)?;
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 _ => return Err("sow/bake details required".into()),
             },
@@ -2345,7 +2451,13 @@ impl Game {
                     if let Some(i) = cell {
                         plow(p, *i)?
                     };
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    // Cultivation's plow half is not a sow; the trigger needs
+                    // at least one planting.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 } else {
                     return Err("cultivation details required".into());
                 }

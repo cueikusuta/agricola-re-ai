@@ -747,6 +747,41 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B054 肥料運搬車 (Tumbrel): after each unconditional Sow resolved through
+    /// the engine's sow sites (`engine::sow`), the owner gains `amount` of
+    /// `good` per stable standing on their farm (printed: 1 food per stable).
+    /// Zero stables grant nothing. Fired from the after-sow dispatcher
+    /// (`EventKind::AfterSow`) for the player who performed the Sow.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterSowGainPerStable {
+        good: Good,
+        amount: u32,
+    },
+    /// B117 情報屋 (Informant): at the end of each work phase, if the owner
+    /// holds strictly more `good` than `than` in supply (printed: more stone
+    /// than clay), gain `amount` of `gain` (printed: 1 wood). Fired from the
+    /// end-of-work-phase dispatcher (`EventKind::WorkPhaseEnd`) for every
+    /// player. Equal counts do not fire (the printed condition is strict).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterWorkPhaseGainIfResourceGreaterThan {
+        good: Good,
+        than: Good,
+        gain: Good,
+        amount: u32,
+    },
+    /// B160 飲み屋の亭主 (Pub Owner): at the end of each work phase, if every
+    /// space in `spaces` is occupied (printed: Forest / Clay Pit / Reed Field
+    /// all used), gain `amount` of `good` (printed: 1 grain). Fired from the
+    /// end-of-work-phase dispatcher (`EventKind::WorkPhaseEnd`) for every
+    /// player. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    EndOfWorkPhaseGainIfSpacesOccupied {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// One printed option of a harvest-feeding owner-chosen exchange.
@@ -907,6 +942,14 @@ impl CardEffect {
                 "after_animal_acquisition_bonus_points"
             }
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            // B-band ch01 remaining effects (B054/B117/B160)
+            CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
+            CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => {
+                "after_work_phase_gain_if_resource_greater_than"
+            }
+            CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                "end_of_work_phase_gain_if_spaces_occupied"
+            }
         }
     }
 }
@@ -999,6 +1042,15 @@ pub enum PassiveRule {
     /// wooden house to a stone house at the normal stone renovation cost,
     /// skipping the clay house stage.
     ConservatorWoodToStone,
+    /// B151 小百姓 (Little Peasant): while the owner lives in a 2-room wooden
+    /// house, every action space EXCEPT the Meeting Place counts as
+    /// unoccupied for them, so they may place a worker on a space another
+    /// player already used this round. A continuous rule (no gain), so it
+    /// carries no player-state field: the engine's availability gates read
+    /// it live from the owner's played card definitions
+    /// (`engine::passive_shared_space_allowed`). Appended at the enum tail
+    /// so existing serde variants and saved-game bytes are unchanged.
+    IgnoreOccupationExceptMeetingPlace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1337,6 +1389,11 @@ impl CardSet {
                             amount,
                             ..
                         } => *amount,
+                        // B054/B117/B160: fixed printed amounts (1) on the
+                        // chapter-1 remaining-effect variants.
+                        CardEffect::AfterSowGainPerStable { amount, .. }
+                        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
@@ -2212,6 +2269,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // D081 屋根梯子: each renovation pays `n` less reed. The engine's
                 // renovation gate and payment consult the accumulated field.
                 PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
+                // B151 小百姓: the space-occupancy rule is continuous state
+                // read live by the engine's availability gates
+                // (`engine::passive_shared_space_allowed`), so the play-time
+                // projection has nothing to accumulate.
+                PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }

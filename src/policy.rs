@@ -857,15 +857,37 @@ fn card_priority(
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
-                                                                // ongoing value as a built one (~2 wood saved +
-                                                                // 2-animal capacity); E001's 3-stable "up to"
-                                                                // counts each site.
-                                                                CardEffect::OnPlayBuildStable { amount, .. } => {
-                                                                    card_good_value(crate::model::Good::Wood)
-                                                                        * i64::from(*amount)
-                                                                        * 2
-                                                                }
-                                                            };
+                                                                                                // ongoing value as a built one (~2 wood saved +
+                                                                                                // 2-animal capacity); E001's 3-stable "up to"
+                                                                                                // counts each site.
+                                                                                                CardEffect::OnPlayBuildStable { amount, .. } => {
+                                                                                                    card_good_value(crate::model::Good::Wood)
+                                                                                                        * i64::from(*amount)
+                                                                                                        * 2
+                                                                                                }
+                                                                                                // B-band ch01 remaining effects (B054/B117/B160)
+                                                                                                // B054 肥料運搬車: one food per stable after each Sow;
+                                                                                                // the heuristic cannot count sow actions, so value
+                                                                                                // one gain per remaining round at a conditional
+                                                                                                // half-weight like the sibling conditional arms.
+                                                                                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                                                }
+                                                                                                // B117 情報屋 / B160 飲み屋の亭主: conditional
+                                                                                                // end-of-work-phase gains; value one grant per
+                                                                                                // remaining round at the same conditional
+                                                                                                // half-weight as the E111 conditional arm.
+                                                                                                CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                                                                                                    gain,
+                                                                                                    amount,
+                                                                                                    ..
+                                                                                                }
+                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                    good: gain,
+                                                                                                    amount,
+                                                                                                    ..
+                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                            };
     }
     Some(value)
 }

@@ -11,13 +11,14 @@ use crate::model::{Animal, Good, Space};
 ///
 /// Chapter 1 (restack session 2026-11-23: `on_play` simple gains) adds cards
 /// whose printed on-play effect is a single constant `gain_resource` step,
-/// modelled with the existing `CardEffect::OnPlayGain` variant. Each of those
-/// cards prints further effects on OTHER triggers; only the on-play half is
-/// wired here, so their spec `implementation_status` stays `in_progress` and
-/// the remaining halves belong to their own trigger chapters (recorded per
-/// card below). Because every built-in review entry is fail-closed
-/// `unverified`, no pool gate admits these cards until official eligibility
-/// is recorded, and the experimental pool only ever grants the on-play half.
+/// modelled with the existing `CardEffect::OnPlayGain` variant. The ch01
+/// remaining-effect follow-up (PR t_1b68f6a4) wires their other triggers:
+/// B054's after_sow per-stable gain, B117's after_work_phase conditional gain,
+/// B151's passive occupancy rule and B160's end_of_work_phase gain now ride
+/// dedicated new variants/EventKinds appended at the enum tails. Because
+/// every built-in review entry is fail-closed `unverified`, no pool gate
+/// admits these cards until official eligibility is recorded; the
+/// experimental pool only ever grants the wired effects.
 pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -338,19 +339,28 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B054 肥料運搬車 (Tumbrel): cost 1 wood; on play gain 2 food.
-        // Eligibility 2/3/4 = yes. Still prints an after_sow "1 food per
-        // stable" step (follow-up; the harvest/sow chapter owns that trigger).
+        // B054 肥料運搬車 (Tumbrel): cost 1 wood; on play gain 2 food; after
+        // each unconditional Sow gain 1 food per stable standing on the
+        // owner's farm (agricola.cloudfree.jp ?p=3203, spec B054.json).
+        // Eligibility 2/3/4 = yes. The after-sow half is the
+        // `AfterSowGainPerStable` variant fired from the engine's sow sites
+        // (`EventKind::AfterSow`); zero stables grant nothing.
         CardDefinition {
             use_limit: None,
             id: "B054".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 2,
-            }],
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterSowGainPerStable {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B071 収穫小屋 (Harvest House): minor improvement, cost wood 1 +
@@ -385,28 +395,41 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B117 情報屋 (Informant): occupation, no cost; on play gain 1 wood.
-        // Eligibility 2/3/4 = yes (85-126 rule). Still prints an
-        // after_work_phase "more stone than clay => 1 wood" step (follow-up;
-        // the round/work-phase chapter owns that trigger).
+        // B117 情報屋 (Informant): occupation, no cost; on play gain 1 wood;
+        // at the end of each work phase, if the owner holds strictly more
+        // stone than clay, gain 1 wood (agricola.cloudfree.jp ?p=3140, spec
+        // B117.json). Eligibility 2/3/4 = yes (85-126 rule). The work-phase
+        // half is the `AfterWorkPhaseGainIfResourceGreaterThan` variant fired
+        // from `EventKind::WorkPhaseEnd`; equal counts do not fire.
         CardDefinition {
             use_limit: None,
             id: "B117".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Wood,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                    good: Good::Stone,
+                    than: Good::Clay,
+                    gain: Good::Wood,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B151 小百姓 (Little Peasant): occupation, no cost; on play gain
-        // 1 stone. 4 players only (148-168 rule), so the effect is guarded by
-        // MinimumPlayers(4) and projects only at 4 players. Still prints the
-        // passive "all spaces except Meeting Place count as unoccupied while
-        // living in a 2-room wooden house" rule (follow-up; the passive
-        // chapter owns that trigger).
+        // 1 stone; while the owner lives in a 2-room wooden house every
+        // action space except the Meeting Place counts as unoccupied for
+        // them (agricola.cloudfree.jp ?p=3106, spec B151.json).
+        // 4 players only (148-168 rule), so the effects are guarded by
+        // MinimumPlayers(4) and project only at 4 players. The passive half
+        // is the `PassiveRule::IgnoreOccupationExceptMeetingPlace` rule, read
+        // live by the engine's availability gates (`engine.rs`); the engine
+        // keeps the additional-space mutual-exclusion rule outside it.
         CardDefinition {
             use_limit: None,
             id: "B151".to_owned(),
@@ -421,14 +444,19 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     good: Good::Stone,
                     amount: 1,
                 },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B160 飲み屋の亭主 (Pub Owner): occupation, no cost; on play gain
-        // 1 grain. 4 players only (148-168 rule) -> MinimumPlayers(4) guard.
-        // Still prints the end_of_work_phase "Forest/Clay Pit/Reed Field all
-        // occupied => 1 grain" step (follow-up; the round_end/work-phase
-        // chapter owns that trigger).
+        // 1 grain; at the end of each work phase, if Forest / Clay Pit /
+        // Reed Field are all occupied, gain 1 grain
+        // (agricola.cloudfree.jp ?p=3097, spec B160.json).
+        // 4 players only (148-168 rule) -> MinimumPlayers(4) guard. The
+        // work-phase half is the `EndOfWorkPhaseGainIfSpacesOccupied`
+        // variant fired from `EventKind::WorkPhaseEnd`.
         CardDefinition {
             use_limit: None,
             id: "B160".to_owned(),
@@ -440,6 +468,11 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                    spaces: vec![Space::Forest, Space::ClayPit, Space::ReedBank],
                     good: Good::Grain,
                     amount: 1,
                 },
