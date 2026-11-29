@@ -339,19 +339,22 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
-                // B-deck on-play chapter 1
-                | crate::cards::CardEffect::OnPlayBuildPasture { .. }
-                | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
-                | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
-                | crate::cards::CardEffect::OnPlayExchangeGain { .. }
-                | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
-                | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
-                | crate::cards::CardEffect::OnPlayChoiceGain { .. }
-                | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
-                | crate::cards::CardEffect::PostPlayPassLeft => {
-                    EventKind::CardPlayed
-                }
-                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
+                                // B-deck on-play chapter 1
+                                | crate::cards::CardEffect::OnPlayBuildPasture { .. }
+                                | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
+                                | crate::cards::CardEffect::OnPlayExchangeGain { .. }
+                                | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
+                                | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::PostPlayPassLeft => {
+                                    EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
+                                    EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
@@ -580,13 +583,14 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                        | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
-                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
-                        | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
-                        | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
-                        | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
-                            *amount
-                        }
+                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                                                | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
+                                                | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
+                                                    *amount
+                                                }
                         crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

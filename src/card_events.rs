@@ -55,6 +55,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
         // phase. Its placement plan is derived and applied via place_animals
         // (the play executor cannot represent a play-time pause).
@@ -665,6 +666,11 @@ fn resolve_phase_scan(
                     good,
                     amount,
                 } => handle_on_play_gain_per_count(ctx, player, count_kind, good, *amount)?,
+                CardEffect::OnPlayGainIfHarvestsEqualOccupations { good, amount } => {
+                    handle_on_play_gain_if_harvests_equal_occupations(
+                        ctx, player, good, *amount, round_now,
+                    )?
+                }
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
                     handle_on_play_gain_animal(ctx, animal, *amount)?
                 }
@@ -1408,6 +1414,9 @@ fn effect_condition_holds(
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
+        // B071 収穫小屋 fires only from dispatch_play's dedicated handler
+        // (needs round and card set), never from the generic phase scan.
+        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -1706,6 +1715,11 @@ pub fn execute_chosen_triggers(
                 good,
                 amount,
             } => handle_on_play_gain_per_count(ctx, player, count_kind, good, *amount)?,
+            CardEffect::OnPlayGainIfHarvestsEqualOccupations { good, amount } => {
+                handle_on_play_gain_if_harvests_equal_occupations(
+                    ctx, player, good, *amount, round_now,
+                )?
+            }
             CardEffect::OnPlayGainAnimal { animal, amount } => {
                 handle_on_play_gain_animal(ctx, animal, *amount)?
             }
@@ -2400,6 +2414,34 @@ fn handle_on_play_gain_if_room_count(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B071 収穫小屋 (Harvest House): on play, when the number of completed
+/// harvests equals the number of occupations the owner has played, gain
+/// `amount` of `good`. The completed-harvest count is derived from
+/// `HARVEST_ROUNDS` strictly before the current round (rounds 4 and 7, so
+/// at round 5 completed=1, at round 8 completed=2, at round 12 completed=2
+/// since 14 is not strictly before 12). The occupation count excludes this
+/// minor improvement itself.
+fn handle_on_play_gain_if_harvests_equal_occupations(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+    round: u8,
+) -> Result<EffectResult, String> {
+    let completed = crate::cards::completed_harvest_count(round);
+    let occupations = crate::cards::occupation_count(ctx.card_set, ctx.player) as u32;
+    if completed == occupations {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
     Ok(EffectResult::Resolved)
 }
 
