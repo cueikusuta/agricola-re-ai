@@ -125,7 +125,8 @@
     "test_case_ids": [
       "C097-both-seeds-any-player",
       "C097-one-space-only",
-      "C097-own-both-spaces"
+      "C097-own-both-spaces",
+      "C097-decline-free-occupation"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",

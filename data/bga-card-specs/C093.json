@@ -95,7 +95,8 @@
     "test_case_ids": [
       "C093-forest-stone-then-person",
       "C093-clay-pit-stone-then-person",
-      "C093-decline-stone-no-person"
+      "C093-decline-stone-no-person",
+      "C093-no-unplaced-person"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",

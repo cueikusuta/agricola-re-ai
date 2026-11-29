@@ -118,7 +118,8 @@
     "test_case_ids": [
       "C096-major-or-minor-repeat",
       "C096-minor-repeat",
-      "C096-not-triggered"
+      "C096-not-triggered",
+      "C096-decline-repeat"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",

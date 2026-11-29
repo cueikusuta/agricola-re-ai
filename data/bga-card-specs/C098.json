@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2991",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-11-30",
         "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
@@ -93,7 +93,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "In the field phase of each harvest, the owner may use this card to hand over exactly 1 wood and 1 food for 1 bonus point. The trigger fires once per harvest field phase, so at most one exchange per harvest; both sources price it at exactly wood 1 plus food 1."
+      "notes": "In the field phase of each harvest, the owner may use this card to hand over exactly 1 wood and 1 food for 1 bonus point. The field phase of a harvest happens once per harvest, so the exchange can happen at most once per harvest; one exchange always costs exactly 1 wood plus 1 food and yields exactly 1 point."
     }
   ],
   "post_play": {
@@ -105,11 +105,12 @@
     "test_case_ids": [
       "C098-on-play-wood",
       "C098-field-phase-exchange",
-      "C098-decline-exchange"
+      "C098-decline-exchange",
+      "C098-insufficient-goods"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: on play the owner immediately gains 1 wood, and in each harvest's field phase the owner may trade exactly 1 wood plus 1 food for 1 bonus point through this card. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P1 on-play plus repeated harvest field-phase trigger (TR-SITE, STACK; recorded as already gated by PR #356 G0+G1). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: on play the owner immediately gains 1 wood, and in each harvest's field phase the owner may trade exactly 1 wood plus 1 food for 1 bonus point through this card. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P1 on-play plus repeated harvest field-phase trigger (TR-SITE, STACK; recorded as already gated by PR #356 G0+G1). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification. Re-confirmed after independent review Round 2 (2026-11-30): the field phase of each harvest occurs once, so at most one exchange per harvest, each exchanging exactly 1 wood plus 1 food for exactly 1 point."
   }
 }

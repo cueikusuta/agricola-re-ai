@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3000",
         "language": "ja",
-        "checked_on": "2026-11-22",
+        "checked_on": "2026-11-30",
         "page_version": null,
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
@@ -52,23 +52,25 @@
             "amount": 1,
             "wood_cost": 1
           },
-          "notes": "On play, build exactly 1 stable for 1 wood"
+          "notes": "Build 1 stable for 1 wood (optional on play)"
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Must pay 1 wood to build 1 stable immediately when this card is played"
+      "notes": "On play, the owner may build exactly 1 stable for 1 wood (may is permissive on the card page: nothing forces the build)."
     },
     {
       "trigger": "passive",
       "conditions": [
         {
           "predicate": "stable_count",
-          "params": { "min": 1 },
+          "params": {
+            "min": 1
+          },
           "negate": false
         }
       ],
@@ -108,8 +110,8 @@
       "C089-single-type-limit"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-22",
+    "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "Two effects: (1) on_play build 1 stable for 1 wood, (2) passive - exactly 1 unfenced stable has capacity 3 for a single animal type. Stage 4 per classification (P3: on_play + constant capacity)."
+    "notes": "Two effects: (1) on_play the owner may build exactly 1 stable for 1 wood, (2) passive - exactly 1 unfenced stable has capacity 3 for a single animal type. Stage 4 per classification (P3: on_play + constant capacity). The card page reads 'can build', so the on-play build is optional (optional: true, decision_owner owner) rather than mandatory; recorded after independent review Round 2 (re-checked 2026-11-30)."
   }
 }

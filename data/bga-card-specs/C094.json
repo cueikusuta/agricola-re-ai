@@ -84,7 +84,9 @@
     "test_case_ids": [
       "C094-anytime-build-one-stable",
       "C094-two-stables-cost",
-      "C094-no-person-placed"
+      "C094-no-person-placed",
+      "C094-insufficient-resources",
+      "C094-timing-pending"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
