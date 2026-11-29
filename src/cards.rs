@@ -1544,7 +1544,7 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
         geologist.push(gain(Space::ClayPit, Good::Clay, 1));
     }
     result.push(card("B121", CardKind::Occupation, vec![], 0, geologist));
-    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/clay_pit -> clay 1
+    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/extralessons/clay_pit -> clay 1
     result.push(card(
         "A121",
         CardKind::Occupation,
@@ -1556,6 +1556,7 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
                 amount: 1,
             },
             gain(Space::Lessons, Good::Clay, 1),
+            gain(Space::ExtraLessons, Good::Clay, 1),
             gain(Space::ClayPit, Good::Clay, 1),
         ],
     ));
@@ -1758,6 +1759,18 @@ mod verified_minor_worker_tests {
             ],
         );
         assert_eq!(p.supply.clay, 0); // no on_play, no triggering spaces
+    }
+
+    #[test]
+    fn a121_after_worker_extralessons_grants_clay() {
+        let p = owner(
+            "A121",
+            2,
+            &[Space::ExtraLessons, Space::ExtraLessons, Space::Forest],
+        );
+        // owner() only calls after_worker, not play(), so on_play is not triggered
+        // ExtraLessons should grant clay just like Lessons
+        assert_eq!(p.supply.clay, 2); // extralessons 1 + extralessons 1 = 2
     }
 }
 
