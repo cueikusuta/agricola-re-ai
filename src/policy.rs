@@ -648,7 +648,36 @@ fn card_priority(
                                                                                                                                         .saturating_sub(card_good_value(*pay_good) * i64::from(*pay_amount));
                                                                                                                                     gain_val.max(exchange_val)
                                                                                                                                 }
-                                                                                                                            };
+                                                                                                                                CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+                                                                                                                                    // Conditional on a room build; half-weighted like other conditional gains
+                                                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                                                                                }
+                                                                                                                                CardEffect::AfterRoomConstructionDiscount { good, amount, .. } => {
+                                                                                                                                    // Cost rebate on future rooms; half-weighted
+                                                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                                                                                }
+                                                                                                                                CardEffect::AfterRoomConstructionSpendAndGrant { .. } => 0,
+                                                                                                                                CardEffect::AfterRoomConstructionExchange {
+                                                                                                                                    give,
+                                                                                                                                    give_amount,
+                                                                                                                                    receive,
+                                                                                                                                    receive_amount,
+                                                                                                                                    ..
+                                                                                                                                } => {
+                                                                                                                                    (card_good_value(*receive) * i64::from(*receive_amount))
+                                                                                                                                        .saturating_sub(card_good_value(*give) * i64::from(*give_amount))
+                                                                                                                                }
+                                                                                                                                CardEffect::AfterRoomConstructionMarkers {
+                                                                                                                                    amount_per_round,
+                                                                                                                                    rounds,
+                                                                                                                                    ..
+                                                                                                                                } => {
+                                                                                                                                    card_good_value(Good::Food)
+                                                                                                                                        * i64::from(*amount_per_round)
+                                                                                                                                        * i64::from(*rounds)
+                                                                                                                                }
+                                                                                                                                CardEffect::CollectRoomMarkers { .. } => 0,
+                                                                                                                                };
     }
     Some(value)
 }

@@ -52,6 +52,7 @@ pub struct ChainPosition {
 pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
+    AfterRoomConstruction,
     AfterWorker,
 }
 

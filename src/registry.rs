@@ -144,6 +144,8 @@ pub enum EventKind {
     Harvest,
     /// Clay construction (room/stone upgrade)
     ClayConstruction,
+    /// Room construction (Farm Expansion build)
+    RoomConstruction,
     /// Baking
     Bake,
 }
@@ -156,6 +158,7 @@ impl EventKind {
             EventKind::RoundStart,
             EventKind::Harvest,
             EventKind::ClayConstruction,
+            EventKind::RoomConstruction,
             EventKind::Bake,
         ]
     }
@@ -317,6 +320,15 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::AfterRoomConstructionGain { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionDiscount { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionSpendAndGrant { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionExchange { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionMarkers { .. } => {
+                    EventKind::RoomConstruction
+                }
+                // CollectRoomMarkers fires on RoundStart, not RoomConstruction.
+                crate::cards::CardEffect::CollectRoomMarkers { .. } => EventKind::RoundStart,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
@@ -425,7 +437,15 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
-                        | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionGain { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionDiscount {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterRoomConstructionMarkers {
+                            amount_per_round: amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
@@ -448,6 +468,16 @@ impl CardRegistryBuilder {
                             pay_amount,
                             ..
                         } => (*gain_amount).max(*pay_amount),
+                        crate::cards::CardEffect::AfterRoomConstructionSpendAndGrant {
+                            spend,
+                            ..
+                        } => spend.iter().map(|(_, a)| *a).max().unwrap_or(1),
+                        crate::cards::CardEffect::AfterRoomConstructionExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        crate::cards::CardEffect::CollectRoomMarkers { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -840,6 +870,12 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
     builder = add_cards_inner(
         builder,
         crate::cards::verified_b_onplay_simple_cards(),
+        &mut seen,
+    )?;
+    // after_room_construction cards (A014/A093/A111/A123/D015/E049).
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_after_room_construction_cards(),
         &mut seen,
     )?;
 

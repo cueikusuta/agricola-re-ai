@@ -85,6 +85,70 @@ pub enum CardEffect {
     AfterHarvestBakeGain {
         amount: u32,
     },
+    /// after_room_construction: grant `amount` of `good` once per qualifying
+    /// room-building event. `room_material` restricts which room material
+    /// triggers (None = any). `min_rooms_built` requires that many rooms built
+    /// at once. `any_player` fires when any player builds (the owner still
+    /// gains); those variants are resolved by the all-players scan, not the
+    /// generic per-owner phase scan.
+    AfterRoomConstructionGain {
+        good: Good,
+        amount: u32,
+        room_material: Option<House>,
+        min_rooms_built: u8,
+        any_player: bool,
+    },
+    /// after_room_construction: rebate `amount` of `good` (a cost discount
+    /// paid back after the build) once per qualifying room-building event,
+    /// when the built room's material matches `material` (None = any).
+    /// `min_rooms_built` requires that many rooms built at once. `per_room`
+    /// scales every rebate and extra cost by the rooms built in this event
+    /// (D015) instead of once per event (A014). `also_rebate` adds further
+    /// goods to the rebate and `extra_cost` charges additional goods
+    /// alongside it (D015: +1 wood per clay room); the rebate and the extra
+    /// cost are applied atomically — when the extra cost is unaffordable the
+    /// whole discount is skipped and the standard cost stands.
+    AfterRoomConstructionDiscount {
+        good: Good,
+        amount: u32,
+        also_rebate: Vec<(Good, u32)>,
+        extra_cost: Vec<(Good, u32)>,
+        material: Option<House>,
+        min_rooms_built: u8,
+        per_room: bool,
+    },
+    /// after_room_construction: spend the listed resources, then grant the
+    /// named action (A093: wood + grain -> Family Growth). Optional; resolved
+    /// automatically when both the spend and the grant are legal — when
+    /// either fails nothing happens. `"family_growth"` grants the
+    /// room-requiring Family Growth (mirrors the engine's `grow`).
+    AfterRoomConstructionSpendAndGrant {
+        spend: Vec<(Good, u32)>,
+        action: String,
+    },
+    /// after_room_construction: exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` (A123: 2 clay/stones -> 1 wood).
+    /// Optional; the owner decides. Clay-or-stone choice is resolved
+    /// clay-first for deterministic replay.
+    AfterRoomConstructionExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// after_room_construction: place `amount_per_round` of `good` as a marker
+    /// on each of the next `rounds` rounds (A111). Markers live on the player
+    /// (`Player::room_markers`) and are collected at round start.
+    AfterRoomConstructionMarkers {
+        good: Good,
+        amount_per_round: u32,
+        rounds: u8,
+    },
+    /// round_start: collect all markers due this round placed by
+    /// `AfterRoomConstructionMarkers` (A111's second effect).
+    CollectRoomMarkers {
+        good: Good,
+    },
     /// C111 小動物飼育員 (Small Animal Breeder): at each round start, if the
     /// owner's food stock is at least the current round number, gain `amount`
     /// of `good` (the printed card grants 1 food). The threshold is the round
@@ -252,6 +316,14 @@ impl CardEffect {
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterHarvestBakeGain { .. } => "after_harvest_bake_gain",
+            CardEffect::AfterRoomConstructionGain { .. } => "after_room_construction_gain",
+            CardEffect::AfterRoomConstructionDiscount { .. } => "after_room_construction_discount",
+            CardEffect::AfterRoomConstructionSpendAndGrant { .. } => {
+                "after_room_construction_spend_and_grant"
+            }
+            CardEffect::AfterRoomConstructionExchange { .. } => "after_room_construction_exchange",
+            CardEffect::AfterRoomConstructionMarkers { .. } => "after_room_construction_markers",
+            CardEffect::CollectRoomMarkers { .. } => "collect_room_markers",
             CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                 "start_round_gain_if_food_at_least_round"
             }
@@ -527,9 +599,27 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }
                         | CardEffect::AfterWorkerGainIfUsed { amount, .. }
-                        | CardEffect::AfterClayConstructionGain { amount, .. }
-                        | CardEffect::AfterHarvestBakeGain { amount }
-                        | CardEffect::OnPlayGainPerCount { amount, .. }
+                        | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
+                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                        | crate::cards::CardEffect::AfterRoomConstructionGain { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionDiscount {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterRoomConstructionMarkers {
+                            amount_per_round: amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::AfterRoomConstructionSpendAndGrant {
+                            spend,
+                            ..
+                        } => spend.iter().map(|(_, a)| *a).max().unwrap_or(1),
+                        crate::cards::CardEffect::AfterRoomConstructionExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        crate::cards::CardEffect::CollectRoomMarkers { .. } => 1,
+                        CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. } => *amount,
@@ -1910,6 +2000,150 @@ mod verified_minor_worker_tests {
         );
         assert_eq!(p.supply.clay, 0); // no on_play, no triggering spaces
     }
+}
+
+/** after_room_construction cards (A014, A093, A111, A123, D015, E049).
+ *
+ * These are registered in `build_default_registry` but deliberately NOT part of
+ * `verified_basic_card_set` (which is pinned to 39 definitions for 2 players).
+ * Review status is Unverified; official verification is external.
+ */
+pub fn verified_after_room_construction_cards() -> Vec<CardDefinition> {
+    fn card(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        points: i32,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_string(),
+            kind,
+            cost,
+            points,
+            effects,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+    vec![
+        card(
+            "A014",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            0,
+            vec![
+                // Building at least 2 rooms at once: 2 reed + 2 wood / 3 clay /
+                // 4 stone cheaper (data/bga-card-specs/A014.json, bga_checked).
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Reed,
+                    amount: 2,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: None,
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Wood,
+                    amount: 2,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(House::Wood),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Clay,
+                    amount: 3,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(House::Clay),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Stone,
+                    amount: 4,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(House::Stone),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+            ],
+        ),
+        card(
+            "A093",
+            CardKind::Occupation,
+            vec![],
+            0,
+            vec![CardEffect::AfterRoomConstructionSpendAndGrant {
+                spend: vec![(Good::Wood, 1), (Good::Grain, 1)],
+                action: "family_growth".to_string(),
+            }],
+        ),
+        card(
+            "A111",
+            CardKind::Occupation,
+            vec![],
+            0,
+            vec![
+                CardEffect::AfterRoomConstructionMarkers {
+                    good: Good::Food,
+                    amount_per_round: 1,
+                    rounds: 4,
+                },
+                CardEffect::CollectRoomMarkers { good: Good::Food },
+            ],
+        ),
+        card(
+            "A123",
+            CardKind::Occupation,
+            vec![],
+            0,
+            vec![CardEffect::AfterRoomConstructionExchange {
+                give: Good::Clay,
+                give_amount: 2,
+                receive: Good::Wood,
+                receive_amount: 1,
+            }],
+        ),
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            0,
+            vec![
+                // Each clay (brick) room built: pay brick2 wood1 reed1 instead
+                // of brick5 reed2, i.e. rebate 3 clay + 1 reed and charge
+                // 1 extra wood per room (data/bga-card-specs/D015.json,
+                // bga_checked; brick = clay in this engine's goods).
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Clay,
+                    amount: 3,
+                    also_rebate: vec![(Good::Reed, 1)],
+                    extra_cost: vec![(Good::Wood, 1)],
+                    material: Some(House::Clay),
+                    min_rooms_built: 1,
+                    per_room: true,
+                },
+            ],
+        ),
+        card(
+            "E049",
+            CardKind::MinorImprovement,
+            vec![(Good::Stone, 1)],
+            1,
+            vec![CardEffect::AfterRoomConstructionGain {
+                good: Good::Food,
+                amount: 1,
+                room_material: Some(House::Wood),
+                min_rooms_built: 1,
+                any_player: true,
+            }],
+        ),
+    ]
 }
 
 /** Verified deterministic on-play effects for the 2016 A/B starter cards. */
