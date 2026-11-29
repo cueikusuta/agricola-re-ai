@@ -4365,6 +4365,22 @@ fn handle_harvest_field_gain(
                 )
             })
             .count() as u32,
+        // A104 木材収穫者: the counts come from the PUBLIC accumulation map
+        // threaded read-only into the harvest dispatcher; nothing is
+        // consumed or mutated. A missing map (a dispatch path without
+        // accumulation context) grants nothing rather than guessing.
+        crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
+        | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => {
+            let (exactly_two, three_or_more) = ctx
+                .accumulations
+                .map(crate::cards::wood_accumulation_space_counts)
+                .unwrap_or((0, 0));
+            if *rule == crate::cards::HarvestFieldRule::WoodAccumExactlyTwo {
+                exactly_two
+            } else {
+                three_or_more
+            }
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
@@ -5570,6 +5586,11 @@ pub fn dispatch_harvest_field(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // Public space accumulations (space -> amount) as they stand at the
+    // field phase, threaded read-only for accumulation-count effects (A104
+    // 木材収穫者 counts the wood accumulation spaces). Runtime-only borrow:
+    // the dispatcher never mutates or serializes it.
+    accumulations: &std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -5590,7 +5611,7 @@ pub fn dispatch_harvest_field(
         round,
         start_player: player,
         used_spaces,
-        accumulations: None,
+        accumulations: Some(accumulations),
         animal_accumulations: None,
         event_budget,
         card_uses,
@@ -6227,6 +6248,13 @@ pub mod legacy {
                             })
                             .count()
                             as u32,
+                        // A104 木材収穫者: the dispatcher handler reads the public
+                        // accumulation map; this legacy copy (kept for drift
+                        // comparisons in tests) has no accumulation context and
+                        // must not guess one — it grants nothing for the
+                        // accumulation-count rules.
+                        crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
+                        | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
                     };
                     let gain = multiplier
                         .checked_mul(*amount)
@@ -6797,6 +6825,7 @@ mod tests {
             &mut well,
             8,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -7084,6 +7113,7 @@ mod tests {
                 &mut well,
                 8,
                 &std::collections::BTreeSet::new(),
+                &BTreeMap::new(),
                 &mut c.budget,
                 &mut c.uses,
                 &c.limits,
@@ -8817,6 +8847,7 @@ mod tests {
             &mut well,
             4,
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -8865,6 +8896,7 @@ mod tests {
             &mut well,
             4,
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -8913,6 +8945,7 @@ mod tests {
             &mut well,
             4,
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -9374,6 +9407,7 @@ mod tests {
             &mut well,
             8, // harvest round
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut budget,
             &mut uses,
             &limits,
@@ -9404,6 +9438,7 @@ mod tests {
             &mut well,
             8,
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut budget,
             &mut uses,
             &limits,
@@ -9437,6 +9472,7 @@ mod tests {
             &mut well,
             8,
             &BTreeSet::new(),
+            &BTreeMap::new(),
             &mut budget,
             &mut uses,
             &limits,
@@ -10267,6 +10303,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -10348,6 +10385,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -10393,6 +10431,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -10513,6 +10552,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -10582,6 +10622,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -10619,6 +10660,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -11537,6 +11579,7 @@ mod tests {
             &mut well,
             4,
             &used,
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -11713,6 +11756,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -11750,6 +11794,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -11788,6 +11833,7 @@ mod tests {
             &mut well,
             4,
             &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
             &mut c.budget,
             &mut c.uses,
             &c.limits,

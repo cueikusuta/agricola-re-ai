@@ -42,6 +42,34 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A104 木材収穫者 (Wood Harvester): each harvest field phase, 1 wood
+        // per wood accumulation space (Space::accumulation() is Good::Wood:
+        // Forest/Copse/Grove) holding exactly 2 wood, and 1 food per such
+        // space holding 3 or more. The counts come from the public
+        // accumulation map threaded read-only into the harvest dispatcher;
+        // nothing is consumed. Spec: data/bga-card-specs/A104.json
+        // (wood_accumulation_spaces_with_exactly_2 / ..._at_least_3),
+        // cost/prereq none, 0 points.
+        CardDefinition {
+            use_limit: None,
+            id: "A104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::WoodAccumExactlyTwo,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::WoodAccumThreeOrMore,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A106 液肥散布人 (Slurry Spreader): per field whose last grain is
         // harvested this field phase 2 food, per field whose last vegetable
         // is harvested 1 food.
