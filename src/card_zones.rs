@@ -320,6 +320,42 @@ pub fn hand_to_played(
     Ok(())
 }
 
+/// Single canonical implementation of the hand -> hand transfer.
+///
+/// Used by pass-left effects whose card lands in a neighbour's hand rather
+/// than a played area (e.g. B003's pass branch). Mirrors `hand_to_played`
+/// for the two-hands case; both stay inside this module so ad-hoc Vec
+/// mutations do not reappear outside it (Issue #266: "card movement has a
+/// single source of truth, ad-hoc Vec mutations removed"). Fail-closed: a
+/// missing card is an error, never a silent drop.
+pub fn hand_to_hand(
+    hands: &mut [Vec<String>],
+    from: usize,
+    to: usize,
+    id: &str,
+) -> Result<(), CardZoneError> {
+    if from == to {
+        return Err(CardZoneError::InvalidMove(format!(
+            "source and destination hand are the same (player {from})"
+        )));
+    }
+    if to >= hands.len() || from >= hands.len() {
+        return Err(CardZoneError::InvalidMove(format!(
+            "hand index out of bounds (from {from}, to {to}, {} hands)",
+            hands.len()
+        )));
+    }
+    let Some(pos) = hands[from].iter().position(|x| x == id) else {
+        return Err(CardZoneError::CardNotInZone(
+            id.to_string(),
+            CardZone::Hand { player: from },
+        ));
+    };
+    let card = hands[from].remove(pos);
+    hands[to].push(card);
+    Ok(())
+}
+
 /// Convenience: move a card from a player's hand to their played area.
 /// This is the primary path for `cards::play`.
 pub fn play_from_hand(
@@ -406,6 +442,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
                 CardDefinition {
                     use_limit: None,
@@ -414,6 +451,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
             ],
         };
@@ -464,6 +502,7 @@ mod tests {
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         let err = validate_card_partition(&set, &cards, &players).unwrap_err();
         assert!(err.contains("missing"));
@@ -488,6 +527,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
                 CardDefinition {
                     use_limit: None,
@@ -496,6 +536,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
             ],
         };
@@ -687,6 +728,7 @@ mod tests {
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut cards = CardState {
@@ -721,6 +763,7 @@ mod tests {
                 cost: vec![],
                 points: 0,
                 effects: vec![CardEffect::PostPlayPassLeft],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut cards = CardState {
@@ -776,6 +819,7 @@ mod tests {
                     good: Good::Food,
                     amount: 1,
                 }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut cards = CardState {
@@ -812,6 +856,7 @@ mod tests {
                 cost: vec![],
                 points: 0,
                 effects: vec![CardEffect::PostPlayPassLeft],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut cards = CardState {
