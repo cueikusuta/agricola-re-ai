@@ -788,6 +788,40 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B090 組合の鋤手 (Cooperative Plower) / B091 鋤手助手 (Assistant
+    /// Tiller): after the owner uses one of the listed spaces, plow `fields`
+    /// extra fields (printed: 1). The spec marks both cards `optional: false`,
+    /// so the dispatcher plows immediately at the first legal sites instead
+    /// of pausing. B090 additionally requires `required_space` (Grain Seeds)
+    /// to be occupied this round. Appended at the enum tail so existing
+    /// variants' serialized bytes and content hashes are unchanged.
+    AfterWorkerSpaceExtraPlowFields {
+        /// Spaces whose use adds the extra plow.
+        spaces: Vec<Space>,
+        /// Extra condition: this space must already be occupied this round.
+        required_space: Option<Space>,
+        /// Fields plowed when the condition holds (printed: 1).
+        fields: u32,
+    },
+    /// A091 焼畑農家 (Shifting Cultivator) / B017 森林鋤 (Forest Plow):
+    /// after the owner uses one of `spaces`, they MAY pay `amount` of `cost`
+    /// and, only if they accept, plow `fields` fields. The payment happens at
+    /// resolution, so declining costs nothing. When `return_to_space` is set
+    /// (B017 wood) the paid goods go back onto the public accumulation of the
+    /// triggering space instead of the general supply. Appended at the enum
+    /// tail for save compatibility.
+    AfterWorkerSpacePayPlowFields {
+        /// Spaces whose use offers the paid plow.
+        spaces: Vec<Space>,
+        /// Good paid when the owner accepts.
+        cost: Good,
+        /// Amount of `cost` paid when the owner accepts.
+        amount: u32,
+        /// Fields plowed when the owner accepts (printed: 1).
+        fields: u32,
+        /// Return the payment to the triggering space's accumulation.
+        return_to_space: bool,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -885,6 +919,12 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::AfterWorkerSpaceExtraPlowFields { .. } => {
+                "after_worker_space_extra_plow_fields"
+            }
+            CardEffect::AfterWorkerSpacePayPlowFields { .. } => {
+                "after_worker_space_pay_plow_fields"
+            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -1371,6 +1411,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceExtraPlowFields { fields, .. } => *fields,
+                        CardEffect::AfterWorkerSpacePayPlowFields { amount, fields, .. } => {
+                            (*amount).max(*fields)
+                        }
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }

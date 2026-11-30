@@ -16,6 +16,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A091 焼畑農家 (Shifting Cultivator): after using Forest or Copse, the
+        // owner may pay 3 food to plow 1 field. The payment is applied only at
+        // resolution (B017-style paid plow), so declining costs nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "A091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpacePayPlowFields {
+                spaces: vec![Space::Forest, Space::Copse],
+                cost: Good::Food,
+                amount: 3,
+                fields: 1,
+                return_to_space: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {

@@ -231,6 +231,30 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// A091 焼畑農家 / B017 森林鋤: optional paid plow after a worker space.
+    /// The owner either declines (empty site list, pays nothing) or accepts,
+    /// in which case exactly `amount` sites are plowed and `cost_amount` of
+    /// `cost_good` is paid. When `return_to_space` is set the payment is
+    /// added back to the accumulation of `trigger_space` (B017 wood only).
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    PayAndPlowFields {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Legal plow positions (offered farm-cell indices), in offer order.
+        valid_sites: Vec<usize>,
+        /// Number of fields to plow when the owner accepts.
+        amount: u32,
+        /// Good paid when the owner accepts.
+        cost_good: Good,
+        /// Amount of `cost_good` paid when the owner accepts.
+        cost_amount: u32,
+        /// Return the payment to `trigger_space`'s accumulation.
+        return_to_space: bool,
+        /// The worker space whose use triggered the effect. Currently always
+        /// `Some`; `None` is reserved for non-worker triggers and makes a
+        /// `return_to_space` payment fail closed.
+        trigger_space: Option<crate::model::Space>,
+    },
 }
 
 /// A single gain option.
@@ -320,6 +344,11 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// A091/B017 optional paid plow: chosen site positions. Empty = decline
+    /// (no payment). Otherwise exactly `amount` offered positions.
+    PayAndPlowFields {
+        site_indices: Vec<usize>,
+    },
 }
 
 impl PendingKind {
@@ -366,6 +395,12 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            // A091/B017: the handler only offers the paid plow when the owner
+            // can afford it and enough empty sites exist, so taking the first
+            // `amount` positions is a legal default for the one-shot path.
+            Self::PayAndPlowFields { amount, .. } => Some(PendingResolution::PayAndPlowFields {
+                site_indices: (0..*amount as usize).collect(),
+            }),
             _ => None,
         }
     }
@@ -475,6 +510,35 @@ impl PendingDecision {
                 // Check no duplicates
                 let mut seen = vec![false; valid_sites.len()];
                 for &idx in site_indices {
+                    if seen[idx] {
+                        return Err("duplicate site index for plow".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::PayAndPlowFields {
+                    valid_sites,
+                    amount,
+                    ..
+                },
+                PendingResolution::PayAndPlowFields { site_indices },
+            ) => {
+                // An empty choice declines the optional (printed "may") paid
+                // plow, so no payment happens. Otherwise exactly `amount`
+                // offered positions, without duplicates.
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() != *amount as usize {
+                    return Err("must choose exactly the required number of fields to plow".into());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for plow".into());
+                    }
                     if seen[idx] {
                         return Err("duplicate site index for plow".into());
                     }

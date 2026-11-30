@@ -2912,6 +2912,69 @@ impl Game {
                 Ok(())
             }
             (
+                PendingKind::PayAndPlowFields {
+                    valid_sites,
+                    cost_good,
+                    cost_amount,
+                    return_to_space,
+                    trigger_space,
+                    ..
+                },
+                PendingResolution::PayAndPlowFields { site_indices },
+            ) => {
+                // An empty choice declines the optional effect, so nothing is
+                // paid and no field is plowed.
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                // Resolve every offered position and validate the whole board
+                // before touching state, so a malformed resolution is atomic.
+                let mut sites = Vec::with_capacity(site_indices.len());
+                for &idx in site_indices {
+                    let site = valid_sites
+                        .get(idx)
+                        .copied()
+                        .ok_or("invalid site index for plow")?;
+                    if sites.contains(&site) {
+                        return Err("duplicate site index for plow".into());
+                    }
+                    sites.push(site);
+                }
+                let player = &mut self.public.players[pending.player];
+                for &site in &sites {
+                    if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
+                        return Err("site not empty for plow".into());
+                    }
+                    if player.farm[site].stable {
+                        return Err("cannot plow where stable exists".into());
+                    }
+                }
+                // Pay against a copy first; only commit once the payment
+                // succeeded, so a shortage cannot leave fields plowed.
+                let mut paid = player.supply.clone();
+                paid.pay(*cost_good, *cost_amount)?;
+                for &site in &sites {
+                    player.farm[site].tile = crate::model::Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+                player.supply = paid;
+                if *return_to_space {
+                    let space = trigger_space.ok_or("missing space for returned payment")?;
+                    let next = self
+                        .public
+                        .accumulations
+                        .get(&space)
+                        .copied()
+                        .unwrap_or(0)
+                        .checked_add(*cost_amount)
+                        .ok_or("resource overflow")?;
+                    self.public.accumulations.insert(space, next);
+                }
+                Ok(())
+            }
+            (
                 PendingKind::ImprovementAction {
                     available_improvements,
                     must_spend_stone,
