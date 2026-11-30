@@ -142,6 +142,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartGain { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
@@ -1084,6 +1085,9 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::HarvestStartGain { good, amount } => {
+                    handle_harvest_start_gain(ctx, player, good, *amount)?
+                }
                 // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
                 CardEffect::StartRoundPlowFieldIfHouse {
                     house,
@@ -1420,6 +1424,7 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::HarvestStartGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);
@@ -2196,6 +2201,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::HarvestStartGain { good, amount } => {
+                handle_harvest_start_gain(ctx, player, good, *amount)?
+            }
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             CardEffect::StartRoundPlowFieldIfHouse {
                 house,
@@ -3906,6 +3914,25 @@ fn handle_after_any_worker_gain_by_count_if_not_actor(
         4 => grant(&mut players[card_owner], extra_4p_good, extra_4p_amount)?,
         _ => {}
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// E061 揚げ床 (Raised Bed): at the start of each harvest, gain `amount` of
+/// `good`. No condition; the generic scan already limits this to
+/// `EventKind::Harvest`.
+fn handle_harvest_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
