@@ -285,6 +285,7 @@ CARDS = {
                                        scope="fence_building")],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
+        "status": "needs_resolution",
         "notes": "Gain 1 clay on play; clay may replace wood when building fences. Payment choice/granularity is not confirmed by the recorded source.",
         "unresolved": [
             "Fence payment choice: whether clay substitution is all-or-nothing or may be mixed with wood, and whether the owner may choose wood when both materials are sufficient."
