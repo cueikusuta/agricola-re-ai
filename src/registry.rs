@@ -377,8 +377,6 @@ impl CardRegistryBuilder {
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceExtraPlowFields { .. }
-                | crate::cards::CardEffect::AfterWorkerSpacePayPlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
@@ -712,12 +710,6 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
-                        | crate::cards::CardEffect::AfterWorkerSpaceExtraPlowFields {
-                            fields, ..
-                        } => *fields,
-                        | crate::cards::CardEffect::AfterWorkerSpacePayPlowFields {
-                            amount, fields, ..
-                        } => (*amount).max(*fields),
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth {
                             food_amount,
                             ..

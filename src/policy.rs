@@ -810,21 +810,6 @@ fn card_priority(
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::AfterWorkerSpaceExtraPlowFields { fields, .. } => {
-                                    3 * i64::from(*fields) * horizon / 2
-                                }
-                                CardEffect::AfterWorkerSpacePayPlowFields {
-                                    cost,
-                                    amount,
-                                    fields,
-                                    ..
-                                } => {
-                                    // Paid plow: field value minus the printed cost
-                                    (3 * i64::from(*fields) * horizon / 2)
-                                        .saturating_sub(
-                                            card_good_value(*cost) * i64::from(*amount),
-                                        )
-                                }
                                 CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                                     // Family growth (worth ~12) + food
                                     12 + card_good_value(Good::Food) * i64::from(*food_amount)

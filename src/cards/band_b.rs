@@ -25,54 +25,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
-        // B090 組合の鋤手 (Cooperative Plower): after using Cultivation while
-        // Grain Seeds is occupied this round, plow 1 extra field. Mandatory
-        // (spec optional=false), so the handler plows at the first legal site.
-        CardDefinition {
-            use_limit: None,
-            id: "B090".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceExtraPlowFields {
-                spaces: vec![Space::Cultivation],
-                required_space: Some(Space::GrainSeeds),
-                fields: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B091 鋤手助手 (Assistant Tiller): after using Day Laborer, plow 1
-        // extra field. Mandatory (spec optional=false).
-        CardDefinition {
-            use_limit: None,
-            id: "B091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceExtraPlowFields {
-                spaces: vec![Space::DayLaborer],
-                required_space: None,
-                fields: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B017 森林鋤 (Forest Plow): after Forest/Copse/Grove, may pay 2 wood
-        // to plow 1 field; the paid wood returns to that space's accumulation.
-        CardDefinition {
-            use_limit: None,
-            id: "B017".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpacePayPlowFields {
-                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-                cost: Good::Wood,
-                amount: 2,
-                fields: 1,
-                return_to_space: true,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.

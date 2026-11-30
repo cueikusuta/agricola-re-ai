@@ -136,8 +136,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpaceExtraPlowFields { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerSpacePayPlowFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
@@ -849,35 +847,6 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                     handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
                 }
-                // B090/B091: mandatory extra plow on Cultivation / Day Laborer
-                CardEffect::AfterWorkerSpaceExtraPlowFields {
-                    spaces,
-                    required_space,
-                    fields,
-                } => handle_after_worker_space_extra_plow_fields(
-                    ctx,
-                    spaces,
-                    *required_space,
-                    *fields,
-                    trigger_data,
-                )?,
-                // A091/B017: optional paid plow after a resource space
-                CardEffect::AfterWorkerSpacePayPlowFields {
-                    spaces,
-                    cost,
-                    amount,
-                    fields,
-                    return_to_space,
-                } => handle_after_worker_space_pay_plow_fields(
-                    ctx,
-                    card_id,
-                    spaces,
-                    cost,
-                    *amount,
-                    *fields,
-                    *return_to_space,
-                    trigger_data,
-                )?,
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                     handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -1616,29 +1585,6 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
-        // B090/B091: mandatory extra plow. B090 requires Grain Seeds to be
-        // occupied this round (judged from the used-space ledger).
-        CardEffect::AfterWorkerSpaceExtraPlowFields {
-            spaces,
-            required_space,
-            ..
-        } => {
-            trigger.event_kind == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| spaces.contains(&s))
-                && required_space.is_none_or(|s| used_spaces.contains(&s))
-        }
-        // A091/B017: optional paid plow; only offer it when the owner can
-        // afford the printed cost (the handler re-checks).
-        CardEffect::AfterWorkerSpacePayPlowFields {
-            spaces,
-            cost,
-            amount,
-            ..
-        } => {
-            trigger.event_kind == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| spaces.contains(&s))
-                && player.supply.get(*cost) >= *amount
-        }
         // A021 家族向け住宅: after Build Rooms while rooms > people
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
@@ -2013,33 +1959,6 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                 handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
             }
-            CardEffect::AfterWorkerSpaceExtraPlowFields {
-                spaces,
-                required_space,
-                fields,
-            } => handle_after_worker_space_extra_plow_fields(
-                ctx,
-                spaces,
-                *required_space,
-                *fields,
-                trigger_data,
-            )?,
-            CardEffect::AfterWorkerSpacePayPlowFields {
-                spaces,
-                cost,
-                amount,
-                fields,
-                return_to_space,
-            } => handle_after_worker_space_pay_plow_fields(
-                ctx,
-                card_id,
-                spaces,
-                cost,
-                *amount,
-                *fields,
-                *return_to_space,
-                trigger_data,
-            )?,
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                 handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -3589,128 +3508,6 @@ fn handle_after_worker_space_build_stable(
     Ok(EffectResult::Pending(decision))
 }
 
-/// Farm-cell positions where a field may legally be plowed: an empty cell
-/// without a stable that is orthogonally adjacent to an existing field.
-/// When the owner has no field yet every empty cell qualifies (the first
-/// field may go anywhere). The returned positions are farm-cell indices in
-/// ascending order; callers that pause offer them as `valid_sites`, so the
-/// pending resolution's positions index into this list.
-fn plow_candidate_sites(player: &Player) -> Vec<usize> {
-    let has_fields = player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    let mut valid_sites = Vec::new();
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
-            && !player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
-    valid_sites
-}
-
-/// B090 組合の鋤手 / B091 鋤手助手: mandatory extra plow after Cultivation
-/// (B090 only while Grain Seeds is occupied this round) or Day Laborer.
-/// Both specs print `optional: false`, so no pending is created: the handler
-/// plows the first legal sites. The card text leaves the site choice to the
-/// owner, so this deterministic order is the headless default (the same
-/// order A018's pending offers); a future UI decision can reuse the helper.
-fn handle_after_worker_space_extra_plow_fields(
-    ctx: &mut DispatchContext<'_>,
-    spaces: &[Space],
-    required_space: Option<Space>,
-    fields: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.event_kind != EventKind::WorkerPlaced {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(space) = trigger.space else {
-        return Ok(EffectResult::Resolved);
-    };
-    if !spaces.contains(&space) {
-        return Ok(EffectResult::Resolved);
-    }
-    if required_space.is_some_and(|s| !trigger.used_spaces.contains(&s)) {
-        return Ok(EffectResult::Resolved);
-    }
-    let sites = plow_candidate_sites(ctx.player);
-    if sites.len() < fields as usize {
-        return Ok(EffectResult::Resolved);
-    }
-    for &site in sites.iter().take(fields as usize) {
-        ctx.player.farm[site].tile = crate::model::Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-    }
-    Ok(EffectResult::Resolved)
-}
-
-/// A091 焼畑農家 (after Forest/Copse) and B017 森林鋤 (after
-/// Forest/Copse/Grove): optional paid plow. The pending carries the printed
-/// cost and only charges it when the owner accepts; an empty site list is a
-/// decline and costs nothing. B017 returns the paid wood to the triggering
-/// space's accumulation (official card wording), so the payment is part of
-/// the resolution, never the trigger.
-#[allow(clippy::too_many_arguments)]
-fn handle_after_worker_space_pay_plow_fields(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    spaces: &[Space],
-    cost: &Good,
-    amount: u32,
-    fields: u32,
-    return_to_space: bool,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.event_kind != EventKind::WorkerPlaced {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(space) = trigger.space else {
-        return Ok(EffectResult::Resolved);
-    };
-    if !spaces.contains(&space) {
-        return Ok(EffectResult::Resolved);
-    }
-    if ctx.player.supply.get(*cost) < amount {
-        return Ok(EffectResult::Resolved);
-    }
-    let valid_sites = plow_candidate_sites(ctx.player);
-    if valid_sites.len() < fields as usize {
-        return Ok(EffectResult::Resolved);
-    }
-    let kind = crate::pending::PendingKind::PayAndPlowFields {
-        source_card: card_id.to_string(),
-        valid_sites,
-        amount: fields,
-        cost_good: *cost,
-        cost_amount: amount,
-        return_to_space,
-        trigger_space: Some(space),
-    };
-    let decision = PendingDecision::new(
-        0,
-        ctx.card_owner,
-        kind,
-        String::new(),
-        serde_json::json!({
-            "card": card_id,
-            "space": space,
-            "cost": format!("{:?}", cost),
-            "cost_amount": amount,
-            "fields": fields,
-        }),
-    );
-    Ok(EffectResult::Pending(decision))
-}
-
 /// A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
 /// Farmland or Cultivation, plow 2 fields. Creates a typed pending decision for
 /// choosing which fields to plow. Enforces `first_person_of_round` (actor is the
@@ -3740,7 +3537,24 @@ fn handle_after_worker_space_plow_fields(
         return Ok(EffectResult::Resolved);
     }
 
-    let valid_sites = plow_candidate_sites(ctx.player);
+    // Find all valid plow locations (empty tiles adjacent to existing fields, or any empty if no fields)
+    let mut valid_sites = Vec::new();
+    let has_fields = ctx
+        .player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(ctx.player.farm[i].tile, crate::model::Tile::Empty)
+            && !ctx.player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(ctx.player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
     // The spec plows exactly `amount` fields, so a farm without that many
     // legal sites leaves nothing to decide: no pending is created (and the
     // headless default can never be asked for an impossible choice).
@@ -11600,117 +11414,6 @@ mod tests {
             "EndGameBonus should be excluded from running scan, got: {:?}",
             result
         );
-    }
-
-    /// A091 焼畑農家: declining the optional 3-food plow must leave food
-    /// untouched and plow nothing. Uses the pause path so the decline is a
-    /// real PendingResolution, not a handler default.
-    #[test]
-    fn a091_declined_paid_plow_costs_nothing() {
-        use crate::model::Config;
-
-        let mut set = crate::cards::verified_basic_card_set(2).expect("verified set");
-        set.definitions.push(
-            crate::cards::verified_band_a_cards()
-                .into_iter()
-                .find(|c| c.id == "A091")
-                .expect("A091 definition"),
-        );
-        let mut game = crate::model::Game::with_cards(
-            Config {
-                players: 2,
-                seed: 21,
-                additional_action_space_enabled: false,
-            },
-            set,
-        )
-        .expect("game creation");
-        game.public.active_player = 0;
-        game.public.players[0].played_cards.push("A091".into());
-        game.public.players[0].supply.food = 3;
-
-        let transition = game
-            .apply_with_plans(
-                crate::engine::Action {
-                    space: Space::Forest,
-                    detail: crate::engine::Detail::None,
-                },
-                None,
-                None,
-                &crate::harvest::SimpleHarvestDetails,
-            )
-            .expect("Forest with A091 must pause");
-        assert!(matches!(transition, Transition::Paused(_)));
-        assert_eq!(
-            game.public.players[0].supply.food, 3,
-            "the cost is only paid when the owner accepts"
-        );
-
-        let hash = game.state_hash();
-        if let Some(pending) = game.pending.as_mut() {
-            pending.state_hash_before = hash;
-        }
-        game.resolve_pending_and_resume(crate::pending::PendingResolution::PayAndPlowFields {
-            site_indices: vec![],
-        })
-        .expect("declining must resolve");
-
-        assert_eq!(game.public.players[0].supply.food, 3, "decline keeps food");
-        assert_eq!(game.public.players[0].fields(), 0, "decline plows nothing");
-    }
-
-    /// B017 森林鋤: declining leaves both the wood and the board untouched.
-    #[test]
-    fn b017_declined_paid_plow_keeps_wood() {
-        use crate::model::Config;
-
-        let mut set = crate::cards::verified_basic_card_set(2).expect("verified set");
-        set.definitions.push(
-            crate::cards::verified_band_b_cards()
-                .into_iter()
-                .find(|c| c.id == "B017")
-                .expect("B017 definition"),
-        );
-        let mut game = crate::model::Game::with_cards(
-            Config {
-                players: 2,
-                seed: 22,
-                additional_action_space_enabled: false,
-            },
-            set,
-        )
-        .expect("game creation");
-        game.public.active_player = 0;
-        game.public.players[0].played_cards.push("B017".into());
-        game.public.players[0].supply.wood = 2;
-
-        let transition = game
-            .apply_with_plans(
-                crate::engine::Action {
-                    space: Space::Forest,
-                    detail: crate::engine::Detail::None,
-                },
-                None,
-                None,
-                &crate::harvest::SimpleHarvestDetails,
-            )
-            .expect("Forest with B017 must pause");
-        assert!(matches!(transition, Transition::Paused(_)));
-
-        let hash = game.state_hash();
-        if let Some(pending) = game.pending.as_mut() {
-            pending.state_hash_before = hash;
-        }
-        game.resolve_pending_and_resume(crate::pending::PendingResolution::PayAndPlowFields {
-            site_indices: vec![],
-        })
-        .expect("declining must resolve");
-
-        assert_eq!(
-            game.public.players[0].supply.wood, 5,
-            "Forest 3 + kept 2; the declined payment must not be charged"
-        );
-        assert_eq!(game.public.players[0].fields(), 0);
     }
 
     /// Reproduction test for Audit P0-1 Finding 2: E111 use count should be

@@ -90,7 +90,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "tested",
+    "implementation_status": "not_started",
     "notes": "Use a wood accumulation space, then optionally pay 3 food to plow 1 field."
   }
 }
