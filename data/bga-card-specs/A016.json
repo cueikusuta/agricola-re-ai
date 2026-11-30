@@ -86,7 +86,9 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [],
+    "unresolved_fields": [
+      "Fence payment choice: whether clay substitution is all-or-nothing or may be mixed with wood, and whether the owner may choose wood when both materials are sufficient."
+    ],
     "test_case_ids": [
       "A016-normal",
       "A016-substitute"
@@ -94,6 +96,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Gain 1 clay on play; clay may replace wood when building fences."
+    "notes": "Gain 1 clay on play; clay may replace wood when building fences. Payment choice/granularity is not confirmed by the recorded source."
   }
 }
