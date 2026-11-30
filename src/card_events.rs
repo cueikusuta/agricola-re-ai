@@ -381,6 +381,7 @@ fn resolve_phase_scan(
             previous_player: trigger_data.previous_player.clone(),
             used_spaces: trigger_data.used_spaces.clone(),
             event_kind: trigger_data.event_kind,
+            stable_choice: trigger_data.stable_choice,
         };
 
         // Collect all players for snapshot
@@ -516,7 +517,12 @@ fn resolve_phase_scan(
                     amount,
                 } => handle_on_play_gain_per_count(ctx, player, count_kind, good, *amount)?,
                 CardEffect::OnPlayBuildStableInPasture { pasture_size } => {
-                    handle_on_play_build_stable_in_pasture(ctx, player, *pasture_size)?
+                    handle_on_play_build_stable_in_pasture(
+                        ctx,
+                        player,
+                        *pasture_size,
+                        trigger_data.stable_choice,
+                    )?
                 }
                 CardEffect::OnPlayPlowField { amount } => {
                     handle_on_play_plow_field(ctx, player, *amount)?
@@ -723,6 +729,13 @@ pub struct PhaseTriggerData {
     /// The event kind that triggered this dispatch (for site-specific effects).
     #[serde(default)]
     pub event_kind: EventKind,
+    /// The owner's A001 on-play decision, carried by the play action itself
+    /// (`Detail::PlayMinor` / `Detail::GrowWithMinor`). The optional effect
+    /// (spec `optional=true`, `decision_owner=owner`) needs an explicit choice,
+    /// so the Before-phase handler reads it from here instead of auto-picking
+    /// a site. `None` = the caller stated no choice, which A001 refuses.
+    #[serde(default)]
+    pub stable_choice: Option<crate::cards::StableChoice>,
 }
 
 /// Check if an effect's trigger condition holds, without consuming budget or card uses.
@@ -925,7 +938,12 @@ pub fn execute_chosen_triggers(
                 amount,
             } => handle_on_play_gain_per_count(ctx, player, count_kind, good, *amount)?,
             CardEffect::OnPlayBuildStableInPasture { pasture_size } => {
-                handle_on_play_build_stable_in_pasture(ctx, player, *pasture_size)?
+                handle_on_play_build_stable_in_pasture(
+                    ctx,
+                    player,
+                    *pasture_size,
+                    trigger_data.stable_choice,
+                )?
             }
             CardEffect::OnPlayPlowField { amount } => {
                 handle_on_play_plow_field(ctx, player, *amount)?
@@ -1251,28 +1269,65 @@ fn handle_on_play_gain_per_count(
     Ok(EffectResult::Resolved)
 }
 
-/// A001 雨除け (Shelter): on play, build a free stable on a 1-cell pasture.
-/// The stable is placed on the single cell of a fenced pasture of size 1.
+/// A001 雨除け (Shelter): on play, the owner may build a free stable on the
+/// single cell of a fenced pasture of size 1.
+///
+/// The effect is `optional=true` with `decision_owner=owner`
+/// (`data/bga-card-specs/A001.json`), so the handler NEVER auto-picks a site:
+/// the play action carries the owner's explicit [`crate::cards::StableChoice`].
+/// - `Cell(c)`: build on the designated cell. The designation is validated —
+///   a cell that is not a legal site inside a pasture of the effect's exact
+///   size is refused (`Err`, the play action is illegal). A cell that lies in
+///   a pasture of another size (or already carries a stable) is a legal play
+///   whose effect simply does not trigger.
+/// - `Decline`: the owner declines the optional effect; nothing happens.
+/// - `None`: no choice was stated. The optional effect cannot fire without the
+///   owner's decision, so this is an error rather than an auto-build.
 pub fn handle_on_play_build_stable_in_pasture(
     ctx: &mut DispatchContext<'_>,
-    _player: usize,
+    player: usize,
     pasture_size: u8,
+    choice: Option<crate::cards::StableChoice>,
 ) -> Result<EffectResult, String> {
+    let Some(choice) = choice else {
+        return Err(format!(
+            "card A001 build-stable choice missing: the optional effect requires \
+             decision_owner=owner to name a cell or decline (player {player})"
+        ));
+    };
     let p = &mut ctx.player;
-    // Find a fenced pasture with exactly `pasture_size` cells that has at least one cell without a stable.
-    for pasture in &p.pastures {
-        if pasture.cells.len() == usize::from(pasture_size) {
-            for &cell_idx in &pasture.cells {
-                if !p.farm[cell_idx].stable && crate::engine::stable_site_available(p, cell_idx) {
-                    // Build free stable (no wood cost)
-                    p.farm[cell_idx].stable = true;
-                    return Ok(EffectResult::Resolved);
-                }
-            }
-        }
+    let cell = match choice {
+        crate::cards::StableChoice::Decline => return Ok(EffectResult::Resolved),
+        crate::cards::StableChoice::Cell(cell) => cell,
+    };
+    // The designated cell must sit inside a fenced pasture of exactly the
+    // effect's size and be a free stable site there.
+    let eligible = p.pastures.iter().any(|pasture| {
+        pasture.cells.len() == usize::from(pasture_size)
+            && pasture.cells.contains(&cell)
+            && !p.farm[cell].stable
+            && crate::engine::stable_site_available(p, cell)
+    });
+    if eligible {
+        // Build the free stable (wood_cost 0 per the spec).
+        p.farm[cell].stable = true;
+        return Ok(EffectResult::Resolved);
     }
-    // No valid 1-cell pasture found; effect does nothing (optional effect)
-    Ok(EffectResult::Resolved)
+    // Legal play, effect not triggered: the cell lies inside a pasture, but
+    // not one of the effect's exact size (or no site is free there).
+    if cell < crate::model::FARM_CELLS
+        && p.pastures
+            .iter()
+            .any(|pasture| pasture.cells.contains(&cell))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    // Outside every pasture (or not a farm cell): an illegal designation,
+    // which the engine rejects instead of silently ignoring it.
+    Err(format!(
+        "card A001 designated cell {cell} is not a stable site in a \
+         {pasture_size}-cell pasture"
+    ))
 }
 
 /// A002 移動耕作 (Shifting Cultivation): on play, plow 1 field.
@@ -1739,6 +1794,7 @@ pub fn dispatch_play(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
     rng: &mut ChaCha8Rng,
+    stable_choice: Option<crate::cards::StableChoice>,
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -1767,6 +1823,7 @@ pub fn dispatch_play(
         previous_player: None,
         used_spaces: std::collections::BTreeSet::new(),
         event_kind: EventKind::CardPlayed,
+        stable_choice,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -1948,6 +2005,7 @@ pub fn dispatch_after_worker(
         previous_player: None,
         used_spaces: used_spaces.clone(),
         event_kind: EventKind::WorkerPlaced,
+        stable_choice: None,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase. A pause here
@@ -2063,6 +2121,7 @@ pub fn dispatch_start_round(
             previous_player: None,
             used_spaces: used_spaces.clone(),
             event_kind: EventKind::RoundStart,
+            stable_choice: None,
         };
 
         resolve_phase(
@@ -2142,6 +2201,7 @@ pub fn dispatch_after_clay_construction(
         previous_player: Some(previous.clone()),
         used_spaces: used_spaces.clone(),
         event_kind: EventKind::ClayConstruction,
+        stable_choice: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -2215,6 +2275,7 @@ pub fn dispatch_harvest_field(
         previous_player: None,
         used_spaces: used_spaces.clone(),
         event_kind: EventKind::Harvest,
+        stable_choice: None,
     };
 
     resolve_phase(
@@ -2294,6 +2355,7 @@ pub fn dispatch_after_harvest_bake(
         previous_player: None,
         used_spaces: used_spaces.clone(),
         event_kind: EventKind::Bake,
+        stable_choice: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -3723,6 +3785,7 @@ mod tests {
                 &limits,
                 &mut pending,
                 &mut rng,
+                None,
             )
             .unwrap();
             let card = set.definition("M1").unwrap();
@@ -4665,6 +4728,7 @@ mod tests {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "A078".into(),
+                stable_choice: None,
             },
         };
         let transition = game.apply_with_plans(minor_action, None, None, &SimpleHarvestDetails);
@@ -5252,6 +5316,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -5276,6 +5341,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.wood, 5, "fee 3 + cost 0 -> 3 wood");
@@ -5297,6 +5363,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.wood, 5, "no food paid -> no gain");
@@ -5347,6 +5414,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -5372,6 +5440,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -5420,6 +5489,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -5471,6 +5541,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         // C068: 1 vegetable (fixed)
@@ -5514,6 +5585,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         // Playing C068 (a minor improvement) should not trigger its own effect
@@ -5570,6 +5642,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.wood, 5, "no improvements -> 0 wood");
@@ -5601,6 +5674,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.wood, 7, "1 minor + 1 base -> 2 wood");
@@ -5633,6 +5707,7 @@ mod tests {
             &limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -5841,6 +5916,7 @@ mod tests {
                 &limits,
                 &mut pending,
                 &mut rng,
+                None,
             )
             .unwrap();
             let card = set.definition("A117").unwrap();
@@ -7564,6 +7640,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &mut c.rng,
+            Some(crate::cards::StableChoice::Cell(4)),
         )
         .unwrap();
         // Stable built on cell 4, no wood paid
@@ -7609,6 +7686,9 @@ mod tests {
             &c.limits,
             &mut pending,
             &mut c.rng,
+            // The designation is legal but the effect does not trigger: the
+            // named cell sits in a 2-cell pasture, not a 1-cell pasture.
+            Some(crate::cards::StableChoice::Cell(4)),
         )
         .unwrap();
         // No stable built (no 1-cell pasture)
@@ -7671,6 +7751,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.stone, 1, "1 stone for Well");
@@ -7706,6 +7787,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &mut c.rng,
+            None,
         )
         .unwrap();
         assert_eq!(c.players[0].supply.stone, 0);
@@ -7819,6 +7901,7 @@ mod tests {
                 improvement_market: market,
             };
             crate::card_zones::play_from_hand(&mut zone, player, id)?;
+            let card = set.definition(id).ok_or("unknown card")?;
             dispatch_play(
                 set,
                 player,
@@ -7835,8 +7918,12 @@ mod tests {
                 limits,
                 pending,
                 rng,
+                // The play action must state the owner's optional on-play
+                // decision (A001). Helper callers get the deterministic
+                // policy default; engine-level tests drive `Detail::PlayMinor`
+                // directly with an explicit choice.
+                crate::cards::StableChoice::for_card(card, &players[player]),
             )?;
-            let card = set.definition(id).ok_or("unknown card")?;
             crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
             Ok(())
         }
@@ -7974,53 +8061,167 @@ mod tests {
             assert_eq!(c.players[0].supply.wood, 0, "no wood cost");
         }
 
-        /// A001: 適格な1セル牧草地が存在する場合、辞退不能（自動建設）を確認。
-        /// OnPlayBuildStableInPasture は Before フェーズで実行されるため、
-        /// Issue #268 R2-P0-2 に従い player pause / decision_owner は非対応。
-        /// したがって適格対象があれば必ず建設される（辞退オプションなし）。
-        #[test]
-        fn a001_eligible_pasture_no_decline_possible() {
-            let set = a_set();
-            let mut c = Ctx::new();
-            c.cards.hands[0].push("A001".to_string());
-            // 適格な1セル牧草地を用意
-            c.players[0].pastures.push(crate::model::Pasture {
-                id: 0,
-                cells: vec![4],
-                animal: None,
-                quantity: 0,
-            });
-            c.players[0].farm[4].tile = Tile::Pasture { id: 0 };
+        /// Same production composition as `play_path`, but with the owner's
+        /// A001 on-play decision stated explicitly instead of the policy
+        /// default. The spec declares the effect `optional=true` /
+        /// `decision_owner=owner`, so the choice itself is part of the action.
+        fn play_path_with_choice(
+            set: &CardSet,
+            c: &mut Ctx,
+            id: &str,
+            choice: Option<crate::cards::StableChoice>,
+        ) -> Result<(), String> {
             let mut market = vec![];
             let mut well = BTreeMap::new();
             let mut pending = None;
-            play_path(
-                &set,
+            crate::cards::play_validate_pay(
+                set,
+                &mut c.cards.hands[0],
+                &mut c.players[0],
+                id,
+                CardKind::MinorImprovement,
+                0,
+            )?;
+            let mut zone = CardMoveCtx {
+                cards: &mut c.cards,
+                players: &mut c.players,
+                improvement_market: &mut market,
+            };
+            crate::card_zones::play_from_hand(&mut zone, 0, id)?;
+            dispatch_play(
+                set,
+                0,
+                id,
+                0,
                 &mut c.cards,
                 &mut c.players,
                 &mut market,
                 &mut well,
-                0,
-                "A001",
-                CardKind::MinorImprovement,
-                0,
+                1,
+                &BTreeSet::new(),
                 &mut c.budget,
                 &mut c.uses,
                 &c.limits,
                 &mut pending,
                 &mut c.rng,
+                choice,
+            )?;
+            let card = set.definition(id).ok_or("unknown card")?;
+            crate::cards::update_card_points_on_play(&mut c.players[0], card.points)?;
+            Ok(())
+        }
+
+        fn one_cell_pasture(c: &mut Ctx, id: u8, cell: usize) {
+            c.players[0].pastures.push(crate::model::Pasture {
+                id,
+                cells: vec![cell],
+                animal: None,
+                quantity: 0,
+            });
+            c.players[0].farm[cell].tile = Tile::Pasture { id };
+        }
+
+        /// PR #389 静的レビュー P1: the optional effect may be DECLINED even
+        /// when an eligible 1-cell pasture exists (spec `optional=true`).
+        /// Declining builds nothing, pays nothing (the stable is free anyway),
+        /// and the card still passes to the left neighbor.
+        #[test]
+        fn a001_eligible_pasture_can_be_declined() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.cards.hands[0].push("A001".to_string());
+            one_cell_pasture(&mut c, 0, 4);
+            play_path_with_choice(
+                &set,
+                &mut c,
+                "A001",
+                Some(crate::cards::StableChoice::Decline),
             )
             .unwrap();
-            // 適格対象がある場合、自動的に厩舎が建設される（辞退不能）
             assert!(
-                c.players[0].farm[4].stable,
-                "stable automatically built; no decline possible in Before phase"
+                !c.players[0].farm[4].stable,
+                "declined optional effect must not build a stable"
             );
-            assert_eq!(c.players[0].supply.wood, 0, "free stable: no wood cost");
+            assert_eq!(
+                c.players[0].supply.wood, 0,
+                "free stable: no wood cost either way"
+            );
             assert_eq!(
                 c.cards.hands[1],
                 vec!["A001"],
-                "card moves to left neighbor's hand"
+                "declining still passes the card to the left neighbor"
+            );
+        }
+
+        /// PR #389 静的レビュー P1: with TWO eligible 1-cell pastures the owner
+        /// picks the cell; the stable lands on the designated cell only.
+        #[test]
+        fn a001_designated_cell_builds_there() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.cards.hands[0].push("A001".to_string());
+            one_cell_pasture(&mut c, 0, 4);
+            one_cell_pasture(&mut c, 1, 7);
+            play_path_with_choice(
+                &set,
+                &mut c,
+                "A001",
+                Some(crate::cards::StableChoice::Cell(7)),
+            )
+            .unwrap();
+            assert!(
+                !c.players[0].farm[4].stable,
+                "the unchosen pasture must stay empty"
+            );
+            assert!(
+                c.players[0].farm[7].stable,
+                "the designated cell gets the free stable"
+            );
+            assert_eq!(c.players[0].supply.wood, 0, "no wood cost");
+        }
+
+        /// PR #389 静的レビュー P2 (contract A001-outside-pasture): a designated
+        /// cell outside every pasture is an illegal action, not a silent
+        /// no-op. The engine refuses the play instead of ignoring the choice.
+        #[test]
+        fn a001_designated_cell_outside_pasture_is_rejected() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.cards.hands[0].push("A001".to_string());
+            one_cell_pasture(&mut c, 0, 4);
+            let err = play_path_with_choice(
+                &set,
+                &mut c,
+                "A001",
+                Some(crate::cards::StableChoice::Cell(5)),
+            )
+            .unwrap_err();
+            assert!(
+                err.contains("A001 designated cell 5"),
+                "precise rejection expected, got: {err}"
+            );
+            assert!(!c.players[0].farm[5].stable, "no stable on cell 5");
+            assert!(!c.players[0].farm[4].stable, "no stable on cell 4");
+        }
+
+        /// PR #389 静的レビュー P1: the optional effect must never fire without
+        /// the owner's decision. A play action that states no choice is
+        /// refused — the Before-phase "auto-build the first legal pasture"
+        /// behaviour is gone.
+        #[test]
+        fn a001_missing_choice_is_refused() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.cards.hands[0].push("A001".to_string());
+            one_cell_pasture(&mut c, 0, 4);
+            let err = play_path_with_choice(&set, &mut c, "A001", None).unwrap_err();
+            assert!(
+                err.contains("build-stable choice missing"),
+                "precise refusal expected, got: {err}"
+            );
+            assert!(
+                !c.players[0].farm[4].stable,
+                "no auto-build without an explicit owner decision"
             );
         }
 
@@ -8424,7 +8625,188 @@ mod tests {
             );
         }
 
-        /// A003: 同一シード・同一手札なら同じ職業が選ばれる（ランダム選択の再現性）。
+        /// A003-normal contract: with FIVE occupations in hand the effect
+        /// samples THREE of them and plays one for free. The sample size is
+        /// observed directly: the played card must lie inside the first three
+        /// of the same seeded shuffle the handler performs.
+        #[test]
+        fn a003_five_occupations_samples_three() {
+            use rand::seq::SliceRandom;
+            let set = CardSet {
+                definitions: a003_set()
+                    .definitions
+                    .into_iter()
+                    .chain(std::iter::once(a003_occupation("O5", Good::Food, 1)))
+                    .collect(),
+            };
+            let mut c = Ctx::new();
+            c.players[0].supply.wood = 1;
+            for id in ["A003", "O1", "O2", "O3", "O4", "O5"] {
+                c.cards.hands[0].push(id.to_string());
+            }
+            let mut market = vec![];
+            let mut well = BTreeMap::new();
+            let mut pending = None;
+            play_path(
+                &set,
+                &mut c.cards,
+                &mut c.players,
+                &mut market,
+                &mut well,
+                0,
+                "A003",
+                CardKind::MinorImprovement,
+                0,
+                &mut c.budget,
+                &mut c.uses,
+                &c.limits,
+                &mut pending,
+                &mut c.rng,
+            )
+            .unwrap();
+            // Replicate the handler's shuffle with the same seed to observe
+            // the sample: the played card must be one of the first three.
+            let mut shuffled = [
+                "O1".to_string(),
+                "O2".to_string(),
+                "O3".to_string(),
+                "O4".to_string(),
+                "O5".to_string(),
+            ];
+            shuffled.shuffle(&mut ChaCha8Rng::seed_from_u64(0xC0FFEE));
+            let sample = &shuffled[..3];
+            assert_eq!(c.players[0].played_cards.len(), 1, "one occupation played");
+            let played = &c.players[0].played_cards[0];
+            assert!(
+                sample.iter().any(|id| id == played),
+                "played {played} must come from the 3-card sample {sample:?}"
+            );
+            assert_eq!(
+                c.players[0].supply.wood, 0,
+                "A003's wood paid; the sampled occupation is free"
+            );
+            // The chosen occupation's printed cost (9 wood) was NOT paid.
+            assert_eq!(
+                c.cards.hands[0]
+                    .iter()
+                    .filter(|id| id.starts_with('O'))
+                    .count(),
+                4,
+                "four occupations remain in hand"
+            );
+        }
+
+        /// A002-normal contract: two fields -> three fields after play.
+        #[test]
+        fn a002_normal_contract_two_fields_plus_one() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.players[0].supply.food = 2;
+            c.cards.hands[0].push("A002".to_string());
+            for cell in [1usize, 2] {
+                c.players[0].farm[cell].tile = Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1,
+                };
+            }
+            assert_eq!(c.players[0].fields(), 2, "contract setup: 2 fields");
+            let mut market = vec![];
+            let mut well = BTreeMap::new();
+            let mut pending = None;
+            play_path(
+                &set,
+                &mut c.cards,
+                &mut c.players,
+                &mut market,
+                &mut well,
+                0,
+                "A002",
+                CardKind::MinorImprovement,
+                0,
+                &mut c.budget,
+                &mut c.uses,
+                &c.limits,
+                &mut pending,
+                &mut c.rng,
+            )
+            .unwrap();
+            assert_eq!(c.players[0].fields(), 3, "one field plowed: 2 -> 3");
+            assert_eq!(c.players[0].supply.food, 0, "2 food cost paid");
+            assert_eq!(
+                c.cards.hands[1],
+                vec!["A002"],
+                "card moves to left neighbor's hand"
+            );
+        }
+
+        /// A002-boundary contract: five fields -> six fields after play.
+        #[test]
+        fn a002_boundary_contract_five_fields_plus_one() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.players[0].supply.food = 2;
+            c.cards.hands[0].push("A002".to_string());
+            for cell in [1usize, 2, 3, 4, 6] {
+                c.players[0].farm[cell].tile = Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1,
+                };
+            }
+            assert_eq!(c.players[0].fields(), 5, "contract setup: 5 fields");
+            let mut market = vec![];
+            let mut well = BTreeMap::new();
+            let mut pending = None;
+            play_path(
+                &set,
+                &mut c.cards,
+                &mut c.players,
+                &mut market,
+                &mut well,
+                0,
+                "A002",
+                CardKind::MinorImprovement,
+                0,
+                &mut c.budget,
+                &mut c.uses,
+                &c.limits,
+                &mut pending,
+                &mut c.rng,
+            )
+            .unwrap();
+            assert_eq!(c.players[0].fields(), 6, "one field plowed: 5 -> 6");
+        }
+
+        /// A006-normal contract: owning exactly a Well and a Pottery yields
+        /// exactly 1 stone and 1 clay (no other good).
+        #[test]
+        fn a006_normal_contract_well_and_pottery() {
+            let set = a_set();
+            let mut c = Ctx::new();
+            c.players[0].improvements.push(Improvement::Well);
+            c.players[0].improvements.push(Improvement::Pottery);
+            c.cards.hands[0].push("A006".to_string());
+            play_path(
+                &set,
+                &mut c.cards,
+                &mut c.players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                0,
+                "A006",
+                CardKind::MinorImprovement,
+                0,
+                &mut c.budget,
+                &mut c.uses,
+                &c.limits,
+                &mut None,
+                &mut c.rng,
+            )
+            .unwrap();
+            assert_eq!(c.players[0].supply.stone, 1, "1 stone for the Well");
+            assert_eq!(c.players[0].supply.clay, 1, "1 clay for the Pottery");
+            assert_eq!(c.players[0].supply.wood, 0);
+            assert_eq!(c.players[0].supply.reed, 0);
+        }
         #[test]
         fn a003_random_selection_reproducible_with_fixed_seed() {
             let mut results = Vec::new();
@@ -9141,6 +9523,148 @@ mod tests {
                     "C147: owner gains 1 cattle after resolving placement"
                 );
             }
+        }
+
+        /// PR #389 静的レビュー P1 — engine-level end-to-end proof that the
+        /// owner's A001 decision travels inside the real play action:
+        /// `Game::apply_with_plans` → `execute_work` (MeetingPlace) →
+        /// `play_validate_pay` → `play_from_hand` → `dispatch_play`. Decline
+        /// builds nothing, a designated cell builds exactly there, and an
+        /// outside cell is refused atomically (game state untouched).
+        #[test]
+        fn a001_engine_play_action_carries_the_owner_choice() {
+            use crate::engine::{Action, Detail};
+            use crate::model::{Config, Game};
+
+            /// A two-player game whose seat 0 holds A001 and owns two
+            /// one-cell pastures (cells 4 and 7), so the owner's choice of
+            /// pasture (or decline) is observable.
+            fn a001_game() -> Game {
+                let set = crate::cards::verified_basic_card_set(2).expect("verified card set");
+                // Deal A001 into seat 0 explicitly: 7 occupations + 7 minors each.
+                let mut occupations: Vec<String> = set
+                    .definitions
+                    .iter()
+                    .filter(|c| c.kind == CardKind::Occupation)
+                    .map(|c| c.id.clone())
+                    .collect();
+                let mut minors: Vec<String> = set
+                    .definitions
+                    .iter()
+                    .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "A001")
+                    .map(|c| c.id.clone())
+                    .collect();
+                minors.push("A001".to_string());
+                let mut hands = vec![occupations.split_off(occupations.len() - 7), Vec::new()];
+                occupations.truncate(7);
+                hands[1].extend(occupations);
+                hands[0].extend(minors.split_off(minors.len() - 7));
+                minors.truncate(7);
+                hands[1].extend(minors);
+                assert!(hands[0].contains(&"A001".to_string()), "seat 0 holds A001");
+                let mut game = Game::with_cards_and_hands(
+                    Config {
+                        players: 2,
+                        seed: 5,
+                        additional_action_space_enabled: false,
+                    },
+                    set,
+                    hands,
+                )
+                .expect("game creation must succeed");
+                game.public.active_player = 0;
+                game.public.start_player = 0;
+                for (id, cell) in [(0u8, 4usize), (1, 7)] {
+                    game.public.players[0].pastures.push(crate::model::Pasture {
+                        id,
+                        cells: vec![cell],
+                        animal: None,
+                        quantity: 0,
+                    });
+                    game.public.players[0].farm[cell].tile = Tile::Pasture { id };
+                    // The farm invariant requires every pasture's border to be
+                    // fenced, so place the border fences these cells imply.
+                    game.public.players[0]
+                        .fences
+                        .extend(crate::model::pasture_border(&[cell]));
+                }
+                game
+            }
+
+            let play = |choice| Action {
+                space: crate::model::Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A001".to_string(),
+                    stable_choice: choice,
+                },
+            };
+
+            // 1. Decline: nothing builds, card passes to the left neighbor.
+            let mut game = a001_game();
+            assert!(
+                game.available_spaces()
+                    .contains(&crate::model::Space::MeetingPlace),
+                "the Meeting Place must be usable"
+            );
+            let transition = game.apply_with_plans(
+                play(Some(crate::cards::StableChoice::Decline)),
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            );
+            assert_eq!(
+                transition,
+                Ok(crate::pending::Transition::Completed),
+                "a declined optional play completes"
+            );
+            assert!(
+                !game.public.players[0].farm[4].stable && !game.public.players[0].farm[7].stable,
+                "decline builds no stable"
+            );
+            assert!(
+                game.cards.hands[1].contains(&"A001".to_string()),
+                "A001 still moves to the left neighbor after a decline"
+            );
+
+            // 2. Designated cell: the stable lands on the named pasture only.
+            let mut game = a001_game();
+            let transition = game.apply_with_plans(
+                play(Some(crate::cards::StableChoice::Cell(7))),
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            );
+            assert_eq!(transition, Ok(crate::pending::Transition::Completed));
+            assert!(
+                game.public.players[0].farm[7].stable,
+                "designated cell 7 gets the free stable"
+            );
+            assert!(
+                !game.public.players[0].farm[4].stable,
+                "the other pasture is untouched"
+            );
+            assert_eq!(game.public.players[0].supply.wood, 0, "no wood cost");
+
+            // 3. Outside pasture: refused atomically, state unchanged.
+            let mut game = a001_game();
+            let before = game.state_hash();
+            let err = game
+                .apply_with_plans(
+                    play(Some(crate::cards::StableChoice::Cell(5))),
+                    None,
+                    None,
+                    &crate::harvest::SimpleHarvestDetails,
+                )
+                .unwrap_err();
+            assert!(
+                err.contains("A001 designated cell 5"),
+                "precise refusal expected, got: {err}"
+            );
+            assert_eq!(
+                game.state_hash(),
+                before,
+                "a refused designation must roll the whole action back"
+            );
         }
     }
 }

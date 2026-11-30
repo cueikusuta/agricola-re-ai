@@ -473,7 +473,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 fee,
             )?;
         }
-        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id }) => {
+        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id, .. }) => {
             project_play_card(
                 obs,
                 &mut p,
@@ -511,7 +511,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         }
         (
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-            Detail::GrowWithMinor { card_id },
+            Detail::GrowWithMinor { card_id, .. },
         ) => {
             p.family += 1;
             p.newborns += 1;

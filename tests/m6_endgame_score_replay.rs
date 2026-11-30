@@ -54,6 +54,7 @@ fn played_conditional_score_matches_full_match_and_replay() {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
             card_id: chosen.clone(),
+            stable_choice: None,
         },
     })
     .unwrap();

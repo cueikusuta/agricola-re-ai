@@ -390,6 +390,76 @@ pub enum PostPlayDestination {
     LeftNeighborHand,
 }
 
+/// The owner's explicit decision for A001 雨除け (Shelter).
+///
+/// The BGA spec (`data/bga-card-specs/A001.json`) declares the effect
+/// `optional: true` with `decision_owner: owner`, and the test contract
+/// (`data/bga-card-tests/A001.json`) carries the designated cell in the play
+/// action itself (`build_stable_cell`). The engine therefore requires the
+/// play action (`Detail::PlayMinor` / `Detail::GrowWithMinor`) to state the
+/// choice: the owner can decline, or name the exact cell of a fenced
+/// one-cell pasture. A missing choice is refused instead of silently
+/// auto-building, so the optional effect can never fire without the owner's
+/// decision (static-review P1 of PR #389).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StableChoice {
+    /// Build the free stable on the designated farm cell. The cell must be a
+    /// legal site inside a fenced pasture of the effect's exact size; any
+    /// other cell is rejected as an illegal designation.
+    Cell(usize),
+    /// Decline the optional effect: no stable is built and nothing is paid.
+    Decline,
+}
+
+impl StableChoice {
+    /// The owner's deterministic choice for A001 when the caller has no
+    /// explicit preference (the AI detail policies): build on the first
+    /// eligible cell of a fenced pasture of `pasture_size` cells, or decline
+    /// when no such pasture exists. Legal-action generators use this to keep
+    /// every produced `Detail::PlayMinor` / `Detail::GrowWithMinor` complete;
+    /// a human or search layer may pick any other eligible cell instead.
+    pub fn default_for(player: &Player, pasture_size: u8) -> Self {
+        match Self::eligible_cells(player, pasture_size).first() {
+            Some(&cell) => StableChoice::Cell(cell),
+            None => StableChoice::Decline,
+        }
+    }
+
+    /// The cells on which A001's free stable may legally be built: cells of a
+    /// fenced pasture of exactly `pasture_size` cells that are free stable
+    /// sites. The engine's `handle_on_play_build_stable_in_pasture` validates
+    /// against exactly this set.
+    pub fn eligible_cells(player: &Player, pasture_size: u8) -> Vec<usize> {
+        let mut cells = Vec::new();
+        for pasture in &player.pastures {
+            if pasture.cells.len() != usize::from(pasture_size) {
+                continue;
+            }
+            for &cell in &pasture.cells {
+                if crate::engine::stable_site_available(player, cell) {
+                    cells.push(cell);
+                }
+            }
+        }
+        cells.sort_unstable();
+        cells
+    }
+
+    /// The deterministic choice a policy should attach to a minor-improvement
+    /// play of `card_id`: `None` unless the card's effect declares an
+    /// owner-decided optional (A001's `OnPlayBuildStableInPasture`), in which
+    /// case [`StableChoice::default_for`] supplies the explicit choice.
+    pub fn for_card(card: &CardDefinition, player: &Player) -> Option<Self> {
+        card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayBuildStableInPasture { pasture_size } => {
+                Some(StableChoice::default_for(player, *pasture_size))
+            }
+            _ => None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardDefinition {
     /// A stable programmatic identifier, NOT the card's printed text.

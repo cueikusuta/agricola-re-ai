@@ -100,6 +100,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
         &limits,
         &mut pending,
         &mut rng,
+        None,
     )
     .unwrap_or_else(|e| panic!("dispatch_play {id}: {e}"));
     *player = players[0].clone();
@@ -563,6 +564,7 @@ fn dispatch_card_result(
         &limits,
         &mut pending,
         &mut rng,
+        None,
     )
 }
 

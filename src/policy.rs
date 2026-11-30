@@ -461,7 +461,12 @@ impl DetailPolicy for SimpleDetails {
                             })
                         })?
                         .clone();
-                    Detail::PlayMinor { card_id }
+                    Detail::PlayMinor {
+                        stable_choice: card_set
+                            .definition(&card_id)
+                            .and_then(|card| crate::cards::StableChoice::for_card(card, p)),
+                        card_id,
+                    }
                 }
             }
             Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
@@ -663,9 +668,18 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
+                        let p = obs.public.players.get(obs.player_id)?;
+                        let choice = obs
+                            .card_definitions
+                            .iter()
+                            .find(|card| card.id == card_id)
+                            .and_then(|card| crate::cards::StableChoice::for_card(card, p));
                         return Some(Action {
                             space,
-                            detail: Detail::PlayMinor { card_id },
+                            detail: Detail::PlayMinor {
+                                card_id,
+                                stable_choice: choice,
+                            },
                         });
                     }
                 }
@@ -675,9 +689,18 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
+                        let p = obs.public.players.get(obs.player_id)?;
+                        let choice = obs
+                            .card_definitions
+                            .iter()
+                            .find(|card| card.id == card_id)
+                            .and_then(|card| crate::cards::StableChoice::for_card(card, p));
                         return Some(Action {
                             space,
-                            detail: Detail::GrowWithMinor { card_id },
+                            detail: Detail::GrowWithMinor {
+                                card_id,
+                                stable_choice: choice,
+                            },
                         });
                     }
                 }
@@ -984,6 +1007,102 @@ mod card_choice_tests {
                 card_id: "weak".into()
             }
         );
+    }
+
+    /// PR #389 静的レビュー P1: the detail policies must carry the owner's
+    /// A001 decision inside the produced action, so an optional play is
+    /// never submitted without an explicit choice (which the engine now
+    /// refuses). A001 with an eligible one-cell pasture plays to that cell;
+    /// without one it declines.
+    #[test]
+    fn a001_detail_policies_carry_the_owner_choice() {
+        use crate::cards::StableChoice;
+        use crate::model::{Pasture, Tile};
+        let a001 = CardDefinition {
+            use_limit: None,
+            id: "A001".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // The extra gain keeps the card's priority past the policy's
+                // play threshold; the point under test is that the optional
+                // effect's choice rides along in the produced detail.
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
+                CardEffect::OnPlayBuildStableInPasture { pasture_size: 1 },
+            ],
+            post_play: PostPlayDestination::LeftNeighborHand,
+        };
+        let mut obs = crate::model::Game::new(crate::model::Config::default())
+            .observation(0)
+            .unwrap();
+        obs.card_definitions.push(a001);
+        obs.hand.push("A001".into());
+        // A fenced one-cell pasture on cell 4.
+        let me = &mut obs.public.players[obs.player_id];
+        me.pastures.push(Pasture {
+            id: 0,
+            cells: vec![4],
+            animal: None,
+            quantity: 0,
+        });
+        me.farm[4].tile = Tile::Pasture { id: 0 };
+
+        // The card-aware policy plays minors at the Meeting Place.
+        let detail = CardChoiceDetails
+            .produce(&obs, Space::MeetingPlace)
+            .expect("an A001-holding player can play at the Meeting Place")
+            .detail;
+        match detail {
+            Detail::PlayMinor {
+                card_id,
+                stable_choice,
+            } => {
+                assert_eq!(card_id, "A001");
+                assert_eq!(
+                    stable_choice,
+                    Some(StableChoice::Cell(4)),
+                    "the produced action must designate the eligible cell"
+                );
+            }
+            other => panic!("expected a PlayMinor detail, got {other:?}"),
+        }
+
+        // With no eligible pasture the same choice logic declines instead of
+        // omitting the choice (an omitted choice is refused by the engine).
+        let a001_def = obs
+            .card_definitions
+            .iter()
+            .find(|card| card.id == "A001")
+            .expect("A001 definition")
+            .clone();
+        let no_pasture = crate::model::Player::new(0, 0);
+        assert_eq!(
+            StableChoice::for_card(&a001_def, &no_pasture),
+            Some(StableChoice::Decline)
+        );
+        let with_pasture = obs.public.players[obs.player_id].clone();
+        assert_eq!(
+            StableChoice::for_card(&a001_def, &with_pasture),
+            Some(StableChoice::Cell(4))
+        );
+        // A card without an owner-decided optional carries no choice at all.
+        let plain = CardDefinition {
+            use_limit: None,
+            id: "PLAIN".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        };
+        assert_eq!(StableChoice::for_card(&plain, &with_pasture), None);
     }
 
     #[test]

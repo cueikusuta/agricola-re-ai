@@ -79,7 +79,10 @@ fn occupation_and_minor_replay_rollback_and_scoring() {
         .clone();
     game.apply(Action {
         space: Space::MeetingPlace,
-        detail: Detail::PlayMinor { card_id: minor_id },
+        detail: Detail::PlayMinor {
+            card_id: minor_id,
+            stable_choice: None,
+        },
     })
     .unwrap();
     assert_eq!(score(&game.public.players[next]).categories["cards"], 2);
@@ -100,7 +103,8 @@ fn handless_game_cannot_use_lessons_or_sneak_minor() {
         .apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
-                card_id: "minor_0".into()
+                card_id: "minor_0".into(),
+                stable_choice: None,
             }
         })
         .is_err());

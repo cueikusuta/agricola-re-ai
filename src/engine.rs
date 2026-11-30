@@ -65,9 +65,20 @@ pub enum Detail {
     },
     PlayMinor {
         card_id: String,
+        /// The owner's A001 on-play decision. `None` means the played minor
+        /// improvement declares no owner-decided effect. A001 is
+        /// `optional=true` / `decision_owner=owner`, so its play actions must
+        /// carry an explicit [`crate::cards::StableChoice`]; the engine refuses
+        /// a missing one instead of auto-building.
+        #[serde(default)]
+        stable_choice: Option<crate::cards::StableChoice>,
     },
     GrowWithMinor {
         card_id: String,
+        /// Same contract as [`Detail::PlayMinor::stable_choice`]: the owner's
+        /// A001 decision, carried by the family-growth play as well.
+        #[serde(default)]
+        stable_choice: Option<crate::cards::StableChoice>,
     },
     Plow {
         cell: usize,
@@ -1526,7 +1537,10 @@ impl Game {
                 // cards::play to reject plays when no set exists.
                 match detail {
                     Detail::None => {}
-                    Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    Detail::PlayMinor {
+                        card_id,
+                        stable_choice,
+                    } if self.card_set.enabled() => {
                         // Validate and pay costs
                         crate::cards::play_validate_pay(
                             &self.card_set,
@@ -1560,6 +1574,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             &mut self.rng.round,
+                            *stable_choice,
                         )?;
                         // Update card points
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
@@ -1630,6 +1645,7 @@ impl Game {
                     &self.card_use_limits,
                     &mut self.pending,
                     &mut self.rng.round,
+                    None, // occupation plays carry no A001 stable choice
                 )?;
                 // Update card points
                 let card = self.card_set.definition(card_id).ok_or("unknown card")?;
@@ -1706,7 +1722,11 @@ impl Game {
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true)?;
                 // Now handle card play if GrowWithMinor
-                if let Detail::GrowWithMinor { card_id } = detail {
+                if let Detail::GrowWithMinor {
+                    card_id,
+                    stable_choice,
+                } = detail
+                {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
@@ -1743,6 +1763,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         &mut self.rng.round,
+                        *stable_choice,
                     )?;
                     // Update card points
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
@@ -1795,7 +1816,10 @@ impl Game {
             }
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
-                Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                Detail::PlayMinor {
+                    card_id,
+                    stable_choice,
+                } if self.card_set.enabled() => {
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
                     crate::cards::play_validate_pay(
                         &self.card_set,
@@ -1829,6 +1853,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         &mut self.rng.round,
+                        *stable_choice,
                     )?;
                     // Update card points
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
@@ -3434,6 +3459,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3468,6 +3494,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3489,6 +3516,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3509,6 +3537,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3532,6 +3561,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "NONEXISTENT".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3555,6 +3585,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.validate_action(&action);
@@ -3577,6 +3608,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3646,6 +3678,7 @@ mod grow_with_minor_regression_tests {
             space: Space::FamilyGrowthWithRoom,
             detail: Detail::GrowWithMinor {
                 card_id: "A063".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3672,6 +3705,7 @@ mod grow_with_minor_regression_tests {
             space: Space::ModestFamilyGrowth,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3697,6 +3731,7 @@ mod grow_with_minor_regression_tests {
             space: Space::ModestFamilyGrowth,
             detail: Detail::GrowWithMinor {
                 card_id: "B010".into(),
+                stable_choice: None,
             },
         };
         let result = game.apply(action);
@@ -3882,6 +3917,10 @@ mod audit_p2_1_exhaustive_tests {
                         space: Space::MeetingPlace,
                         detail: Detail::PlayMinor {
                             card_id: card_id.clone(),
+                            stable_choice: crate::cards::StableChoice::for_card(
+                                &card_def,
+                                &game.public.players[test_player],
+                            ),
                         },
                     }
                 };
@@ -3924,6 +3963,10 @@ mod audit_p2_1_exhaustive_tests {
                         space: Space::MeetingPlace,
                         detail: Detail::PlayMinor {
                             card_id: card_id.clone(),
+                            stable_choice: crate::cards::StableChoice::for_card(
+                                &card_def,
+                                &game.public.players[test_player],
+                            ),
                         },
                     }
                 };
@@ -4519,6 +4562,10 @@ mod audit_p2_1_exhaustive_tests {
                     space: Space::MeetingPlace,
                     detail: Detail::PlayMinor {
                         card_id: card_id.to_string(),
+                        stable_choice: crate::cards::StableChoice::for_card(
+                            &def,
+                            &game.public.players[p],
+                        ),
                     },
                 },
             };
@@ -4647,6 +4694,10 @@ mod audit_p2_1_exhaustive_tests {
                     space: Space::MeetingPlace,
                     detail: Detail::PlayMinor {
                         card_id: case.card.to_string(),
+                        stable_choice: crate::cards::StableChoice::for_card(
+                            &def,
+                            &game.public.players[p],
+                        ),
                     },
                 },
             };
