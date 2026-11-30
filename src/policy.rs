@@ -756,6 +756,10 @@ fn card_priority(
                                     // value the base clay gain at per-round expectation.
                                     card_good_value(*base_good) * i64::from(*base_amount) * horizon / 4
                                 }
+                                CardEffect::HarvestStartGain { good, amount } => {
+                                    // Unconditional harvest-start gain (E061).
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
                                 CardEffect::HarvestStartGainIfFields { good, amount, .. } => {
                                                                     // Conditional on field count; optimistic half-weight
                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2

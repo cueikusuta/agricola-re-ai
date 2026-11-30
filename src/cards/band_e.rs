@@ -1,6 +1,8 @@
 //! E-deck band card definitions.
-use super::{CardDefinition, CardEffect, CardKind, HarvestFieldRule, ScoreBonusRule};
-use crate::model::{Good, Space};
+use super::{
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+};
+use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -97,6 +99,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::Fishing, Good::Wood, 1),
                 gain(Space::TravelingPlayers, Good::Wood, 1),
                 gain(Space::ResourceMarket, Good::Wood, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E061 揚げ床 (Raised Bed): minor improvement, cost 2 clay + 2 stone,
+        // 1 printed point, prerequisite 2 grain fields. At the start of each
+        // harvest, gain 4 food (no condition). BGA wiki E061.
+        CardDefinition {
+            use_limit: None,
+            id: "E061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::HarvestStartGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -546,5 +571,66 @@ mod verified_band_e_tests {
         assert_eq!(card.points, 0);
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("E032").is_none());
+    }
+
+    #[test]
+    fn e061_cost_points_prerequisite_and_unconditional_harvest_food() {
+        use super::super::*;
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E061").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+
+        // Prerequisite: at least 2 grain fields (BGA wiki: 小麦畑2).
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 2;
+        p.supply.food = 0;
+        assert!(!can_play(&set, card, &p, 0));
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 0));
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 0));
+
+        // Harvest start: 4 food each harvest, with or without fields.
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0)];
+        players[0].played_cards.push("E061".into());
+        let used_spaces = BTreeSet::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        for expected in [4, 8] {
+            dispatch_harvest_field(
+                &set,
+                0,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                4,
+                &used_spaces,
+                &BTreeMap::new(),
+                &mut event_budget,
+                &mut card_uses,
+                &card_use_limits,
+                &mut pending,
+            )
+            .unwrap();
+            assert_eq!(players[0].supply.food, expected);
+        }
     }
 }
