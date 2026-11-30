@@ -466,6 +466,31 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             // default PlayedArea preserves the reviewed semantics exactly.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B068 マメ畑 (Beanfield): minor improvement, 1 food, prerequisite
+        // 2 occupations, 1 point; on play the card becomes 1 field where only
+        // vegetables can be planted (agricola.cloudfree.jp ?p=3189). Modelled
+        // as an on-play plow field with the vegetable-only marker (spec
+        // operation plow_field, params {vegetable_only, fields: 1}); the field
+        // is recorded in Player::vegetable_only_fields and sowing rejects
+        // grain on it.
+        CardDefinition {
+            use_limit: None,
+            id: "B068".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlowField {
+                    fields: 1,
+                    adjacent: true,
+                    vegetable_only: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -666,6 +691,15 @@ pub fn verified_b_onplay_simple_cards_extended() -> Vec<CardDefinition> {
 mod verified_band_b_tests {
     use super::super::*;
 
+    /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
+    #[allow(dead_code)]
+    fn band_b_test_card_set() -> CardSet {
+        let mut definitions = Vec::new();
+        definitions.extend(verified_band_a_cards());
+        definitions.extend(verified_band_b_cards());
+        CardSet { definitions }
+    }
+
     fn applied(card_id: &str, spaces: &[Space], _players: usize) -> Player {
         let definitions = verified_band_b_cards();
         let mut player = Player::new(0, 0);
@@ -837,12 +871,148 @@ mod verified_band_b_tests {
         // A155 sits in the A-deck band pool rather than the B-deck one, but it
         // is covered here too: neither band pool may leak into the A/B
         // two-player preset.
-        for id in ["B122", "B142", "B144", "B049", "B058", "A155", "B153"] {
+        for id in [
+            "B122", "B142", "B144", "B049", "B068", "B058", "A155", "B153",
+        ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b068_creates_vegetable_only_field() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut hand = vec!["B068".into()];
+        let mut p = Player::new(0, 1); // 1 food cost + 2 occupations prereq
+                                       // Add 2 occupations to satisfy prerequisite
+        p.played_cards.push("B122".into());
+        p.played_cards.push("B142".into());
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 1, "B068 should create 1 field");
+        assert_eq!(
+            p.vegetable_only_fields.len(),
+            1,
+            "B068 field should be vegetable-only"
+        );
+        assert_eq!(p.supply.food, 0, "food cost paid");
+        assert_eq!(p.card_points, 1, "B068 has 1 printed point");
+    }
+
+    #[test]
+    fn b068_rejects_grain_on_vegetable_only_field() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut hand = vec!["B068".into()];
+        let mut p = Player::new(0, 1);
+        p.played_cards.push("B122".into());
+        p.played_cards.push("B142".into());
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        // Try to sow grain on the vegetable-only field - should fail
+        let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
+        let result = crate::engine::sow(
+            &mut p,
+            &[crate::engine::Plant {
+                cell: veg_field_idx,
+                crop: Crop::Grain,
+            }],
+        );
+        assert!(
+            result.is_err(),
+            "grain sow on vegetable-only field should fail"
+        );
+    }
+
+    #[test]
+    fn b068_allows_vegetable_on_vegetable_only_field() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut hand = vec!["B068".into()];
+        let mut p = Player::new(0, 1);
+        p.played_cards.push("B122".into());
+        p.played_cards.push("B142".into());
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
+        p.supply.vegetable = 1;
+        crate::engine::sow(
+            &mut p,
+            &[crate::engine::Plant {
+                cell: veg_field_idx,
+                crop: Crop::Vegetable,
+            }],
+        )
+        .unwrap();
+        assert!(matches!(
+            p.farm[veg_field_idx].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn b068_save_resume_preserves_vegetable_only_field() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut hand = vec!["B068".into()];
+        let mut p = Player::new(0, 1);
+        p.played_cards.push("B122".into());
+        p.played_cards.push("B142".into());
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
+        // Serialize and deserialize
+        let json = serde_json::to_string(&p).unwrap();
+        let p2: Player = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            p2.vegetable_only_fields,
+            std::collections::BTreeSet::from([veg_field_idx])
+        );
+        assert!(matches!(
+            p2.farm[veg_field_idx].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ));
     }
 
     #[test]

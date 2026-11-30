@@ -555,6 +555,21 @@ pub enum CardEffect {
     HarvestFeedingOptionalExchange {
         options: Vec<FeedingExchangeOption>,
     },
+    /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) /
+    /// C017 新しい畑 (Newly-Plowed Field): on play, plow `fields` field(s)
+    /// on the owner's farm. `adjacent=false` allows a field that does not
+    /// touch an existing one (C017 prints "it need not be adjacent to
+    /// another field"); `vegetable_only=true` marks the field as
+    /// vegetable-only (B068: "this card becomes 1 field where only
+    /// vegetables can be planted"). Like `OnPlayGainAnimal`, the play
+    /// executor cannot represent a play-time pause, so the placement is
+    /// derived deterministically from the board — see
+    /// [`crate::engine::auto_plow_fields`].
+    OnPlayPlowField {
+        fields: u32,
+        adjacent: bool,
+        vegetable_only: bool,
+    },
     /// A001 雨除け (Shelter) / C002 厩 (Stable) / E001 簡易納屋 (Pole Barns):
     /// on play, build up to `amount` stables, paying `wood_cost` wood per
     /// stable when non-zero (all three cards print wood_cost 0 — the stable
@@ -887,6 +902,7 @@ impl CardEffect {
                 "after_worker_gain_other_accumulation_food"
             }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
+            CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -1088,6 +1104,11 @@ pub enum CardRequirement {
     MinimumPlayers(u8),
     MaximumPlayers(u8),
     MinimumImprovements(u8),
+    /// C017 新しい畑 (Newly-Plowed Field): exactly `n` field tiles on the
+    /// farm (the printed prerequisite reads "ちょうど畑タイル3" — exactly 3
+    /// field tiles, so a minimum would let the card fire one field early or
+    /// late). Field tiles only; sown and unsown both count.
+    ExactFieldCount(u8),
     /// A068 アスパラガスの贈り物 (Asparagus Gift): the player must have at
     /// least `n` EMPTY fields — plowed `Tile::Field { crop: None }` cells with
     /// no C006 stone planted on them (`field_stones == 0`; a stone field
@@ -1396,7 +1417,8 @@ impl CardSet {
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
-                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
+                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                        | CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -1943,6 +1965,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -2225,6 +2248,13 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     player.has_conservator = true;
                 }
             },
+            CardEffect::OnPlayPlowField {
+                fields,
+                adjacent,
+                vegetable_only,
+            } => {
+                crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
+            }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
