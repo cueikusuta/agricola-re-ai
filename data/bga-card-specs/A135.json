@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
-    "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal."
+    "implementation_status": "implemented",
+    "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal. Implemented as CardEffect::OnPlayGainByRemainingRounds: the printed tiers are cumulative (highest threshold not exceeding the unstarted-round count), and the shared cards::remaining_rounds count is 14 - round (compendium B136 entry: rounds 12-13 -> 1 wood, 9-11 -> 2, 6-8 -> 3, before round 6 -> 4)."
   }
 }

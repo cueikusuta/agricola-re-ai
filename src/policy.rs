@@ -595,7 +595,6 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
-                                | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -606,6 +605,26 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                // A033/A135: `cards::play` has no round context, so the
+                // projection above grants nothing; value the scale here from
+                // the round this call already receives. The count is the shared
+                // `cards::remaining_rounds`, so the heuristic cannot drift from
+                // the handler.
+                CardEffect::OnPlayGainPerRemainingRound { goods, points } => {
+                    let remaining = i64::from(crate::cards::remaining_rounds(round));
+                    let goods_value: i64 = goods
+                        .iter()
+                        .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                        .sum();
+                    (goods_value + i64::from(*points) * 6) * remaining
+                }
+                CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                    let amount = crate::cards::remaining_rounds_gain(
+                        rows,
+                        crate::cards::remaining_rounds(round),
+                    );
+                    card_good_value(*good) * i64::from(amount)
+                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }

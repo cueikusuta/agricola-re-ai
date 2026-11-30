@@ -386,6 +386,7 @@ CARDS = {
                     gain("food", per(remaining_rounds(), 2))]),
         ],
         "notes": "Gain 1 point and 2 food for each complete round still to play.",
+        "implementation_status": "implemented",
         "tests": [
             case("A033-normal", {"remaining_rounds": 5}, {"play": "A033"},
                  {"points_delta": 5, "food_delta": 10}),
@@ -3556,7 +3557,7 @@ CARDS = {
                        freq="end_of_game", dur="permanent", snap="live_state", order=1),
             ],
             "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
-            "implementation_status": "in_progress",
+            "implementation_status": "implemented",
             "tests": [
                 case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
                 case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},

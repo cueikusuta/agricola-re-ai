@@ -16,6 +16,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A033 新しい土地 (Big Country): cost none, 0 printed points,
+        // prerequisite every farmyard space used. On play, 1 bonus point and
+        // 2 food for each round that has not started yet (round 12 -> two
+        // rounds left -> 2 points / 4 food; the BGA wiki note pins that count).
+        // Spec: data/bga-card-specs/A033.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    goods: vec![(Good::Food, 2)],
+                    points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -239,10 +261,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A135 家畜官 (Animal Reeve): on play, gain wood based on remaining
-        // rounds (1->1, 3->2, 6->3, 9->4); at scoring, 1/3/5 points for
-        // 2+/3+/4+ of EACH animal type (sheep, boar, cattle). Only available
-        // at 3+ players (MinimumPlayers(3) guard).
+        // A135 家畜官 (Animal Reeve): on play, gain wood by the printed
+        // cumulative tier table (at least 1/3/6/9 rounds not started ->
+        // 1/2/3/4 wood); at scoring, 1/3/5 points for 2+/3+/4+ of EACH animal
+        // type (sheep, boar, cattle). Only available at 3+ players
+        // (MinimumPlayers(3) guard). The Japanese compendium's B136 entry
+        // (same table) pins the mapping: rounds 12-13 -> 1 wood, 9-11 -> 2,
+        // 6-8 -> 3, before round 6 -> 4.
         CardDefinition {
             use_limit: None,
             id: "A135".to_owned(),
@@ -253,25 +278,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 1,
+                CardEffect::OnPlayGainByRemainingRounds {
                     good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 3,
-                    good: Good::Wood,
-                    amount: 2,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 6,
-                    good: Good::Wood,
-                    amount: 3,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 9,
-                    good: Good::Wood,
-                    amount: 4,
+                    rows: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::AllAnimalThresholds,

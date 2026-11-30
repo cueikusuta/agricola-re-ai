@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 point and 2 food for each complete round still to play."
+    "implementation_status": "implemented",
+    "notes": "Gain 1 point and 2 food for each complete round still to play. Implemented as CardEffect::OnPlayGainPerRemainingRound with the shared cards::remaining_rounds count (14 - round; round 12 -> 2 rounds -> 2 points/4 food). Prerequisite uses the shared farmyard_all_used rule. Bonus points go to Player::bonus_points."
   }
 }
