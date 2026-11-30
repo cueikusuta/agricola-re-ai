@@ -1253,6 +1253,18 @@ pub fn post_play_is_played_area(dest: &PostPlayDestination) -> bool {
     matches!(dest, PostPlayDestination::PlayedArea)
 }
 
+/// Mark an already-built definition as a printed "pass left" card.
+///
+/// The destination belongs in the declarative `post_play` field (the spec's
+/// `post_play.destination`); definitions built through a small constructor can
+/// wrap that constructor instead of repeating the field. The runtime treats
+/// the field and the legacy `CardEffect::PostPlayPassLeft` as equivalent, so
+/// both encodings still reach `card_zones::handle_post_play_destination`.
+pub(crate) fn pass_left(mut definition: CardDefinition) -> CardDefinition {
+    definition.post_play = PostPlayDestination::LeftNeighborHand;
+    definition
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardDefinition {
     /// A stable programmatic identifier, NOT the card's printed text.
@@ -3925,11 +3937,13 @@ mod p1_2_repro_tests {
         // 後に再計測。
         // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
         // 後に再計測。
+        // neighbor-effects PR: A005/D004 の post_play を左隣の手札へ接続
+        // （defs 数不変、pass-left の実行意味が変わる）ため再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "583f0175e3ed434245c4a0ab0ee42db312c3d2a3939d241e118947fa76f21604",
+            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect; re-measured after A005/D004 were wired to pass left)"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。
