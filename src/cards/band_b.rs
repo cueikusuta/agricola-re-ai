@@ -491,6 +491,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost. From
+        // round 5 on, each use of Sheep Market also grants Family Growth
+        // when the owner has an empty room. The spec marks the effect
+        // non-optional, so the shared handler applies it automatically.
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom {
+                space: Space::SheepMarket,
+                min_round: 5,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

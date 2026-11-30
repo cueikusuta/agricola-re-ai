@@ -354,6 +354,19 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
+    /// B092 靴下編み (Little Stick Knitter): from `min_round` on, each use of
+    /// `space` also grants Family Growth when an empty room exists. The spec
+    /// marks this non-optional, so the growth is applied automatically.
+    AfterWorkerSpaceFamilyGrowthIfRoom {
+        space: Space,
+        min_round: u8,
+    },
+    /// C021 石の心臓 (Heart of Stone): when a round card in `round_cards` is
+    /// newly revealed, Family Growth applies automatically if the owner has
+    /// an empty room (the spec marks it non-optional).
+    StartRoundFamilyGrowthIfRevealed {
+        round_cards: Vec<crate::model::RoundCard>,
+    },
     /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
     /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
@@ -881,6 +894,12 @@ impl CardEffect {
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
             CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => "after_worker_space_family_growth",
+            CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => {
+                "after_worker_space_family_growth_if_room"
+            }
+            CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => {
+                "start_round_family_growth_if_revealed"
+            }
             CardEffect::AfterWorkerSpaceImprovementAction { .. } => {
                 "after_worker_space_improvement_action"
             }
@@ -1460,7 +1479,9 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
-                        | CardEffect::OnPlayPlowField { .. } => 1,
+                        | CardEffect::OnPlayPlowField { .. }
+                        | CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+                        | CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }

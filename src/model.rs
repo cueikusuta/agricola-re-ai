@@ -378,6 +378,30 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
+    /// Rooms that can still hold a new family member, counting extra housing
+    /// (B010) and the Homekeeper's bonus capacity exactly as the action-space
+    /// legality check does.
+    pub fn empty_rooms(&self) -> usize {
+        (self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity()))
+        .saturating_sub(self.family as usize)
+    }
+    /// Grow the family by one newborn. `room_required` enforces an empty
+    /// room; the five-person cap always applies. All callers (action spaces
+    /// and card effects) share this mutation so the capacity rules cannot
+    /// drift apart.
+    pub fn grow_family(&mut self, room_required: bool) -> Result<(), String> {
+        if self.family >= 5 {
+            return Err("family growth not permitted: family limit".into());
+        }
+        if room_required && self.empty_rooms() == 0 {
+            return Err("family growth not permitted: no empty room".into());
+        }
+        self.family += 1;
+        self.newborns += 1;
+        Ok(())
+    }
     pub fn fields(&self) -> usize {
         self.farm
             .iter()

@@ -346,6 +346,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C021 石の心臓 (Heart of Stone): cost 4 food. Whenever a stone
+        // quarry round card is newly revealed, Family Growth applies
+        // automatically if the owner has an empty room; no person is placed.
+        // Only the card revealed at this round start counts, so a quarry
+        // revealed before C021 was played never fires retroactively.
+        card(
+            "C021",
+            minor,
+            vec![(Good::Food, 4)],
+            vec![CardEffect::StartRoundFamilyGrowthIfRevealed {
+                round_cards: vec![
+                    crate::model::RoundCard::WesternQuarry,
+                    crate::model::RoundCard::EasternQuarry,
+                ],
+            }],
+        ),
     ]
 }
 #[cfg(test)]
