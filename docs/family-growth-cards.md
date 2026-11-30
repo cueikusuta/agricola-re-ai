@@ -102,6 +102,13 @@
 - D160 は仕様JSONの `effects` が `null` で `needs_resolution` のため実装を見送った。BGA Wiki で穀物1の効果文は確認したが、対象アクションの範囲が未確定であり、Q3 に残す。
 - テスト: `cargo test --lib b092`（3件）、`cargo test --lib c021`（3件）成功。
 
+### 第4章: 仕様更新・検証・PR
+
+- A021/B092/C021 の仕様JSONを `implementation_status: implemented` に更新。A021 は仕様ビルダー `scripts/build_bga_card_specs.py` の定義にも実装状態を追加し、再生成結果とコミット済みJSONの一致を回復した。
+- ローカルで `cargo fmt --check`、`cargo clippy --all-targets --all-features --locked -- -D warnings`、対象テスト、`cargo test --lib`（620件）、`m6_verified_pool`、MCTSダイジェスト、仕様・カタログ検証を通過。
+- PR #562 を作成（マージ禁止）。Actions は Rust CI（fmt/clippy/test/性能）、Pipeline Gates、Python unittest、BGA Card Spec Contract がすべて成功。
+- 独立レビューは別セッションへ委譲を試行したが、実行環境のタイムアウトで結果が返らなかった。マージ前に独立レビューと指摘対応が必要。
+
 ## 6. 人間への確認リスト
 
 回答がない限り、該当カードは実装しない。実装済みカードの解釈を変える回答があった場合は、別PRで修正する。
