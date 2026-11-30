@@ -62,6 +62,48 @@ A049 営巣地 / A090 鋤職人 / A151 吟遊楽人 / A152 夜学生 / A157 ボ�
 B057 食器洗い場 / B097 学者 / B106 清廉潔白な人 / B107 召使 / B114 子なし /
 B118 小作人 / B135 栄養士 / C064 穀物蒸留酒製造所 / C067 ミネラルフィーダー
 
+## レビュー対応（PR #505 初回独立レビュー / 判定「要修正」、対象 HEAD `473f8ad`）
+
+### P1 順序選択後の A081 保管 no-op — 修正
+
+- 原因: `Game::apply_pending_resolution` の `ChooseTriggerOrder` 解決が
+  `DispatchContext { card_accumulations: None }` を渡していた。A081 と B122 のように同じスペースで
+  2 つの After 効果が成立すると順序決定で pause し、解決時に保管が落ちていた。
+- 修正: 同経路に `Some(&mut self.public.card_accumulations)` を渡す。post-work 再開チェーン
+  (`ChainStep::AfterWorker`) も `Some(&mut next.public.card_accumulations)` に統一し、全再開経路へ台帳を渡す。
+- 回帰テスト: `engine::p1_tests::p1_a081_storage_survives_the_choose_trigger_order_resolution`。
+  A081 + B122 で ClayPit を使用 → pause → `chosen_order: vec![1, 0]` で解決 → B122 の石 1 と
+  A081 の木材 1 が両立することを assert。修正行を一時的に `None` に戻すと同テストが失敗することを実測。
+
+### P2 追加粘土スペース（Hollow）— 正本を確認して実装
+
+- 文献: BGA アグリコラカード情報wiki（`?p=3344`、`cardlist` 日本語、`cardlist_en`）の効果文は
+  「レンガ/葦/石材の累積スペースを使うたび」/「clay/reed/stone accumulation space」という**カテゴリ指定**。
+  仕様JSONの `notes` にあった "additional spaces when enabled" はトグル限定の表現で、正本のカテゴリ指定とずれていた。
+- 判定: Hollow は 3・4人盤の粘土の累積スペース（B122/A140 と同じ扱い）。Clay Pit と同じく木材 1 を保管する。
+  Grove/Copse は木材、ResourceMarket は資材市場でいずれも対象外。
+- 反映: `verified_band_a_cards()` の A081 に `Hollow -> Wood` を追加。`A081.json` の `spaces`/`mapping` を
+  5スペースに、`notes` をカテゴリ指定に修正し、`A081-hollow` をテスト契約と `review.test_case_ids` に追加。
+- テスト: 定義テストと dispatcher テストに Hollow を追加、3人盤で実際に Hollow を使って木材 1 が
+  カード上に載る engine テストを追加。
+
+### P2 実worker→保管→save/load→解放の連続テスト — 追加
+
+- `a081_real_worker_storage_survives_save_load_and_releases_at_round_7`:
+  明示手札（7職業+7小進歩、席0にA081）で開始 → MeetingPlace で A081 を正規プレイ（食料2）→ 席1の後に
+  ClayPit を使用 → カード上に木材1 → `save_json`/`load_json`（replay 検証込み）→ ラウンド7開始で
+  木材1が供給へ移り台帳が空になることを assert。
+- `a081_accumulates_distinct_goods_from_consecutive_uses`: 契約 A081-normal の3スペース連続 setup を固定。
+
+### ローカルゲート（push 前）
+
+- `cargo fmt --check` / `cargo clippy --all-targets --all-features --locked -- -D warnings`: 合格
+- `cargo test --test roundstart_gain_ch01_a`: 8 passed
+- `cargo test --lib p1_tests`: 8 passed
+- `cargo test --test ch06_round_start_gains`: 14 passed
+- `python scripts/validate_bga_card_specs.py`: exit 0、`errors: []`
+- Actions の結果は push 後の PR チェックで確認する。P1 修正差分は AGENTS.md #15 により独立再レビューが必要（未実施）。
+
 ## テスト結果
 
 - `cargo test --test roundstart_gain_ch01_a` → 5 passed

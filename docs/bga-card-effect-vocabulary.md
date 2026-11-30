@@ -315,5 +315,6 @@
 
 ### 実装上の区別
 - 本語彙は「カードの上に置いた品物を後で受け取る」ためのもので、**将来のラウンドスペースへの予約配置**（`place_on_round_spaces` / `round_space_has_placed_good`）とは別機構である。予約配置は PR #321 が追加する `delayed_goods` 台帳の担当で、本PRでは扱わない。
-- `DispatchContext::card_accumulations` は after-worker と round-start の dispatch だけが `Some` で受け取る。台帳を渡さない経路（既存の `dispatch_after_worker` / `dispatch_start_round` 互換ラッパー、harvest 系の再開 dispatch）では両効果は no-op で、パニックしない。
+- `DispatchContext::card_accumulations` は after-worker と round-start の dispatch、および `ChooseTriggerOrder` の解決と post-work 再開チェーンの各経路が同じ台帳を `Some` で受け取る（PR #505 レビュー P1: 順序選択の解決で台帳を落とすと A081 の保管が消える）。台帳を渡さない互換ラッパー（`dispatch_after_worker` / `dispatch_start_round`）だけが no-op で、パニックしない。
+- A081 の対象は「粘土/葦/石材の累積スペース」というカテゴリ指定である。粘土の累積スペースは Clay Pit と Hollow（3・4人盤）で、B122/A140 と同じ扱い。葦は Reed Bank、石材は東西の石切場。
 - `state_hash` の v5 タプルは不変。`card_accumulations` は従来どおり `integrity_hash` 側で非空のときだけ検証対象になる。

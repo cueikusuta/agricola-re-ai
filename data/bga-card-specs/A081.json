@@ -51,6 +51,7 @@
           "params": {
             "spaces": [
               "clay_pit",
+              "hollow",
               "reed_bank",
               "western_quarry",
               "eastern_quarry"
@@ -65,6 +66,7 @@
           "params": {
             "mapping": {
               "clay_pit": "wood",
+              "hollow": "wood",
               "reed_bank": "clay",
               "western_quarry": "reed",
               "eastern_quarry": "reed"
@@ -80,7 +82,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Any clay/reed/stone accumulation space use, including additional spaces when enabled, stores 1 good determined by the space's resource type."
+      "notes": "Category-based: a clay accumulation space (Clay Pit, and Hollow on the 3/4-player boards) stores 1 wood, a reed accumulation space (Reed Bank) stores 1 clay, and a stone accumulation space (both Quarries) stores 1 reed."
     },
     {
       "trigger": "round_start",
@@ -121,6 +123,7 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A081-normal",
+      "A081-hollow",
       "A081-kept",
       "A081-round-start"
     ],

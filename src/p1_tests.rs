@@ -1051,3 +1051,68 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
     assert_eq!(before_events, game.log.events.len(), "event log restored on post-take failure");
     assert_eq!(before_wood, game.public.players[player].supply.wood, "wood restored on post-take failure");
 }
+
+    /// PR #505 review P1: A081 一時保管庫 and B122 鉱物学者 both fire on the Clay
+    /// Pit use, so the After phase pauses on ChooseTriggerOrder (2016 Lookout
+    /// p.8). `apply_pending_resolution` must hand the chosen-order executor the
+    /// same `card_accumulations` ledger the original dispatch wrote. Pre-fix it
+    /// passed `None`, so A081's stored wood vanished whenever this pause
+    /// happened. Both effects must survive in either order.
+    #[test]
+    fn p1_a081_storage_survives_the_choose_trigger_order_resolution() {
+        use crate::model::Good;
+
+        let mut game = Game::with_cards(
+            Config { players: 2, seed: 42, additional_action_space_enabled: false },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card game construction");
+        game.public.active_player = 0;
+        // Move both cards out of the undealt pile / hands into seat 0's played
+        // area so the engine's one-zone-per-card invariant still holds.
+        for id in ["A081", "B122"] {
+            game.cards.undealt.retain(|card| card != id);
+            for hand in &mut game.cards.hands {
+                hand.retain(|card| card != id);
+            }
+            game.public.players[0].played_cards.push(id.into());
+        }
+
+        let transition = game
+            .apply_with_plans(
+                Action { space: Space::ClayPit, detail: Detail::None },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("Clay Pit use must be legal");
+        assert!(
+            matches!(transition, crate::pending::Transition::Paused(_)),
+            "two After effects must pause for the trigger order, got {transition:?}"
+        );
+
+        let stone_before = game.public.players[0].supply.stone;
+        // Resolve A081 second so the losing position (storage after the other
+        // effect) is the one under test.
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: vec![1, 0],
+            })
+            .expect("resolution must succeed");
+        assert_eq!(outcome, crate::pending::Transition::Completed);
+        assert_eq!(
+            game.public.players[0].supply.stone,
+            stone_before + 1,
+            "B122's stone gain must still resolve"
+        );
+        assert_eq!(
+            game.public
+                .card_accumulations
+                .get(&0)
+                .and_then(|cards| cards.get("A081"))
+                .and_then(|goods| goods.get(&Good::Wood))
+                .copied(),
+            Some(1),
+            "A081 must keep the wood stored on the card across ChooseTriggerOrder"
+        );
+    }

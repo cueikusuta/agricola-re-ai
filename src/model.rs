@@ -2107,7 +2107,10 @@ impl Game {
                         // exactly what the original dispatch saw.
                         accumulations: Some(&next.public.accumulations),
                         animal_accumulations: Some(&next.public.animal_accumulations),
-                        card_accumulations: None,
+                        // A081 一時保管庫 stores on the same ledger the original
+                        // dispatch wrote; every resume path must carry it, or a
+                        // paused AfterWorker chain silently drops the storage.
+                        card_accumulations: Some(&mut next.public.card_accumulations),
                         round,
                         used_spaces: &used_spaces,
                         event_budget: &mut event_budget,
@@ -2466,7 +2469,10 @@ impl Game {
                     // exactly the amounts the original scan saw.
                     accumulations: Some(&self.public.accumulations),
                     animal_accumulations: Some(&self.public.animal_accumulations),
-                    card_accumulations: None,
+                    // A081 一時保管庫 storage happens while the chosen After
+                    // triggers execute; without the ledger the resolved effect
+                    // is a no-op and the goods are lost.
+                    card_accumulations: Some(&mut self.public.card_accumulations),
                     event_budget: &mut self.event_budget,
                     card_uses: &mut self.public.card_uses,
                     card_use_limits: &self.card_use_limits,

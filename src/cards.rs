@@ -6271,12 +6271,15 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
-        // A081 一時保管庫 (Interim Storage): 2 food. Each use of the Clay Pit
-        // stores 1 wood on the card, the Reed Bank 1 clay, and either quarry
+        // A081 一時保管庫 (Interim Storage): 2 food. Each use of a clay
+        // accumulation space stores 1 wood on the card (Clay Pit, plus Hollow
+        // on the 3/4-player boards), the Reed Bank 1 clay, and either quarry
         // 1 reed. At the start of rounds 7, 11 and 14 every stored good moves
         // to the owner's supply and the card empties (spec A081, BGA wiki
-        // cross-check p=3344). The stored goods use the existing per-card
-        // accumulation ledger.
+        // cross-check p=3344). The printed text is category-based ("clay/reed/
+        // stone accumulation space"), and Hollow is a clay accumulation space
+        // exactly as B122/A140 treat it. The stored goods use the existing
+        // per-card accumulation ledger.
         CardDefinition {
             use_limit: None,
             id: "A081".to_owned(),
@@ -6286,6 +6289,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::AfterWorkerStackOnCard {
                     space: Space::ClayPit,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerStackOnCard {
+                    space: Space::Hollow,
                     good: Good::Wood,
                     amount: 1,
                 },

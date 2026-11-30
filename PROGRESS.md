@@ -5,7 +5,12 @@
 - 基点: `origin/main`。成果物: `result-freebuff-roundstart.md`、PR（作成まで・マージしない）。
 - 対象の洗い出し: `data/bga-card-specs/` の `trigger: "round_start"` 36枚のうち、資材・食料の獲得を含むもの。
 - 着手時の確認: main 実装済み14枚、他担当 PR（#502 on_play 獲得 / #503 終了時得点 / #321 ラウンドスペース予約台帳）を対象外にした。
-- 現在地: **A081 一時保管庫を実装済み**（band A 章）。他帯に新規実装対象なし。テスト5件成功。
+- 現在地: **PR #505 の初回独立レビュー（要修正）に対応済み**。
+  - P1: `ChooseTriggerOrder` 解決で `card_accumulations: None` になり保管が落ちる問題を修正（post-work 再開も同じ台帳）。
+  - P2: Hollow は 3/4人盤の粘土累積スペース（文献はカテゴリ指定）として wood 1 を保管。仕様JSON・契約・テストを更新。
+  - P2: 実worker→保管→save/load（replay検証）→ラウンド7解放の連続テストを追加。
+  - ローカル: fmt/clippy/roundstart 8件/p1_tests 8件/ch06 14件/spec validator 合格。
+  - **P1 修正差分の独立再レビュー待ち**（AGENTS.md #15）。マージはしない。
 - 新規実装: A081（`AfterWorkerStackOnCard` + `StartRoundReleaseCardGoods`、既存 `card_accumulations` を使用）。
 - 対象外の一覧と理由（20枚）は `result-freebuff-roundstart.md` の「対象から外したカード」に記載。
   - 予約配置が要る7枚は PR #321 の `delayed_goods` と重複するため触らない。
