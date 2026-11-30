@@ -1,7 +1,7 @@
 //! Harvest operations, with external decisions specified in a replayable plan.
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
-use crate::cards::{CardDefinition, CardEffect};
+use crate::cards::{CardDefinition, CardEffect, CardSet};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -251,14 +251,20 @@ impl Game {
         }
         Ok(())
     }
-    /// Called only on the preview AFTER field harvesting, to generate
-    /// breeding decisions from the actual post-feeding public state.
+    /// Called after field harvesting and feeding, which starts the breeding
+    /// phase: breeding decisions are generated from the actual post-feeding
+    /// public state (including E083 gains, which run here).
     pub(crate) fn feed_after_fields(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             feed(player, plan)?;
+        }
+        // Breeding phase starts here, before the breeding plans are generated
+        // from this state (E083 牧人の笛: the gained animal may then be bred).
+        for p in 0..self.public.players.len() {
+            breeding_phase_start_gains(&self.card_set, &mut self.public.players[p])?;
         }
         Ok(())
     }
@@ -737,6 +743,34 @@ fn execute_harvest_feeding_exchanges(
 /// empty pasture) with free capacity, else into the first empty unfenced
 /// stable cell. Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
+/// E083 牧人の笛: gain 1 sheep per owned card with
+/// [`CardEffect::BreedingPhaseStartGainAnimal`] while the owner has an empty
+/// unfenced stable (a stable cell outside every pasture, holding no animal).
+fn breeding_phase_start_gains(set: &CardSet, player: &mut Player) -> Result<()> {
+    let gains: Vec<Animal> = player
+        .played_cards
+        .iter()
+        .filter_map(|id| set.definition(id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            CardEffect::BreedingPhaseStartGainAnimal { animal } => Some(*animal),
+            _ => None,
+        })
+        .collect();
+    for animal in gains {
+        let has_empty_unfenced_stable = player.farm.iter().enumerate().any(|(i, c)| {
+            c.stable
+                && matches!(c.tile, Tile::Empty)
+                && c.stable_animal.is_none()
+                && !player.pastures.iter().any(|past| past.cells.contains(&i))
+        });
+        if has_empty_unfenced_stable && !place_one_animal(player, animal) {
+            return Err("no room for breeding-phase gain".into());
+        }
+    }
+    Ok(())
+}
+
 fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
     let capacities: Vec<u32> = player
         .pastures
@@ -1415,5 +1449,145 @@ mod harvest_feeding_tests {
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.vegetable, 1); // not consumed
+    }
+}
+
+#[cfg(test)]
+mod breeding_start_gain_tests {
+    use super::*;
+    use crate::model::Pasture;
+    use std::sync::Arc;
+
+    /// Two-player game whose card set holds only `id` (taken from the
+    /// verified band definitions), with both players able to pay feeding.
+    fn game_with_card(id: &str) -> Game {
+        let def = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .chain(crate::cards::verified_band_d_cards())
+            .find(|c| c.id == id)
+            .expect("card definition");
+        let mut game = Game::new(Config {
+            seed: 1,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
+        game.card_set = Arc::new(CardSet {
+            definitions: vec![def],
+        });
+        for p in game.public.players.iter_mut() {
+            p.supply.food = 20;
+        }
+        game
+    }
+
+    fn feed_phase(game: &mut Game) {
+        let plans = vec![FeedingPlan::default(); 2];
+        game.feed_after_fields(&plans).unwrap();
+    }
+
+    #[test]
+    fn e083_gains_sheep_for_empty_unfenced_stable_only() {
+        let mut game = game_with_card("E083");
+        game.public.players[0].played_cards.push("E083".into());
+        game.public.players[0].farm[7].stable = true;
+        feed_phase(&mut game);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+        // The other player owns no E083, so gains nothing.
+        assert_eq!(game.public.players[1].animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn e083_needs_empty_stable_outside_pastures() {
+        // Fenced stable: its cell lies inside a pasture, so no gain.
+        let mut fenced = game_with_card("E083");
+        let p = &mut fenced.public.players[0];
+        p.played_cards.push("E083".into());
+        p.farm[7].stable = true;
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![7],
+            animal: None,
+            quantity: 0,
+        });
+        feed_phase(&mut fenced);
+        assert_eq!(fenced.public.players[0].animal_count(Animal::Sheep), 0);
+
+        // Occupied unfenced stable: no gain either.
+        let mut occupied = game_with_card("E083");
+        let p = &mut occupied.public.players[0];
+        p.played_cards.push("E083".into());
+        p.farm[7].stable = true;
+        p.farm[7].stable_animal = Some(Animal::Boar);
+        feed_phase(&mut occupied);
+        assert_eq!(occupied.public.players[0].animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn e083_without_card_or_stable_gains_nothing() {
+        let mut game = game_with_card("E083");
+        feed_phase(&mut game);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn d011_single_cell_pasture_capacity_is_three_or_six() {
+        let mut player = Player::new(0, 0);
+        player.single_space_pasture_capacity_bonus = 1;
+        let single = Pasture {
+            id: 0,
+            cells: vec![7],
+            animal: None,
+            quantity: 0,
+        };
+        let double = Pasture {
+            id: 1,
+            cells: vec![8, 9],
+            animal: None,
+            quantity: 0,
+        };
+        assert_eq!(player.pasture_capacity(&single), 2 + 1);
+        assert_eq!(player.pasture_capacity(&double), 4);
+        player.farm[7].stable = true;
+        assert_eq!(player.pasture_capacity(&single), (2 + 1) * 2);
+        // A stable on the 2-cell pasture doubles it; the single stays at 6.
+        player.farm[8].stable = true;
+        assert_eq!(player.pasture_capacity(&single), (2 + 1) * 2);
+        assert_eq!(player.pasture_capacity(&double), 4 * 2);
+    }
+}
+
+#[cfg(test)]
+mod d011_play_tests {
+    use crate::cards::{apply_on_play_effects, CardSet};
+    use crate::model::{Pasture, Player};
+
+    #[test]
+    fn d011_on_play_adds_single_space_pasture_capacity() {
+        let def = crate::cards::verified_band_d_cards()
+            .into_iter()
+            .find(|c| c.id == "D011")
+            .expect("D011 definition");
+        let set = CardSet {
+            definitions: vec![def],
+        };
+        let mut player = Player::new(0, 0);
+        apply_on_play_effects(&set, &mut player, "D011").unwrap();
+        let single = Pasture {
+            id: 0,
+            cells: vec![7],
+            animal: None,
+            quantity: 0,
+        };
+        let double = Pasture {
+            id: 1,
+            cells: vec![8, 9],
+            animal: None,
+            quantity: 0,
+        };
+        // Unstabled 1-space pasture holds 3; a 2-space pasture is unchanged.
+        assert_eq!(player.pasture_capacity(&single), 3);
+        assert_eq!(player.pasture_capacity(&double), 4);
+        player.farm[7].stable = true;
+        assert_eq!(player.pasture_capacity(&single), 6);
     }
 }

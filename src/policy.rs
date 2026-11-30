@@ -602,6 +602,7 @@ fn card_priority(
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::BreedingPhaseStartGainAnimal { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.

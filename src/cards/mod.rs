@@ -282,6 +282,12 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// E083 牧人の笛 (Shepherd's Pipe): at the start of each breeding phase,
+    /// gain 1 `animal` when the owner has an empty unfenced stable (the
+    /// stable must hold no animal). Placed by the harvest-phase helper.
+    BreedingPhaseStartGainAnimal {
+        animal: Animal,
+    },
     /// C147 牛の飼育士 (Cowherd): each time the owner uses `space` (CattleMarket),
     /// gain `amount` of `animal` (cattle). The player must provide an AnimalPlan
     /// for placement.
@@ -841,6 +847,7 @@ impl CardEffect {
             CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                 "start_round_gain_if_food_at_least_round"
             }
+            CardEffect::BreedingPhaseStartGainAnimal { .. } => "breeding_phase_start_gain_animal",
             CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                 "after_occupation_gain_per_food_cost"
             }
@@ -1020,6 +1027,9 @@ pub enum PassiveRule {
     MajorStoneDiscountByRooms,
     StoneDiscount(u32),
     HousingSpace(u8),
+    /// D011 芝生用肥料: each 1-cell pasture holds `n` more animals before the
+    /// stable doubling (3 without a stable, 6 with one).
+    SingleSpacePastureCapacity(u32),
     /// D026 大工の敷地 / E024 野心: allows building major improvements
     /// when taking a Minor Improvement action (MeetingPlace).
     /// If `joinery_and_well_only` is true (D026), only Joinery and Well are allowed.
@@ -1348,6 +1358,7 @@ impl CardSet {
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
+                        | CardEffect::BreedingPhaseStartGainAnimal { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
@@ -2338,6 +2349,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // no-op here, exactly like the A-deck's hand-dependent A003.
             CardEffect::Passive { rule } => match rule {
                 PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
+                PassiveRule::SingleSpacePastureCapacity(n) => {
+                    player.single_space_pasture_capacity_bonus += n
+                }
                 PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                 PassiveRule::ImprovementWoodDiscount(n) => player.improvement_wood_discount += n,
                 PassiveRule::WoodenRoomCost(n) => player.wooden_room_cost = Some(*n),

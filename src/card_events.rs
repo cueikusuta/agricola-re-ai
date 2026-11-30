@@ -46,6 +46,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::PendingProbe { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
+        // E083: fired by the harvest breeding-phase start, not the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimal { .. } => TriggerPhase::After,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
@@ -636,6 +638,7 @@ fn resolve_phase_scan(
             let result = match effect {
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
+                CardEffect::BreedingPhaseStartGainAnimal { .. } => EffectResult::Resolved,
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
@@ -1391,6 +1394,8 @@ fn effect_condition_holds(
     _card_id: &str,
 ) -> bool {
     match effect {
+        // E083 is resolved by the harvest breeding-phase start, never by this scan.
+        CardEffect::BreedingPhaseStartGainAnimal { .. } => false,
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1754,6 +1759,7 @@ pub fn execute_chosen_triggers(
         let result = match effect {
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
+            CardEffect::BreedingPhaseStartGainAnimal { .. } => EffectResult::Resolved,
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
@@ -2811,6 +2817,9 @@ fn handle_passive(
     let p = &mut ctx.player;
     match rule {
         crate::cards::PassiveRule::PastureCapacity(n) => p.pasture_capacity_bonus += n,
+        crate::cards::PassiveRule::SingleSpacePastureCapacity(n) => {
+            p.single_space_pasture_capacity_bonus += n
+        }
         crate::cards::PassiveRule::FenceWoodDiscount(n) => p.free_fence_wood += n,
         crate::cards::PassiveRule::ImprovementWoodDiscount(n) => p.improvement_wood_discount += n,
         crate::cards::PassiveRule::WoodenRoomCost(n) => p.wooden_room_cost = Some(*n),
@@ -5985,6 +5994,9 @@ pub mod legacy {
                 CardEffect::Passive { rule } => match rule {
                     crate::cards::PassiveRule::PastureCapacity(n) => {
                         player.pasture_capacity_bonus += n
+                    }
+                    crate::cards::PassiveRule::SingleSpacePastureCapacity(n) => {
+                        player.single_space_pasture_capacity_bonus += n
                     }
                     crate::cards::PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                     crate::cards::PassiveRule::ImprovementWoodDiscount(n) => {

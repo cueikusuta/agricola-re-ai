@@ -303,6 +303,11 @@ pub struct Player {
     /// stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub renovation_reed_discount: u32,
+    /// D011 芝生用肥料 (Lawn Fertilizer): extra animal capacity of each
+    /// 1-cell pasture, applied before the stable doubling. Zero-skipped like
+    /// `renovation_reed_discount` so serialized states stay byte-identical.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub single_space_pasture_capacity_bonus: u32,
     pub begging: u32,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -359,6 +364,7 @@ impl Player {
             has_conservator: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
+            single_space_pasture_capacity_bonus: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
@@ -424,7 +430,13 @@ impl Player {
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
-        (2 * p.cells.len() as u32)
+        // D011: a 1-cell pasture gets the extra capacity before the doubling.
+        let single_bonus = if p.cells.len() == 1 {
+            self.single_space_pasture_capacity_bonus
+        } else {
+            0
+        };
+        (2 * p.cells.len() as u32 + single_bonus)
             .saturating_mul(1u32 << stables)
             .saturating_add(self.pasture_capacity_bonus)
     }

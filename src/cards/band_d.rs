@@ -32,6 +32,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D011 芝生用肥料 (Lawn Fertilizer): minor improvement, no cost, no
+        // points. Each 1-cell pasture holds 3 animals, or 6 with a stable
+        // (the spec's two modify_capacity rows collapse into one +1 rule).
+        card(
+            "D011",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::SingleSpacePastureCapacity(1),
+            }],
+        ),
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).

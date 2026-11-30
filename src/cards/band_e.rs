@@ -1,6 +1,6 @@
 //! E-deck band card definitions.
 use super::{CardDefinition, CardEffect, CardKind, HarvestFieldRule, ScoreBonusRule};
-use crate::model::{Good, Space};
+use crate::model::{Animal, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -13,6 +13,20 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E083 牧人の笛 (Shepherd's Pipe): minor improvement, cost 1 wood, no
+        // points. At the start of each breeding phase, gain 1 sheep if you
+        // have an unfenced stable holding no animal.
+        CardDefinition {
+            use_limit: None,
+            id: "E083".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BreedingPhaseStartGainAnimal {
+                animal: Animal::Sheep,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),

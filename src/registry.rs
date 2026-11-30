@@ -388,6 +388,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => {
                     EventKind::Harvest
                 }
+                crate::cards::CardEffect::BreedingPhaseStartGainAnimal { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                     EventKind::CardPlayed
                 }
@@ -552,6 +553,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::BreedingPhaseStartGainAnimal { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
