@@ -88,6 +88,22 @@ on_play の木材テーブルは A135 と同じ新 variant で表現できるが
   - A033: レジストリ到達、カード定義、農場全使用の条件（未使用セルで `can_play` 不可）、ラウンド12→2点4飯、ラウンド1→13点26飯、ラウンド14→0、共通カウント。
   - A135: 段階表の定義、ラウンド8→3木、11→2木、12→1木、1→4木、5→4木、14→0、段が重複しないこと、終了時得点は従来どおり。
 - `python3 scripts/validate_bga_card_specs.py` エラー0（仕様JSONの状態更新後）
+- `python -m unittest discover -s tests -p "test_bga_card_specs_builder.py"` 3件合格（ビルダー再生成一致）
+- `cargo test --test ch03_afterworker_space_cards` 45件合格
+  - A033 の追加で2人戦の初期配布が変わり、`A018` が先手に配られる seed が最初の128個から外れたため、テスト補助の探索窓を512に広げた（カードの扱いは不変）。
+
+### GitHub Actions（PR #561, HEAD `1b3e5b9`）
+
+| チェック | 結論 | run |
+|---|---|---|
+| CI required | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379495 |
+| cargo test | pass（2m22s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379495/job/142218029644 |
+| clippy | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379495/job/142218029564 |
+| rustfmt | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379495/job/142218029592 |
+| M1/M2/M7 seeded performance | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379495/job/142218029591 |
+| Pipeline gates (spec/catalog/blockers) | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379657 |
+| bga-spec-contract | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379442 |
+| Python unittest discovery | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/46523379747 |
 
 ## 7. 未実施・注意
 
