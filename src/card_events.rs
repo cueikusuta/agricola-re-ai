@@ -3643,11 +3643,12 @@ fn handle_after_worker_space_family_growth(
         return Ok(EffectResult::Resolved);
     }
     // Condition already checked in effect_condition_holds: rooms > people.
-    // The shared helper keeps the five-person cap and the room math in one
-    // place; at the cap the growth is skipped but the food is still granted.
-    if ctx.player.family < 5 && ctx.player.empty_rooms() > 0 {
-        ctx.player.grow_family(true)?;
+    // Preserve the pre-refactor behaviour: if Family Growth is impossible,
+    // A021 grants nothing (not even the food). Q22 tracks the official ruling.
+    if ctx.player.family >= 5 || ctx.player.empty_rooms() == 0 {
+        return Ok(EffectResult::Resolved);
     }
+    ctx.player.grow_family(true)?;
     // Gain food
     let next = ctx
         .player
@@ -6722,6 +6723,12 @@ mod tests {
                 limits: BTreeMap::new(),
             }
         }
+
+        fn with_players(count: usize) -> Self {
+            let mut ctx = Self::new();
+            ctx.players = (0..count).map(|id| Player::new(id, 0)).collect();
+            ctx
+        }
     }
 
     fn dispatch_a021(rooms: usize, family: u8) -> Ctx {
@@ -6736,7 +6743,7 @@ mod tests {
         for cell in c.players[0]
             .farm
             .iter_mut()
-            .take(rooms.saturating_sub(2).min(3) + 1)
+            .take(rooms.saturating_sub(2).min(4) + 1)
             .skip(1)
         {
             cell.tile = Tile::Room;
@@ -6785,6 +6792,14 @@ mod tests {
     }
 
     #[test]
+    fn a021_family_cap_does_not_grant_food() {
+        let c = dispatch_a021(6, 5);
+        assert_eq!(c.players[0].family, 5);
+        assert_eq!(c.players[0].newborns, 0);
+        assert_eq!(c.players[0].supply.food, 0);
+    }
+
+    #[test]
     fn a021_extra_housing_alone_does_not_satisfy_rooms_exceed_people() {
         let mut c = Ctx::new();
         c.players[0].played_cards = vec!["A021".into()];
@@ -6820,17 +6835,17 @@ mod tests {
         assert_eq!(c.players[0].supply.food, 0);
     }
 
-    fn dispatch_b092(round: u8, rooms: usize) -> Ctx {
+    fn dispatch_b092_for(player: usize, round: u8, rooms: usize, family: u8) -> Ctx {
         let set = CardSet {
             definitions: crate::cards::verified_band_b_cards(),
         };
-        let mut c = Ctx::new();
-        c.players[0].played_cards = vec!["B092".into()];
-        c.players[0].family = 2;
-        for cell in c.players[0]
+        let mut c = Ctx::with_players(2);
+        c.players[player].played_cards = vec!["B092".into()];
+        c.players[player].family = family;
+        for cell in c.players[player]
             .farm
             .iter_mut()
-            .take(rooms.saturating_sub(2).min(3) + 1)
+            .take(rooms.saturating_sub(2).min(4) + 1)
             .skip(1)
         {
             cell.tile = Tile::Room;
@@ -6864,33 +6879,61 @@ mod tests {
 
     #[test]
     fn b092_sheep_market_from_round_five_grows_when_room_available() {
-        let c = dispatch_b092(5, 3);
+        let c = dispatch_b092_for(0, 5, 3, 2);
         assert_eq!(c.players[0].family, 3);
         assert_eq!(c.players[0].newborns, 1);
     }
 
     #[test]
     fn b092_before_round_five_does_not_grow() {
-        let c = dispatch_b092(4, 3);
+        let c = dispatch_b092_for(0, 4, 3, 2);
         assert_eq!(c.players[0].family, 2);
         assert_eq!(c.players[0].newborns, 0);
     }
 
     #[test]
     fn b092_without_empty_room_does_not_grow() {
-        let c = dispatch_b092(5, 2);
+        let c = dispatch_b092_for(0, 5, 2, 2);
         assert_eq!(c.players[0].family, 2);
         assert_eq!(c.players[0].newborns, 0);
     }
 
-    fn dispatch_c021(revealed: &[crate::model::RoundCard]) -> Ctx {
+    #[test]
+    fn b092_family_cap_does_not_grow() {
+        let c = dispatch_b092_for(0, 5, 6, 5);
+        assert_eq!(c.players[0].family, 5);
+        assert_eq!(c.players[0].newborns, 0);
+    }
+
+    #[test]
+    fn b092_only_the_owner_grows() {
+        let c = dispatch_b092_for(1, 5, 3, 2);
+        assert_eq!(c.players[0].family, 2);
+        assert_eq!(c.players[0].newborns, 0);
+        assert_eq!(c.players[1].family, 2);
+        assert_eq!(c.players[1].newborns, 0);
+    }
+
+    fn dispatch_c021_for(
+        player: usize,
+        family: u8,
+        rooms: usize,
+        revealed: &[crate::model::RoundCard],
+    ) -> Ctx {
         let set = CardSet {
             definitions: crate::cards::verified_band_c_cards(),
         };
-        let mut c = Ctx::new();
-        c.players[0].played_cards = vec!["C021".into()];
-        c.players[0].family = 2;
-        c.players[0].farm[1].tile = Tile::Room;
+        let mut c = Ctx::with_players(2);
+        c.players[player].played_cards = vec!["C021".into()];
+        c.players[player].family = family;
+        for cell in c.players[player]
+            .farm
+            .iter_mut()
+            .take(rooms.saturating_sub(2).min(4) + 1)
+            .skip(1)
+        {
+            cell.tile = Tile::Room;
+        }
         let mut market = vec![];
         let mut well = BTreeMap::new();
         let mut pending = None;
@@ -6912,6 +6955,10 @@ mod tests {
         )
         .unwrap();
         c
+    }
+
+    fn dispatch_c021(revealed: &[crate::model::RoundCard]) -> Ctx {
+        dispatch_c021_for(0, 2, 3, revealed)
     }
 
     #[test]
@@ -6961,6 +7008,45 @@ mod tests {
         .unwrap();
         assert_eq!(c.players[0].family, 2);
         assert_eq!(c.players[0].newborns, 0);
+    }
+
+    #[test]
+    fn c021_only_the_owner_grows() {
+        use crate::model::RoundCard;
+        let c = dispatch_c021_for(1, 2, 3, &[RoundCard::WesternQuarry]);
+        assert_eq!(c.players[0].family, 2);
+        assert_eq!(c.players[0].newborns, 0);
+        assert_eq!(c.players[1].family, 3);
+        assert_eq!(c.players[1].newborns, 1);
+    }
+
+    #[test]
+    fn c021_family_cap_does_not_grow() {
+        use crate::model::RoundCard;
+        let c = dispatch_c021_for(0, 5, 6, &[RoundCard::WesternQuarry]);
+        assert_eq!(c.players[0].family, 5);
+        assert_eq!(c.players[0].newborns, 0);
+    }
+
+    #[test]
+    fn c021_start_round_uses_the_newly_revealed_card() {
+        use crate::model::{Config, Game, RoundCard, Tile};
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: crate::cards::verified_band_c_cards()
+                .into_iter()
+                .filter(|card| card.id == "C021")
+                .collect(),
+        });
+        game.public.players[0].played_cards = vec!["C021".into()];
+        game.public.players[0].family = 2;
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.revealed.clear();
+        game.public.round = 0;
+        game.hidden_round_deck = vec![RoundCard::WesternQuarry];
+        game.start_round().unwrap();
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.players[0].newborns, 1);
     }
 
     #[test]
