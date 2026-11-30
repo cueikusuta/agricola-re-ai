@@ -774,19 +774,26 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
-    /// rounds (including the current round) exactly equals `remaining_rounds`,
-    /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
-    /// is expressed as four effects of this variant, and only the one row whose
-    /// remaining-rounds count matches the owner exactly resolves. A dedicated
-    /// variant (instead of widening `OnPlayGainIfHouse`) keeps the serialized
-    /// shape of existing variants byte-identical for saves and content hashes.
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes are unchanged.
-    OnPlayGainIfRemainingRounds {
-        remaining_rounds: u8,
+    /// A033 新しい土地 (Big Country) / B033 暖炉 (Mantlepiece): on play, gain
+    /// every entry of `goods` once and `points` final bonus points for each
+    /// round that has not started yet. `remaining_rounds(round)` is the shared
+    /// count (see its doc). Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    OnPlayGainPerRemainingRound {
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// A135 家畜官 (Animal Reeve) / A136 監督官 / B136 執事 / C135 村長 /
+    /// C136 牧場長: on play, gain `good` x the printed tier whose `rows`
+    /// threshold is the highest one not exceeding the number of rounds that
+    /// have not started yet (1/3/6/9 -> 1/2/3/4 wood). `rows` are
+    /// (minimum unstarted rounds, amount); the printed tiers are cumulative,
+    /// not exact matches, and only one row applies. `remaining_rounds(round)`
+    /// is the shared count. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    OnPlayGainByRemainingRounds {
         good: Good,
-        amount: u32,
+        rows: Vec<(u8, u32)>,
     },
 }
 
@@ -959,7 +966,8 @@ impl CardEffect {
                 "after_animal_acquisition_bonus_points"
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
-            CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
+            CardEffect::OnPlayGainByRemainingRounds { .. } => "on_play_gain_by_remaining_rounds",
         }
     }
 }
@@ -1164,6 +1172,11 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// A033 新しい土地 (Big Country): the printed prerequisite requires every
+    /// farmyard space to be used, judged by the shared
+    /// [`farmyard_all_used`] helper (the same one E034's end-game bonus uses).
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    FarmyardAllUsed,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1382,10 +1395,20 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
-                        | CardEffect::OnPlayGainIfRoomCount { amount, .. }
-                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRoomCount { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
+                        // On-play remaining-round scaling: bound each per-round
+                        // amount (and the tier table's largest row).
+                        CardEffect::OnPlayGainPerRemainingRound { goods, points } => goods
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(0)
+                            .max(*points),
+                        CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                        }
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -2011,6 +2034,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
+            CardRequirement::FarmyardAllUsed => farmyard_all_used(player),
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
@@ -2412,6 +2436,13 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // Round-scaled on-play gains need the current round, which this
+            // hand-less projection does not receive (same limitation as
+            // OnPlayGainIfRound). The production path is the card-play
+            // dispatcher; policy values these effects from its own `round`
+            // argument instead of double-counting a projection.
+            CardEffect::OnPlayGainPerRemainingRound { .. }
+            | CardEffect::OnPlayGainByRemainingRounds { .. } => {}
             _ => {}
         }
     }
@@ -2458,6 +2489,34 @@ pub fn after_worker(set: &CardSet, player: &mut Player, space: Space) -> Result<
         }
     }
     Ok(())
+}
+
+/// Rounds that have not started yet when a card is played during `round`'s
+/// work phase: the rounds after the current one, up to the final round.
+///
+/// The 2016 revision runs 14 rounds. The printed wording is "まだ始まっていない
+/// ラウンド" / "開始前のラウンド" (rounds not started yet), so the current round
+/// does not count. The BGA wiki's A033 note (round 12 -> 2 rounds left ->
+/// 2 points/4 food) and the Japanese compendium's B136 entry (rounds 12-13 ->
+/// 1 wood, 9-11 -> 2, 6-8 -> 3, before round 6 -> 4) both fix this count.
+///
+/// This is the single shared definition used by every remaining-round card;
+/// do not re-derive `15 - round` or an exact-match table at a call site.
+pub fn remaining_rounds(round: u8) -> u8 {
+    const FINAL_ROUND: u8 = 14;
+    FINAL_ROUND.saturating_sub(round)
+}
+
+/// Tier-table lookup for [`CardEffect::OnPlayGainByRemainingRounds`]: the
+/// amount of the highest threshold not exceeding `remaining`. The printed
+/// tiers are cumulative (A136's own wiki note: 1 wood also at 1 or 2 rounds
+/// left), so an exact-match lookup would grant nothing between tiers.
+pub fn remaining_rounds_gain(rows: &[(u8, u32)], remaining: u8) -> u32 {
+    rows.iter()
+        .filter(|(min, _)| *min <= remaining)
+        .max_by_key(|(min, _)| *min)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0)
 }
 
 /// Every farmyard space is used: a farm cell counts as used when it carries a

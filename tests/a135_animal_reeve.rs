@@ -1,28 +1,31 @@
 //! Tests for A135 家畜官 (Animal Reeve): on-play remaining-rounds wood table
 //! and end-scoring all-animal-thresholds bonus.
 //!
-//! A135 costs nothing and prints 0 VP. On play, if the remaining rounds
-//! (including the current round) exactly match the printed table, the owner
-//! gains that much wood: 1→1, 3→2, 6→3, 9→4. At end scoring, if the owner
-//! has at least 2 of EACH animal type (sheep, boar, cattle), gain 1 point;
-//! at least 3 of each, gain 3 points; at least 4 of each, gain 5 points
-//! (only the lowest reached threshold scores, not cumulative). Only available
-//! at 3+ players (MinimumPlayers(3) guard).
+//! A135 costs nothing and prints 0 VP. On play, the owner gains wood by the
+//! printed cumulative tier table for the rounds that have NOT started yet:
+//! at least 1 -> 1, at least 3 -> 2, at least 6 -> 3, at least 9 -> 4 wood.
+//! The count is the shared `cards::remaining_rounds` (14 - round). The Japanese
+//! compendium's B136 entry, which prints the same table, maps rounds 12-13 to
+//! 1 wood, 9-11 to 2, 6-8 to 3 and rounds before 6 to 4 — i.e. the tiers are
+//! "at least", not exact matches, and the current round does not count.
 //!
-//! The printed table is modelled as four `CardEffect::OnPlayGainIfRemainingRounds`
-//! rows. Only the row whose remaining-rounds count matches the owner exactly
-//! resolves, so one play grants at most one wood amount (no double grant).
+//! At end scoring, if the owner has at least 2 of EACH animal type (sheep,
+//! boar, cattle), gain 1 point; at least 3 of each, gain 3 points; at least 4
+//! of each, gain 5 points (only the lowest reached threshold scores, not
+//! cumulative). Only available at 3+ players (MinimumPlayers(3) guard).
 //!
-//! Covers registry reachability, vocabulary shape, the effect-only path
-//! (`cards::apply_on_play_effects`), prerequisite/cost gating, and the
-//! dispatcher route (`card_events::dispatch_play`). The A135-normal, A135-score,
-//! and A135-not-triggered spec contracts are exercised through the real paths,
-//! together with the 1/14 boundaries and the at-most-one-wood-row guarantee.
+//! The table is modelled as one `CardEffect::OnPlayGainByRemainingRounds`
+//! effect, so one play grants exactly one tier amount.
+//!
+//! Covers registry reachability, vocabulary shape, prerequisite/cost gating,
+//! and the dispatcher route (`card_events::dispatch_play`). The A135-normal,
+//! A135-score, and A135-not-triggered spec contracts are exercised through the
+//! real paths, together with the 0/1/9 boundaries and the no-stacking rule.
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    apply_on_play_effects, verified_band_a_cards, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CardSet, PostPlayDestination, ScoreBonusRule,
+    verified_band_a_cards, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    PostPlayDestination, ScoreBonusRule,
 };
 use agricola_re_ai::model::{Animal, Good, Player};
 use agricola_re_ai::registry::build_default_registry;
@@ -111,16 +114,6 @@ fn assert_only_wood(player: &Player, amount: u32) {
     }
 }
 
-fn assert_no_goods(player: &Player) {
-    for candidate in ALL_GOODS {
-        assert_eq!(
-            player.supply.get(candidate),
-            0,
-            "non-matching remaining rounds must not grant {candidate:?}"
-        );
-    }
-}
-
 fn dispatch_a135(set: &CardSet, player: &mut Player, round: u8) {
     let card = set.definition("A135").expect("A135 missing from test set");
     for (good, amount) in &card.cost {
@@ -176,7 +169,7 @@ fn a135_reachable_via_default_registry() {
     assert!(card
         .effects
         .iter()
-        .any(|effect| matches!(effect, CardEffect::OnPlayGainIfRemainingRounds { .. })));
+        .any(|effect| matches!(effect, CardEffect::OnPlayGainByRemainingRounds { .. })));
     assert!(card
         .effects
         .iter()
@@ -198,30 +191,21 @@ fn a135_band_definition_matches_printed_table() {
         })
     ));
 
-    // Check on-play remaining-rounds table rows
-    let rows: Vec<(u8, Good, u32)> = card
+    // Check the single remaining-rounds tier table row set
+    let tables: Vec<(Good, Vec<(u8, u32)>)> = card
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            CardEffect::OnPlayGainIfRemainingRounds {
-                remaining_rounds,
-                good,
-                amount,
-            } => {
-                assert_eq!(effect.public_tag(), "on_play_gain_if_remaining_rounds");
-                Some((*remaining_rounds, *good, *amount))
+            CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                assert_eq!(effect.public_tag(), "on_play_gain_by_remaining_rounds");
+                Some((*good, rows.clone()))
             }
             _ => None,
         })
         .collect();
     assert_eq!(
-        rows,
-        vec![
-            (1, Good::Wood, 1),
-            (3, Good::Wood, 2),
-            (6, Good::Wood, 3),
-            (9, Good::Wood, 4),
-        ]
+        tables,
+        vec![(Good::Wood, vec![(1, 1), (3, 2), (6, 3), (9, 4)])]
     );
 
     // Check end-scoring AllAnimalThresholds
@@ -241,71 +225,58 @@ fn a135_band_definition_matches_printed_table() {
 }
 
 #[test]
-fn a135_normal_remaining_rounds_6_gains_3_wood() {
+fn a135_round_8_has_6_rounds_not_started_and_gains_3_wood() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    // remaining_rounds = 6 means current round = 9 (since 15 - 9 = 6)
-    apply_on_play_effects(&set, &mut player, "A135").expect("apply A135");
-    // The apply_on_play_effects doesn't know the round, so we need to verify
-    // through the dispatcher which passes the round context.
-    // For the effect-only test, we verify the contract expects remaining_rounds=6
-    // which corresponds to round 9.
-    // The effect-only path requires the remaining_rounds to be set up in the test.
-    // We'll test through the dispatcher which has the round context.
-}
-
-#[test]
-fn a135_dispatcher_remaining_rounds_6_gains_3_wood() {
-    let set = a135_set();
-    let mut player = player_with_animals(0, 0, 0);
-    // Round 9 -> remaining_rounds = 15 - 9 = 6
-    dispatch_a135(&set, &mut player, 9);
+    // Round 8 -> rounds 9..14 not started = 6 -> 3 wood.
+    dispatch_a135(&set, &mut player, 8);
     assert_only_wood(&player, 3);
 }
 
 #[test]
-fn a135_dispatcher_remaining_rounds_1_gains_1_wood() {
+fn a135_mid_tier_round_11_gains_2_wood() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    // Round 14 -> remaining_rounds = 15 - 14 = 1
-    dispatch_a135(&set, &mut player, 14);
-    assert_only_wood(&player, 1);
-}
-
-#[test]
-fn a135_dispatcher_remaining_rounds_3_gains_2_wood() {
-    let set = a135_set();
-    let mut player = player_with_animals(0, 0, 0);
-    // Round 12 -> remaining_rounds = 15 - 12 = 3
-    dispatch_a135(&set, &mut player, 12);
+    // Round 11 -> 3 rounds not started -> 2 wood (not an exact 3/6/9 match:
+    // the printed tiers are cumulative).
+    dispatch_a135(&set, &mut player, 11);
     assert_only_wood(&player, 2);
 }
 
 #[test]
-fn a135_dispatcher_remaining_rounds_9_gains_4_wood() {
+fn a135_round_12_gains_1_wood() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    // Round 6 -> remaining_rounds = 15 - 6 = 9
-    dispatch_a135(&set, &mut player, 6);
+    // Round 12 -> 2 rounds not started -> 1 wood.
+    dispatch_a135(&set, &mut player, 12);
+    assert_only_wood(&player, 1);
+}
+
+#[test]
+fn a135_round_1_gains_4_wood() {
+    let set = a135_set();
+    let mut player = player_with_animals(0, 0, 0);
+    // Round 1 -> 13 rounds not started -> 4 wood.
+    dispatch_a135(&set, &mut player, 1);
     assert_only_wood(&player, 4);
 }
 
 #[test]
-fn a135_not_triggered_remaining_rounds_5_gains_nothing() {
+fn a135_round_5_first_4_wood_tier() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    // Round 10 -> remaining_rounds = 15 - 10 = 5 (not in table)
-    dispatch_a135(&set, &mut player, 10);
-    assert_no_goods(&player);
+    // Round 5 -> 9 rounds not started (6..14) -> 4 wood.
+    dispatch_a135(&set, &mut player, 5);
+    assert_only_wood(&player, 4);
 }
 
 #[test]
-fn a135_not_triggered_remaining_rounds_14_gains_nothing() {
+fn a135_round_14_gains_nothing() {
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    // Round 1 -> remaining_rounds = 15 - 1 = 14 (not in table)
-    dispatch_a135(&set, &mut player, 1);
-    assert_no_goods(&player);
+    // Round 14 -> no round left to start.
+    dispatch_a135(&set, &mut player, 14);
+    assert_only_wood(&player, 0);
 }
 
 #[test]
@@ -383,22 +354,21 @@ fn a135_requires_three_players() {
 }
 
 #[test]
-fn a135_at_most_one_wood_row() {
-    // The table rows are mutually exclusive; only one can match.
-    // This is implicitly tested by the exact-match tests above, but we
-    // can also verify that playing at round 9 (remaining=6) doesn't
-    // also grant the round 12 (remaining=3) row.
+fn a135_tier_rows_do_not_stack() {
+    // Round 11 -> 3 rounds not started: only the 3+ tier pays 2 wood; the
+    // 1+ tier must not add another wood.
     let set = a135_set();
     let mut player = player_with_animals(0, 0, 0);
-    dispatch_a135(&set, &mut player, 9);
-    assert_eq!(
-        player.supply.get(Good::Wood),
-        3,
-        "only the matching row grants wood"
-    );
-    assert_eq!(
-        player.supply.get(Good::Clay),
-        0,
-        "no other goods should be granted"
-    );
+    dispatch_a135(&set, &mut player, 11);
+    assert_eq!(player.supply.get(Good::Wood), 2, "exactly one tier applies");
+    assert_eq!(player.supply.get(Good::Clay), 0, "no other goods granted");
+}
+
+#[test]
+fn a135_remaining_rounds_uses_the_shared_14_round_count() {
+    // Guards the shared helper, not just A135: round 12 has two rounds left
+    // (13 and 14), matching the BGA A033 note "12R -> 2 points".
+    assert_eq!(agricola_re_ai::cards::remaining_rounds(12), 2);
+    assert_eq!(agricola_re_ai::cards::remaining_rounds(1), 13);
+    assert_eq!(agricola_re_ai::cards::remaining_rounds(14), 0);
 }
