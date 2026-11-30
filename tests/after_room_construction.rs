@@ -231,8 +231,11 @@ fn player_state(house: House, rooms: usize, supply_wood: u32, supply_clay: u32) 
     for cell in &mut p.farm {
         *cell = Cell::default(); // Player::new は cell 0 と 5 に部屋を配置するので、まずクリア
     }
-    for i in 0..rooms.min(FARM_CELLS) {
-        p.farm[i].tile = Tile::Room;
+    for cell in p.farm.iter_mut().take(rooms.min(FARM_CELLS)) {
+        *cell = Cell {
+            tile: Tile::Room,
+            ..Cell::default()
+        };
     }
     p
 }
@@ -277,8 +280,11 @@ fn dispatch_room_build(
             cell.tile = Tile::Empty;
         }
     }
-    for i in 0..current_rooms.min(FARM_CELLS) {
-        p.farm[i].tile = Tile::Room;
+    for cell in p.farm.iter_mut().take(current_rooms.min(FARM_CELLS)) {
+        *cell = Cell {
+            tile: Tile::Room,
+            ..Cell::default()
+        };
     }
 
     let _ = dispatch_after_room_construction(
