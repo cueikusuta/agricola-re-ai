@@ -595,6 +595,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
+                                | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -815,9 +816,14 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
                                 CardEffect::OnPlayGainAnimal { animal, amount, .. }
-                                | CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
-                                    card_animal_value(*animal) * i64::from(*amount) * horizon
-                                }
+                                                                | CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
+                                                                    card_animal_value(*animal) * i64::from(*amount) * horizon
+                                                                }
+                                                                // A002 移動耕作 / B068 マメ畑 / C017 新しい畑: a free field is
+                                                                // worth roughly one field's scoring and crop potential.
+                                                                CardEffect::OnPlayPlowField { fields, .. } => {
+                                                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,

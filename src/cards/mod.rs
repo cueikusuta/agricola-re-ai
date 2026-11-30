@@ -555,6 +555,21 @@ pub enum CardEffect {
     HarvestFeedingOptionalExchange {
         options: Vec<FeedingExchangeOption>,
     },
+    /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) /
+    /// C017 新しい畑 (Newly-Plowed Field): on play, plow `fields` field(s)
+    /// on the owner's farm. `adjacent=false` allows a field that does not
+    /// touch an existing one (C017 prints "it need not be adjacent to
+    /// another field"); `vegetable_only=true` marks the field as
+    /// vegetable-only (B068: "this card becomes 1 field where only
+    /// vegetables can be planted"). Like `OnPlayGainAnimal`, the play
+    /// executor cannot represent a play-time pause, so the placement is
+    /// derived deterministically from the board — see
+    /// [`crate::engine::auto_plow_fields`].
+    OnPlayPlowField {
+        fields: u32,
+        adjacent: bool,
+        vegetable_only: bool,
+    },
     /// A001 雨除け (Shelter) / C002 厩 (Stable) / E001 簡易納屋 (Pole Barns):
     /// on play, build up to `amount` stables, paying `wood_cost` wood per
     /// stable when non-zero (all three cards print wood_cost 0 — the stable
@@ -725,8 +740,8 @@ pub enum CardEffect {
     /// Each calls `card_events::award_animal_acquisition_bonuses` directly
     /// after placement — no new event site, no serialization change.
     ///
-    /// Serialization compatibility: added without changing existing variants'
-    /// serialized representation.
+    /// Serialization compatibility: appended as the final variant so that
+    /// existing variants' serialized representation is unaffected.
     AfterAnimalAcquisitionBonusPoints {
         animal: Animal,
         threshold: u32,
@@ -743,6 +758,20 @@ pub enum CardEffect {
     /// variants' serialized representation is unaffected.
     OnPlayGainIfRound {
         round: u8,
+        good: Good,
+        amount: u32,
+    },
+    /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
+    /// rounds (including the current round) exactly equals `remaining_rounds`,
+    /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
+    /// is expressed as four effects of this variant, and only the one row whose
+    /// remaining-rounds count matches the owner exactly resolves. A dedicated
+    /// variant (instead of widening `OnPlayGainIfHouse`) keeps the serialized
+    /// shape of existing variants byte-identical for saves and content hashes.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    OnPlayGainIfRemainingRounds {
+        remaining_rounds: u8,
         good: Good,
         amount: u32,
     },
@@ -886,6 +915,7 @@ impl CardEffect {
                 "after_worker_gain_other_accumulation_food"
             }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
+            CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -906,6 +936,7 @@ impl CardEffect {
                 "after_animal_acquisition_bonus_points"
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
+            CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
         }
     }
 }
@@ -1050,6 +1081,22 @@ pub enum HarvestFieldRule {
     /// that yield this phase count. A field with no crop (fallow/empty) is
     /// not harvested and never counts, even when it touches a room.
     FieldsAdjacentToHouse,
+    /// A104 木材収穫者 (Wood Harvester): one multiplier step per wood
+    /// accumulation space — a space whose [`Space::accumulation()`] is
+    /// [`Good::Wood`] (Forest/Copse/Grove on the current board) — holding
+    /// EXACTLY 2 wood at the field phase. The counts come from the public
+    /// accumulation map threaded read-only into the harvest dispatcher
+    /// (`DispatchContext::accumulations`); nothing is consumed. Spaces
+    /// holding 0/1 wood pay nothing, and non-wood spaces are never counted.
+    WoodAccumExactlyTwo,
+    /// A104 木材収穫者 (Wood Harvester): same space set as
+    /// [`HarvestFieldRule::WoodAccumExactlyTwo`], but one multiplier step
+    /// per wood accumulation space holding 3 or more wood (the card pays
+    /// food for large piles, hence a second variant instead of a
+    /// parameter — the A106 two-variant pattern). Appended as the final
+    /// variants so existing variants' serialized representation is
+    /// unaffected.
+    WoodAccumThreeOrMore,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1071,6 +1118,11 @@ pub enum CardRequirement {
     MinimumPlayers(u8),
     MaximumPlayers(u8),
     MinimumImprovements(u8),
+    /// C017 新しい畑 (Newly-Plowed Field): exactly `n` field tiles on the
+    /// farm (the printed prerequisite reads "ちょうど畑タイル3" — exactly 3
+    /// field tiles, so a minimum would let the card fire one field early or
+    /// late). Field tiles only; sown and unsown both count.
+    ExactFieldCount(u8),
     /// A068 アスパラガスの贈り物 (Asparagus Gift): the player must have at
     /// least `n` EMPTY fields — plowed `Tile::Field { crop: None }` cells with
     /// no C006 stone planted on them (`field_stones == 0`; a stone field
@@ -1152,6 +1204,12 @@ pub enum ScoreBonusRule {
     /// contains at least one room, computed from the final farm state. Several
     /// rooms standing in the same column still score that column only once.
     ColumnsWithRoom,
+    /// A135 家畜官 (Animal Reeve): at end scoring, if the owner has at least
+    /// 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
+    /// of each, gain 3 points; at least 4 of each, gain 5 points. Only the
+    /// lowest reached threshold scores (not cumulative). Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    AllAnimalThresholds,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -1301,7 +1359,8 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
-                        | CardEffect::OnPlayGainIfRoomCount { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRoomCount { amount, .. }
+                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -1373,7 +1432,8 @@ impl CardSet {
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
-                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
+                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                        | CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -1920,6 +1980,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -2202,6 +2263,13 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     player.has_conservator = true;
                 }
             },
+            CardEffect::OnPlayPlowField {
+                fields,
+                adjacent,
+                vegetable_only,
+            } => {
+                crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
+            }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -2484,6 +2552,22 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         })
                         .count() as i32
                 }
+                ScoreBonusRule::AllAnimalThresholds => {
+                    // A135 家畜官 (Animal Reeve): at scoring, if the owner has at least
+                    // 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
+                    // of each, gain 3 points; at least 4 of each, gain 5 points. Only the
+                    // lowest reached threshold scores (not cumulative).
+                    let sheep = player.animal_count(Animal::Sheep);
+                    let boar = player.animal_count(Animal::Boar);
+                    let cattle = player.animal_count(Animal::Cattle);
+                    let min_count = sheep.min(boar).min(cattle);
+                    match min_count {
+                        0..=1 => 0,
+                        2 => 1,
+                        3 => 3,
+                        _ => 5,
+                    }
+                }
             },
             _ => 0,
         })
@@ -2742,6 +2826,30 @@ fn grain_fields_growing(player: &Player) -> u32 {
         .count() as u32
 }
 
+/// A104 木材収穫者 (Wood Harvester): counts over the PUBLIC accumulation
+/// map — per wood accumulation space (a space whose
+/// [`Space::accumulation()`] is [`Good::Wood`]; Forest/Copse/Grove on the
+/// current board) returns `(spaces holding exactly 2 wood, spaces holding
+/// 3+ wood)`. The map is read read-only; nothing is consumed or mutated.
+/// Non-wood accumulation spaces (clay/reed/food/stone) never count.
+pub fn wood_accumulation_space_counts(
+    accumulations: &std::collections::BTreeMap<Space, u32>,
+) -> (u32, u32) {
+    let mut exactly_two = 0;
+    let mut three_or_more = 0;
+    for (space, amount) in accumulations {
+        if !matches!(space.accumulation(), Some((Good::Wood, _))) {
+            continue;
+        }
+        match *amount {
+            2 => exactly_two += 1,
+            3.. => three_or_more += 1,
+            _ => {}
+        }
+    }
+    (exactly_two, three_or_more)
+}
+
 /// Called before taking crops from fields; livestock and field layouts still
 /// represent the state at the start of the field phase.
 pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), String> {
@@ -2838,6 +2946,14 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                         })
                         .count()
                         as u32,
+                    // A104 木材収穫者: the wood-accumulation counts need the
+                    // PUBLIC accumulation map, which only the dispatcher path
+                    // threads (`DispatchContext::accumulations`). This legacy
+                    // test helper has no accumulation context, so it must not
+                    // guess one — it grants nothing here. A104 coverage goes
+                    // through `dispatch_harvest_field` (production path).
+                    HarvestFieldRule::WoodAccumExactlyTwo
+                    | HarvestFieldRule::WoodAccumThreeOrMore => 0,
                 };
                 safe_gain(
                     player,
