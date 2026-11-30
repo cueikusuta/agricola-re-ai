@@ -1586,23 +1586,15 @@ impl Game {
                 *self.public.animal_accumulations.entry(space).or_default() += 1
             }
         }
-        // Consume any delayed well for this round and grant the food. The
-        // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the
-        // source of truth, but a legacy save can carry a well_food_schedule
-        // entry whose delayed_well entry is already gone, and dropping the
-        // grant inside `if let` left such orphan schedule entries behind
-        // forever (P1-4 + PR #341 review P3).
-        for id in self
-            .delayed_well
-            .remove(&self.public.round)
-            .unwrap_or_default()
-        {
-            self.public.players[id].supply.food += 1;
-        }
-        self.public.well_food_schedule.remove(&self.public.round);
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
+        // The delayed-well grant for this round must land AFTER this dispatch:
+        // C111 小動物飼育員 judges the food stock "before the start of each
+        // round" (official card text, data/bga-card-specs/C111.json;
+        // docs/impl-source-check.md H-10), so a holder with 7 food and a well
+        // reservation for round 8 must be judged at 7, not at the 8 the
+        // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
             // dispatch_start_round already walks every player, so one call covers them all.
@@ -1630,6 +1622,23 @@ impl Game {
                 Transition::Completed
             });
         }
+        // Consume any delayed well for this round and grant the food. The
+        // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the
+        // source of truth, but a legacy save can carry a well_food_schedule
+        // entry whose delayed_well entry is already gone, and dropping the
+        // grant inside `if let` left such orphan schedule entries behind
+        // forever (P1-4 + PR #341 review P3). The grant itself runs after the
+        // round-start dispatch so the "before the start of each round" cards
+        // (C111 小動物飼育員) are judged on the pre-distribution food stock —
+        // see the comment above the dispatch.
+        for id in self
+            .delayed_well
+            .remove(&self.public.round)
+            .unwrap_or_default()
+        {
+            self.public.players[id].supply.food += 1;
+        }
+        self.public.well_food_schedule.remove(&self.public.round);
         Ok(())
     }
     pub fn validate(&self) -> Result<(), String> {

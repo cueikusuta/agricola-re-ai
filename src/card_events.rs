@@ -4014,6 +4014,13 @@ fn handle_start_round_gain(
 /// round 8). The condition itself was already checked by
 /// `effect_condition_holds`; re-checking here keeps the handler correct for
 /// every call site (execute_chosen_triggers included).
+///
+/// Timing: the official card text judges "before the start of each round"
+/// (data/bga-card-specs/C111.json), so the production path must hand this
+/// handler the PRE-distribution food stock. `Game::start_round` therefore
+/// consumes the delayed well AFTER this dispatch, and the boundary
+/// 直前7飯＋井戸1飯 (7 food + a well food for round 8 → no grant) is pinned by
+/// tests/c111_well_food_timing.rs.
 fn handle_start_round_gain_if_food_at_least_round(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

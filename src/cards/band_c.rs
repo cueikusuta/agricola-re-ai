@@ -82,7 +82,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
         ),
         // C111 小動物飼育員 (Small Animal Breeder): no cost; at each round
-        // start, if food stock >= current round number, gain 1 food.
+        // start, if food stock >= current round number, gain 1 food. The
+        // judgement reads the food stock BEFORE the round's well food
+        // distribution lands (official text: "Before the start of each
+        // round"); Game::start_round grants the delayed well after the
+        // round-start dispatch, pinned by tests/c111_well_food_timing.rs.
         card(
             "C111",
             occupation,

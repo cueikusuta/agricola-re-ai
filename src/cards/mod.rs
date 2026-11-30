@@ -118,7 +118,12 @@ pub enum CardEffect {
     /// of `good` (the printed card grants 1 food). The threshold is the round
     /// number, so this is expressed as its own variant instead of widening the
     /// serialized shape of `StartRoundGain` (existing saves and content hashes
-    /// must keep their exact bytes).
+    /// must keep their exact bytes). The official card text reads "Before the
+    /// start of each round" (data/bga-card-specs/C111.json), so the judgement
+    /// must see the food stock BEFORE the round's well food distribution
+    /// lands — `Game::start_round` grants the delayed well after the
+    /// round-start dispatch (docs/impl-source-check.md H-10);
+    /// tests/c111_well_food_timing.rs pins the boundary.
     StartRoundGainIfFoodAtLeastRound {
         good: Good,
         amount: u32,
