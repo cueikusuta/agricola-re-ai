@@ -598,6 +598,9 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                // D007: cards::play has no round context, so the
+                                // projection cannot value the exact-round gain.
+                                | CardEffect::OnPlayGainIfRound { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
                 #[cfg(test)]

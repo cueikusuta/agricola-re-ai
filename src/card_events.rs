@@ -63,6 +63,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // phase. Its placement plan is derived and applied via place_animals
         // (the play executor cannot represent a play-time pause).
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
+        // selected by effect_condition_holds.
+        CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
         // phase. Placement is derived from the board via auto_plow_fields and
         // never needs a player decision at play time.
@@ -699,6 +702,11 @@ fn resolve_phase_scan(
                 } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
                     handle_on_play_gain_animal(ctx, animal, *amount)?
+                }
+                // D007: effect_condition_holds selected the current round's
+                // single exact-match row, so grant that row unconditionally.
+                CardEffect::OnPlayGainIfRound { good, amount, .. } => {
+                    handle_on_play_gain(ctx, player, good, *amount)?
                 }
                 // A001/C002/E001: free stable builds (A001: one-cell pasture
                 // only); sites picked deterministically inside the handler.
@@ -1503,6 +1511,14 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
+        // D007 三つ又の矛: the round table is resolved here, not in the handler,
+        // so exactly one table entry (the current round's) is ever triggerable
+        // and the other three rounds grant nothing. The round is public engine
+        // state; no hidden information is consulted.
+        CardEffect::OnPlayGainIfRound {
+            round: effect_round,
+            ..
+        } => trigger.site == EventKind::CardPlayed && *effect_round == round,
         CardEffect::OnPlayGainIfHouse { house, rooms, .. } => {
             player.house == *house && player.rooms() == usize::from(*rooms)
         }
@@ -1784,6 +1800,11 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::OnPlayGainAnimal { animal, amount } => {
                 handle_on_play_gain_animal(ctx, animal, *amount)?
+            }
+            // D007: effect_condition_holds selected the current round's
+            // single exact-match row, so grant that row unconditionally.
+            CardEffect::OnPlayGainIfRound { good, amount, .. } => {
+                handle_on_play_gain(ctx, player, good, *amount)?
             }
             CardEffect::OnPlayPlowField {
                 fields,

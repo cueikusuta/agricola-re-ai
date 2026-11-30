@@ -2056,16 +2056,8 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
-                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        crate::cards::update_card_points_on_play(
-                            &mut self.public.players[id],
-                            card.points,
-                        )?;
+                        // Points were applied centrally by dispatch_play; do not
+                        // apply them a second time on this choice-play path.
                         {
                             let num_players = self.public.players.len();
                             let mut ctx = CardMoveCtx {
@@ -2082,6 +2074,11 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            &choice_options,
+                            *option,
+                        )?;
                     }
                     Detail::Buy {
                         improvement,

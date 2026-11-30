@@ -748,6 +748,19 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
+    /// D007 三つ又の矛 (Trident): on play, gain `amount` of `good` when the
+    /// current round is exactly `round`. Four effects express the printed
+    /// round/food table (3/6/9/12 -> 3/4/5/6); the play-time condition scan
+    /// resolves only the current round's row. The legacy `cards::play`
+    /// projection has no round context and therefore never fires it.
+    ///
+    /// Serialization compatibility: appended as the final variant so existing
+    /// variants' serialized representation is unaffected.
+    OnPlayGainIfRound {
+        round: u8,
+        good: Good,
+        amount: u32,
+    },
     /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
     /// rounds (including the current round) exactly equals `remaining_rounds`,
     /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
@@ -922,6 +935,7 @@ impl CardEffect {
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
+            CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
         }
     }
@@ -1331,7 +1345,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
-                        | CardEffect::AfterWorkerGainAnimal { amount, .. } => *amount,
+                        | CardEffect::AfterWorkerGainAnimal { amount, .. }
+                        | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
