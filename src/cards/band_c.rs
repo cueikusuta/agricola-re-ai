@@ -180,6 +180,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // C142 てき屋 (Market Crier): each time the owner uses GrainSeeds, the
+        // owner may take 1 grain + 1 vegetable as a bundle; if taken, every
+        // other player gains 1 grain. Opt-in as a whole, decided by the owner.
+        // Band C card: eligible at 3+ players only (MinimumPlayers(3)),
+        // deliberately NOT in verified_basic_card_set.
+        card(
+            "C142",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerOptionalBundleGain {
+                    space: Space::GrainSeeds,
+                    owner_goods: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                    others_good: Good::Grain,
+                    others_amount: 1,
+                },
+            ],
+        ),
         // C055 アトリエ (Studio): cost 1 clay and 1 reed, 1 printed point; in
         // each feeding phase the owner may convert exactly 1 wood or clay
         // into 2 food, or 1 stone into 3 food (BGA spec C055,
@@ -304,6 +325,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     ],
                 },
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // C017 新しい畑 (Newly-Plowed Field): minor improvement, free, 0
+        // points, prerequisite exactly 3 field tiles; on play plow 1 field
+        // that need NOT be adjacent to another field
+        // (agricola.cloudfree.jp ?p=3072).
+        card(
+            "C017",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactFieldCount(3),
+                },
+                CardEffect::OnPlayPlowField {
+                    fields: 1,
+                    adjacent: false,
+                    vegetable_only: false,
+                },
             ],
         ),
     ]
@@ -452,7 +492,7 @@ mod verified_band_c_tests {
     #[test]
     fn band_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["C076", "C106", "C111", "C116"] {
+        for id in ["C076", "C106", "C111", "C116", "C017"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -818,11 +858,153 @@ mod verified_band_c_tests {
             }]
         );
     }
+    #[test]
+    fn c017_requires_exactly_three_fields() {
+        let set = set();
+        let card = set.definition("C017").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::ExactFieldCount(3)
+            }
+        )));
+    }
+
+    #[test]
+    fn c017_fails_with_less_than_three_fields() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // Only 2 fields
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+        );
+        assert!(result.is_err(), "C017 should fail with <3 fields");
+    }
+
+    #[test]
+    fn c017_plows_non_adjacent_field_when_exactly_three() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // Exactly 3 fields at positions 1, 2, 3
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 4, "C017 should plow 1 additional field");
+        // New field is placed at first available empty cell (position 4 is adjacent to 3)
+        // adjacent=false means adjacency is NOT REQUIRED, not that it MUST be non-adjacent
+        let new_field_pos = p
+            .farm
+            .iter()
+            .enumerate()
+            .find(|(i, c)| {
+                ![1, 2, 3].contains(i)
+                    && matches!(
+                        c.tile,
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    )
+            })
+            .map(|(i, _)| i)
+            .expect("new field should exist");
+        // First available cell is position 4 (adjacent to field at 3) - this is valid since adjacent=false
+        assert_eq!(
+            new_field_pos, 4,
+            "C017 places field at first available empty cell"
+        );
+    }
+
+    #[test]
+    fn c017_fails_with_more_than_three_fields() {
+        let set = set();
+        let mut hand = vec!["C017".into()];
+        let mut p = Player::new(0, 0);
+        // 4 fields
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[4].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+        );
+        assert!(result.is_err(), "C017 should fail with >3 fields");
+    }
+
     /// Pad the verified band-C pool up to the validated deck size (7 cards
     /// of each kind per player) with inert dummy definitions so the contract
     /// cases can drive the production `Game::apply` path.
     fn production_definitions() -> Vec<CardDefinition> {
-        let mut definitions = verified_band_c_cards();
+        // 2-player fixture: cards whose MinimumPlayers prerequisite exceeds the
+        // two seats have no active effects here, so `projected_for_players`
+        // would reject them (C142). Same convention as
+        // `audit_p2_1_exhaustive_tests::all_registry_cards_driven_through_production_paths`.
+        let mut definitions: Vec<CardDefinition> = verified_band_c_cards()
+            .into_iter()
+            .filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if *min > 2
+                    )
+                })
+            })
+            .collect();
         let minors = definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)

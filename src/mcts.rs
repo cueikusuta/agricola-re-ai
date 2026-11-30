@@ -1196,8 +1196,21 @@ mod tests {
         // two-player preset (A157 stays out, 4 players only), pool size 37->41.
         // Updated: D026 大工の敷地 / E024 野心 added to the preset
         // (PR #501, intentional pool change: 45 -> 47 total cards).
+        // Updated (PR #487 merge): C013 Wood Slide Hammer added to
+        // verified_passive_cards — it enters the two-player preset for all
+        // player counts (47 -> 48 total), shifting the sample_game
+        // distribution (intentional: C013 is implemented).
+        // Updated (union with PR #452): D081/B016/A037 joined
+        // verified_round_and_harvest_cards and therefore the two-player
+        // verified preset (48 -> 51 total); digest re-measured on the merge
+        // tree.
+        // Updated (PR #472 merge): A025 Bassinet / A026 Sleeping Corner /
+        // A085 Homekeeper / A087 Conservator added to
+        // verified_passive_cards — they enter the two-player preset for all
+        // player counts (51 -> 55 total); digest re-measured on the merge
+        // tree.
         assert_eq!(
-            digest, "7d23492da17c57c1210c5f90a19ca6f1c5c7a142a25d6913f951f3589391993b",
+            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
