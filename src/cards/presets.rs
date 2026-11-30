@@ -335,7 +335,7 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
         geologist.push(gain(Space::ClayPit, Good::Clay, 1));
     }
     result.push(card("B121", CardKind::Occupation, vec![], 0, geologist));
-    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/clay_pit -> clay 1
+    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/extralessons/clay_pit -> clay 1
     result.push(card(
         "A121",
         CardKind::Occupation,
@@ -347,6 +347,7 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
                 amount: 1,
             },
             gain(Space::Lessons, Good::Clay, 1),
+            gain(Space::ExtraLessons, Good::Clay, 1),
             gain(Space::ClayPit, Good::Clay, 1),
         ],
     ));
@@ -551,6 +552,80 @@ mod verified_minor_worker_tests {
             ],
         );
         assert_eq!(p.supply.clay, 0); // no on_play, no triggering spaces
+    }
+    /// A121 レンガの刻印打ち: the after-worker clay bonus must also fire on
+    /// ExtraLessons (追加授業), not only on Lessons/Clay Pit. Reproduces the
+    /// static review finding: before the fix both ExtraLessons uses grant 0.
+    #[test]
+    fn a121_after_worker_extralessons_grants_clay() {
+        let p = owner(
+            "A121",
+            2,
+            &[Space::ExtraLessons, Space::ExtraLessons, Space::Forest],
+        );
+        // owner() only calls after_worker, not play(), so on_play is not triggered
+        assert_eq!(p.supply.clay, 2); // extralessons 1 + extralessons 1 = 2
+        assert_eq!(
+            (
+                p.supply.wood,
+                p.supply.reed,
+                p.supply.stone,
+                p.supply.food,
+                p.supply.grain,
+                p.supply.vegetable,
+            ),
+            (0, 0, 0, 0, 0, 0),
+        );
+        // The card itself stays in the owner's played area.
+        assert_eq!(p.played_cards, vec!["A121".to_string()]);
+    }
+    /// ExtraLessons must match Lessons grant for grant — same good, same amount.
+    #[test]
+    fn a121_extralessons_matches_lessons_grant_amount() {
+        let lessons = owner("A121", 2, &[Space::Lessons, Space::Lessons]);
+        let extra = owner("A121", 2, &[Space::ExtraLessons, Space::ExtraLessons]);
+        assert_eq!(lessons.supply.clay, 2);
+        assert_eq!(extra.supply.clay, 2);
+    }
+    /// Recipient: the after-worker clay goes to the card's owner. A different
+    /// player using ExtraLessons grants nothing to anyone.
+    #[test]
+    fn a121_extralessons_bonus_goes_to_the_owner_only() {
+        let set = CardSet {
+            definitions: verified_minor_worker_cards(2),
+        };
+        let mut card_owner = Player::new(0, 0);
+        card_owner.played_cards.push("A121".to_string());
+        let mut other_player = Player::new(1, 0);
+        after_worker(&set, &mut other_player, Space::ExtraLessons).unwrap();
+        assert_eq!(other_player.supply.clay, 0, "a non-owner grants nothing");
+        assert_eq!(card_owner.supply.clay, 0, "the owner gains nothing either");
+        after_worker(&set, &mut card_owner, Space::ExtraLessons).unwrap();
+        assert_eq!(card_owner.supply.clay, 1, "the owner's use grants clay");
+        assert_eq!(
+            other_player.supply.clay, 0,
+            "the other player still gets none"
+        );
+    }
+    /// Firing timing and card destination: the bonus is bound to A121 sitting
+    /// in the played area. In hand it fires nothing, the on-play clay is a
+    /// separate earlier grant, and each later ExtraLessons use adds one clay.
+    #[test]
+    fn a121_extralessons_fires_only_after_the_card_is_played() {
+        let set = CardSet {
+            definitions: verified_minor_worker_cards(2),
+        };
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["A121".to_string()];
+        after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
+        assert_eq!(p.supply.clay, 0, "an unplayed card must not fire");
+        play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0).unwrap();
+        assert_eq!(p.played_cards, vec!["A121".to_string()]);
+        assert_eq!(p.supply.clay, 1, "on-play clay only so far");
+        after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
+        assert_eq!(p.supply.clay, 2, "each ExtraLessons use adds one clay");
+        after_worker(&set, &mut p, Space::Forest).unwrap();
+        assert_eq!(p.supply.clay, 2, "an unrelated space must not fire");
     }
 }
 
