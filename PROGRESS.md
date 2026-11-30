@@ -23,7 +23,8 @@
   - 空の site_indices = 辞退。辞退時は支払いも耕作も行わない。
   - B017 は支払った木材をトリガーしたスペースの累積へ戻す（`return_to_space`）。
 - 共通化: `plow_candidate_sites` を A018 から抽出し、A018 と新規効果で共用。
-- テスト: `tests/ch06_sow_field_cards.rs`（5件）と `src/card_events.rs` 内の辞退テスト2件。
+- テスト: `tests/ch06_sow_field_cards.rs`（5件）、`src/card_events.rs` 内の辞退テスト2件、
+  `src/pending.rs` 内の選択検証テスト1件。
 
 ## 延期・保留（第2章以降の候補）
 

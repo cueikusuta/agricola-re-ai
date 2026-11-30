@@ -43,6 +43,10 @@
 - `a091_declined_paid_plow_costs_nothing` — 一時停止→辞退で食料も畑も変化なし。
 - `b017_declined_paid_plow_keeps_wood` — 一時停止→辞退で木材も畑も変化なし。
 
+`src/pending.rs` 内（1件）:
+
+- `pay_and_plow_fields_validate_resolution` — 空（辞退）と完全選択を許可し、部分・過多・範囲外・重複を拒否。
+
 ### 仕様の解釈と注意
 
 - B090 の「種子の入手源が使用済み」は、`public.used` に種子の入手源が含まれるかで判定した。
@@ -85,6 +89,7 @@
 - `cargo clippy --all-targets --all-features --locked -- -D warnings` 成功
 - `cargo test --test ch06_sow_field_cards --locked` 5件成功
 - `cargo test --lib declined_paid_plow --locked` 2件成功
+- `cargo test --lib pay_and_plow_fields_validate_resolution --locked` 1件成功
 - `cargo test --lib cards:: --locked` 206件成功
 - `cargo test --lib registry --locked` 24件成功
 - Python ゲート3本（spec / blockers / catalog）成功、`errors: []`

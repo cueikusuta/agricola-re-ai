@@ -690,6 +690,48 @@ mod tests {
         assert_ne!(opt1, opt3);
     }
 
+    #[test]
+    fn pay_and_plow_fields_validate_resolution() {
+        let decision = PendingDecision::new(
+            9,
+            0,
+            PendingKind::PayAndPlowFields {
+                source_card: "A091".into(),
+                valid_sites: vec![2, 5, 7],
+                amount: 2,
+                cost_good: Good::Food,
+                cost_amount: 3,
+                return_to_space: false,
+                trigger_space: Some(crate::model::Space::Forest),
+            },
+            "hash".into(),
+            serde_json::json!({}),
+        );
+        let validate = |site_indices: Vec<usize>| {
+            decision.validate_resolution(&PendingResolution::PayAndPlowFields { site_indices })
+        };
+
+        // Empty is the printed optional decline; exactly `amount` distinct
+        // offered positions is the accept case.
+        assert!(validate(vec![]).is_ok());
+        assert!(validate(vec![0, 2]).is_ok());
+        assert!(
+            validate(vec![0]).is_err(),
+            "partial selection must be rejected"
+        );
+        assert!(
+            validate(vec![0, 1, 2]).is_err(),
+            "too many sites must be rejected"
+        );
+        assert!(
+            validate(vec![3, 0]).is_err(),
+            "out-of-range index must be rejected"
+        );
+        assert!(
+            validate(vec![1, 1]).is_err(),
+            "duplicate sites must be rejected"
+        );
+    }
     /// End-to-end PendingDecision lifecycle: create -> save -> load -> resume,
     /// with `integrity_hash` stable across the round-trip and the pending
     /// decision still resolvable afterwards.
