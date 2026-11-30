@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Each own room-building event places one food on each of next four rounds. On a marked round start collect all markers from this card (including stacked duplicates), consuming them atomically."
   }
 }

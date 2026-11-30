@@ -90,7 +90,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost wood2. Effect: each time a brick room is built, pay brick2 wood1 reed1 instead of brick5 reed2. Formalized as discount_cost on brick-room construction."
   }
 }

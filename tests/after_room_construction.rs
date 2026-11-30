@@ -257,6 +257,7 @@ fn dispatch_room_build(
     let used_spaces: BTreeSet<Space> = BTreeSet::new();
     let mut event_budget = DEFAULT_EVENT_BUDGET;
     let mut card_uses: BTreeMap<String, u32> = BTreeMap::new();
+    let mut card_uses_game: BTreeMap<String, u32> = BTreeMap::new();
     let card_use_limits: BTreeMap<String, u32> = BTreeMap::new();
     let mut pending: Option<PendingDecision> = None;
 
@@ -292,6 +293,7 @@ fn dispatch_room_build(
         &used_spaces,
         &mut event_budget,
         &mut card_uses,
+        &mut card_uses_game,
         &card_use_limits,
         &mut pending,
         false,
@@ -715,10 +717,13 @@ fn a111_collect_markers_at_round_start() {
     let mut delayed_well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let round = 4;
     let used_spaces: BTreeSet<Space> = BTreeSet::new();
+    let accumulations: BTreeMap<Space, u32> = BTreeMap::new();
     let mut event_budget = DEFAULT_EVENT_BUDGET;
     let mut card_uses: BTreeMap<String, u32> = BTreeMap::new();
+    let mut card_uses_game: BTreeMap<String, u32> = BTreeMap::new();
     let card_use_limits: BTreeMap<String, u32> = BTreeMap::new();
     let mut pending: Option<PendingDecision> = None;
+    let revealed_round_cards: Vec<agricola_re_ai::model::RoundCard> = vec![];
 
     let before0 = players[0].supply.food;
     let before1 = players[1].supply.food;
@@ -730,10 +735,13 @@ fn a111_collect_markers_at_round_start() {
         &mut delayed_well,
         round,
         &used_spaces,
+        &accumulations,
         &mut event_budget,
         &mut card_uses,
+        &mut card_uses_game,
         &card_use_limits,
         &mut pending,
+        &revealed_round_cards,
     )
     .unwrap();
     assert_eq!(
