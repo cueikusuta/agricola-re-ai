@@ -3598,13 +3598,12 @@ fn handle_after_worker_space_family_growth(
     if trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    // Condition already checked in effect_condition_holds: rooms > people
-    // Apply Family Growth
-    if ctx.player.family >= 5 {
-        return Ok(EffectResult::Resolved); // Max family size reached
+    // Condition already checked in effect_condition_holds: rooms > people.
+    // The shared helper keeps the five-person cap and the room math in one
+    // place; at the cap the growth is skipped but the food is still granted.
+    if ctx.player.family < 5 && ctx.player.empty_rooms() > 0 {
+        ctx.player.grow_family(true)?;
     }
-    ctx.player.family += 1;
-    ctx.player.newborns += 1;
     // Gain food
     let next = ctx
         .player
@@ -6632,6 +6631,97 @@ mod tests {
                 limits: BTreeMap::new(),
             }
         }
+    }
+
+    fn dispatch_a021(rooms: usize, family: u8) -> Ctx {
+        let set = CardSet {
+            definitions: crate::cards::verified_after_worker_space_cards(),
+        };
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["A021".into()];
+        c.players[0].family = family;
+        // Player::new starts with two rooms (cells 0 and 5). Add the
+        // requested number of further rooms without touching those two.
+        for cell in 1..=rooms.saturating_sub(2).min(3) {
+            c.players[0].farm[cell].tile = Tile::Room;
+        }
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_after_worker(
+            &set,
+            0,
+            Space::FarmExpansion,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            5,
+            0,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &mut c.uses_game,
+            &c.limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn a021_build_rooms_with_spare_room_grows_and_gains_food() {
+        let c = dispatch_a021(3, 2);
+        assert_eq!(c.players[0].family, 3);
+        assert_eq!(c.players[0].newborns, 1);
+        assert_eq!(c.players[0].supply.food, 1);
+    }
+
+    #[test]
+    fn a021_build_rooms_without_spare_room_does_nothing() {
+        let c = dispatch_a021(2, 2);
+        assert_eq!(c.players[0].family, 2);
+        assert_eq!(c.players[0].newborns, 0);
+        assert_eq!(c.players[0].supply.food, 0);
+    }
+
+    #[test]
+    fn a021_extra_housing_alone_does_not_satisfy_rooms_exceed_people() {
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["A021".into()];
+        c.players[0].family = 2; // two printed rooms; housing gives capacity
+        c.players[0].extra_housing = 1;
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_after_worker(
+            &CardSet {
+                definitions: crate::cards::verified_after_worker_space_cards(),
+            },
+            0,
+            Space::FarmExpansion,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            5,
+            0,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &mut c.uses_game,
+            &c.limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].family, 2);
+        assert_eq!(c.players[0].supply.food, 0);
     }
 
     #[test]
