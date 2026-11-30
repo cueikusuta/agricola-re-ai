@@ -101,4 +101,12 @@ PR #559 の最終差分にコードは含まれない。
 
 ## GitHub Actions
 
-（PR の最終HEADで確認後に追記）
+最終HEAD `05aa96a`（文書のみの差分）:
+
+- `Detect changed files` pass
+- `Pipeline gates (spec/catalog/blockers)` pass
+- `CI required` pass
+- `rustfmt` / `clippy` / `cargo test` / `M1/M2/M7 seeded performance` は docs-only のため skipping
+
+試作HEADでは spec の `implementation_status` 変更により `bga-spec-contract` の
+ビルダー再生成テストが失敗した。status を main へ戻した最終HEADでは再現しない。

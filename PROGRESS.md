@@ -57,3 +57,8 @@
 1. #558 / #477 / #389 のマージ後に main を取り込み、各カードの実装が spec と一致するか確認する。
 2. 一致していれば A091 の木立の扱いなど、残る解釈だけを Issue 化する。
 3. 新規実装は、上記の人間判断が得られた A020 / D141 / E018 / C020 / A017 から着手する。
+
+## CI（最終HEAD `05aa96a`）
+
+- `Detect changed files` pass、`Pipeline gates` pass、`CI required` pass。
+- docs-only のため Rust の fmt / clippy / test は skipping。
