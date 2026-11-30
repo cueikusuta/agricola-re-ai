@@ -2348,6 +2348,7 @@ CARDS = {
     },
     "A001": {
         "post": "left_neighbor_hand",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [stable(1, wood_cost=0,
                                       placement_scope="one_cell_pasture",
