@@ -168,6 +168,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // B-band ch01 remaining effects (B054/B117/B160) — After phase of
+        // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
+        CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
     }
 }
 
@@ -1183,6 +1188,29 @@ fn resolve_phase_scan(
                     // Zone move executed by the engine play arm, not here.
                     EffectResult::Resolved
                 }
+                // B-band ch01 remaining effects (B054/B117/B160)
+                CardEffect::AfterSowGainPerStable { good, amount } => {
+                    handle_after_sow_gain_per_stable(ctx, good, *amount)?
+                }
+                CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                    good,
+                    than,
+                    gain,
+                    amount,
+                } => handle_after_work_phase_gain_if_resource_greater_than(
+                    ctx, good, than, gain, *amount,
+                )?,
+                CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                    spaces,
+                    good,
+                    amount,
+                } => handle_end_of_work_phase_gain_if_spaces_occupied(
+                    ctx,
+                    spaces,
+                    good,
+                    *amount,
+                    trigger_data,
+                )?,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1661,6 +1689,24 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // B054 肥料運搬車: fires only from the after-sow dispatch
+        // (EventKind::AfterSow) right after the owner's Sow resolved; the
+        // zero-stable case grants nothing (judged inside the handler, which
+        // counts the standing stables).
+        CardEffect::AfterSowGainPerStable { .. } => trigger.site == EventKind::AfterSow,
+        // B117 情報屋: end of each work phase, strictly more `good` than
+        // `than` in supply. The strict inequality is judged here so the
+        // handler stays an unconditional gain.
+        CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { good, than, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && player.supply.get(*good) > player.supply.get(*than)
+        }
+        // B160 飲み屋の亭主: end of each work phase, every listed space
+        // occupied (present in the round's used set).
+        CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && spaces.iter().all(|space| used_spaces.contains(space))
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2292,6 +2338,29 @@ pub fn execute_chosen_triggers(
                 // Zone move executed by the engine play arm, not here.
                 EffectResult::Resolved
             }
+            // B-band ch01 remaining effects (B054/B117/B160)
+            CardEffect::AfterSowGainPerStable { good, amount } => {
+                handle_after_sow_gain_per_stable(ctx, good, *amount)?
+            }
+            CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                good,
+                than,
+                gain,
+                amount,
+            } => handle_after_work_phase_gain_if_resource_greater_than(
+                ctx, good, than, gain, *amount,
+            )?,
+            CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                spaces,
+                good,
+                amount,
+            } => handle_end_of_work_phase_gain_if_spaces_occupied(
+                ctx,
+                spaces,
+                good,
+                *amount,
+                trigger_data,
+            )?,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -2823,6 +2892,9 @@ fn handle_passive(
         // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
         // reset at round start; nothing to do on play.
         crate::cards::PassiveRule::BassinetFirstOccupied => {}
+        // B151 小百姓: the occupancy rule is continuous state read live by
+        // the engine's availability gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -4253,6 +4325,224 @@ fn handle_after_renovation_gain(
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
+}
+
+/// B054 肥料運搬車 (Tumbrel): the after-sow per-stable gain. The condition
+/// scan already gated the site to `EventKind::AfterSow`; this handler counts
+/// the owner's standing stables (fenced or not — the printed card pays per
+/// stable on the farm) and grants `amount * stables` of `good`. Zero stables
+/// grant nothing.
+fn handle_after_sow_gain_per_stable(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let stables = ctx.player.occupied_stables();
+    if stables == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = amount
+        .checked_mul(stables as u32)
+        .ok_or("after-sow gain overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B117 情報屋 (Informant): the end-of-work-phase gain. The condition scan
+/// already enforced `EventKind::WorkPhaseEnd` plus the strict
+/// `good > than` supply inequality; this handler applies the fixed gain.
+/// Re-checked here for defense in depth (chosen-order executor parity).
+fn handle_after_work_phase_gain_if_resource_greater_than(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    than: &Good,
+    gain: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*good) <= ctx.player.supply.get(*than) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*gain)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*gain, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B160 飲み屋の亭主 (Pub Owner): the end-of-work-phase gain. The condition
+/// scan already gated the site to `EventKind::WorkPhaseEnd` and required
+/// every listed space inside the round's used set (the handler threads the
+/// same `used_spaces` snapshot through `PhaseTriggerData`); re-checked here
+/// for defense in depth (chosen-order executor parity).
+fn handle_end_of_work_phase_gain_if_spaces_occupied(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !spaces
+        .iter()
+        .all(|space| trigger.used_spaces.contains(space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// Dispatch the after-sow trigger (`EventKind::AfterSow`) for the player who
+/// just resolved a Sow. The engine's sow sites (`engine::execute_work`:
+/// GrainUtilization / Cultivation) call this right after `engine::sow`
+/// succeeds with a non-empty planting list. Unconditional gains only: this
+/// dispatcher cannot represent a pause and never creates one (the phase scan
+/// runs with `pause_permitted = false`).
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+pub fn dispatch_after_sow(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        accumulations: None,
+        start_player: player,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: false,
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterSow,
+        event_kind: EventKind::AfterSow,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+    };
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        false, // the after-sow chain is not the post-work chain
+    )?;
+    Ok(Transition::Completed)
+}
+
+/// Dispatch the end-of-work-phase trigger (`EventKind::WorkPhaseEnd`) for
+/// EVERY player once the round's worker quota is filled (the engine calls
+/// this from `Game::next_worker_or_round`, BEFORE the harvest starts — the
+/// printed trigger is the end of the work phase, which precedes the
+/// harvest). Each player's own played cards are scanned for
+/// `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
+/// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
+/// this dispatcher cannot represent a pause and never creates one.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+pub fn dispatch_work_phase_end(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::WorkPhaseEnd,
+        event_kind: EventKind::WorkPhaseEnd,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+    };
+    // The context borrows several `players` fields at once (`player` plus the
+    // `all_players` snapshot below), so an indexed loop is the only shape the
+    // borrow checker accepts here.
+    #[allow(clippy::needless_range_loop)]
+    for player in 0..players.len() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations: None,
+            start_player: player,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+        };
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // the work-phase-end chain is not the post-work chain
+        )?;
+    }
+    Ok(Transition::Completed)
 }
 
 /// B016 解体ハンマー (Mining Hammer): after each renovation the owner MAY build
@@ -6000,6 +6290,9 @@ pub mod legacy {
                     crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                     crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
                     crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                    // B151 小百姓: continuous rule, read live by the engine's
+                    // availability gates; nothing to accumulate on play.
+                    crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
                     // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                     // flags are set here so Path 3 matches Path 1 and the engine path.
                     crate::cards::PassiveRule::SleepingCornerWishForChildren => {
