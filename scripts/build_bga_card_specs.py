@@ -302,6 +302,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "After Build Rooms while rooms exceed people: also Family Growth and 1 food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A021-normal", {"rooms": 3, "people": 2}, {"build_rooms": 1},
                  {"family_growth_granted": True, "food_delta": 1}),
