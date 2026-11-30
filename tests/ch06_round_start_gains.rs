@@ -288,6 +288,8 @@ fn round_start_trigger_data_structure() {
         used_spaces: std::collections::BTreeSet::new(),
         site: agricola_re_ai::registry::EventKind::RoundStart,
         event_kind: agricola_re_ai::registry::EventKind::RoundStart,
+        rooms_built: 0,
+        room_material: None,
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
     };

@@ -411,6 +411,107 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A014 大工の金槌 (Carpenter's Hammer): when building at least 2 rooms
+        // at once, 2 reed and 2 wood / 3 clay / 4 stone cheaper
+        // (data/bga-card-specs/A014.json, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "A014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Reed,
+                    amount: 2,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: None,
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Wood,
+                    amount: 2,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(crate::model::House::Wood),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Clay,
+                    amount: 3,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(crate::model::House::Clay),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+                CardEffect::AfterRoomConstructionDiscount {
+                    good: Good::Stone,
+                    amount: 4,
+                    also_rebate: vec![],
+                    extra_cost: vec![],
+                    material: Some(crate::model::House::Stone),
+                    min_rooms_built: 2,
+                    per_room: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A093 ベッド造り (Bed Maker): after any own construction adding at
+        // least 1 room, pay 1 wood + 1 grain to take the room-requiring
+        // Family Growth action (data/bga-card-specs/A093.json, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "A093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomConstructionSpendAndGrant {
+                spend: vec![(Good::Wood, 1), (Good::Grain, 1)],
+                action: "family_growth".to_owned(),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A111 壁装飾人 (Wall Builder): each own room-building event places one
+        // food on each of the next four rounds; on a marked round start the
+        // owner collects all food placed by this card, consuming the markers
+        // (data/bga-card-specs/A111.json, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "A111".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRoomConstructionMarkers {
+                    good: Good::Food,
+                    amount_per_round: 1,
+                    rounds: 4,
+                },
+                CardEffect::CollectRoomMarkers { good: Good::Food },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A123 梁打ち (Frame Builder): each room built or renovation: once,
+        // may replace 2 clay or 2 stone with 1 wood
+        // (data/bga-card-specs/A123.json, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "A123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomConstructionExchange {
+                give: Good::Clay,
+                give_amount: 2,
+                receive: Good::Wood,
+                receive_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

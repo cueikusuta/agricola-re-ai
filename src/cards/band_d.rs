@@ -267,6 +267,24 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D015 レンガの柱 (Clay Supports): each time a brick (clay) room is
+        // built, pay brick2 wood1 reed1 instead of brick5 reed2 — formalized
+        // as a per-room rebate of 3 clay + 1 reed plus 1 extra wood
+        // (data/bga-card-specs/D015.json, bga_checked).
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::AfterRoomConstructionDiscount {
+                good: Good::Clay,
+                amount: 3,
+                also_rebate: vec![(Good::Reed, 1)],
+                extra_cost: vec![(Good::Wood, 1)],
+                material: Some(crate::model::House::Clay),
+                min_rooms_built: 1,
+                per_room: true,
+            }],
+        ),
     ]
 }
 

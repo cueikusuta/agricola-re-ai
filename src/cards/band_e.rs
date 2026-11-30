@@ -167,6 +167,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E049 両頭つるはし (Twibil): each time any player builds at least 1
+        // wood room, the owner gains 1 food
+        // (data/bga-card-specs/E049.json, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "E049".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterRoomConstructionGain {
+                good: Good::Food,
+                amount: 1,
+                room_material: Some(crate::model::House::Wood),
+                min_rooms_built: 1,
+                any_player: true,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
