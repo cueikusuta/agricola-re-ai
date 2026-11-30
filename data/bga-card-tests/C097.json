@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "card_id": "C097",
+  "cases": [
+    {
+      "id": "C097-grain-seeds",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "grain_seeds"
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "C097-vegetable-seeds",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "vegetable_seeds"
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "C097-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_delta": 0
+      }
+    },
+    {
+      "id": "C097-free-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 2
+      },
+      "action": {
+        "play_occupation": true
+      },
+      "expected": {
+        "free_occupations": 1,
+        "wood_spent": 0
+      }
+    }
+  ]
+}

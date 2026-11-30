@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "card_id": "C088",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "見習い大工",
+    "name_en": "Carpenter's Apprentice"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3001",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps: discount_cost.segment_cap is documented but unexercised; ordinal segment discounts (3rd/4th stables, 13th-15th fences) cannot be encoded without guessing the segment semantics",
+      "effects[0].trigger: the when_buying trigger has no existing spec entry to anchor the room/stable/fence scopes"
+    ],
+    "test_case_ids": [
+      "C088-normal"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "Wooden rooms cost 2 less wood; your 3rd and 4th stables cost 1 less wood; your 13th to 15th fences are free."
+  }
+}

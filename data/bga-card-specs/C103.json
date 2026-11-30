@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "card_id": "C103",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "青果商",
+    "name_en": "Green Grocer"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2986",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "cattle",
+                      "amount": 1
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "vegetable",
+                      "amount": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "vegetable",
+                      "amount": 1
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "cattle",
+                      "amount": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "sheep",
+                      "amount": 2
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "vegetable",
+                      "amount": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "vegetable",
+                      "amount": 1
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "sheep",
+                      "amount": 2
+                    }
+                  ]
+                }
+              },
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "food",
+                      "amount": 2
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "grain",
+                      "amount": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "operation": "exchange",
+                "target": "owner",
+                "params": {
+                  "give": [
+                    {
+                      "good": "grain",
+                      "amount": 1
+                    }
+                  ],
+                  "receive": [
+                    {
+                      "good": "food",
+                      "amount": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "C103-cattle",
+      "C103-sheep",
+      "C103-food",
+      "C103-declined"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "At the start of each round: one exchange of your choice - cattle 1 for vegetable 1, vegetable 1 for cattle 1, sheep 2 for vegetable 1, vegetable 1 for sheep 2, food 2 for grain 1, or grain 1 for food 2."
+  }
+}

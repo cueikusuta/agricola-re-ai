@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "card_id": "C103",
+  "cases": [
+    {
+      "id": "C103-cattle",
+      "scope": "effect_only",
+      "setup": {
+        "cattle": 1,
+        "vegetable": 0
+      },
+      "action": {
+        "start_round": 3,
+        "choose": "cattle_to_vegetable"
+      },
+      "expected": {
+        "cattle_delta": -1,
+        "vegetable_delta": 1
+      }
+    },
+    {
+      "id": "C103-sheep",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 2
+      },
+      "action": {
+        "start_round": 3,
+        "choose": "sheep_to_vegetable"
+      },
+      "expected": {
+        "sheep_delta": -2,
+        "vegetable_delta": 1
+      }
+    },
+    {
+      "id": "C103-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "grain": 0
+      },
+      "action": {
+        "start_round": 3,
+        "choose": "food_to_grain"
+      },
+      "expected": {
+        "food_delta": -2,
+        "grain_delta": 1
+      }
+    },
+    {
+      "id": "C103-declined",
+      "scope": "effect_only",
+      "setup": {
+        "cattle": 1
+      },
+      "action": {
+        "start_round": 3,
+        "choose": null
+      },
+      "expected": {
+        "cattle_delta": 0,
+        "vegetable_delta": 0
+      }
+    }
+  ]
+}

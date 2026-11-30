@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "card_id": "C094",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "厩掃除人",
+    "name_en": "Stable Cleaner"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2995",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].trigger: 'any time' (いつでも) free actions are undefined in the vocabulary and stay needs_resolution (same fail-closed rule as A071/C018/C057)"
+    ],
+    "test_case_ids": [
+      "C094-normal"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "Any time, without placing a person: may take the Build Stables action; each stable then costs 1 wood and 1 food."
+  }
+}

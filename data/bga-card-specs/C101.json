@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "card_id": "C101",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "屋台の所有者",
+    "name_en": "Stall Holder"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2988",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].trigger: 'once per round' (各ラウンドに1度) names no phase or trigger event",
+      "effects[0].steps: the tier 0/1/2/3/4 unfenced stables to 1/2/3/4/5 food needs a table on an unfenced-stable count that no count source provides"
+    ],
+    "test_case_ids": [
+      "C101-normal"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "Once per round, when your farm holds 0/1/2/3/4 unfenced stables: may exchange 2 grain for 1 bonus point and 1/2/3/4/5 food."
+  }
+}

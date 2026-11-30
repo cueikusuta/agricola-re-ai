@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "card_id": "C098",
+  "cases": [
+    {
+      "id": "C098-on-play",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 0
+      },
+      "action": {
+        "play": "C098"
+      },
+      "expected": {
+        "wood_delta": 1
+      }
+    },
+    {
+      "id": "C098-exchange",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 1,
+        "food": 1
+      },
+      "action": {
+        "run_harvest": true,
+        "exchange": true
+      },
+      "expected": {
+        "points_delta": 1,
+        "wood_delta": -1,
+        "food_delta": -1
+      }
+    },
+    {
+      "id": "C098-not-enough",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 1,
+        "food": 0
+      },
+      "action": {
+        "run_harvest": true,
+        "exchange": true
+      },
+      "expected": {
+        "points_delta": 0,
+        "wood_delta": 0,
+        "food_delta": 0
+      }
+    }
+  ]
+}

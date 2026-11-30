@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "card_id": "C091",
+  "cases": [
+    {
+      "id": "C091-normal",
+      "scope": "effect_only",
+      "setup": {
+        "people_placed": 0,
+        "food": 1
+      },
+      "action": {
+        "use_space": "farmland",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "fields_delta": 1
+      }
+    },
+    {
+      "id": "C091-cultivation",
+      "scope": "effect_only",
+      "setup": {
+        "people_placed": 0,
+        "food": 1
+      },
+      "action": {
+        "use_space": "cultivation",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "fields_delta": 1
+      }
+    },
+    {
+      "id": "C091-second-person",
+      "scope": "effect_only",
+      "setup": {
+        "people_placed": 1,
+        "food": 1
+      },
+      "action": {
+        "use_space": "farmland",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "fields_delta": 0
+      }
+    },
+    {
+      "id": "C091-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "people_placed": 0,
+        "food": 0
+      },
+      "action": {
+        "use_space": "farmland",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "fields_delta": 0
+      }
+    }
+  ]
+}

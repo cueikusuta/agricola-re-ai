@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "card_id": "C093",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "内地管理者",
+    "name_en": "Inner Districts Director"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2996",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps: putting a good from the general supply onto the *other* accumulation space has no vocabulary representation (stack_goods_on_card targets the card itself)",
+      "effects[0].steps: 'immediately place another person' outside the work phase needs place_unplaced_person params that no existing spec anchors"
+    ],
+    "test_case_ids": [
+      "C093-normal"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "Each use of the Forest or Clay Pit accumulation space: may put 1 stone from the general supply onto the other of the two spaces, then immediately place another person."
+  }
+}

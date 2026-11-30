@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "card_id": "C104",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "コレクター",
+    "name_en": "Collector"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2985",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].trigger: a card acting as the owner's private action space has no vocabulary representation",
+      "effects[0].steps: use-count tiers (1st-4th use to 6/7/8/9 goods) plus a free second-good choice are not expressible"
+    ],
+    "test_case_ids": [
+      "C104-normal"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "not_started",
+    "notes": "This card is your private action space: on the 1st/2nd/3rd/4th use you gain 1 begging marker and 6/7/8/9 goods of another kind of your choice."
+  }
+}
