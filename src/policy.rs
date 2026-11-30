@@ -887,6 +887,13 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                // B092: one automatic family growth per Sheep Market
+                                // use from round 5; a single growth is worth about 12,
+                                // halved because the room condition may not hold.
+                                CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => 6,
+                                // C021: only quarry reveals fire, so use the same
+                                // conditional half-weight.
+                                CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 6,
                                                             };
     }
     Some(value)

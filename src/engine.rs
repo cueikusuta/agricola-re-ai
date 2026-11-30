@@ -2873,7 +2873,10 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     Ok(())
 }
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
+    // The public action-validation contract uses one generic message; keep
+    // the detailed reason inside `Player::grow_family` for card handlers.
     p.grow_family(room_only)
+        .map_err(|_| "family growth not permitted".to_string())
 }
 fn renovate(p: &mut Player) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
