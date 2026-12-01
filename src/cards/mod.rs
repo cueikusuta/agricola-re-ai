@@ -2519,9 +2519,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::FenceMaterialSubstitution => {
-                    player.fence_material_substitution = true
-                }
+                PassiveRule::FenceMaterialSubstitution => player.fence_material_substitution = true,
                 PassiveRule::AllowMajorViaMinor { .. } => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,

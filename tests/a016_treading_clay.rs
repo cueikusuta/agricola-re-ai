@@ -79,6 +79,7 @@ fn a016_on_play_gains_one_clay() {
         "A016",
         CardKind::MinorImprovement,
         0,
+        0,
     )
     .expect("play A016");
     assert_eq!(player.supply.clay, 1, "on_play: gain 1 clay");
