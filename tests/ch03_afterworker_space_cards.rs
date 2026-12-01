@@ -181,7 +181,7 @@ fn dispatch_aw(
         game.public.round,
         start_player,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -189,6 +189,7 @@ fn dispatch_aw(
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut game.public.well_food_schedule,
     )
 }
 

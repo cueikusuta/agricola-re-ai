@@ -48,7 +48,7 @@ fn dispatch(
     let limits = std::collections::BTreeMap::new();
     let mut pending = None;
     let used = std::collections::BTreeSet::new();
-    let accumulations = std::collections::BTreeMap::new();
+    let mut accumulations = std::collections::BTreeMap::new();
     let animal_accumulations = std::collections::BTreeMap::new();
     // main's dispatcher threads the round's start player and the per-game
     // use ledger next to the per-round one; the actor is the start player in
@@ -65,7 +65,7 @@ fn dispatch(
         1,
         actor,
         &used,
-        &accumulations,
+        &mut accumulations,
         &animal_accumulations,
         &mut budget,
         &mut uses,
@@ -73,6 +73,7 @@ fn dispatch(
         &limits,
         &mut pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .expect("dispatch_after_worker must succeed");
     (transition, pending, players)
