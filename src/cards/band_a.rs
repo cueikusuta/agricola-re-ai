@@ -42,6 +42,34 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A104 木材収穫者 (Wood Harvester): each harvest field phase, 1 wood
+        // per wood accumulation space (Space::accumulation() is Good::Wood:
+        // Forest/Copse/Grove) holding exactly 2 wood, and 1 food per such
+        // space holding 3 or more. The counts come from the public
+        // accumulation map threaded read-only into the harvest dispatcher;
+        // nothing is consumed. Spec: data/bga-card-specs/A104.json
+        // (wood_accumulation_spaces_with_exactly_2 / ..._at_least_3),
+        // cost/prereq none, 0 points.
+        CardDefinition {
+            use_limit: None,
+            id: "A104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::WoodAccumExactlyTwo,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::WoodAccumThreeOrMore,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A106 液肥散布人 (Slurry Spreader): per field whose last grain is
         // harvested this field phase 2 food, per field whose last vegetable
         // is harvested 1 food.
@@ -135,6 +163,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A153 豚持ち (Pig Owner): after any animal acquisition, if the owner
+        // has at least 5 wild boars, +3 bonus points. Once per game.
+        // Spec eligibility (data/bga-card-specs/A153.json) is 4 players only;
+        // encoded as `MinimumPlayers(4)`, the same pattern A155/A143 use.
+        CardDefinition {
+            use_limit: None,
+            id: "A153".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnimalAcquisitionBonusPoints {
+                    animal: Animal::Boar,
+                    threshold: 5,
+                    points: 3,
+                    food: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A008 食材かご (Food Basket): cost 1 reed; prerequisites 2 occupations and
         // 2 improvements in front; on play gain 1 grain and 1 vegetable.
         CardDefinition {
@@ -184,6 +235,46 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::AfterWorkerGainOtherAccumulationFood {
                     space: Space::Hollow,
                     good: Good::Food,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A135 家畜官 (Animal Reeve): on play, gain wood based on remaining
+        // rounds (1->1, 3->2, 6->3, 9->4); at scoring, 1/3/5 points for
+        // 2+/3+/4+ of EACH animal type (sheep, boar, cattle). Only available
+        // at 3+ players (MinimumPlayers(3) guard).
+        CardDefinition {
+            use_limit: None,
+            id: "A135".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 1,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::AllAnimalThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -320,6 +411,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A002 移動耕作 (Shifting Cultivation): minor improvement, 2 food, no
+        // prerequisite, 0 points; on play plow 1 field (adjacency as with the
+        // Farmland action). agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。
+        // このカードはあなたの前に置かずに、あなたの左隣のプレイヤーの手札に
+        // 入れる。" The spec's post_play destination (left_neighbor_hand) has
+        // no engine counterpart in this chapter — the engine keeps played
+        // cards in the played area, so only the plow effect applies here.
+        CardDefinition {
+            use_limit: None,
+            id: "A002".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlowField {
+                fields: 1,
+                adjacent: true,
+                vegetable_only: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -453,7 +564,7 @@ mod verified_band_a_tests {
     #[test]
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["A099", "A101", "A106", "A117", "A140", "A155"] {
+        for id in ["A099", "A101", "A106", "A117", "A140", "A155", "A002"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -624,5 +735,110 @@ mod verified_band_a_tests {
         // Still fixed 1 grain + 1 vegetable
         assert_eq!(p.supply.grain, 1);
         assert_eq!(p.supply.vegetable, 1);
+    }
+
+    #[test]
+    fn a002_plows_one_field_adjacent_required() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2); // 2 food for cost
+                                       // No fields yet, should plow first field (cell 1)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 1, "A002 should plow 1 field");
+        // Field should be adjacent to existing (first field is always valid)
+        assert!(matches!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ));
+        // Cost paid
+        assert_eq!(p.supply.food, 0);
+        // Card moved to played
+        assert_eq!(p.played_cards, vec!["A002"]);
+    }
+
+    #[test]
+    fn a002_adjacent_enforced_no_isolated_field() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2);
+        // Pre-place a field at cell 5 (isolated)
+        p.farm[5].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        // Play A002 - should plow adjacent to cell 5 (cell 4 or 6)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 2);
+        // New field must be adjacent to cell 5
+        let new_field_pos = p
+            .farm
+            .iter()
+            .enumerate()
+            .find(|(i, c)| {
+                *i != 5
+                    && matches!(
+                        c.tile,
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    )
+            })
+            .map(|(i, _)| i)
+            .expect("new field should exist");
+        assert!(
+            matches!(new_field_pos, 4 | 6),
+            "A002 new field must be adjacent to existing field"
+        );
+    }
+
+    #[test]
+    fn a002_fails_when_no_empty_adjacent_cell() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2);
+        // Fill all cells adjacent to any possible field position
+        // Simpler: just fill all 15 farm cells with non-field content
+        for cell in &mut p.farm[1..] {
+            cell.tile = Tile::Pasture { id: 0 };
+        }
+        // Now no empty cell exists for plowing
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        );
+        assert!(
+            result.is_err(),
+            "A002 should fail when no empty cell available"
+        );
     }
 }

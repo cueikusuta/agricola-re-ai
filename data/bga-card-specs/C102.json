@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2987",
         "language": "ja",
-        "checked_on": "2026-11-09",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-11-23",
+        "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-11-23",
+        "note": "English list row used to cross-check the card id, name and effect summary"
       }
     ]
   },
@@ -69,6 +69,10 @@
                 "amount": 2
               },
               {
+                "good": "clay",
+                "amount": 1
+              },
+              {
                 "good": "reed",
                 "amount": 1
               },
@@ -76,7 +80,8 @@
                 "good": "grain",
                 "amount": 1
               }
-            ]
+            ],
+            "return_to": "accumulation_space"
           }
         }
       ],
@@ -85,7 +90,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Each time the owner uses a wood accumulation space, they may afterwards return 4 wood from their own supply onto that same space and receive 2 stone, 1 clay, 1 reed and 1 grain. The wood lands on the space that was just used, so it stays available for later takes (A056 exchange + return_to pattern)."
     }
   ],
   "post_play": {
@@ -95,14 +101,13 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C102-normal",
-      "C102-declined",
-      "C102-not-enough",
-      "C102-other-space"
+      "C102-forest-return",
+      "C102-insufficient-wood",
+      "C102-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-11-23",
     "implementation_status": "not_started",
-    "notes": "After using a wood accumulation space: may put 4 wood from your supply back onto that space to gain 2 stone, 1 reed and 1 grain."
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: strong. Own-word summary of the third-party wiki effect: after each use of a wood accumulation space, the owner may put 4 wood from their supply back onto that space to gain 2 stone, 1 clay, 1 reed and 1 grain. Space names follow the A056 wood-accumulation triple (forest / copse / grove). Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: space use / payment plus gain, TR-SITE. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
   }
 }

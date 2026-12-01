@@ -20,14 +20,16 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2999",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-11-30",
+        "page_version": null,
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-11-22",
+        "page_version": null,
+        "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
   },
@@ -35,7 +37,8 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -54,7 +57,8 @@
           "target": "board",
           "params": {
             "amount": 1
-          }
+          },
+          "notes": "Plow 1 additional field; nothing is paid and no good is gained"
         }
       ],
       "optional": true,
@@ -62,23 +66,24 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Each time the 'wheat seeds' (grain_seeds) action space is used, the owner may additionally plow 1 field. No good is gained."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area for the game"
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C090-normal",
-      "C090-declined",
-      "C090-not-triggered"
+      "C090-wheat-seeds-reward",
+      "C090-optionality"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "Each use of the Grain Seeds action space: may plow 1 additional field."
+    "notes": "Passive effect: each use of the 'wheat seeds' action space lets the owner plow 1 additional field, at no cost and with no good gained. Stage 2 per classification (single site: space usage / cultivation). Corrected after independent review Round 2 against the third-party BGA wiki page for this card (re-checked 2026-11-30); the earlier draft wrongly modelled a wheat gain."
   }
 }

@@ -17,22 +17,24 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     // C013 Wood Slide Hammer (PR #487 merge) adds 1 more minor: 47 -> 48 total.
     // Renovation follow-up (D081/B016/A037) joins via
     // verified_round_and_harvest_cards: 48 -> 51 total (minors +3).
+    // PR #472 merge: A025/A026 (minors) + A085/A087 (occupations) join via
+    // verified_passive_cards: 51 -> 55 total (minors +2, occupations +2).
     // (Union of both sides' intentional pool changes; counts re-measured
     // on the merge tree below.)
-    assert_eq!(set.definitions.len(), 51);
+    assert_eq!(set.definitions.len(), 55);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        19
+        21
     );
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count(),
-        32
+        34
     );
     assert!(verified_basic_card_set(3).is_err());
 }

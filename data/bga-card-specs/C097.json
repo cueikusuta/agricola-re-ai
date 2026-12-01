@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2992",
         "language": "ja",
-        "checked_on": "2026-11-09",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-11-23",
+        "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-11-23",
+        "note": "English list row used to cross-check the card id, name and effect summary"
       }
     ]
   },
@@ -39,16 +39,23 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "grain_seeds",
-              "vegetable_seeds"
-            ]
+            "space": "grain_seeds"
           }
+        },
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "vegetable_seeds"
+          }
+        },
+        {
+          "predicate": "any_player",
+          "params": {}
         }
       ],
       "steps": [
@@ -62,33 +69,51 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
+      "frequency": "every_round",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Once in the returning-home phase of a round in which both seed spaces had people on them (the owner's or any other player's)."
     },
     {
-      "trigger": "passive",
-      "conditions": [],
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "grain_seeds"
+          }
+        },
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "vegetable_seeds"
+          }
+        },
+        {
+          "predicate": "any_player",
+          "params": {}
+        }
+      ],
       "steps": [
         {
-          "operation": "grant_action",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "action": "play_occupation",
-            "free": true,
-            "max_count": 1
+            "kind": "play_occupation_from_hand_free",
+            "count": 1,
+            "waived_cost": "occupation_cost"
           }
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 0,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
       "decision_owner": "owner",
-      "notes": "One occupation may be played without paying its cost."
+      "notes": "The owner may play 1 occupation card from hand without paying its occupation cost. The English source states the occupation cost is waived; other costs (for example food substitution on the played card) are not addressed by the sources."
     }
   ],
   "post_play": {
@@ -98,14 +123,14 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C097-grain-seeds",
-      "C097-vegetable-seeds",
-      "C097-not-triggered",
-      "C097-free-occupation"
+      "C097-both-seeds-any-player",
+      "C097-one-space-only",
+      "C097-own-both-spaces",
+      "C097-decline-free-occupation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-11-23",
     "implementation_status": "not_started",
-    "notes": "Whenever a person returns from the Grain Seeds or Vegetable Seeds space: 2 food; you may also play 1 occupation without paying its cost."
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: whenever people come back from both the Grain Seeds and the Vegetable Seeds action spaces (either space may have been filled by any player), the owner gains 2 food and may play 1 occupation card for free. The Japanese page commentary confirms the spaces need not have been filled by the owner. Encoded as one food gain plus one optional free occupation play in the same returning-home phase. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 3, returning-home phase with any-player overlap (RH). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
   }
 }

@@ -20,14 +20,16 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2997",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-11-30",
+        "page_version": null,
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-11-22",
+        "page_version": null,
+        "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
   },
@@ -35,23 +37,59 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [
+        {
+          "predicate": "has_empty_room",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 3
+          },
+          "notes": "Pay 3 food"
+        },
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "family_growth"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_harvest",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Before each harvest, when a room in the house is empty, the owner may immediately pay 3 food to take the Family Growth action. This is not an end-of-game scoring bonus."
+    }
+  ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area for the game"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger/conditions: 'before a harvest' (収穫の前) does not state which rounds qualify, and the Family Growth action also carries feeding costs the card text does not address"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C092-normal"
+      "C092-harvest-family-growth",
+      "C092-no-empty-room"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "Before a harvest, while a room in your house is empty: may immediately pay 3 food to take the Family Growth action."
+    "notes": "Triggered before each harvest: with an empty room in the house, the owner may pay 3 food to take the Family Growth action (payment, not an end-of-game point bonus). Stage 3 per classification (room: empty room). Corrected after independent review Round 2 against the third-party BGA wiki page for this card (re-checked 2026-11-30); the earlier draft wrongly modelled an end-of-game point bonus conditioned on empty fields."
   }
 }

@@ -3,68 +3,81 @@
   "card_id": "C091",
   "cases": [
     {
-      "id": "C091-normal",
+      "id": "C091-first-person-plow",
       "scope": "effect_only",
       "setup": {
-        "people_placed": 0,
-        "food": 1
+        "card_in_play": "C091",
+        "first_person_of_round": true,
+        "round": 1,
+        "food": 1,
+        "fields": 0
       },
       "action": {
-        "use_space": "farmland",
-        "pay": true
+        "use_plow_action": true
       },
       "expected": {
         "food_delta": -1,
         "fields_delta": 1
-      }
+      },
+      "notes": "The first person of the round may pay 1 food to plow 1 extra field"
     },
     {
-      "id": "C091-cultivation",
+      "id": "C091-later-person-no-effect",
       "scope": "effect_only",
       "setup": {
-        "people_placed": 0,
-        "food": 1
+        "card_in_play": "C091",
+        "first_person_of_round": false,
+        "round": 1,
+        "food": 1,
+        "fields": 0
       },
       "action": {
-        "use_space": "cultivation",
-        "pay": true
+        "use_plow_action": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "fields_delta": 0
+      },
+      "notes": "A later person in the round triggers nothing: no payment and no extra field"
+    },
+    {
+      "id": "C091-declined-no-payment",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": "C091",
+        "first_person_of_round": true,
+        "round": 1,
+        "food": 1,
+        "fields": 0
+      },
+      "action": {
+        "use_farmland_action": true,
+        "decline_extra_plow": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "fields_delta": 0
+      },
+      "notes": "The extra plow is optional: declining it pays nothing"
+    },
+    {
+      "id": "C091-farmland-space-triggers",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": "C091",
+        "first_person_of_round": true,
+        "round": 1,
+        "food": 1,
+        "fields": 0
+      },
+      "action": {
+        "use_farmland_action": true
       },
       "expected": {
         "food_delta": -1,
         "fields_delta": 1
-      }
-    },
-    {
-      "id": "C091-second-person",
-      "scope": "effect_only",
-      "setup": {
-        "people_placed": 1,
-        "food": 1
       },
-      "action": {
-        "use_space": "farmland",
-        "pay": true
-      },
-      "expected": {
-        "food_delta": 0,
-        "fields_delta": 0
-      }
-    },
-    {
-      "id": "C091-no-food",
-      "scope": "effect_only",
-      "setup": {
-        "people_placed": 0,
-        "food": 0
-      },
-      "action": {
-        "use_space": "farmland",
-        "pay": true
-      },
-      "expected": {
-        "food_delta": 0,
-        "fields_delta": 0
-      }
+      "notes": "The farmland space behaves like cultivation for the first person of the round"
     }
   ]
 }

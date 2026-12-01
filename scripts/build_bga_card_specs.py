@@ -338,7 +338,14 @@ CARDS = {
                                        occupied_by_others=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Wish for Children spaces stay usable when one other player occupies them.",
+        "notes": (
+            "Wish for Children spaces stay usable when one other player occupies them. "
+            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
+            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
+            "not named \"wish_for_children\" in the spec vocabulary, so it is "
+            "intentionally excluded (see PR notes)."
+        ),
+        "implementation_status": "implemented",
         "tests": [
             case("A026-normal", {"space_occupied_by_other": True}, {"use_space": "wish_for_children"},
                  {"action_allowed": True}),
@@ -568,6 +575,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "First time after playing that the owner has 5 wild boars: 3 points, once.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A153-normal", {"wild_boar": 4}, {"acquire_wild_boar": 1},
                  {"points_delta": 3}),
@@ -770,8 +778,8 @@ CARDS = {
                    cond=[cond("sow_unconditional")],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Chapter 1 (restack 2026-11-23): the on-play 2-food gain is implemented with the existing OnPlayGain variant; the after_sow per-stable half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Both halves are implemented: the on-play gain with OnPlayGain and the after_sow per-stable gain with the dedicated AfterSowGainPerStable variant fired from the engine's sow sites (EventKind::AfterSow); zero stables grant nothing (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B054-normal", {"food": 0}, {"play": "B054"}, {"food_delta": 2}),
             case("B054-sow", {"stables": 3}, {"sow": 1}, {"food_delta": 3}),
@@ -1087,8 +1095,8 @@ CARDS = {
                    cond=[cond("resource_greater_than", good="stone", than="clay")],
                    freq="every_round", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Chapter 1 (restack 2026-11-23): the on-play 1-wood gain is implemented with the existing OnPlayGain variant; the after_work_phase half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Both halves are implemented: the on-play gain with OnPlayGain and the end-of-work-phase gain with the dedicated AfterWorkPhaseGainIfResourceGreaterThan variant fired for every player once the round's worker quota is filled (EventKind::WorkPhaseEnd); equal counts never fire (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B117-normal", {"wood": 0}, {"play": "B117"}, {"wood_delta": 1}),
             case("B117-work-phase", {"stone": 3, "clay": 2}, {"end_work_phase": True},
@@ -1145,8 +1153,8 @@ CARDS = {
                    cond=[cond("house_is", house="wood"), cond("room_count", n=2)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 stone; while living in a 2-room wooden house all action spaces except Meeting Place count as unoccupied. Chapter 1 (restack 2026-11-23): the on-play 1-stone gain is implemented with the existing OnPlayGain variant behind a MinimumPlayers(4) guard; the passive space-occupancy half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 1 stone; while living in a 2-room wooden house all action spaces except Meeting Place count as unoccupied. Both halves are implemented behind a MinimumPlayers(4) guard: the on-play gain with OnPlayGain and the passive occupancy rule with PassiveRule::IgnoreOccupationExceptMeetingPlace, read live by the engine's availability gates; a 3-room house closes the spaces again (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B151-normal", {"stone": 0}, {"play": "B151"}, {"stone_delta": 1}),
             case("B151-passive", {"house": "wood", "rooms": 2, "space_occupied": True},
@@ -1163,6 +1171,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
+        "implementation_status": "in_progress",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),
@@ -1316,7 +1325,7 @@ CARDS = {
                  {"improvement_built": None}),
         ],
     },
-# --- C-band remainder: C071-C104 (the C-band ids that still lacked a spec) ---
+# --- C-band remainder: C071-C087 (the C-band ids that still lacked a spec) ---
     # Fetched 2026-11-30 from the third-party BGA wiki card pages cited in the base
     # ledger (agricola.cloudfree.jp) and reduced to the documented effect vocabulary.
     "C071": {
@@ -1599,301 +1608,7 @@ CARDS = {
                  {"review_status": "needs_resolution"}),
         ],
     },
-    "C088": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "Wooden rooms cost 2 less wood; your 3rd and 4th stables cost 1 less wood; your 13th to 15th fences are free.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps: discount_cost.segment_cap is documented but unexercised; ordinal segment discounts (3rd/4th stables, 13th-15th fences) cannot be encoded without guessing the segment semantics",
-            "effects[0].trigger: the when_buying trigger has no existing spec entry to anchor the room/stable/fence scopes",
-        ],
-        "tests": [
-            case("C088-normal", {}, {"play": "C088"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C089": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "On play: may build exactly 1 stable for 1 wood; exactly 1 of your unfenced stables may hold up to 3 animals of a single type.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[1].steps: modify_capacity has no scope for an unfenced stable and no way to mark 'exactly one' stable",
-        ],
-        "tests": [
-            case("C089-normal", {}, {"play": "C089"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C090": {
-        "post": "played_area",
-        "effects": [
-            effect("after_worker_space", [plow(1)],
-                   cond=[cond("worker_space_used", space="grain_seeds")],
-                   optional=True, freq="every_use", dur="permanent",
-                   decision="owner"),
-        ],
-        "notes": "Each use of the Grain Seeds action space: may plow 1 additional field.",
-        "tests": [
-            case("C090-normal", {"fields": 2},
-                 {"use_space": "grain_seeds", "plow": True},
-                 {"fields_delta": 1}),
-            case("C090-declined", {"fields": 2},
-                 {"use_space": "grain_seeds", "plow": False},
-                 {"fields_delta": 0}),
-            case("C090-not-triggered", {"fields": 2},
-                 {"use_space": "vegetable_seeds", "plow": True},
-                 {"fields_delta": 0}),
-        ],
-    },
-    "C091": {
-        "post": "played_area",
-        "effects": [
-            effect("after_worker_space", [spend("food", 1), plow(1)],
-                   cond=[cond("worker_space_used",
-                              spaces=["farmland", "cultivation"]),
-                         cond("first_person_of_round")],
-                   optional=True, freq="every_use", dur="permanent",
-                   decision="owner"),
-        ],
-        "notes": "With the first person placed in a round, using Farmland or Cultivation: may pay 1 food to plow 1 additional field.",
-        "tests": [
-            case("C091-normal", {"people_placed": 0, "food": 1},
-                 {"use_space": "farmland", "pay": True},
-                 {"food_delta": -1, "fields_delta": 1}),
-            case("C091-cultivation", {"people_placed": 0, "food": 1},
-                 {"use_space": "cultivation", "pay": True},
-                 {"food_delta": -1, "fields_delta": 1}),
-            case("C091-second-person", {"people_placed": 1, "food": 1},
-                 {"use_space": "farmland", "pay": True},
-                 {"food_delta": 0, "fields_delta": 0}),
-            case("C091-no-food", {"people_placed": 0, "food": 0},
-                 {"use_space": "farmland", "pay": True},
-                 {"food_delta": 0, "fields_delta": 0}),
-        ],
-    },
-    "C092": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "Before a harvest, while a room in your house is empty: may immediately pay 3 food to take the Family Growth action.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger/conditions: 'before a harvest' (収穫の前) does not state which rounds qualify, and the Family Growth action also carries feeding costs the card text does not address",
-        ],
-        "tests": [
-            case("C092-normal", {}, {"play": "C092"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C093": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "Each use of the Forest or Clay Pit accumulation space: may put 1 stone from the general supply onto the other of the two spaces, then immediately place another person.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps: putting a good from the general supply onto the *other* accumulation space has no vocabulary representation (stack_goods_on_card targets the card itself)",
-            "effects[0].steps: 'immediately place another person' outside the work phase needs place_unplaced_person params that no existing spec anchors",
-        ],
-        "tests": [
-            case("C093-normal", {}, {"play": "C093"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C094": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "Any time, without placing a person: may take the Build Stables action; each stable then costs 1 wood and 1 food.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: 'any time' (いつでも) free actions are undefined in the vocabulary and stay needs_resolution (same fail-closed rule as A071/C018/C057)",
-        ],
-        "tests": [
-            case("C094-normal", {}, {"play": "C094"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C096": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "After taking the Major or Minor Improvement or the Minor Improvement action: may pay 1 food to take the same action a second time.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: repeating the just-performed improvement action (including a performed-but-declined one) is not expressible with after_improvement / after_improvement_declined",
-        ],
-        "tests": [
-            case("C096-normal", {}, {"play": "C096"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C097": {
-        "post": "played_area",
-        "effects": [
-            effect("after_worker_space", [gain("food", 2)],
-                   cond=[cond("worker_space_used",
-                              spaces=["grain_seeds", "vegetable_seeds"])],
-                   freq="every_use", dur="permanent"),
-            effect("passive",
-                   [action("play_occupation", free=True, max_count=1)],
-                   optional=True, freq="once_per_game", dur="permanent",
-                   snap="live_state", decision="owner",
-                   notes="One occupation may be played without paying its cost."),
-        ],
-        "notes": "Whenever a person returns from the Grain Seeds or Vegetable Seeds space: 2 food; you may also play 1 occupation without paying its cost.",
-        "tests": [
-            case("C097-grain-seeds", {"food": 0},
-                 {"use_space": "grain_seeds"}, {"food_delta": 2}),
-            case("C097-vegetable-seeds", {"food": 0},
-                 {"use_space": "vegetable_seeds"}, {"food_delta": 2}),
-            case("C097-not-triggered", {"food": 0},
-                 {"use_space": "forest"}, {"food_delta": 0}),
-            case("C097-free-occupation", {"wood": 2},
-                 {"play_occupation": True},
-                 {"free_occupations": 1, "wood_spent": 0}),
-        ],
-    },
-    "C098": {
-        "post": "played_area",
-        "effects": [
-            effect("on_play", [gain("wood", 1)]),
-            effect("harvest_field_phase",
-                   [spend("wood", 1), spend("food", 1), points(1)],
-                   optional=True, freq="every_harvest", dur="permanent",
-                   decision="owner", order=1),
-        ],
-        "notes": "On play: gain 1 wood; in each harvest field phase you may exchange exactly 1 wood and 1 food for 1 bonus point.",
-        "tests": [
-            case("C098-on-play", {"wood": 0}, {"play": "C098"},
-                 {"wood_delta": 1}),
-            case("C098-exchange", {"wood": 1, "food": 1},
-                 {"run_harvest": True, "exchange": True},
-                 {"points_delta": 1, "wood_delta": -1, "food_delta": -1}),
-            case("C098-not-enough", {"wood": 1, "food": 0},
-                 {"run_harvest": True, "exchange": True},
-                 {"points_delta": 0, "wood_delta": 0, "food_delta": 0}),
-        ],
-    },
-    "C099": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "At the start of scoring: may put any amount of food on empty fields; each field holding 1/4/7 food gives 1/2/3 bonus points.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps: putting food on empty fields and scoring 1/4/7 food per field for 1/2/3 points has no vocabulary representation",
-        ],
-        "tests": [
-            case("C099-normal", {}, {"play": "C099"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C100": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "If this card was played by round 11 or earlier and at scoring your rooms outnumber your family: 4 bonus points.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].conditions: no predicate records the round a card was played; 'played by round 11 or earlier' cannot be evaluated at end scoring",
-        ],
-        "tests": [
-            case("C100-normal", {}, {"play": "C100"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C101": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "Once per round, when your farm holds 0/1/2/3/4 unfenced stables: may exchange 2 grain for 1 bonus point and 1/2/3/4/5 food.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: 'once per round' (各ラウンドに1度) names no phase or trigger event",
-            "effects[0].steps: the tier 0/1/2/3/4 unfenced stables to 1/2/3/4/5 food needs a table on an unfenced-stable count that no count source provides",
-        ],
-        "tests": [
-            case("C101-normal", {}, {"play": "C101"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },
-    "C102": {
-        "post": "played_area",
-        "effects": [
-            effect("after_worker_space",
-                   [exchange(give=[{"good": "wood", "amount": 4}],
-                             receive=[{"good": "stone", "amount": 2},
-                                      {"good": "reed", "amount": 1},
-                                      {"good": "grain", "amount": 1}])],
-                   cond=[cond("worker_space_used",
-                              spaces=["forest", "copse", "grove"])],
-                   optional=True, freq="every_use", dur="permanent",
-                   decision="owner"),
-        ],
-        "notes": "After using a wood accumulation space: may put 4 wood from your supply back onto that space to gain 2 stone, 1 reed and 1 grain.",
-        "tests": [
-            case("C102-normal", {"wood": 4},
-                 {"use_space": "forest", "buy": True},
-                 {"wood_delta": -4, "stone_delta": 2, "reed_delta": 1,
-                  "grain_delta": 1}),
-            case("C102-declined", {"wood": 4},
-                 {"use_space": "forest", "buy": False},
-                 {"wood_delta": 0, "stone_delta": 0}),
-            case("C102-not-enough", {"wood": 3},
-                 {"use_space": "forest", "buy": True},
-                 {"wood_delta": 0, "stone_delta": 0}),
-            case("C102-other-space", {"wood": 4},
-                 {"use_space": "clay_pit", "buy": True},
-                 {"wood_delta": 0, "stone_delta": 0}),
-        ],
-    },
-    "C103": {
-        "post": "played_area",
-        "effects": [
-            effect("round_start",
-                   [choice(options=[
-                       exchange(give=[{"good": "cattle", "amount": 1}],
-                                receive=[{"good": "vegetable", "amount": 1}]),
-                       exchange(give=[{"good": "vegetable", "amount": 1}],
-                                receive=[{"good": "cattle", "amount": 1}]),
-                       exchange(give=[{"good": "sheep", "amount": 2}],
-                                receive=[{"good": "vegetable", "amount": 1}]),
-                       exchange(give=[{"good": "vegetable", "amount": 1}],
-                                receive=[{"good": "sheep", "amount": 2}]),
-                       exchange(give=[{"good": "food", "amount": 2}],
-                                receive=[{"good": "grain", "amount": 1}]),
-                       exchange(give=[{"good": "grain", "amount": 1}],
-                                receive=[{"good": "food", "amount": 2}]),
-                   ])],
-                   optional=True, freq="once_per_round", dur="instant",
-                   decision="owner"),
-        ],
-        "notes": "At the start of each round: one exchange of your choice - cattle 1 for vegetable 1, vegetable 1 for cattle 1, sheep 2 for vegetable 1, vegetable 1 for sheep 2, food 2 for grain 1, or grain 1 for food 2.",
-        "tests": [
-            case("C103-cattle", {"cattle": 1, "vegetable": 0},
-                 {"start_round": 3, "choose": "cattle_to_vegetable"},
-                 {"cattle_delta": -1, "vegetable_delta": 1}),
-            case("C103-sheep", {"sheep": 2},
-                 {"start_round": 3, "choose": "sheep_to_vegetable"},
-                 {"sheep_delta": -2, "vegetable_delta": 1}),
-            case("C103-food", {"food": 2, "grain": 0},
-                 {"start_round": 3, "choose": "food_to_grain"},
-                 {"food_delta": -2, "grain_delta": 1}),
-            case("C103-declined", {"cattle": 1},
-                 {"start_round": 3, "choose": None},
-                 {"cattle_delta": 0, "vegetable_delta": 0}),
-        ],
-    },
-    "C104": {
-        "post": "played_area",
-        "effects": None,
-        "notes": "This card is your private action space: on the 1st/2nd/3rd/4th use you gain 1 begging marker and 6/7/8/9 goods of another kind of your choice.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: a card acting as the owner's private action space has no vocabulary representation",
-            "effects[0].steps: use-count tiers (1st-4th use to 6/7/8/9 goods) plus a free second-good choice are not expressible",
-        ],
-        "tests": [
-            case("C104-normal", {}, {"play": "C104"},
-                 {"review_status": "needs_resolution"}),
-        ],
-    },    "D002": {
+    "D002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [action("renovation")])],
         "notes": "Immediately take a Renovation action; pass left.",
@@ -3416,6 +3131,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "Each work phase: may use the first non-accumulating space used by any player while it holds exactly 1 person.",
+        "implementation_status": "implemented",
         "tests": [
             case("A025-normal", {"first_space": "farmland", "occupants": 1},
                  {"use_space": "farmland"}, {"action_allowed": True}),
@@ -3509,7 +3225,8 @@ CARDS = {
                                                             "args": ["completed_harvest"]}]}}])],
                    optional=True, decision="owner"),
         ],
-        "notes": "Exchange any number of food for points, capped at the number of completed harvests.",
+        "notes": "Exchange any number of food for points, capped at the number of completed harvests. Implemented as CardEffect::OnPlayExchange (give Food, receive Points, optional) in src/cards/presets.rs verified_exchange_cards(); the completed-harvest cap is derived from DispatchContext.round + model::HARVEST_ROUNDS in card_events::handle_on_play_exchange — no new saved field. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (A036-normal / A036-capped).",
+        "implementation_status": "implemented",
         "tests": [
             case("A036-normal", {"food": 3, "completed_harvests": 5}, {"exchange": 3},
                  {"food_delta": -3, "points_delta": 3}),
@@ -4122,21 +3839,22 @@ CARDS = {
         ],
     },
     "A135": {
-        "post": "played_area",
-        "effects": [
-            effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
-            effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
-                   freq="end_of_game", dur="permanent", snap="live_state", order=1),
-        ],
-        "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
-        "tests": [
-            case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
-            case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},
-                 {"end_scoring": True}, {"points_delta": 3}),
-            case("A135-not-triggered", {"sheep": 2, "wild_boar": 3, "cattle": 3},
-                 {"end_scoring": True}, {"points_delta": 1}),
-        ],
-    },
+            "post": "played_area",
+            "effects": [
+                effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
+                effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
+                       freq="end_of_game", dur="permanent", snap="live_state", order=1),
+            ],
+            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
+            "implementation_status": "in_progress",
+            "tests": [
+                case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
+                case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},
+                     {"end_scoring": True}, {"points_delta": 3}),
+                case("A135-not-triggered", {"sheep": 2, "wild_boar": 3, "cattle": 3},
+                     {"end_scoring": True}, {"points_delta": 1}),
+            ],
+        },
     "A136": {
         "post": "played_area",
         "effects": [
