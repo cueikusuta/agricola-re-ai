@@ -56,6 +56,7 @@ fn a134_normal_grants_wood_and_clay_on_play() {
         &mut player,
         "A134",
         CardKind::Occupation,
+        1,
         0,
     )
     .expect("A134 must be playable");

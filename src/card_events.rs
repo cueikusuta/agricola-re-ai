@@ -7422,7 +7422,7 @@ mod tests {
             1,
             0,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &std::collections::BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
@@ -7430,6 +7430,7 @@ mod tests {
             &card_use_limits,
             &mut pending,
             true, // post-work chain: pause permitted
+            &mut std::collections::BTreeMap::new(),
         )
         .unwrap();
         let Transition::Paused(decision) = transition else {
@@ -7487,6 +7488,7 @@ mod tests {
                 start_player: 0,
                 used_spaces: &std::collections::BTreeSet::new(),
                 accumulations: None,
+                well_food_schedule: None,
                 animal_accumulations: None,
                 event_budget: &mut resumed_budget,
                 card_uses: &mut resumed_uses,

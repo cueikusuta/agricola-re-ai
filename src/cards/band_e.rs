@@ -592,7 +592,7 @@ mod verified_band_e_tests {
             1,
             0,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &std::collections::BTreeMap::new(),
             &mut event_budget,
             &mut card_uses,
@@ -600,6 +600,7 @@ mod verified_band_e_tests {
             &card_use_limits,
             &mut pending,
             false,
+            &mut std::collections::BTreeMap::new(),
         )
         .unwrap();
         *p = std::mem::replace(&mut players[0], Player::new(0, 0));
