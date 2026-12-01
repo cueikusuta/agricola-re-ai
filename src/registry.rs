@@ -192,6 +192,15 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// A Sow action resolved (B054 肥料運搬車 `after_sow`). Appended at the
+    /// enum tail: serde variant names are stable, so existing saves and
+    /// PendingDecision payloads keep deserializing.
+    AfterSow,
+    /// The work phase ended for the round — every player placed their quota
+    /// (B117 情報屋 `after_work_phase`, B160 飲み屋の亭主
+    /// `end_of_work_phase`). Appended at the enum tail for the same serde
+    /// stability reason as `AfterSow`.
+    WorkPhaseEnd,
 }
 
 impl EventKind {
@@ -205,6 +214,8 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::AfterSow,
+            EventKind::WorkPhaseEnd,
         ]
     }
 }
@@ -340,6 +351,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
+| crate::cards::CardEffect::OnPlayExchange { .. }
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
                                 | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
@@ -347,6 +359,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft => {
@@ -422,6 +435,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
@@ -450,6 +464,15 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
+                }
+                // B054 肥料運搬車: the per-stable food gain fires when the
+                // owner's Sow action resolves.
+                crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
+                // the work phase, for every player.
+                crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                    EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -610,11 +633,16 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
+                        crate::cards::CardEffect::OnPlayExchange { receive, .. } => {
+                            // Each receive resource represents 1 unit; validate count
+                            receive.len().max(1) as u32
+                        }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
@@ -643,6 +671,16 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount, ..
+                        }
+                        // B054/B117/B160: fixed printed amounts (1) on the
+                        // chapter-1 remaining-effect variants.
+                        | crate::cards::CardEffect::AfterSowGainPerStable { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                            amount, ..
                         } => {
                             *amount
                         }
@@ -650,6 +688,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
+                        crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost

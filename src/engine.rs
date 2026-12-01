@@ -695,6 +695,22 @@ impl Game {
                 list.push(target);
             }
         }
+        // B151 小百姓: every USED space except the Meeting Place is enterable
+        // while the owner lives in a 2-room wooden house — add them back so
+        // the AI candidates see them (the apply gate accepts them through
+        // `passive_shared_space_allowed`).
+        let little_peasant_open = self.little_peasant_active(self.public.active_player);
+        if little_peasant_open {
+            for s in self.space_pool() {
+                if s != Space::MeetingPlace
+                    && self.public.used.contains(&s)
+                    && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                    && !list.contains(&s)
+                {
+                    list.push(s);
+                }
+            }
+        }
         list.retain(|&s| {
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -702,7 +718,12 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            if (self.public.used.contains(&s) && !bassinet_allows && !sleeping_corner_allows)
+            // B151 小百姓: any used space except the Meeting Place.
+            let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            if (self.public.used.contains(&s)
+                && !bassinet_allows
+                && !sleeping_corner_allows
+                && !little_peasant_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -879,6 +900,15 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
+        // Place counts as unoccupied for the owner while they live in a
+        // 2-room wooden house — no exactly-one-occupant condition (unlike
+        // A025/A026 below). The additional-space mutual-exclusion rule stays
+        // engine-level data and is enforced separately by every caller, so
+        // it is not part of this gate.
+        if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
         let me = &self.public.players[player];
         let occupied = self
             .public
@@ -905,6 +935,64 @@ impl Game {
             && !me.bassinet_first_occupied_used
             && space.accumulation_for(self.config.players).is_none()
             && Some(space) == self.bassinet_first_shared_space(player)
+    }
+
+    /// B151 小百姓 (Little Peasant): true when `player` owns the card and
+    /// lives in a 2-room wooden house — the live condition of the printed
+    /// occupancy rule. The Meeting Place exception is checked by the callers.
+    fn little_peasant_active(&self, player: usize) -> bool {
+        let me = &self.public.players[player];
+        me.house == House::Wood
+            && me.rooms() == 2
+            && self.player_has_passive(
+                player,
+                crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace,
+            )
+    }
+
+    /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
+    /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
+    /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
+    /// after `engine::sow` succeeded with at least one planting.
+    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
+        crate::card_events::dispatch_after_sow(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
+    /// for every player (`card_events::dispatch_work_phase_end`). Called by
+    /// `next_worker_or_round` once the round's quota is filled, before the
+    /// harvest begins.
+    fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_work_phase_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
     }
 
     /// One-shot transactional apply that CANNOT represent a card-effect
@@ -1903,6 +1991,13 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
+        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
+        // player placed their quota — and the printed trigger resolves
+        // BEFORE the harvest starts. `public.used` still holds this round's
+        // occupied spaces for B160's all-spaces-occupied condition.
+        if self.card_set.enabled() {
+            self.dispatch_work_phase_end()?;
+        }
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
@@ -2069,16 +2164,8 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
-                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        crate::cards::update_card_points_on_play(
-                            &mut self.public.players[id],
-                            card.points,
-                        )?;
+                        // Points were applied centrally by dispatch_play; do not
+                        // apply them a second time on this choice-play path.
                         {
                             let num_players = self.public.players.len();
                             let mut ctx = CardMoveCtx {
@@ -2095,6 +2182,11 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            &choice_options,
+                            *option,
+                        )?;
                     }
                     Detail::Buy {
                         improvement,
@@ -2334,15 +2426,26 @@ impl Game {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_bread(p, *bake)?;
+                    // B054 肥料運搬車: the after-sow trigger fires once the
+                    // sow resolved (official timing: after each Sow). An
+                    // action that only baked never sowed and never fires it.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 Detail::SowDetailed { plantings, baking } => {
                     if plantings.is_empty() && baking.is_empty() {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_allocated(p, baking)?;
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 _ => return Err("sow/bake details required".into()),
             },
@@ -2358,7 +2461,13 @@ impl Game {
                     if let Some(i) = cell {
                         plow(p, *i)?
                     };
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    // Cultivation's plow half is not a sow; the trigger needs
+                    // at least one planting.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 } else {
                     return Err("cultivation details required".into());
                 }
@@ -2789,10 +2898,19 @@ fn require_none(d: &Detail) -> Result<()> {
     }
 }
 fn plow(p: &mut Player, i: usize) -> Result<()> {
+    plow_at(p, i, true)
+}
+
+/// Place one field tile on cell `i`. `adjacent` keeps the Farmland
+/// action's adjacency rule (a new field must touch an existing one once the
+/// player has any); `false` allows a detached field, which C017 新しい畑
+/// (Newly-Plowed Field) prints ("it need not be adjacent to another field").
+fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
         return Err("field needs empty tile".into());
     }
-    if p.fields() > 0
+    if adjacent
+        && p.fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -2804,6 +2922,49 @@ fn plow(p: &mut Player, i: usize) -> Result<()> {
         remaining: 0,
     };
     Ok(())
+}
+
+/// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
+/// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
+/// order and the first legal one is used: empty, no stable, and — unless
+/// `adjacent` is false — adjacent to an existing field whenever the
+/// player already has one (the same placement vocabulary the Farmland action
+/// uses). `vegetable_only` records the placed field in
+/// `Player::vegetable_only_fields` (B068 マメ畑: the card becomes a field
+/// where only vegetables can be planted). The play executor cannot represent
+/// a play-time pause (the same constraint `auto_animal_plan` works around),
+/// so the cell choice is derived from the board instead of asked for; if no
+/// legal cell remains before all `fields` are placed, the whole operation
+/// fails with `Err("no empty cell available for plowing")`: fields already
+/// placed stand (partial placement — the caller owns transaction/rollback,
+/// and the play path aborts the play on error).
+/// Returns the number of fields actually placed (equals `fields` on `Ok`).
+pub fn auto_plow_fields(
+    p: &mut Player,
+    fields: u32,
+    adjacent: bool,
+    vegetable_only: bool,
+) -> Result<u32> {
+    let mut placed = 0;
+    for _ in 0..fields {
+        let Some(cell) = (0..FARM_CELLS).find(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && (!adjacent
+                    || p.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        }) else {
+            return Err("no empty cell available for plowing".into());
+        };
+        plow_at(p, cell, adjacent)?;
+        if vegetable_only {
+            p.vegetable_only_fields.insert(cell);
+        }
+        placed += 1;
+    }
+    Ok(placed)
 }
 fn build_room(p: &mut Player, i: usize) -> Result<()> {
     if i >= FARM_CELLS
@@ -2863,7 +3024,7 @@ fn renovate(p: &mut Player) -> Result<()> {
     p.house = new;
     Ok(())
 }
-fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
+pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
         if a.cell >= FARM_CELLS
@@ -2877,6 +3038,12 @@ fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             )
         {
             return Err("invalid empty field".into());
+        }
+        // B068 マメ畑 (Beanfield): the field the card becomes accepts only
+        // vegetables, so grain is rejected here — the same choke point the
+        // GrainUtilization / Cultivation sow actions go through.
+        if a.crop == Crop::Grain && p.vegetable_only_fields.contains(&a.cell) {
+            return Err("only vegetables may be planted on this field".into());
         }
         let good = match a.crop {
             Crop::Grain => Good::Grain,
@@ -4160,6 +4327,148 @@ mod m6_passive_engine_tests {
         assert_eq!(room_build_cost(&p), 3);
         build_room(&mut p, 1).unwrap();
         assert_eq!(p.supply.clay, 2);
+    }
+}
+
+/// Boundary tests for the B013/B126 room-cost ruling (2026-11-20 static
+/// review #386/#387, implementation-side card): both cards are a FIXED
+/// REPLACEMENT of the room material count — B013 makes wooden rooms cost
+/// exactly 2 wood + 2 reeds, B126 makes a room cost exactly 3 of the current
+/// house material + 2 reeds — never a discount of the base value. The tests
+/// pin the payment at two different base room costs (2 wood / 3 wood), the
+/// clay-room exclusion for B013, the payer (owner's own supply), the card
+/// destination (played area, passive persists) and the firing point (from
+/// play onward, not before).
+#[cfg(test)]
+mod b013_b126_room_cost_replacement_tests {
+    use super::*;
+    use crate::cards::{play, verified_multiplayer_passive_cards, verified_passive_cards, CardSet};
+
+    fn activate(id: &str, p: &mut Player) {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let mut hand = vec![id.into()];
+        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
+    }
+
+    fn activate_multiplayer(id: &str, p: &mut Player) {
+        let set = CardSet {
+            definitions: verified_multiplayer_passive_cards(3),
+        };
+        let mut hand = vec![id.into()];
+        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
+    }
+
+    #[test]
+    fn b013_wooden_room_is_fixed_replacement_at_base_two_wood() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 10;
+        p.supply.reed = 10;
+        // Printed B013 cost (1 stone + 1 wood); no reed involved.
+        p.supply.stone = 1;
+        // Base room cost lowered to 2 wood: the replacement must still pay
+        // exactly 2 wood + 2 reeds (a discount formula could not go lower
+        // here, so this boundary pins the payment value directly).
+        p.room_material_cost = Some(2);
+        activate("B013", &mut p);
+        assert_eq!(room_build_cost(&p), 2);
+        let (wood_before, reed_before) = (p.supply.wood, p.supply.reed);
+        build_room(&mut p, 1).unwrap();
+        assert_eq!(p.supply.wood, wood_before - 2);
+        assert_eq!(p.supply.reed, reed_before - 2);
+        assert!(matches!(p.farm[1].tile, Tile::Room));
+    }
+
+    #[test]
+    fn b013_wooden_room_is_fixed_replacement_at_base_three_wood() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 10;
+        p.supply.reed = 10;
+        p.supply.stone = 1;
+        p.room_material_cost = Some(3);
+        activate("B013", &mut p);
+        assert_eq!(room_build_cost(&p), 2);
+        let (wood_before, reed_before) = (p.supply.wood, p.supply.reed);
+        build_room(&mut p, 1).unwrap();
+        assert_eq!(p.supply.wood, wood_before - 2);
+        assert_eq!(p.supply.reed, reed_before - 2);
+        assert!(matches!(p.farm[1].tile, Tile::Room));
+    }
+
+    #[test]
+    fn b013_clay_rooms_are_out_of_scope() {
+        let mut p = Player::new(0, 0);
+        p.house = House::Clay;
+        p.supply.clay = 10;
+        p.supply.reed = 10;
+        p.supply.stone = 1;
+        p.supply.wood = 1;
+        activate("B013", &mut p);
+        assert_eq!(room_build_cost(&p), 5);
+        let (clay_before, reed_before) = (p.supply.clay, p.supply.reed);
+        build_room(&mut p, 1).unwrap();
+        assert_eq!(p.supply.clay, clay_before - 5);
+        assert_eq!(p.supply.reed, reed_before - 2);
+        assert!(matches!(p.farm[1].tile, Tile::Room));
+    }
+
+    #[test]
+    fn b013_fires_from_play_onward_and_persists() {
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 10;
+        p.supply.reed = 10;
+        p.supply.stone = 1;
+        assert_eq!(room_build_cost(&p), 5); // before the card fires: base 5
+        activate("B013", &mut p);
+        assert_eq!(room_build_cost(&p), 2); // after playing: fixed 2
+        assert!(p.played_cards.contains(&"B013".to_string()));
+        build_room(&mut p, 1).unwrap();
+        assert_eq!(room_build_cost(&p), 2); // passive persists for later rooms
+        build_room(&mut p, 2).unwrap();
+        assert_eq!(p.supply.reed, 10 - 4); // exactly 2 reeds per room; B013's printed cost has no reed
+    }
+
+    #[test]
+    fn b126_room_is_fixed_three_material_and_two_reed_per_house_type() {
+        for house in [House::Wood, House::Clay, House::Stone] {
+            let mut p = Player::new(0, 0);
+            p.house = house;
+            p.supply.wood = 10;
+            p.supply.clay = 10;
+            p.supply.stone = 10;
+            p.supply.reed = 10;
+            assert_eq!(room_build_cost(&p), 5); // before the card fires: base 5
+            activate("B126", &mut p);
+            assert_eq!(room_build_cost(&p), 3);
+            let material = room_material(&p);
+            let (material_before, reed_before) = (p.supply.get(material), p.supply.reed);
+            build_room(&mut p, 1).unwrap();
+            assert_eq!(p.supply.get(material), material_before - 3);
+            assert_eq!(p.supply.reed, reed_before - 2);
+            assert!(matches!(p.farm[1].tile, Tile::Room));
+            assert!(p.played_cards.contains(&"B126".to_string()));
+        }
+    }
+
+    #[test]
+    fn b126_stone_discount_composes_after_the_replacement() {
+        // A143 石切り (docs/impl-source-check.md 一致: improvements, rooms
+        // built and renovation pay 1 less stone) applies on top of B126's
+        // fixed replacement: 3 stone, then 1 less stone -> 2.
+        let mut p = Player::new(0, 0);
+        p.house = House::Stone;
+        p.supply.stone = 10;
+        p.supply.reed = 10;
+        activate("B126", &mut p);
+        activate_multiplayer("A143", &mut p);
+        assert_eq!(p.stone_cost_discount, 1);
+        assert_eq!(room_build_cost(&p), 2);
+        let (stone_before, reed_before) = (p.supply.stone, p.supply.reed);
+        build_room(&mut p, 1).unwrap();
+        assert_eq!(p.supply.stone, stone_before - 2);
+        assert_eq!(p.supply.reed, reed_before - 2);
+        assert!(matches!(p.farm[1].tile, Tile::Room));
     }
 }
 
@@ -6623,4 +6932,138 @@ mod p1_tests {
 #[cfg(test)]
 mod renovation_followup_tests {
     include!("renovation_followup_tests.rs");
+}
+
+/// 2026-11-20 static review boundary tests (#386/#387 triage, implementation
+/// card 3/4): B095 (Master Bricklayer). The official text discounts the stone
+/// cost of MAJOR improvements by the number of rooms built FROM the initial
+/// house, so the initial 2-room wooden house never counts. Boundaries 0/1/3
+/// built rooms must move the Well's stone cost 3 -> 2 -> 0 (saturated); the
+/// discount must not apply without the card, must not leak into renovations,
+/// and a real purchase must pay the discounted stone from the owner's own
+/// supply while the improvement lands in the owner's improvements.
+#[cfg(test)]
+mod b095_major_stone_discount_boundary_tests {
+    use super::*;
+    use crate::cards::{play, verified_passive_cards, CardSet};
+
+    fn activate(id: &str, p: &mut Player) {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let mut hand = vec![id.into()];
+        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
+    }
+
+    fn build_rooms(p: &mut Player, cells: &[usize]) {
+        for &i in cells {
+            p.farm[i].tile = Tile::Room;
+        }
+    }
+
+    #[test]
+    fn b095_built_room_boundaries_0_1_3() {
+        // 0 built rooms: only the initial house -> no discount.
+        let mut p = Player::new(0, 0);
+        activate("B095", &mut p);
+        assert_eq!(p.rooms(), 2, "the initial wooden house has two rooms");
+        assert_eq!(
+            major_cost(&p, Improvement::Well),
+            vec![(Good::Wood, 1), (Good::Stone, 3)],
+            "0 built rooms must leave the stone cost unchanged"
+        );
+        // 1 built room -> stone 3 - 1 = 2.
+        let mut p = Player::new(0, 0);
+        activate("B095", &mut p);
+        build_rooms(&mut p, &[1]);
+        assert_eq!(p.rooms(), 3);
+        assert_eq!(
+            major_cost(&p, Improvement::Well),
+            vec![(Good::Wood, 1), (Good::Stone, 2)],
+            "1 built room must discount the stone cost by exactly 1"
+        );
+        // 3 built rooms -> stone 3 - 3 = 0 (saturating at zero).
+        let mut p = Player::new(0, 0);
+        activate("B095", &mut p);
+        build_rooms(&mut p, &[1, 6, 2]);
+        assert_eq!(p.rooms(), 5);
+        assert_eq!(
+            major_cost(&p, Improvement::Well),
+            vec![(Good::Wood, 1), (Good::Stone, 0)],
+            "3 built rooms must discount the stone cost by exactly 3"
+        );
+        // Control: without B095 the built rooms discount nothing.
+        let mut p = Player::new(0, 0);
+        build_rooms(&mut p, &[1, 6, 2]);
+        assert_eq!(
+            major_cost(&p, Improvement::Well),
+            vec![(Good::Wood, 1), (Good::Stone, 3)],
+            "without B095 no room-based stone discount may apply"
+        );
+    }
+
+    #[test]
+    fn b095_purchase_pays_discounted_stone_from_owner_supply() {
+        let mut p = Player::new(0, 0);
+        activate("B095", &mut p);
+        build_rooms(&mut p, &[1]); // 1 built room
+        p.supply.wood = 1;
+        p.supply.stone = 2;
+        let mut market = vec![Improvement::Well];
+        let mut delayed_well = BTreeMap::new();
+        let mut well_food_schedule = BTreeMap::new();
+        buy_improvement(
+            &mut p,
+            &mut market,
+            &mut delayed_well,
+            &mut well_food_schedule,
+            1,
+            Improvement::Well,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: None,
+                mode: PurchaseMode::Pay,
+            },
+        )
+        .expect("purchase must succeed");
+        // Payer: the owner's own supply pays stone 3 - 1 built room = 2.
+        assert_eq!(
+            p.supply.stone, 0,
+            "the owner's own supply pays the discounted stone"
+        );
+        assert_eq!(
+            p.supply.wood, 0,
+            "the wood part of the cost is paid unchanged"
+        );
+        assert!(
+            !market.contains(&Improvement::Well),
+            "the well must leave the market"
+        );
+        assert!(
+            p.improvements.contains(&Improvement::Well),
+            "the well must land in the owner's improvements (destination)"
+        );
+    }
+
+    #[test]
+    fn b095_room_discount_does_not_apply_to_renovation() {
+        let mut p = Player::new(0, 0);
+        activate("B095", &mut p);
+        build_rooms(&mut p, &[1, 6, 2]); // rooms = 5
+        p.house = House::Clay;
+        let (target, good, extra) = renovation_target(&p).expect("clay house can renovate");
+        assert_eq!(target, House::Stone);
+        assert_eq!(good, Good::Stone);
+        assert_eq!(extra, 0);
+        // The renovation stone cost is the room count (5), untouched by B095:
+        // with 4 stone the renovation is unaffordable, with 5 it is possible.
+        p.supply.stone = 4;
+        p.supply.reed = 1;
+        assert!(
+            !can_renovate(&p),
+            "5 stone are due: the B095 discount must not leak into renovations"
+        );
+        p.supply.stone = 5;
+        assert!(can_renovate(&p));
+    }
 }
