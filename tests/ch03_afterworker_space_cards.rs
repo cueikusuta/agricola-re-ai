@@ -173,6 +173,7 @@ fn dispatch_aw(
         &game.card_set,
         player,
         space,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,

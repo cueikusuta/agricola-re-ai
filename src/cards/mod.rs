@@ -766,6 +766,19 @@ pub enum CardEffect {
         points: i32,
         food: u32,
     },
+    /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
+    /// Fired from the after-worker scan when the action space is a sow space and
+    /// the action detail confirms a sow occurred (not bake-only).
+    AfterSowGain {
+        good: Good,
+        amount: u32,
+    },
+    /// E050 野草: after a sow action, gain `amount` food per distinct crop type sown
+    /// in that action. Fired from the after-worker scan when the action space is
+    /// a sow space.
+    AfterSowGainPerDistinctCrop {
+        amount: u32,
+    },
     /// D007 三つ又の矛 (Trident): on play, gain `amount` of `good` when the
     /// current round is exactly `round`. Four effects express the printed
     /// round/food table (3/6/9/12 -> 3/4/5/6); the play-time condition scan
@@ -998,6 +1011,8 @@ impl CardEffect {
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
+            CardEffect::AfterSowGain { .. } => "after_sow_gain",
+            CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
@@ -1521,8 +1536,10 @@ impl CardSet {
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
-                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
-                        | CardEffect::OnPlayPlowField { .. } => 1,
+                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
+                        CardEffect::AfterSowGain { amount, .. }
+                        | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }

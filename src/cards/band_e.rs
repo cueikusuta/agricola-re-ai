@@ -167,6 +167,17 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E050 野草 (Wild Greens): each time you sow, gain 1 food per distinct
+        // crop type sown in that action. Minor improvement, 0 points.
+        CardDefinition {
+            use_limit: None,
+            id: "E050".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -216,7 +227,9 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["E107", "E111", "E113", "E117", "E118", "E034", "E035"] {
+        for id in [
+            "E107", "E111", "E113", "E117", "E118", "E034", "E035", "E050",
+        ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -546,5 +559,152 @@ mod verified_band_e_tests {
         assert_eq!(card.points, 0);
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("E032").is_none());
+    }
+    /// Run one completed worker action through the engine's after-worker scan
+    /// (the firing point the sow effects are wired to), with the sow payload
+    /// the engine would extract for sow spaces.
+    fn dispatch_sow_action(
+        set: &CardSet,
+        p: &mut Player,
+        space: Space,
+        sow_detail: Option<crate::engine::Detail>,
+    ) {
+        use crate::pending::PendingDecision;
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0] = std::mem::replace(p, Player::new(0, 0));
+        let mut improvement_market = vec![];
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut event_budget = 64u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let mut card_uses_game = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending: Option<PendingDecision> = None;
+        crate::card_events::dispatch_after_worker(
+            set,
+            0,
+            space,
+            sow_detail,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            0,
+            &std::collections::BTreeSet::new(),
+            &std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+        )
+        .unwrap();
+        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
+    }
+
+    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
+        Some(crate::engine::Detail::Sow {
+            plantings: plantings
+                .into_iter()
+                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
+                .collect(),
+            bake: 0,
+        })
+    }
+
+    #[test]
+    fn e050_food_per_distinct_crop_sown() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        p.supply.grain = 2;
+        p.supply.vegetable = 2;
+        // Sow 1 grain: 1 distinct crop -> 1 food
+        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
+        assert_eq!(p.supply.food, 1);
+        // Sow 1 vegetable: 1 distinct crop -> 1 food (total 2)
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::VegetableSeeds,
+            sow(vec![(2, Crop::Vegetable)]),
+        );
+        assert_eq!(p.supply.food, 2);
+        // Verify card definition
+        let card = set.definition("E050").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        matches!(
+            card.effects[0],
+            CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }
+        );
+    }
+
+    /// 境界（単一種）: two plantings of the SAME crop still count one distinct
+    /// type -> exactly 1 food per action.
+    #[test]
+    fn e050_two_plantings_of_same_crop_give_one_food() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::GrainSeeds,
+            sow(vec![(1, Crop::Grain), (2, Crop::Grain)]),
+        );
+        assert_eq!(p.supply.food, 1);
+    }
+
+    /// 境界（複数種）: one cultivation sowing both grain and vegetable yields
+    /// 2 food in a single action.
+    #[test]
+    fn e050_two_distinct_crops_in_one_action_give_two_food() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::Cultivation,
+            Some(crate::engine::Detail::Cultivate {
+                plow: Some(5),
+                plantings: vec![
+                    crate::engine::Plant {
+                        cell: 1,
+                        crop: Crop::Grain,
+                    },
+                    crate::engine::Plant {
+                        cell: 2,
+                        crop: Crop::Vegetable,
+                    },
+                ],
+            }),
+        );
+        assert_eq!(p.supply.food, 2);
+    }
+
+    /// 不発: non-sow actions never carry a sow payload and never fire E050.
+    #[test]
+    fn e050_not_triggered_by_non_sow_action() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        dispatch_sow_action(&set, &mut p, Space::Forest, None);
+        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
+        assert_eq!(p.supply.food, 0);
     }
 }
