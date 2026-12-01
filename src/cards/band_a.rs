@@ -442,6 +442,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A002 移動耕作 (Shifting Cultivation): minor improvement, 2 food, no
+        // prerequisite, 0 points; on play plow 1 field (adjacency as with the
+        // Farmland action). agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。
+        // このカードはあなたの前に置かずに、あなたの左隣のプレイヤーの手札に
+        // 入れる。" The spec's post_play destination (left_neighbor_hand) has
+        // no engine counterpart in this chapter — the engine keeps played
+        // cards in the played area, so only the plow effect applies here.
+        CardDefinition {
+            use_limit: None,
+            id: "A002".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlowField {
+                fields: 1,
+                adjacent: true,
+                vegetable_only: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -575,7 +595,7 @@ mod verified_band_a_tests {
     #[test]
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["A099", "A101", "A106", "A117", "A140", "A155"] {
+        for id in ["A099", "A101", "A106", "A117", "A140", "A155", "A002"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -746,5 +766,110 @@ mod verified_band_a_tests {
         // Still fixed 1 grain + 1 vegetable
         assert_eq!(p.supply.grain, 1);
         assert_eq!(p.supply.vegetable, 1);
+    }
+
+    #[test]
+    fn a002_plows_one_field_adjacent_required() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2); // 2 food for cost
+                                       // No fields yet, should plow first field (cell 1)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 1, "A002 should plow 1 field");
+        // Field should be adjacent to existing (first field is always valid)
+        assert!(matches!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ));
+        // Cost paid
+        assert_eq!(p.supply.food, 0);
+        // Card moved to played
+        assert_eq!(p.played_cards, vec!["A002"]);
+    }
+
+    #[test]
+    fn a002_adjacent_enforced_no_isolated_field() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2);
+        // Pre-place a field at cell 5 (isolated)
+        p.farm[5].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        // Play A002 - should plow adjacent to cell 5 (cell 4 or 6)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.fields(), 2);
+        // New field must be adjacent to cell 5
+        let new_field_pos = p
+            .farm
+            .iter()
+            .enumerate()
+            .find(|(i, c)| {
+                *i != 5
+                    && matches!(
+                        c.tile,
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    )
+            })
+            .map(|(i, _)| i)
+            .expect("new field should exist");
+        assert!(
+            matches!(new_field_pos, 4 | 6),
+            "A002 new field must be adjacent to existing field"
+        );
+    }
+
+    #[test]
+    fn a002_fails_when_no_empty_adjacent_cell() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut hand = vec!["A002".into()];
+        let mut p = Player::new(0, 2);
+        // Fill all cells adjacent to any possible field position
+        // Simpler: just fill all 15 farm cells with non-field content
+        for cell in &mut p.farm[1..] {
+            cell.tile = Tile::Pasture { id: 0 };
+        }
+        // Now no empty cell exists for plowing
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+        );
+        assert!(
+            result.is_err(),
+            "A002 should fail when no empty cell available"
+        );
     }
 }
