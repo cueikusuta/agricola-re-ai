@@ -187,6 +187,7 @@ PREREQ = {
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    "A034": [cond("occupation_count", n=2)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "B006": [cond("occupation_count", n=1)],
