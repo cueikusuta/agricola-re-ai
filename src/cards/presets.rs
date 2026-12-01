@@ -202,6 +202,63 @@ mod verified_scoring_card_tests {
     }
 
     #[test]
+    fn b098_claimed_boundaries_zero_animal_no_spare_and_spare_occupied() {
+        // 2026-11-20 static review boundary (#386/#387 implementation card
+        // 3/4): the claimed rule is 1 point per pasture that holds at least 1
+        // animal AND has at least 3 spare capacity. The three claimed
+        // boundaries must split exactly: animals 0 + spare >= 3 -> 0,
+        // animals >= 1 + spare < 3 -> 0, animals >= 1 + spare >= 3 -> 1.
+        // Animals 0 + spare >= 3 (empty 2-cell pasture, capacity 4).
+        assert_eq!(
+            score_card("B098", |p| {
+                p.pastures.push(Pasture {
+                    id: 0,
+                    cells: vec![2, 3],
+                    animal: None,
+                    quantity: 0,
+                });
+            }),
+            0
+        );
+        // Animals >= 1 + no spare (full 2-cell pasture: capacity 4, quantity 4).
+        assert_eq!(
+            score_card("B098", |p| {
+                p.pastures.push(Pasture {
+                    id: 0,
+                    cells: vec![2, 3],
+                    animal: Some(Animal::Sheep),
+                    quantity: 4,
+                });
+            }),
+            0
+        );
+        // Animals >= 1 + spare >= 3 (quantity 1 of capacity 4: spare 3).
+        assert_eq!(
+            score_card("B098", |p| {
+                p.pastures.push(Pasture {
+                    id: 0,
+                    cells: vec![2, 3],
+                    animal: Some(Animal::Sheep),
+                    quantity: 1,
+                });
+            }),
+            1
+        );
+        // Spare exactly 2 (quantity 2 of capacity 4) stays below the threshold.
+        assert_eq!(
+            score_card("B098", |p| {
+                p.pastures.push(Pasture {
+                    id: 0,
+                    cells: vec![2, 3],
+                    animal: Some(Animal::Sheep),
+                    quantity: 2,
+                });
+            }),
+            0
+        );
+    }
+
+    #[test]
     fn b099_counts_own_later_occupations_only() {
         let mut set = CardSet {
             definitions: verified_scoring_cards(2),
