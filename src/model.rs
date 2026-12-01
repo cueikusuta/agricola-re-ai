@@ -310,6 +310,16 @@ pub struct Player {
     /// saves; defaults to None so scoring treats it as 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field_goods_before_final_harvest: Option<u32>,
+    /// Farm cells holding a field where only vegetables may be planted
+    /// (B068 マメ畑 / Beanfield: "this card becomes 1 field where only
+    /// vegetables can be planted"). Tracked next to the farm instead of as a
+    /// `Tile::Field` flag so every pre-B068 state serializes byte-identically:
+    /// the set is empty for them and is skipped when serializing, which keeps
+    /// the LOG_VERSION=5 `state_hash` material unchanged (the PR #327/#371
+    /// pattern). The cells still count as ordinary fields everywhere else
+    /// (`Player::fields`, scoring, harvest); only sowing is restricted.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub vegetable_only_fields: BTreeSet<usize>,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -351,6 +361,7 @@ impl Player {
             renovation_reed_discount: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
+            vegetable_only_fields: BTreeSet::new(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -412,6 +423,26 @@ impl Player {
                 .filter(|c| c.stable_animal == Some(kind))
                 .count() as u32
             + u32::from(self.pet == Some(kind))
+    }
+    /// Remove animals from the player's pastures.
+    pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
+        let mut remaining = count;
+        for pasture in &mut self.pastures {
+            if pasture.animal == Some(kind) {
+                let take = remaining.min(pasture.quantity);
+                pasture.quantity -= take;
+                remaining -= take;
+                if remaining == 0 {
+                    break;
+                }
+            }
+        }
+        if remaining > 0 {
+            return Err("not enough animals to remove".into());
+        }
+        // Clean up empty pastures
+        self.pastures.retain(|p| p.quantity > 0);
+        Ok(())
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
@@ -1577,23 +1608,15 @@ impl Game {
                 *self.public.animal_accumulations.entry(space).or_default() += 1
             }
         }
-        // Consume any delayed well for this round and grant the food. The
-        // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the
-        // source of truth, but a legacy save can carry a well_food_schedule
-        // entry whose delayed_well entry is already gone, and dropping the
-        // grant inside `if let` left such orphan schedule entries behind
-        // forever (P1-4 + PR #341 review P3).
-        for id in self
-            .delayed_well
-            .remove(&self.public.round)
-            .unwrap_or_default()
-        {
-            self.public.players[id].supply.food += 1;
-        }
-        self.public.well_food_schedule.remove(&self.public.round);
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
+        // The delayed-well grant for this round must land AFTER this dispatch:
+        // C111 小動物飼育員 judges the food stock "before the start of each
+        // round" (official card text, data/bga-card-specs/C111.json;
+        // docs/impl-source-check.md H-10), so a holder with 7 food and a well
+        // reservation for round 8 must be judged at 7, not at the 8 the
+        // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
             // dispatch_start_round already walks every player, so one call covers them all.
@@ -1621,6 +1644,23 @@ impl Game {
                 Transition::Completed
             });
         }
+        // Consume any delayed well for this round and grant the food. The
+        // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the
+        // source of truth, but a legacy save can carry a well_food_schedule
+        // entry whose delayed_well entry is already gone, and dropping the
+        // grant inside `if let` left such orphan schedule entries behind
+        // forever (P1-4 + PR #341 review P3). The grant itself runs after the
+        // round-start dispatch so the "before the start of each round" cards
+        // (C111 小動物飼育員) are judged on the pre-distribution food stock —
+        // see the comment above the dispatch.
+        for id in self
+            .delayed_well
+            .remove(&self.public.round)
+            .unwrap_or_default()
+        {
+            self.public.players[id].supply.food += 1;
+        }
+        self.public.well_food_schedule.remove(&self.public.round);
         Ok(())
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -3205,6 +3245,15 @@ pub fn validate_player_state(
     }
     if player.occupied_stables() > 4 || player.fences.len() > 15 {
         return Err("stable/fence limit".into());
+    }
+    // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real
+    // field tile, so a tampered save cannot make an ordinary cell vegetable-only.
+    if player
+        .vegetable_only_fields
+        .iter()
+        .any(|&i| i >= FARM_CELLS || !matches!(player.farm[i].tile, Tile::Field { .. }))
+    {
+        return Err("vegetable-only marker outside a field".into());
     }
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
         return Err("invalid worker count".into());

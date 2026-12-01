@@ -771,8 +771,8 @@ CARDS = {
                    cond=[cond("sow_unconditional")],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Chapter 1 (restack 2026-11-23): the on-play 2-food gain is implemented with the existing OnPlayGain variant; the after_sow per-stable half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Both halves are implemented: the on-play gain with OnPlayGain and the after_sow per-stable gain with the dedicated AfterSowGainPerStable variant fired from the engine's sow sites (EventKind::AfterSow); zero stables grant nothing (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B054-normal", {"food": 0}, {"play": "B054"}, {"food_delta": 2}),
             case("B054-sow", {"stables": 3}, {"sow": 1}, {"food_delta": 3}),
@@ -1088,8 +1088,8 @@ CARDS = {
                    cond=[cond("resource_greater_than", good="stone", than="clay")],
                    freq="every_round", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Chapter 1 (restack 2026-11-23): the on-play 1-wood gain is implemented with the existing OnPlayGain variant; the after_work_phase half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Both halves are implemented: the on-play gain with OnPlayGain and the end-of-work-phase gain with the dedicated AfterWorkPhaseGainIfResourceGreaterThan variant fired for every player once the round's worker quota is filled (EventKind::WorkPhaseEnd); equal counts never fire (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B117-normal", {"wood": 0}, {"play": "B117"}, {"wood_delta": 1}),
             case("B117-work-phase", {"stone": 3, "clay": 2}, {"end_work_phase": True},
@@ -1146,8 +1146,8 @@ CARDS = {
                    cond=[cond("house_is", house="wood"), cond("room_count", n=2)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 stone; while living in a 2-room wooden house all action spaces except Meeting Place count as unoccupied. Chapter 1 (restack 2026-11-23): the on-play 1-stone gain is implemented with the existing OnPlayGain variant behind a MinimumPlayers(4) guard; the passive space-occupancy half awaits its trigger chapter.",
-        "implementation_status": "in_progress",
+        "notes": "Gain 1 stone; while living in a 2-room wooden house all action spaces except Meeting Place count as unoccupied. Both halves are implemented behind a MinimumPlayers(4) guard: the on-play gain with OnPlayGain and the passive occupancy rule with PassiveRule::IgnoreOccupationExceptMeetingPlace, read live by the engine's availability gates; a 3-room house closes the spaces again (tests/b_ch01_remaining_effects.rs).",
+        "implementation_status": "tested",
         "tests": [
             case("B151-normal", {"stone": 0}, {"play": "B151"}, {"stone_delta": 1}),
             case("B151-passive", {"house": "wood", "rooms": 2, "space_occupied": True},
@@ -2935,7 +2935,8 @@ CARDS = {
                                                             "args": ["completed_harvest"]}]}}])],
                    optional=True, decision="owner"),
         ],
-        "notes": "Exchange any number of food for points, capped at the number of completed harvests.",
+        "notes": "Exchange any number of food for points, capped at the number of completed harvests. Implemented as CardEffect::OnPlayExchange (give Food, receive Points, optional) in src/cards/presets.rs verified_exchange_cards(); the completed-harvest cap is derived from DispatchContext.round + model::HARVEST_ROUNDS in card_events::handle_on_play_exchange — no new saved field. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (A036-normal / A036-capped).",
+        "implementation_status": "implemented",
         "tests": [
             case("A036-normal", {"food": 3, "completed_harvests": 5}, {"exchange": 3},
                  {"food_delta": -3, "points_delta": 3}),
@@ -3548,21 +3549,22 @@ CARDS = {
         ],
     },
     "A135": {
-        "post": "played_area",
-        "effects": [
-            effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
-            effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
-                   freq="end_of_game", dur="permanent", snap="live_state", order=1),
-        ],
-        "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
-        "tests": [
-            case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
-            case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},
-                 {"end_scoring": True}, {"points_delta": 3}),
-            case("A135-not-triggered", {"sheep": 2, "wild_boar": 3, "cattle": 3},
-                 {"end_scoring": True}, {"points_delta": 1}),
-        ],
-    },
+            "post": "played_area",
+            "effects": [
+                effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
+                effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
+                       freq="end_of_game", dur="permanent", snap="live_state", order=1),
+            ],
+            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
+            "implementation_status": "in_progress",
+            "tests": [
+                case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
+                case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},
+                     {"end_scoring": True}, {"points_delta": 3}),
+                case("A135-not-triggered", {"sheep": 2, "wild_boar": 3, "cattle": 3},
+                     {"end_scoring": True}, {"points_delta": 1}),
+            ],
+        },
     "A136": {
         "post": "played_area",
         "effects": [

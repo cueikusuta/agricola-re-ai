@@ -70,6 +70,7 @@ fn run_harvest_field(ctx: &mut Ctx) {
         &mut well,
         4, // harvest round
         &used,
+        &BTreeMap::new(),
         &mut ctx.budget,
         &mut ctx.uses,
         &ctx.limits,
