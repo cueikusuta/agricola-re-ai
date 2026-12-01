@@ -562,6 +562,13 @@ fn resolve_phase_scan(
                     "card": card_id,
                     "card_index": card_index,
                     "effect_index": effect_index,
+                    // The phase the pause occurred in. Issue #268's classic
+                    // pauses were Interrupt-phase-only, so the engine assumed
+                    // Interrupt when the key was missing; C147 牛の飼育師
+                    // pauses in the After phase, and the resume must continue
+                    // the scan from the pause position in the SAME phase
+                    // instead of dropping the remaining After-phase effects.
+                    "phase": format!("{:?}", phase),
                 });
                 *ctx.pending = Some(pending.clone());
                 return Ok(Transition::Paused(Box::new(pending)));

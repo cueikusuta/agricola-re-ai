@@ -903,21 +903,51 @@ pub fn apply_for_ai(
     match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
         Ok(()) => Ok(()),
         Err(e) if e.contains(PAUSE_ERR) => {
-            let mut transition = game
-                .apply_with_plans(action, None, None, harvest_policy)
-                .map_err(|e2| format!("{} (retry: {})", e, e2))?;
-            loop {
-                match transition {
-                    crate::pending::Transition::Completed => return Ok(()),
-                    crate::pending::Transition::Paused(pending) => {
-                        let resolution =
-                            auto_pending_resolution(game, &pending).ok_or_else(|| e.clone())?;
-                        transition = game.resolve_pending_and_resume(resolution)?;
-                    }
+            // Static review P2 (transactional half): the pause-allowing retry
+            // path COMMITS a paused mid-action state (work event included)
+            // before the kind check can discover a pause the AI cannot
+            // resolve. On any `Err` from the retry, restore the snapshot so
+            // the caller gets the byte-identical pre-action game back — state
+            // AND log, no pending left — the same R2-P0-2 no-commit rule the
+            // one-shot path already enforces.
+            let snapshot = game.clone();
+            match apply_for_ai_paused(game, action, harvest_policy) {
+                Ok(()) => Ok(()),
+                Err(retry_error) => {
+                    *game = snapshot;
+                    Err(format!("{} (retry: {})", e, retry_error))
                 }
             }
         }
         Err(e) => Err(e),
+    }
+}
+
+/// The pause-allowing continuation of [`apply_for_ai`]: drive the committed
+/// pause through resolution and resume until the action completes. An
+/// unresolvable pending kind surfaces the pause as an `Err`; the caller
+/// restores the snapshot, so the game must be treated as unchanged.
+fn apply_for_ai_paused(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> std::result::Result<(), String> {
+    let mut transition = game.apply_with_plans(action, None, None, harvest_policy)?;
+    loop {
+        match transition {
+            crate::pending::Transition::Completed => return Ok(()),
+            crate::pending::Transition::Paused(pending) => {
+                let resolution = auto_pending_resolution(game, &pending).ok_or_else(|| {
+                    "action paused on a pending decision with no AI resolution".to_string()
+                })?;
+                // Static review P2 (policy half): the resumed completion must
+                // generate any missing feeding/breeding plans with the
+                // CALLER's harvest policy, never a silently substituted
+                // `SimpleHarvestDetails`.
+                transition =
+                    game.resolve_pending_and_resume_with_policy(resolution, harvest_policy)?;
+            }
+        }
     }
 }
 
