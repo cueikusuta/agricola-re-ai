@@ -470,8 +470,11 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
-                    EventKind::WorkerPlaced
-                }
+                                    EventKind::WorkerPlaced
+                                }
+                                crate::cards::CardEffect::AfterFenceBuildExchange { .. } => {
+                                    EventKind::WorkerPlaced
+                                }
                 crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -637,10 +640,21 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. }
-                        | crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
-                            amount,
-                            ..
-                        } => *amount,
+                                                | crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
+                                                    amount,
+                                                    ..
+                                                } => *amount,
+                                                // A034: fixed printed exchange amounts; the largest is the
+                                                // sanity bound (same rule as the cards.rs validator arm).
+                                                crate::cards::CardEffect::AfterFenceBuildExchange {
+                                                    wood_amount,
+                                                    fence_amount,
+                                                    food_amount,
+                                                    points,
+                                                } => (*wood_amount)
+                                                    .max(*fence_amount)
+                                                    .max(*food_amount)
+                                                    .max(*points),
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                                                 | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
