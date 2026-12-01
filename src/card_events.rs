@@ -39,17 +39,6 @@ pub enum TriggerPhase {
 
 /// Mapping from CardEffect variant to its TriggerPhase.
 fn effect_phase(effect: &CardEffect) -> TriggerPhase {
-    effect_phase_inner(effect)
-}
-
-/// Phase mapping, exposed to unit tests in sibling modules (e.g. `cards`) so a
-/// card's trigger timing can be asserted statically next to its definition.
-#[cfg(test)]
-pub(crate) fn effect_phase_for_tests(effect: &CardEffect) -> TriggerPhase {
-    effect_phase_inner(effect)
-}
-
-fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
     match effect {
         #[cfg(test)]
         // The probe models an effect whose resolution needs a player choice,
@@ -6197,110 +6186,6 @@ fn dispatch_after_worker_any_player(
                     }
                     _ => unreachable!(),
                 }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Dispatch the before-sow gains (spec trigger `before_sow`, e.g. A065
-/// ペレット種子) for a sow action that is ABOUT to be executed.
-///
-/// This is a dedicated dispatch site, in the same sense as `dispatch_play`'s
-/// dedicated after-play scan for `AfterOccupationGainPerFoodCost`: the generic
-/// after-worker scan no longer fires `AfterSowGain`, because that variant now
-/// maps to [`TriggerPhase::Before`] while the after-worker scan only resolves
-/// After and Interrupt. Calling this dispatcher immediately before the core
-/// `sow()` is what makes the grain arrive in time to be planted by that same
-/// action — a player with zero grain therefore still sows successfully, which
-/// is the observable difference between the spec's `before_sow` and a post-sow
-/// reading (PR #383 review finding (c)).
-///
-/// The scan is deliberately restricted to the `AfterSowGain` variant instead of
-/// resolving the whole Before phase over `played_cards`: the other Before
-/// effects (on-play gains, passives) have event-agnostic `true` conditions
-/// because `dispatch_play` already restricts them to the newly played card, so
-/// a generic Before scan here would re-grant every on-play gain on each sow.
-/// Conditions, event budget and per-card use limits are consumed exactly as in
-/// the generic scan (budget first, then use count, then the handler), and the
-/// effect handler is the shared `handle_after_sow_gain`, so all dispatch routes
-/// stay equivalent. No pause can occur: these gains never require a decision,
-/// and `ChooseTriggerOrder` pauses exist only in the After phase.
-#[allow(clippy::too_many_arguments)] // threads the same storages as dispatch_after_worker
-pub fn dispatch_before_sow(
-    card_set: &CardSet,
-    player: usize,
-    space: Space,
-    sow_detail: Option<Detail>,
-    cards: &mut crate::cards::CardState,
-    players: &mut [Player],
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
-) -> Result<(), String> {
-    let mut ctx = DispatchContext {
-        card_set,
-        player: &mut players[player],
-        cards,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
-        event_budget,
-        card_uses,
-        card_use_limits,
-        pending,
-        actor: player,
-        card_owner: player,
-        beneficiary: player,
-    };
-    let trigger = PhaseTriggerData {
-        space: Some(space),
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: used_spaces.clone(),
-        event_kind: EventKind::WorkerPlaced,
-        sow_detail,
-    };
-
-    // Clone the ids: the handlers below re-borrow `ctx` (and thereby the acting
-    // player) mutably, so the scan cannot hold a borrow of `played_cards`.
-    let played_cards = ctx.player.played_cards.clone();
-    for card_id in played_cards {
-        let Some(card) = ctx.card_set.definition(&card_id) else {
-            continue;
-        };
-        for effect in &card.effects {
-            if !matches!(effect, CardEffect::AfterSowGain { .. }) {
-                continue;
-            }
-            // Condition first: a plow-only or bake-carrying action never makes
-            // the effect triggerable, so no budget/use is spent on it.
-            if !effect_condition_holds(
-                effect,
-                &trigger,
-                ctx.player,
-                ctx.actor,
-                ctx.used_spaces,
-                ctx.round,
-            ) {
-                continue;
-            }
-            let limit = ctx
-                .card_use_limits
-                .get(card_id.as_str())
-                .copied()
-                .unwrap_or(u32::MAX);
-            consume_budget(ctx.event_budget)?;
-            check_card_use(ctx.card_uses, &card_id, limit)?;
-            if let CardEffect::AfterSowGain { good, amount } = effect {
-                handle_after_sow_gain(&mut ctx, player, good, *amount, &trigger)?;
             }
         }
     }

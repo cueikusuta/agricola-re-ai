@@ -2427,18 +2427,6 @@ impl Game {
                     } else {
                         None
                     };
-                    let sow_detail = if matches!(
-                        completion.action.space,
-                        Space::GrainSeeds
-                            | Space::VegetableSeeds
-                            | Space::GrainUtilization
-                            | Space::Cultivation
-                            | Space::Farmland
-                    ) {
-                        Some(completion.action.detail.clone())
-                    } else {
-                        None
-                    };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: Some(completion.action.space),
                         improvement: None,
