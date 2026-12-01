@@ -425,6 +425,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A134 満載畜産家 (Full Farmer): on play gain 1 wood and 1 clay; at the
+        // end of the game score 1 point per pasture filled to capacity. Only
+        // printed for 3/4 players (spec eligibility "2": "no"), so the
+        // trailing MinimumPlayers(3) prerequisite makes this a whole-card
+        // requirement that the player-count projection drops at 2 players.
+        // Printed points stay 0; the scoring bonus is read from the live final
+        // state and never cached into card_points.
+        CardDefinition {
+            use_limit: None,
+            id: "A134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::FullPastures,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A002 移動耕作 (Shifting Cultivation): minor improvement, 2 food, no
         // prerequisite, 0 points; on play plow 1 field (adjacency as with the
         // Farmland action). agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。

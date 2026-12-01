@@ -1305,6 +1305,15 @@ pub enum ScoreBonusRule {
     /// lowest reached threshold scores (not cumulative). Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     AllAnimalThresholds,
+    /// A134 満載畜産家 (Full Farmer): 1 bonus point per pasture filled to
+    /// capacity at the end of the game. A pasture counts as full when its
+    /// animal quantity equals `Player::pasture_capacity` — the same helper
+    /// `SparePastureCapacity` reads — and that capacity is positive, so an
+    /// empty pasture (quantity 0, capacity 0) never scores. Pets and lone
+    /// stables are not pastures and stay out of the count; like every rule
+    /// here the value is computed from the live final state and is never
+    /// added to the printed `card_points`.
+    FullPastures,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2774,6 +2783,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         _ => 5,
                     }
                 }
+                ScoreBonusRule::FullPastures => player
+                    .pastures
+                    .iter()
+                    .filter(|pasture| {
+                        let capacity = player.pasture_capacity(pasture);
+                        capacity > 0 && pasture.quantity == capacity
+                    })
+                    .count() as i32,
             },
             _ => 0,
         })
