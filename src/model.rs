@@ -320,7 +320,46 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// Deliveries this player's played cards scheduled on FUTURE round
+    /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
+    /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
+    /// per card placement. Every entry names the card that placed it, so the
+    /// round-start collector only takes that card's own markers, and entries
+    /// are consumed when their round starts.
+    ///
+    /// The map is skipped when empty, so a player who schedules nothing keeps
+    /// byte-identical JSON: the LOG_VERSION=5 `state_hash` (this field is not
+    /// part of `PlayerHashMaterialV5`, the PR #327/#371 pattern), every
+    /// existing save/observation and `CardSet::content_hash` stay unchanged.
+    /// Round numbers above 14 (the last round) are never stored.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
 }
+
+/// What a card places on a future round space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayload {
+    /// Goods the owner collects when that round starts (A044 池の小屋 /
+    /// A047 格子垣 / D043 ウサギ小屋).
+    Good { good: Good, amount: u32 },
+    /// A field tile the owner plows when that round starts (A019 手押し鋤 /
+    /// B020 鎖状農具).
+    FieldTile,
+}
+
+/// One delivery a played card scheduled on a future round space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundSpaceDelivery {
+    /// Card that placed this delivery. The round-start collector only takes
+    /// the placing card's own deliveries (per-card marker separation, the
+    /// rule `docs/bga-card-effect-vocabulary.md` records for
+    /// `round_space_has_marker`: markers are consumed atomically and per
+    /// owner, so overlapping cards never steal each other's goods).
+    pub card_id: String,
+    pub payload: RoundSpacePayload,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -362,7 +401,35 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            round_space_deliveries: BTreeMap::new(),
         }
+    }
+
+    /// Schedule one delivery on a future round space for a played card
+    /// (`place_on_round_spaces`). Rounds past the last one (14) are dropped
+    /// and zero-amount goods are not stored, so nothing is ever scheduled
+    /// for a round that never starts or grants nothing.
+    pub fn schedule_round_space_delivery(
+        &mut self,
+        round: u8,
+        card_id: &str,
+        payload: RoundSpacePayload,
+    ) {
+        if round == 0 || round > 14 {
+            return;
+        }
+        if let RoundSpacePayload::Good { amount, .. } = payload {
+            if amount == 0 {
+                return;
+            }
+        }
+        self.round_space_deliveries
+            .entry(round)
+            .or_default()
+            .push(RoundSpaceDelivery {
+                card_id: card_id.to_owned(),
+                payload,
+            });
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
     /// granted bonus points yet: `bonus_points` is omitted from

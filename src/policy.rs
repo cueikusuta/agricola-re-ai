@@ -933,16 +933,38 @@ fn card_priority(
                                                                                                 // end-of-work-phase gains; value one grant per
                                                                                                 // remaining round at the same conditional
                                                                                                 // half-weight as the E111 conditional arm.
-                                                                                                CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
-                                                                                                    gain,
-                                                                                                    amount,
-                                                                                                    ..
-                                                                                                }
-                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
-                                                                                                    good: gain,
-                                                                                                    amount,
-                                                                                                    ..
-                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                                | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                                                                                                                                    gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                }
+                                                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                // Round-space placement chapter
+                                // (A019/A044/A047/B020/D043): the scheduled
+                                // goods arrive over the coming rounds, so each
+                                // payload is valued at the per-remaining-round
+                                // discount the sibling scheduled-food arm
+                                // (`AfterWorkerScheduleFood`) uses. The field
+                                // tiles are worth the same free field an
+                                // `OnPlayPlowField` is worth, and the
+                                // collection half of the pair grants nothing
+                                // new (it is what pays the schedule).
+                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                                    .iter()
+                                    .map(|payload| match payload {
+                                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                        }
+                                        crate::model::RoundSpacePayload::FieldTile => {
+                                            card_good_value(Good::Food) * horizon / 2
+                                        }
+                                    })
+                                    .sum(),
+                                CardEffect::StartRoundCollectOwnRoundSpace => 0,
                                                                                             };
     }
     Some(value)

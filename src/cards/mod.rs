@@ -2,7 +2,8 @@
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
-    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player, Space, Tile,
+    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
+    RoundSpacePayload, Space, Tile,
 };
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -882,6 +883,62 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+    /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
+    /// round spaces and record them on the owner
+    /// ([`crate::model::Player::round_space_deliveries`]). `targets` is always
+    /// a set of round OFFSETS from the round in which the card is played
+    /// (offset 1 = the next round), never "the rounds that remain".
+    ///
+    /// `payloads.len()` is either 1 (every target round receives the same
+    /// payload — A019's field tile, A044's food, A047's food) or equals the
+    /// number of target rounds (D043 ウサギ小屋 places 0, 1, 2, 3 food). A
+    /// target round past the last one (14) is dropped by the schedule helper,
+    /// as is a zero-amount payload: nothing is stored for a round that never
+    /// starts or grants nothing.
+    ///
+    /// Round-start collection is the sibling variant
+    /// [`CardEffect::StartRoundCollectOwnRoundSpace`]. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    OnPlayPlaceOnRoundSpaces {
+        /// Round offsets from the play round (each >= 1).
+        targets: RoundSpaceTargets,
+        /// One payload per target round; a single entry is repeated.
+        payloads: Vec<RoundSpacePayload>,
+    },
+    /// Round-start half of [`CardEffect::OnPlayPlaceOnRoundSpaces`]: at each
+    /// round start, collect everything THIS card placed on the current
+    /// round's space. Goods go to the owner's supply (spec: 得る); a field
+    /// tile is plowed with the engine's deterministic placement policy
+    /// (`Player::plow_field`, the same first-legal-cell rule
+    /// `engine::auto_plow_fields` documents) and a farm with no legal cell
+    /// keeps the printed "may" by simply plowing nothing.
+    ///
+    /// The printed texts are permissive (A019: 自分の農場に置ける / B020:
+    /// 耕せる), the spec JSON records `optional: false`; the engine never
+    /// fails here, so no PendingDecision is needed at the round-start
+    /// dispatcher, which cannot represent a pause.
+    ///
+    /// Only this card's own deliveries are taken, so two overlapping cards
+    /// never consume each other's markers. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    StartRoundCollectOwnRoundSpace,
+}
+
+/// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
+/// targets, as offsets from the round the card is played in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpaceTargets {
+    /// Explicit offsets (A019 手押し鋤: current round + 5; B020 鎖状農具:
+    /// +7/+8/+9; A044 池の小屋 / D043 ウサギ小屋: +1..+N).
+    Offsets(Vec<u8>),
+    /// A047 格子垣: one offset per fence the owner has already built at play
+    /// time (1..=fence count) — the printed count is read from
+    /// `Player::fences` when the card is played, not per round.
+    PerFenceBuilt,
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1069,6 +1126,9 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
+            // Round-space placement chapter (A019/A044/A047/B020/D043)
+            CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
+            CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
         }
     }
 }
@@ -1605,6 +1665,20 @@ impl CardSet {
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        // Round-space placement (A019/A044/A047/B020/D043):
+                        // the payoff is per payload, so the largest payload
+                        // amount bounds the sanity check; a field-tile
+                        // placement pays no good and reports the neutral
+                        // unit. The collection variant grants nothing new.
+                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                            .iter()
+                            .map(|payload| match payload {
+                                RoundSpacePayload::Good { amount, .. } => *amount,
+                                RoundSpacePayload::FieldTile => 1,
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

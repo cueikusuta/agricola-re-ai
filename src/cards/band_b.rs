@@ -524,6 +524,31 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
+        // points, no prerequisites. On play, place a field tile on each of
+        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
+        // and plow one field for each when those rounds start. Source:
+        // agricola.cloudfree.jp ?p=3237 (referenced by
+        // data/bga-card-specs/B020.json): 「現在のラウンドに7、8、9を足す。
+        // それらのラウンドスペースに畑1ずつ置く。各ラウンドのはじめにその畑を
+        // 耕せる。」 The planning document's card table (wood 1 /
+        // rounds=remaining) disagrees with the spec JSON; the spec JSON is the
+        // source of truth (recorded human decision, 2026-11-30).
+        CardDefinition {
+            use_limit: None,
+            id: "B020".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
+                    payloads: vec![crate::model::RoundSpacePayload::FieldTile],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
