@@ -12,10 +12,11 @@
 
 use super::*;
 use crate::cards::CardSet;
-use crate::harvest::SimpleHarvestDetails;
-use crate::model::{Config, Game, Observation, RoundCard, Space};
+use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
+use crate::model::{Animal, Config, Game, Observation, RoundCard, Space};
 use crate::pending::{PendingKind, PendingResolution};
 use rand_chacha::ChaCha8Rng;
+use std::cell::Cell;
 
 /// A two-player game whose card set is the verified basic pool plus C147,
 /// with C147 guaranteed in seat 0's hand. Seats start with the deal()'s
@@ -309,4 +310,251 @@ fn c147_production_loop_completes_and_places_cattle() {
         count >= 1,
         "C147 owner must hold at least one cattle, got {count}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Harvest boundary (PR #391 static review P1/P2/P3)
+//
+// The board isolates C147's grant: the CattleMarket's own accumulated cattle
+// are fixed at 0, so every cattle delta below is exactly C147's +1 head.
+// ---------------------------------------------------------------------------
+
+/// A round-11 (harvest round) game where the acting seat's NEXT placement is
+/// the round's last one, CattleMarket is revealed with a fixed accumulation of
+/// 0, C147 is played by the acting seat, and both seats hold enough stored
+/// food that the staged harvest's feeding never depends on begging.
+fn c147_round11_last_placement(active: usize) -> Game {
+    let mut game = c147_game();
+    reveal_cattle_market(&mut game);
+    while game.public.round < 11 {
+        game.start_round().expect("start_round walks to round 11");
+    }
+    // Isolate C147's grant from the market's own accumulation.
+    game.public
+        .animal_accumulations
+        .insert(Space::CattleMarket, 0);
+    for p in &mut game.public.players {
+        p.supply.food = 8;
+    }
+    // C147 is played by the acting seat.
+    game.cards.hands[active].retain(|c| c != "C147");
+    game.public.players[active].played_cards.push("C147".into());
+    // Exactly one placement left for the acting seat: every other seat has
+    // placed its full family, so this placement finishes the harvest round.
+    game.public.workers_placed = game.public.work_quota.clone();
+    game.public.workers_placed[active] -= 1;
+    game.public.active_player = active;
+    game
+}
+
+/// The SimpleDetails CattleMarket action for `seat` on a round-11 board.
+fn c147_cattle_action(game: &Game, seat: usize) -> Action {
+    let obs = game.observation(seat).expect("obs");
+    SimpleDetails
+        .produce(&obs, Space::CattleMarket)
+        .expect("cattle market detail")
+}
+
+/// P1 (static review): the C147 owner's LAST placement before the harvest
+/// pauses on ChooseAnimalPlacement, and `preview_harvest` used to refuse that
+/// pause ("preview cannot handle paused decision"), which stopped the web CPU
+/// seat before the harvest approval could even be queued. The preview must
+/// resolve the placement exactly like the production AI path and stage the
+/// harvest instead.
+#[test]
+fn c147_preview_harvest_resolves_placement_pause_instead_of_refusing() {
+    let game = c147_round11_last_placement(0);
+    let action = c147_cattle_action(&game, 0);
+    let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+    let hash_before = game.state_hash();
+
+    // Feeding stage (no plans yet): the pause is resolved and the field phase
+    // is staged — nothing more.
+    let preview = game
+        .preview_harvest(&action, None)
+        .expect("preview resolves the C147 placement pause");
+    assert_eq!(
+        game.state_hash(),
+        hash_before,
+        "preview is read-only: the game must not change"
+    );
+    assert!(
+        game.pending.is_none(),
+        "preview must not leave a pending decision on the game"
+    );
+    assert_eq!(
+        preview.players[0].animal_count(Animal::Cattle),
+        cattle_before + 1,
+        "C147's grant is exactly 1 cattle on the preview state (market accumulation fixed at 0)"
+    );
+    assert_eq!(
+        preview.round, 11,
+        "staged preview stops before feeding/breeding: the round must not advance"
+    );
+
+    // Post-feeding stage previews the same board too.
+    let plans = vec![FeedingPlan::default(); game.public.players.len()];
+    let fed = game
+        .preview_harvest(&action, Some(&plans))
+        .expect("post-feeding preview resolves the pause as well");
+    assert_eq!(fed.round, 11, "still staged before breeding");
+    assert_eq!(
+        fed.players[0].animal_count(Animal::Cattle),
+        cattle_before + 1
+    );
+}
+
+/// Fidelity guard: the preview's resolved placement must equal what the
+/// committed production path (apply_for_ai) actually places.
+#[test]
+fn c147_preview_placement_matches_the_committed_resolution() {
+    let preview_game = c147_round11_last_placement(0);
+    let action = c147_cattle_action(&preview_game, 0);
+    let cattle_before = preview_game.public.players[0].animal_count(Animal::Cattle);
+    let preview = preview_game
+        .preview_harvest(&action, None)
+        .expect("preview resolves the pause");
+    let previewed_cattle = preview.players[0].animal_count(Animal::Cattle);
+
+    let mut committed = c147_round11_last_placement(0);
+    apply_for_ai(&mut committed, action, &SimpleHarvestDetails)
+        .expect("production apply completes the pausing harvest-turn action");
+    assert_eq!(
+        committed.public.players[0].animal_count(Animal::Cattle),
+        previewed_cattle,
+        "preview and committed path place the same cattle (market accumulation fixed at 0)"
+    );
+    assert_eq!(previewed_cattle, cattle_before + 1, "exactly one head");
+}
+
+/// P2 (static review), transactional half: `apply_for_ai` returns the
+/// engine's pause `Err` for a pending kind it cannot resolve (the test-only
+/// PendingProbe stands in for every unresolvable kind, e.g. the engine's
+/// `ChooseTriggerOrder`). The retry path used to COMMIT the paused mid-action
+/// state before discovering the kind was unresolvable, leaving the caller
+/// with a changed state and log behind an `Err`. The contract is the one-shot
+/// path's R2-P0-2 no-commit rule: on `Err`, state and log are byte-identical.
+#[test]
+fn apply_for_ai_unresolvable_pause_leaves_state_and_log_untouched() {
+    let mut game = probe_game();
+    let before_hash = game.state_hash();
+    let before_log = serde_json::to_string(&game.log).expect("log serializable");
+    let before_pending = game.pending.clone();
+
+    let action = Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "CHOICE_CARD".into(),
+        },
+    };
+    let err = apply_for_ai(&mut game, action, &SimpleHarvestDetails)
+        .expect_err("a ChooseGain pause has no AI resolution and must surface the pause Err");
+    assert!(
+        err.contains("action paused on a pending decision"),
+        "the engine's precise pause error is surfaced, got: {err}"
+    );
+    assert_eq!(
+        game.state_hash(),
+        before_hash,
+        "transactional apply_for_ai: the state must be unchanged on Err"
+    );
+    assert_eq!(
+        serde_json::to_string(&game.log).expect("log serializable"),
+        before_log,
+        "transactional apply_for_ai: the log must be unchanged on Err"
+    );
+    assert_eq!(
+        game.pending, before_pending,
+        "no pending decision may be left behind on Err"
+    );
+}
+
+/// P2 (static review), policy half: when a paused action's completion runs
+/// the harvest, the feeding/breeding plans must come from the CALLER's
+/// harvest policy — the resume used to hard-code `SimpleHarvestDetails`, so a
+/// caller-specified policy was silently replaced.
+#[test]
+fn apply_for_ai_uses_the_caller_harvest_policy_for_the_resumed_harvest() {
+    struct RecordingPolicy {
+        asked_for_feeding: Cell<bool>,
+    }
+    impl HarvestDetailPolicy for RecordingPolicy {
+        fn plan_feeding(&self, _obs: &Observation) -> FeedingPlan {
+            self.asked_for_feeding.set(true);
+            FeedingPlan::default()
+        }
+    }
+
+    let mut game = c147_round11_last_placement(0);
+    let action = c147_cattle_action(&game, 0);
+    let policy = RecordingPolicy {
+        asked_for_feeding: Cell::new(false),
+    };
+    apply_for_ai(&mut game, action, &policy)
+        .expect("pausing harvest-turn action completes through the caller's policy");
+    assert!(
+        policy.asked_for_feeding.get(),
+        "the resumed harvest must consult the caller's harvest policy, not SimpleHarvestDetails"
+    );
+    // The action completed: cattle placed, harvest and round done.
+    // Note: after harvest-round completion, start_round() clears `used` and resets
+    // workers_placed, so we don't assert on them here.
+    assert!(game.pending.is_none());
+    assert_eq!(
+        game.public.players[0].animal_count(Animal::Cattle),
+        1,
+        "exactly C147's grant lands (market accumulation fixed at 0, empty farm → pet slot)"
+    );
+    assert_eq!(game.public.round, 12, "the round-11 harvest completed");
+}
+
+/// A two-player game with the test-only PendingProbe occupation in seat 0's
+/// hand (14 occupations + 14 minors as `CardState::deal` requires). Playing
+/// it pauses the post-work chain on `PendingKind::ChooseGain`, which the AI
+/// resolver refuses — the exact shape of an unresolvable pause.
+fn probe_game() -> Game {
+    let mut definitions = Vec::new();
+    definitions.push(crate::cards::CardDefinition {
+        use_limit: None,
+        id: "CHOICE_CARD".into(),
+        kind: crate::cards::CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![crate::cards::CardEffect::PendingProbe {
+            options: vec![(crate::model::Good::Food, 2), (crate::model::Good::Wood, 1)],
+        }],
+    });
+    for i in 1..=13 {
+        definitions.push(crate::cards::CardDefinition {
+            use_limit: None,
+            id: format!("OCC_{i}"),
+            kind: crate::cards::CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+        });
+    }
+    for i in 1..=14 {
+        definitions.push(crate::cards::CardDefinition {
+            use_limit: None,
+            id: format!("MINOR_{i}"),
+            kind: crate::cards::CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![],
+        });
+    }
+    let set = CardSet { definitions };
+    let occ_ids: Vec<String> = (1..=13).map(|i| format!("OCC_{i}")).collect();
+    let minor_ids: Vec<String> = (1..=14).map(|i| format!("MINOR_{i}")).collect();
+    let mut hands = vec![vec!["CHOICE_CARD".to_string()], vec![]];
+    hands[0].extend(occ_ids.iter().take(6).cloned());
+    hands[0].extend(minor_ids[0..7].iter().cloned());
+    hands[1].extend(occ_ids[6..13].iter().cloned());
+    hands[1].extend(minor_ids[7..14].iter().cloned());
+    let mut game = Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0)
+        .expect("game");
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    game
 }

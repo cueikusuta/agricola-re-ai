@@ -117,13 +117,7 @@ impl Session {
     /// The human seat keeps the precise Err: exposing
     /// ChooseAnimalPlacement to the human UI is a separate work item.
     fn cpu_apply(&mut self, action: Action) -> Result<(), String> {
-        if self.game.will_harvest_after_work() {
-            self.game.preview_harvest(&action, None)?;
-            self.pending = Some(PendingHarvest::Feeding(action));
-        } else {
-            crate::policy::apply_for_ai(&mut self.game, action, &SimpleHarvestDetails)?;
-        }
-        Ok(())
+        crate::policy::apply_for_ai(&mut self.game, action, &SimpleHarvestDetails)
     }
 
     pub fn advance_cpu(&mut self) -> Result<(), String> {
