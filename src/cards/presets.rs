@@ -689,6 +689,9 @@ mod verified_minor_worker_tests {
 /** Verified deterministic on-play effects for the 2016 A/B starter cards. */
 pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
     vec![
+        // A005 粘土の山 (Clay Mound): cost 1 food; on play gain 1 clay per
+        // stored 2 clay, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "A005".into(),
@@ -701,7 +704,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Clay,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         CardDefinition {
             use_limit: None,
@@ -746,7 +749,9 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain.
+        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain;
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "E007".into(),
@@ -757,9 +762,11 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 4,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2 food.
+        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2
+        // food; then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "E008".into(),
@@ -770,9 +777,11 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Vegetable,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone in supply, cost 1 food.
+        // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone
+        // in supply, cost 1 food; then pass the card to the left neighbour's
+        // hand (spec post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "D004".into(),
@@ -785,7 +794,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
@@ -2563,10 +2572,10 @@ pub fn verified_simple_occupations(players: usize) -> Vec<CardDefinition> {
 /// map onto the typed effect vocabulary, sourced from the BGA Agricola card
 /// wiki (agricola.cloudfree.jp; A001 p=3424, C002 p=3087, E001 p=2752,
 /// cross-checked against the English list). All three are printed "pass
-/// left"; this base does not model post-play destinations (the engine has no
-/// `post_play` field yet — that lands with the ch02 pass-left chapter), so
-/// the cards stay in the played area here, exactly like every other card on
-/// this base.
+/// left". The shared post-play destination step now exists, but these stable
+/// cards are owned by the in-flight stable chapter, so this pool deliberately
+/// keeps them in the played area until that chapter wires `post_play`
+/// (documented gap, not a modelling limit).
 ///
 /// These are deliberately kept OUT of `verified_basic_card_set` (same as the
 /// band pools): the built-in A/B two-player preset must keep its pool size,
@@ -2587,9 +2596,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::OneCellPasture { pasture_size: 1 },
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
+            // on_play build_stable is wired. Pass-left is handled by the shared
+            // post-play step, but this definition belongs to the in-flight
+            // stable chapter, so it stays in the played area here.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C002 厩 (Stable): cost 1 wood; on play build 1 free stable (the
@@ -2605,9 +2614,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
+            // on_play build_stable is wired. Pass-left is handled by the shared
+            // post-play step, but this definition belongs to the in-flight
+            // stable chapter, so it stays in the played area here.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
@@ -2630,9 +2639,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                     scope: StablePlacementScope::AnySite,
                 },
             ],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
+            // on_play build_stable is wired. Pass-left is handled by the shared
+            // post-play step, but this definition belongs to the in-flight
+            // stable chapter, so it stays in the played area here.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
