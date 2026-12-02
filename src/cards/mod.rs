@@ -882,6 +882,17 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C008 植物性肥料 (Plant Fertilizer): on play, every one of the owner's
+    /// fields holding exactly one good immediately gets one more good of the
+    /// SAME type (BGA spec `add_good_to_single_good_fields`, `same_type:
+    /// true`). The owner's own farm is the only state the effect reads, so
+    /// the hand-less `apply_on_play_effects` projection applies it exactly
+    /// like the play dispatcher's Before phase. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    OnPlayAddGoodToSingleGoodFields {
+        amount: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1068,6 +1079,9 @@ impl CardEffect {
             }
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
+            }
+            CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
+                "on_play_add_good_to_single_good_fields"
             }
         }
     }
@@ -1576,6 +1590,7 @@ impl CardSet {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
+                        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => *amount,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
@@ -2325,6 +2340,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         safe_gain(player, *good, *amount)?;
                     }
                 }
+            }
+            // C008 植物性肥料 (Plant Fertilizer): the owner's own farm is the
+            // only state this effect reads, so the hand-less projection path
+            // applies exactly the same arithmetic as the play dispatcher's
+            // Before phase (see
+            // `card_events::handle_on_play_add_good_to_single_good_fields`).
+            CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+                crate::card_events::add_good_to_single_good_fields(&mut player.farm, *amount)?;
             }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)

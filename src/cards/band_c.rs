@@ -350,8 +350,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C008 植物性肥料 (Plant Fertilizer): free, 0 points; on play every
+        // field holding exactly one good immediately gets one more good of the
+        // same type, then the card is passed to the left neighbor's hand
+        // (PostPlayPassLeft, same encoding as C006/C007).
+        card(
+            "C008",
+            minor,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
     ]
 }
+
 #[cfg(test)]
 mod verified_band_c_tests {
     use super::super::*;
@@ -994,6 +1008,138 @@ mod verified_band_c_tests {
             0,
         );
         assert!(result.is_err(), "C017 should fail with >3 fields");
+    }
+
+    #[test]
+    fn c008_adds_one_good_to_each_single_good_field() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        // C008-normal setup: a grain field holding exactly one good, a
+        // vegetable field holding exactly one good, a fallow field and a
+        // two-goods grain field.
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[4].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let mut hand = vec!["C008".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C008",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .unwrap();
+        // One-goods fields grew to two of their OWN crop.
+        assert_eq!(p.farm[1].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Vegetable), 2));
+        // Fallow and multi-goods fields are untouched.
+        assert_eq!(p.farm[3].tile, field(None, 0));
+        assert_eq!(p.farm[4].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.vegetable, 0);
+    }
+
+    /// Boundary (C008-zero): a farm with no single-good field is a legal play
+    /// that fertilizes nothing (no cost, no failure).
+    #[test]
+    fn c008_zero_single_good_fields_is_a_legal_no_op() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.farm[1].tile = field(None, 0);
+        p.farm[2].tile = field(Some(Crop::Grain), 3);
+        let mut hand = vec!["C008".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C008",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.farm[1].tile, field(None, 0));
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Grain), 3));
+    }
+
+    #[test]
+    fn c008_definition_costs_nothing_and_prints_pass_left() {
+        let set = set();
+        let card = set.definition("C008").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ]
+        );
+        assert!(crate::card_zones::card_passes_left(card));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("C008").is_none());
+    }
+
+    /// C008-pass-left: on the production path the card leaves the owner's
+    /// played area for the left neighbor's hand (two players: seat 1).
+    #[test]
+    fn c008_production_path_fertilizes_and_passes_left() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C008"),
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            p.farm[1].tile = field(Some(Crop::Grain), 1);
+            p.farm[2].tile = field(Some(Crop::Vegetable), 1);
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C008".into(),
+            },
+        };
+        game.validate_action(&action).unwrap();
+        game.apply(action).unwrap();
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.farm[1].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(owner.farm[2].tile, field(Some(Crop::Vegetable), 2));
+        assert!(
+            !owner.played_cards.iter().any(|c| c == "C008"),
+            "C008 must not stay in front of the owner"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|c| c == "C008"),
+            "C008 must be in the left neighbor's hand"
+        );
     }
 
     /// Pad the verified band-C pool up to the validated deck size (7 cards
