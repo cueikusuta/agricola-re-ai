@@ -9,7 +9,7 @@
 
 - 第0章 完了: 対象18枚を `origin/main` 上で実測し、判定を確定した。
 - 第1章 完了: E帯12枚の台帳・仕様JSON・ビルダーを更新（E001 は `in_progress` 維持）。
-- 第2章 未着手: 記録衝突6枚の是正。
+- 第2章 完了: 記録衝突6枚を突合。A005 の仕様JSONのみ修正し、他5枚は main の記録が正しいと確定。
 - 第3章 未着手: ゲート実行・PR作成。
 
 ## 実測サマリ
@@ -28,8 +28,22 @@
 - ビルダー: `scripts/build_bga_card_specs.py` の E006/E024/E032/E034/E035 に `implementation_status: implemented` を追加（再生成一致のため）。
 - 検証: `python scripts/validate_bga_card_specs.py` → `errors: []`、`python tests/test_bga_card_specs_builder.py` → 3 tests OK。
 
+## 第2章の判定（記録衝突6枚）
+
+| ID | 台帳 | 仕様JSON | main のコード | 判定 |
+|---|---|---|---|---|
+| A005 | implemented | not_started（partial） | あり（`src/cards/presets.rs:694`、テスト `presets.rs:806`） | 仕様JSONを implemented に修正 |
+| C070 | not_started | not_started（needs_resolution） | なし | 台帳・仕様JSONとも正しい。PR #321 の変更ファイルに C070 は含まれない |
+| A091 | not_started | not_started（bga_checked） | なし | 台帳・仕様JSONとも正しい。PR #558 は未マージ（CONFLICTING） |
+| B090 | not_started | not_started（bga_checked） | なし | 同上 |
+| B091 | not_started | not_started（bga_checked） | なし | 同上 |
+| E019 | not_started | not_started（bga_checked） | なし | 同上 |
+
+- PR #558 のブランチは A091/B090/B091/E019 の実装と仕様JSONの `implemented` を含むが、`mergeable=CONFLICTING` で main 未反映。main の記録を正とする。
+- PR #321 は C070 を変更していない（`gh pr diff 321 --name-only` に C070 なし）。
+
 ## 次の作業
 
-1. 第2章: A005 仕様JSONを `implemented` に更新し、A091/B090/B091/E019/C070 の記録を未マージPRと突合して確定する。
-2. 第3章: 3本のPythonゲートを実行し、PRを作成する（マージしない）。
-3. PROGRESS.md / 結果ファイルへ章ごとの要約を追記する。
+1. 第3章: `pipeline-gates.yml` の3本のPythonゲートをローカル実行する。
+2. PRを作成する（マージしない）。PR本文に18枚の根拠と検証結果を記載する。
+3. PR番号を PROGRESS.md / 結果ファイルへ追記して push する。
