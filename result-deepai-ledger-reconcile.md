@@ -41,3 +41,20 @@
   - B122: `src/cards/band_b.rs:34`、`src/registry.rs:1186`、`src/card_events.rs:843`/`:1670`/`:2255`（AfterWorkerGain）、`tests/ch01_band_cards.rs`。
   - B143: `src/cards/band_b.rs:86`、`src/registry.rs:1186`、`src/card_events.rs:1265`/`:1696`/`:2671`（AfterAnyWorkerGainByCountIfNotActor）、`tests/b143_clay_warden.rs`。
   - B153: `src/cards/band_b.rs:277`、`src/registry.rs:1186`、`src/cards/mod.rs:3040`（MajorImprovementsLowestDoubledThresholds の終了時計算）、`tests/b153_dormitory_manager.rs`。
+## 第3章 仕様が `in_progress` だった2枚（完了）
+
+- 対象: B132, B154。
+- 仕様: `review.implementation_status` を `in_progress` → `tested`。B154 は `scripts/build_bga_card_specs.py` の `CARDS` 表を更新して再生成し、B132 は JSON を直接更新した。
+- 台帳: 2行を `not_started` → `implemented`。
+- 根拠:
+  - B132: `src/cards/band_b.rs:489`、`src/registry.rs:1186`、`src/card_events.rs:1208`/`:1814`/`:2614`（HarvestFieldGainPointsIfFarmyardFull）、`tests/b132_estate_master.rs`。`review.unresolved_fields` は空。
+  - B154: `src/cards/band_b.rs:298`、`src/registry.rs:1186`、`src/card_events.rs:1110`/`:1956`/`:2405`（AfterAnimalAcquisitionBonusPoints）、`tests/a153_b154_animal_count_bonus.rs`。MinimumPlayers(4)・羊7頭未満・7頭到達時の一度きり3点+食料2が定義とテストに存在。
+
+## 第4章 集計と検証（完了）
+
+- 19枚すべてで (1) `CardDefinition` の実在、(2) `src/registry.rs` のプール登録、(3) dispatcher への接続、(4) 回帰テストを確認した。テスト・コメント・プリセット内の言及だけのカードは0枚だった。
+- 台帳: 19行の `implementation_status` を `not_started` → `implemented`。
+- 仕様: 最終的に19枚すべてが `review.implementation_status: tested`。内訳は、builder 表に status を追加した6枚（B005/B009/B071/B073/B105/B154）、JSON を直接更新した6枚（B047/B051/B122/B132/B143/B153）、既に tested で変更なしの7枚（B006/B007/B037/B054/B117/B151/B160）。
+- 変更しなかった記録: B007 の下段大進歩の対象構成（Issue #348）と B037 の play 前提条件（畑6・全種家畜、語彙不足）は `review.status: partial` と `unresolved_fields` を維持。推測実装はしない。
+- ローカル検証: integration 12ターゲット 174件、`cargo test --lib band_b` 53件が通過。Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）と `tests/test_bga_card_specs_builder.py` が通過。`cargo fmt --check` は Rust 変更なしのため対象差分なし。
+- PR: 本ブランチから作成（マージしない）。PR本文に各カードの根拠（定義・登録・dispatch・テスト）と、上記の未確定2件を記載する。
