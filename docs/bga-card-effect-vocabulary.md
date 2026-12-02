@@ -301,5 +301,6 @@
 
 ### エンジン実装状態（Rust）
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
+- 第2章（ch07）: `EventKind::WorkPhaseStart`（`dispatch_work_phase_start`）を新設し、`WorkPhaseStartOptionalExchange`（A076）、`StartRoundGainIfStoneStock`（B110）、`StartRoundGainIfStoneSpaceRevealed`（A096）、`StartRoundGainIfReedBedReceivedReed`（B116）、`StartRoundBuyCropsIfHarvestRound`（B070）、`StartRoundBuildStableIfStoneHouse`（B089）、`StartRoundChooseExchange`（C103）、`StartRoundBuyGoodForFamilyFood`（E102）を追加。`verified_round_start_phase_cards()` から既定レジストリへ登録済み。詳細な発火タイミング対応・任意選択の固定ポリシー・対象外 7 枚の理由は `docs/round-start-phase-chapter.md`。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。

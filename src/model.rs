@@ -1643,6 +1643,35 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
+            // a distinct, later point than the round-start dispatch. The
+            // preparation phase (round card reveal + accumulation refill) is
+            // over, the work phase opens, and no worker of the round has been
+            // placed yet. `public.used` is still the empty set the round
+            // boundary just produced, which is exactly the "before the first
+            // placement" snapshot the printed timing describes. A fresh
+            // budget: this is a new event site, not a continuation of the
+            // round-start chain.
+            let _ = crate::card_events::dispatch_work_phase_start(
+                &self.card_set,
+                &mut self.public.players,
+                &mut self.cards,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.public.accumulations,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                &self.public.revealed,
+            )
+            .unwrap_or_else(|err| {
+                debug_assert!(false, "work-phase-start card reward failed: {err}");
+                Transition::Completed
+            });
         }
         // Consume any delayed well for this round and grant the food. The
         // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the

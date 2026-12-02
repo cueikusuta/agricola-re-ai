@@ -882,6 +882,133 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B070 新規購入 (New Purchase): before each round that ends with a
+    /// harvest starts, the owner may buy crops with food, at most 1 unit per
+    /// kind (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The offers
+    /// are carried as a list so the printed table stays a definition fact;
+    /// the round-start dispatch already knows the (new) round number, so the
+    /// "round has a harvest" gate is judged inside the handler. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    StartRoundBuyCropsIfHarvestRound {
+        offers: Vec<StartRoundPurchaseOffer>,
+    },
+    /// B110 路面舗装工 (Pavior): each preparation-phase end (the engine's
+    /// round-start dispatch runs right after the accumulation refill, which
+    /// is the end of the preparation phase), if the owner holds at least 1
+    /// stone in stock, gain `amount` of `good` (printed: 1 food). In round
+    /// 14 the printed card grants `round14_amount` of `round14_good`
+    /// (1 vegetable) instead. Appended at the enum tail.
+    StartRoundGainIfStoneStock {
+        good: Good,
+        amount: u32,
+        round14_good: Good,
+        round14_amount: u32,
+    },
+    /// A096 受注生産職人 (Task Artisan): on play gain `amount` of `good`
+    /// (printed: 1 wood) plus one Minor Improvement action, and again each
+    /// time a NEW stone accumulation space (Western/Eastern Quarry round
+    /// card) is revealed in a preparation phase. The preparation half is
+    /// handled at the round-start dispatch: the space appears with the round
+    /// card revealed this round, so the handler reads
+    /// `PhaseTriggerData::revealed_round_cards`. Appended at the enum tail.
+    StartRoundGainIfStoneSpaceRevealed {
+        good: Good,
+        amount: u32,
+    },
+    /// B116 岸辺の林業者 (Shoreforester): on play gain `amount` of `good`
+    /// (printed: 1 wood), and again each time the empty Reed Bank
+    /// accumulation space receives reeds in the preparation phase. The
+    /// engine refills every accumulation space once per round at `start_round`
+    /// before the dispatch, so "the standing count equals the per-round
+    /// refill" is exactly "the space was empty and received its goods this
+    /// round" (same reading as A049 営巣地's grew-this-round condition).
+    StartRoundGainIfReedBedReceivedReed {
+        good: Good,
+        amount: u32,
+    },
+    /// B089 馬手 (Groom): once the owner lives in a stone house, at the
+    /// start of each round they may build exactly 1 stable for `wood_cost`
+    /// wood. The round-start dispatch has no player-decision channel
+    /// (`Game::start_round` discards the dispatch Transition and rejects a
+    /// carried decision), so — like B009 むち / A001 雨除け — the engine
+    /// applies the printed build deterministically when the owner can pay
+    /// and a legal site exists, and does nothing otherwise. Appended at the
+    /// enum tail.
+    StartRoundBuildStableIfStoneHouse {
+        wood_cost: u32,
+    },
+    /// C103 青果商 (Green Grocer): at the start of each round the owner may
+    /// carry out exactly ONE of the printed exchanges (cattle/vegetable 1:1,
+    /// 2 sheep/1 vegetable, 2 food/1 grain — all in both directions). An
+    /// option is only available while the owner holds the goods it gives.
+    /// The round-start point has no player-decision channel, so the engine
+    /// resolves the first affordable option in printed order (a fixed engine
+    /// policy, same family as B009 むち); declining is represented by "no
+    /// option is affordable". Appended at the enum tail.
+    StartRoundChooseExchange {
+        options: Vec<StartRoundExchangeOption>,
+    },
+    /// E102 獲得者 (Acquirer): at the start of each round the owner may pay
+    /// food equal to their family size to buy 1 good of their choice from
+    /// the general supply (options in printed order; food is NOT on the
+    /// card's list). The purchase only happens while the supply holds that
+    /// much food, and a chosen animal must still fit on the farm. PR #490's
+    /// E102 fix is honored: an unaffordable payment spends nothing. The
+    /// round-start point has no player-decision channel, so the engine buys
+    /// the first printed option that is affordable and placeable (a fixed
+    /// engine policy, same family as B009 むち). Appended at the enum tail.
+    StartRoundBuyGoodForFamilyFood {
+        options: Vec<Good>,
+    },
+    /// A076 わら粘土 (Cob): at the start of each WORK phase (a distinct
+    /// later point than the round-start dispatch: the work phase begins once
+    /// the preparation phase is over and before the first worker is placed),
+    /// while the owner holds at least `require_amount` of `require_good`
+    /// (printed: 1 clay), they may exchange `give_amount` of `give` (1
+    /// grain) for the printed `receive` goods (2 clay + 1 food). Optional,
+    /// and the new work-phase-start dispatch has no player-decision channel
+    /// either, so the engine exchanges deterministically when the exchange
+    /// is possible (fixed engine policy, B009 むち family). Appended at the
+    /// enum tail.
+    WorkPhaseStartOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Vec<(Good, u32)>,
+        require_good: Good,
+        require_amount: u32,
+    },
+}
+
+/// One printed purchase offer of B070 新規購入 (New Purchase): pay
+/// `cost_food` food from the owner's stock to gain `gain_amount` of
+/// `gain_good`, at most once per harvest round (`max_per_type: 1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundPurchaseOffer {
+    pub cost_food: u32,
+    pub gain_good: Good,
+    pub gain_amount: u32,
+}
+
+/// One printed exchange option of C103 青果商 (Green Grocer).
+///
+/// The animal half of the printed card is carried here too (cattle<->vegetable
+/// 1:1, 2 sheep<->1 vegetable, both directions) so the definition describes
+/// the printed card, but the round-start dispatch cannot carry the animal
+/// placement plan those exchanges need: the handler only resolves options
+/// whose goods are involved and skips an animal option (a recorded
+/// limitation rather than a guessed placement).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundExchangeOption {
+    /// Goods the owner pays from their own supply.
+    pub give: Vec<(Good, u32)>,
+    /// Animals the owner pays from their own farm.
+    pub give_animals: Vec<(Animal, u32)>,
+    /// Goods the owner receives.
+    pub receive: Vec<(Good, u32)>,
+    /// Animals the owner receives (needs a placement plan the round-start
+    /// channel cannot carry).
+    pub receive_animals: Vec<(Animal, u32)>,
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1068,6 +1195,26 @@ impl CardEffect {
             }
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
+            }
+            CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
+                "start_round_buy_crops_if_harvest_round"
+            }
+            CardEffect::StartRoundGainIfStoneStock { .. } => "start_round_gain_if_stone_stock",
+            CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => {
+                "start_round_gain_if_stone_space_revealed"
+            }
+            CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => {
+                "start_round_gain_if_reed_bed_received_reed"
+            }
+            CardEffect::StartRoundBuildStableIfStoneHouse { .. } => {
+                "start_round_build_stable_if_stone_house"
+            }
+            CardEffect::StartRoundChooseExchange { .. } => "start_round_choose_exchange",
+            CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+                "start_round_buy_good_for_family_food"
+            }
+            CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                "work_phase_start_optional_exchange"
             }
         }
     }
@@ -1618,6 +1765,30 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
+                        // C103/E102) and the work-phase-start card (A076): fixed printed
+                        // amounts, so the sanity check reports them directly.
+                        CardEffect::StartRoundGainIfStoneStock {
+                            amount,
+                            round14_amount,
+                            ..
+                        } => (*amount).max(*round14_amount),
+                        CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
+                        CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
+                            offers.iter().map(|o| o.gain_amount).max().unwrap_or(1)
+                        }
+                        CardEffect::StartRoundChooseExchange { options } => options
+                            .iter()
+                            .flat_map(|o| o.receive.iter())
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
+                        CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
+                            *give_amount
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -3980,13 +4151,17 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 14] = [
+        let count_independent: [Vec<CardDefinition>; 15] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
             verified_extra_simple_cards(),
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             verified_round_start_cards(),
+            // Chapter 2 round-start / preparation-phase / work-phase-start
+            // cards (A076/A096/B070/B089/B110/B116/C103/E102) — mirrors
+            // build_default_registry's independent_cards collection.
+            verified_round_start_phase_cards(),
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
