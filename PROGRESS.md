@@ -22,7 +22,7 @@
 
 ## 次
 
-- [x] ローカル対象テストとPythonゲートを実行（85 + 15 + 13 + 4 テスト pass）
+- [x] ローカル対象テストとPythonゲートを実行（95 + 15 + 13 + 4 テスト pass）
 - [x] コミット・push
 - [x] PR作成（本文に1枚ずつの根拠、`in_progress` の理由、A109保留を記載）
 - [x] Actionsの結果を確認（Rust CI / Pipeline Gates / BGA Spec Contract / Script suites すべて pass）

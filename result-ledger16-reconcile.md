@@ -93,7 +93,7 @@
 | `python scripts/validate_bga_card_specs.py` | pass（`errors: []`、840件） |
 | `python scripts/card_verification_blockers.py` | pass（`problems: []`） |
 | `python scripts/validate_card_catalog.py` | pass（`structure_validation.ok=true`、840行） |
-| 統合テスト `a066/a068/a104/a112/a134/a140/a153/ch03` | 8ファイル・85テスト pass |
+| 統合テスト `a066/a068/a104/a112/a134/a140/a153/ch03` | 8ファイル・95テスト pass |
 | `cargo test --lib band_a` | 15 pass |
 | `cargo test --lib a052_throwing_axe` | 13 pass |
 | `cargo test --lib a062_` | 4 pass |
