@@ -344,6 +344,17 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
+                // t_128d1f02 action-space trigger chapter: all seven variants
+                // are after-worker scans (worker placement sites).
+                crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
+                | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
@@ -609,8 +620,17 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::Passive { .. }
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
-                        #[cfg(test)]
-                        crate::cards::CardEffect::PendingProbe { .. } => 1,
+                                                // t_128d1f02 action-space trigger chapter: every tier row
+                                                // grants one unit (or one animal), so the ceiling is 1.
+                                                | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                #[cfg(test)]
+                                                crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }

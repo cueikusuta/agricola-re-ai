@@ -637,8 +637,66 @@ fn card_priority(
                                 // A052: conditional on a standing pig-market accumulation;
                                 // value at the same conditional discount as A140/E111.
                                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { good, amount, .. } => {
-                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
-                                }
+                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                }
+                                                                // t_128d1f02 action-space trigger chapter: the pre-placement
+                                                                // accumulation counts and worker ordinals these cards read are
+                                                                // board state this heuristic cannot see, so value the largest
+                                                                // tier row at the same conditional discount as A052.
+                                                                CardEffect::AfterWorkerOrdinalAccumulationGain { tiers, .. } => {
+                                                                    let best = tiers
+                                                                        .iter()
+                                                                        .map(|(_, row)| {
+                                                                                                                                                    row.iter()
+                                                                                .map(|(good, amount)| {
+                                                                                    card_good_value(*good) * i64::from(*amount)
+                                                                                })
+                                                                                .sum::<i64>()
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    best * horizon / 2
+                                                                }
+                                                                CardEffect::AfterWorkerAccumulationCountGain { tiers, .. } => {
+                                                                    let best = tiers
+                                                                        .iter()
+                                                                        .map(|(_, row)| {
+                                                                            row.iter()
+                                                                                .map(|(good, amount)| {
+                                                                                    card_good_value(*good) * i64::from(*amount)
+                                                                                })
+                                                                                .sum::<i64>()
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    best * horizon / 2
+                                                                }
+                                                                CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { gains, .. }
+                                                                | CardEffect::AfterWorkerGainIfStockAtMost { gains, .. } => {
+                                                                    gains
+                                                                        .iter()
+                                                                        .map(|(good, amount)| {
+                                                                            card_good_value(*good) * i64::from(*amount)
+                                                                        })
+                                                                        .sum::<i64>()
+                                                                        * horizon
+                                                                        / 2
+                                                                }
+                                                                // One animal at most, and only while the owner keeps
+                                                                // none at home: value a quarter of the animal.
+                                                                CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
+                                                                    card_animal_value(*animal) * horizon / 4
+                                                                }
+                                                                // Rarely fires at the cap: value a quarter of the
+                                                                // cap's worth of food.
+                                                                CardEffect::AfterWorkerGainPerMarketAnimal { good, cap, .. } => {
+                                                                    card_good_value(*good) * i64::from(*cap) * horizon / 4
+                                                                }
+                                                                // Counting baking improvements the owner owns is
+                                                                // outside this heuristic; assume one.
+                                                                CardEffect::AfterWorkerGainPerBakingImprovement { good, amount, .. } => {
+                                                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                                                }
                                 // C068 書棚: fixed gain per occupation played; similar heuristic to
                                 // PerFoodCost but without food-cost scaling.
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {

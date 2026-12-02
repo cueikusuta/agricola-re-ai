@@ -878,6 +878,98 @@ pub enum CardEffect {
     /// end-of-work-phase dispatcher (`EventKind::WorkPhaseEnd`) for every
     /// player. Appended at the enum tail so existing serde variants,
     /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    /// A107 待ち構え (Catcher) / A163 熟練建築家 (Building Expert): after the
+    /// owner places their Nth worker of the round (1-indexed; `tiers[N-1]` is
+    /// that ordinal's reward) on an accumulation space accepted by `matcher`,
+    /// grant that ordinal's goods to the card owner. Fired by the after-worker
+    /// phase scan (`EventKind::WorkerPlaced`); the ordinal is threaded through
+    /// `DispatchContext::worker_ordinal`. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterWorkerOrdinalAccumulationGain {
+        matcher: AccumulationMatcher,
+        /// `tiers[ordinal - 1]` holds `(required pre-placement count of the
+        /// used accumulation space, goods granted)`. `None` as the count
+        /// accepts any amount (A163/E116); `Some(n)` requires exactly `n`
+        /// standing before the action took it (A107). A missing row grants
+        /// nothing.
+        tiers: Vec<OrdinalTier>,
+    },
+    /// A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
+    /// D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
+    /// D146 荷物運搬人 (Porter) / E055 石の堰 (Stone Weir): after the owner
+    /// uses an accumulation space accepted by `matcher`, compare the space's
+    /// PRE-placement count (accumulation spaces pay out everything, so the
+    /// pre-count equals the amount taken by the action) against `tiers` and
+    /// grant the first matching row. `Exact` matches the count exactly (A146
+    /// 2/3/4/5 food, B162 2/3/4 wood, E055 0/1/2/3 food); `AtLeast` uses the
+    /// single row as a minimum (D140 4+, D143 3+, D146 4+). `bonus_same_good`
+    /// grants that many extra of the used space's own good (D146: the same
+    /// building material). The pre-count snapshot travels in
+    /// `DispatchContext::previous_accumulations` / `previous_animal_accumulations`.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerAccumulationCountGain {
+        matcher: AccumulationMatcher,
+        mode: AccumulationCountMode,
+        tiers: Vec<(u32, Vec<(Good, u32)>)>,
+        bonus_same_good: u32,
+    },
+    /// B161 軟弱者 (Weakling): on each of the owner's own worker placements, if
+    /// some accumulation space holding at least `min` goods was NOT the space
+    /// the owner just used, grant `gains`. The check uses the pre-placement
+    /// snapshot, so a player who did use that space gains nothing. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerUnusedAccumulationAtLeastGain {
+        min: u32,
+        gains: Vec<(Good, u32)>,
+    },
+    /// D164 ペット育成人 (Pet Grower): after the owner uses `space` (an animal
+    /// market), if the owner keeps no animals at home afterwards (animals
+    /// taken at that same market resolve before the after-worker scan, so they
+    /// count), grant `amount` of `animal`. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    AfterWorkerGainAnimalIfHomeEmpty {
+        space: Space,
+        animal: Animal,
+        amount: u32,
+    },
+    /// C058 木彫 (Woodcraft): after the owner uses an accumulation space
+    /// accepted by `matcher` (printed: a wood accumulation space), if the
+    /// owner's own stock of `good` (printed: wood) is at most `max` AFTER the
+    /// action resolved, grant `gains` (printed: 1 food). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerGainIfStockAtMost {
+        matcher: AccumulationMatcher,
+        good: Good,
+        max: u32,
+        gains: Vec<(Good, u32)>,
+    },
+    /// E059 刃付き櫛 (Comb and Cutter): after the owner uses `space` (printed:
+    /// Day Laborer), grant `amount` of `good` per animal standing on `market`
+    /// (printed: the sheep market), capped at `cap`. Appended at the enum tail
+    /// so existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    AfterWorkerGainPerMarketAnimal {
+        space: Space,
+        market: Space,
+        good: Good,
+        amount: u32,
+        cap: u32,
+    },
+    /// E067 穀物袋 (Grain Bag): after the owner uses `space` (printed: the
+    /// Grain Seeds space), grant `amount` of `good` per baking improvement the
+    /// owner already owns (fireplace / cooking hearth / clay oven / stone
+    /// oven family). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerGainPerBakingImprovement {
+        space: Space,
+        good: Good,
+        amount: u32,
+    },
     EndOfWorkPhaseGainIfSpacesOccupied {
         spaces: Vec<Space>,
         good: Good,
@@ -1120,6 +1212,25 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
+            CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
+                "after_worker_ordinal_accumulation_gain"
+            }
+            CardEffect::AfterWorkerAccumulationCountGain { .. } => {
+                "after_worker_accumulation_count_gain"
+            }
+            CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
+                "after_worker_unused_accumulation_at_least_gain"
+            }
+            CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. } => {
+                "after_worker_gain_animal_if_home_empty"
+            }
+            CardEffect::AfterWorkerGainIfStockAtMost { .. } => "after_worker_gain_if_stock_at_most",
+            CardEffect::AfterWorkerGainPerMarketAnimal { .. } => {
+                "after_worker_gain_per_market_animal"
+            }
+            CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                "after_worker_gain_per_baking_improvement"
+            }
             CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => {
                 "after_work_phase_gain_if_resource_greater_than"
             }
@@ -1147,6 +1258,42 @@ pub enum StablePlacementScope {
     /// Only the cell of a fenced pasture spanning exactly `pasture_size`
     /// cells (A001 雨除け: "1農場スペースだけの牧場" — a one-cell pasture only).
     OneCellPasture { pasture_size: u8 },
+}
+
+/// Which accumulation spaces an accumulation-reading card effect accepts.
+/// Resolved against the space the worker was placed on; `Livestock` reads the
+/// animal-market ledger, every other variant the goods ledger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccumulationMatcher {
+    /// Forest / Copse / Grove / Clay Pit / Hollow / Reed Bank / Western and
+    /// Eastern Quarry — the wood, clay, reed and stone accumulation spaces.
+    BuildingMaterials,
+    /// Forest / Copse / Grove — the wood accumulation spaces.
+    Wood,
+    /// Fishing / Traveling Players / Meeting Place — the food accumulation
+    /// spaces.
+    Food,
+    /// Every accumulation space whose good is not wood (clay, reed, stone and
+    /// food; animals are livestock, not goods).
+    NonWoodGoods,
+    /// Sheep / Pig / Cattle Market — the animal-market ledger.
+    Livestock,
+    /// One named space; an animal market here reads the animal ledger.
+    Space(Space),
+}
+
+/// One worker-ordinal tier row: the pre-placement count the used space
+/// must have held (`None` accepts any amount) and the goods granted.
+pub type OrdinalTier = (Option<u32>, Vec<(Good, u32)>);
+
+/// How an accumulation-count tier row is compared: exact equality of the
+/// pre-placement count, or a floor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccumulationCountMode {
+    Exact,
+    AtLeast,
 }
 
 /// What to count for OnPlayGainPerCount effects.
@@ -1549,6 +1696,16 @@ impl CardSet {
                         | CardEffect::Passive { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        // t_128d1f02 action-space trigger chapter: every row of
+                        // every tier grants a single unit of a good (or one
+                        // animal), so the per-effect ceiling is 1.
+                        CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                        | CardEffect::AfterWorkerAccumulationCountGain { .. }
+                        | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                        | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                        | CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                        | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

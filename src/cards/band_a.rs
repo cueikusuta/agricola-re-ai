@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
-    ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -473,6 +473,81 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 fields: 1,
                 adjacent: true,
                 vegetable_only: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
+        // Each time the owner's 1st/2nd/3rd person of the round is placed on a
+        // building-material accumulation space that held EXACTLY 5/4/3 goods
+        // before the action took them, gain 1 food (BGA wiki A107 p=3318,
+        // cross-checked on the English list). The ordinal travels in
+        // `DispatchContext::worker_ordinal` and the pre-placement count in
+        // `previous_accumulations`, both threaded by the engine's post-work
+        // chain; a dispatch path without them grants nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "A107".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOrdinalAccumulationGain {
+                matcher: AccumulationMatcher::BuildingMaterials,
+                tiers: vec![
+                    (Some(5), vec![(Good::Food, 1)]),
+                    (Some(4), vec![(Good::Food, 1)]),
+                    (Some(3), vec![(Good::Food, 1)]),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A146 倉庫管理係 (Storehouse Steward): no cost, 0 points. Each time the
+        // owner takes EXACTLY 2/3/4/5 food from a food accumulation space, gain
+        // 1 stone/reed/clay/wood; 6 or more food grants nothing (BGA wiki A146
+        // p=3279 and the English list: "from a food accumulation space"). The
+        // pre-placement count equals the amount taken because accumulation
+        // spaces pay out everything.
+        CardDefinition {
+            use_limit: None,
+            id: "A146".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
+                matcher: AccumulationMatcher::Food,
+                mode: AccumulationCountMode::Exact,
+                tiers: vec![
+                    (2, vec![(Good::Stone, 1)]),
+                    (3, vec![(Good::Reed, 1)]),
+                    (4, vec![(Good::Clay, 1)]),
+                    (5, vec![(Good::Wood, 1)]),
+                ],
+                bonus_same_good: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
+        // owner uses the 「資材市場」 (Resource Market) action space with their
+        // 1st/2nd/3rd/4th/5th person, gain 1 wood/clay/reed/stone/stone (BGA
+        // wiki A163 p=3262 and the English list). The base ledger and the wiki
+        // agree the space is 資材市場 = `Space::ResourceMarket` (the spec JSON's
+        // `traveling_players` id is corrected in this PR: 小劇場, not 資材市場,
+        // is the engine's `TravelingPlayers`). The Resource Market pays no
+        // accumulation, so the tier carries no pre-count condition.
+        CardDefinition {
+            use_limit: None,
+            id: "A163".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOrdinalAccumulationGain {
+                matcher: AccumulationMatcher::Space(Space::ResourceMarket),
+                tiers: vec![
+                    (None, vec![(Good::Wood, 1)]),
+                    (None, vec![(Good::Clay, 1)]),
+                    (None, vec![(Good::Reed, 1)]),
+                    (None, vec![(Good::Stone, 1)]),
+                    (None, vec![(Good::Stone, 1)]),
+                ],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

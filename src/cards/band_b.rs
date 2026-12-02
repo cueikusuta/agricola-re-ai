@@ -1,7 +1,7 @@
 //! B-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
-    PostPlayDestination, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -522,6 +522,47 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     vegetable_only: true,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B161 軟弱者 (Weakling): no cost, 0 points. Each time it is the owner's
+        // turn in the work phase, if some accumulation space held at least 5
+        // goods BEFORE the placement and the owner did not use that space, gain
+        // 1 vegetable (BGA wiki B161 p=3096 and the English list). The
+        // pre-placement snapshot makes "did not use" a comparison against the
+        // just-used space, so using the 5-goods space itself pays nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "B161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerUnusedAccumulationAtLeastGain {
+                min: 5,
+                gains: vec![(Good::Vegetable, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B162 伐採人 (Forest Clearer): no cost, 0 points. Each time the owner
+        // obtains EXACTLY 2/3/4 wood from a wood accumulation space, gain 1
+        // additional wood plus 1/0/1 food (BGA wiki B162 p=3095 and the English
+        // list). Accumulation spaces pay out everything, so the pre-placement
+        // count equals the amount taken.
+        CardDefinition {
+            use_limit: None,
+            id: "B162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
+                matcher: AccumulationMatcher::Wood,
+                mode: AccumulationCountMode::Exact,
+                tiers: vec![
+                    (2, vec![(Good::Wood, 1), (Good::Food, 1)]),
+                    (3, vec![(Good::Wood, 1)]),
+                    (4, vec![(Good::Wood, 1), (Good::Food, 1)]),
+                ],
+                bonus_same_good: 0,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
