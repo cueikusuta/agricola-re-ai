@@ -646,8 +646,8 @@ fn card_priority(
                                                                 CardEffect::AfterWorkerOrdinalAccumulationGain { tiers, .. } => {
                                                                     let best = tiers
                                                                         .iter()
-                                                                        .map(|row| {
-                                                                            row.iter()
+                                                                        .map(|(_, row)| {
+                                                                                                                                                    row.iter()
                                                                                 .map(|(good, amount)| {
                                                                                     card_good_value(*good) * i64::from(*amount)
                                                                                 })

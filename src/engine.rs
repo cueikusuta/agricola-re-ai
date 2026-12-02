@@ -70,7 +70,7 @@ pub enum Detail {
     /// (`OnPlayChoiceGain`, e.g. C007 刈り鋏): `option` is the index into the
     /// card's option list. Kept as a separate detail so plain `PlayMinor`
     /// keeps applying the first option for legacy callers and validation can
-    /// fail closed on out-of-range choices.
+    // fail closed on out-of-range choices.
     PlayMinorChoice {
         card_id: String,
         option: usize,
@@ -477,6 +477,14 @@ impl Game {
         action: &Action,
         previous: &Player,
         allow_pause: bool,
+        // t_128d1f02: PRE-action public accumulation snapshots, taken by
+        // the caller on the pre-action `self` clone (this method runs on
+        // the post-action `next` copy). Accumulation spaces pay out
+        // everything they hold, so a space's pre-count equals the amount
+        // the action took from it and the tier cards can compare against
+        // it without a per-action goods ledger.
+        previous_accumulations: &std::collections::BTreeMap<Space, u32>,
+        previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
@@ -573,6 +581,16 @@ impl Game {
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             &mut self.public.well_food_schedule,
             Some(previous.clone()),
+            // t_128d1f02 pre-placement snapshots: the caller passes the
+            // PRE-action public accumulations (this method runs on the
+            // post-action clone), so the accumulation-count tier cards
+            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+            // standing before the action took it. The worker ordinal is the
+            // just-placed worker's position among this player's workers this
+            // round (`commit_worker_placement` already advanced it).
+            Some(previous_accumulations),
+            Some(previous_animal_accumulations),
+            self.public.workers_placed[player],
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -854,7 +872,7 @@ impl Game {
     /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`): if
     /// this placement enters an already-used space through the Bassinet
     /// exception, consume the once-per-round ability. Must run BEFORE
-    /// [`Self::commit_worker_placement`] increments the occupant count — the
+    // [`Self::commit_worker_placement`] increments the occupant count — the
     /// exception requires exactly one occupant BEFORE the sharer arrives.
     pub(crate) fn consume_bassinet_share(&mut self, player: usize, space: Space) {
         if self.public.players[player].bassinet_first_occupied_used {
@@ -1295,6 +1313,8 @@ impl Game {
             &action,
             &self.public.players[player],
             allow_pause,
+            &self.public.accumulations,
+            &self.public.animal_accumulations,
         )?;
         match card_transition {
             Transition::Completed => {}
@@ -1583,8 +1603,14 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         next.execute_work(id, action)?;
-        let (transition, _) =
-            next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
+        let (transition, _) = next.apply_post_work_card_effects(
+            id,
+            action,
+            &self.public.players[id],
+            false,
+            &self.public.accumulations,
+            &self.public.animal_accumulations,
+        )?;
         // PR #392 headless contract inside the read-only preview: a decision
         // with a deterministic, legal default (the A-deck after_worker_space
         // cards) is resolved with that default on the discarded clone, so the

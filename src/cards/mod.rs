@@ -887,9 +887,12 @@ pub enum CardEffect {
     /// byte-identical.
     AfterWorkerOrdinalAccumulationGain {
         matcher: AccumulationMatcher,
-        /// `tiers[ordinal - 1]` holds the goods granted for that worker
-        /// ordinal; a missing row grants nothing.
-        tiers: Vec<Vec<(Good, u32)>>,
+        /// `tiers[ordinal - 1]` holds `(required pre-placement count of the
+        /// used accumulation space, goods granted)`. `None` as the count
+        /// accepts any amount (A163/E116); `Some(n)` requires exactly `n`
+        /// standing before the action took it (A107). A missing row grants
+        /// nothing.
+        tiers: Vec<OrdinalTier>,
     },
     /// A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
     /// D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
@@ -1219,6 +1222,10 @@ pub enum AccumulationMatcher {
     /// One named space; an animal market here reads the animal ledger.
     Space(Space),
 }
+
+/// One worker-ordinal tier row: the pre-placement count the used space
+/// must have held (`None` accepts any amount) and the goods granted.
+pub type OrdinalTier = (Option<u32>, Vec<(Good, u32)>);
 
 /// How an accumulation-count tier row is compared: exact equality of the
 /// pre-placement count, or a floor.
