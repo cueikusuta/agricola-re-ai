@@ -502,6 +502,7 @@ fn animal_detail_can_place_stock_where_the_default_policy_never_does() {
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     assert_ne!(default_plan, chosen);
     let action = Action {
@@ -548,6 +549,7 @@ fn animal_detail_rejects_a_plan_that_exceeds_capacity() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&action).is_err());

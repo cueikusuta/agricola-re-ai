@@ -696,6 +696,7 @@ fn card_priority(
         value += match effect {
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
+                                | CardEffect::OnPlayGainAnimal { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
@@ -711,6 +712,11 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                CardEffect::AnimalHolding { .. } => {
+                    // Bounded heuristic: one animal worth ~4 points per
+                    // remaining round (scoring + breeding value).
+                    horizon * 4
+                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }

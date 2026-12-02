@@ -179,6 +179,12 @@ pub struct Cell {
     /// harvested at the next field phase. Meaningful only for `Tile::Field`.
     #[serde(default)]
     pub field_stones: u32,
+    /// Animals beyond the first kept in an unfenced stable. The base rule
+    /// holds exactly one animal per unfenced stable; E012 家畜の寝床 and
+    /// C089 厩の親方 raise that limit. The extra animals share the species of
+    /// `stable_animal`. Zero for saves written before multi-animal stables.
+    #[serde(default)]
+    pub stable_extra: u32,
 }
 impl Default for Cell {
     fn default() -> Self {
@@ -187,6 +193,7 @@ impl Default for Cell {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         }
     }
 }
@@ -334,6 +341,32 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Animal-holding spaces provided by played cards (the common card-holding
+    /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
+    /// without such cards and for saves written before the feature existed.
+    #[serde(default)]
+    pub card_animal_holdings: Vec<crate::card_animal_hold::CardAnimalHolding>,
+    /// Number of feeding phases the player has completed (A148/B086 capacity).
+    #[serde(default)]
+    pub feeding_phases_completed: u32,
+    /// B115 板金工の親方: +1 animal per pasture without a stable.
+    #[serde(default)]
+    pub pasture_without_stable_bonus: u32,
+    /// D011 芝生用肥料: a 1-space pasture holds 3 animals (6 with a stable).
+    #[serde(default)]
+    pub lawn_fertilizer_size_one: bool,
+    /// E012 家畜の寝床: +1 animal per unfenced stable.
+    #[serde(default)]
+    pub unfenced_stable_bonus: u32,
+    /// E012 家畜の寝床: +2 animals per pasture that contains a stable.
+    #[serde(default)]
+    pub pasture_with_stable_bonus: u32,
+    /// B115 板金工の親方: extra crops placed on each sown field.
+    #[serde(default)]
+    pub extra_sow_crop_per_field: u32,
+    /// E084 ドリーの母: sheep breed with this many animals (None = base rule 2).
+    #[serde(default)]
+    pub sheep_breeding_requirement: Option<u32>,
 }
 
 /// What a card places on a future round space.
@@ -438,6 +471,14 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            card_animal_holdings: Vec::new(),
+            feeding_phases_completed: 0,
+            pasture_without_stable_bonus: 0,
+            lawn_fertilizer_size_one: false,
+            unfenced_stable_bonus: 0,
+            pasture_with_stable_bonus: 0,
+            extra_sow_crop_per_field: 0,
+            sheep_breeding_requirement: None,
         }
     }
 
@@ -638,6 +679,18 @@ impl Player {
                 .iter()
                 .filter(|c| c.stable_animal == Some(kind))
                 .count() as u32
+            + self
+                .farm
+                .iter()
+                .filter(|c| c.stable_animal == Some(kind))
+                .map(|c| c.stable_extra)
+                .sum::<u32>()
+            + self
+                .card_animal_holdings
+                .iter()
+                .flat_map(|holding| holding.animals.iter())
+                .filter(|a| **a == kind)
+                .count() as u32
             + u32::from(self.pet == Some(kind))
     }
     /// Remove animals from the player's pastures.
@@ -659,12 +712,38 @@ impl Player {
         // Clean up empty pastures
         self.pastures.retain(|p| p.quantity > 0);
         Ok(())
+    /// Total animals on this farm, all species combined (card holdings,
+    /// pastures, unfenced stables and the pet).
+    pub fn animal_total(&self) -> u32 {
+        [Animal::Sheep, Animal::Boar, Animal::Cattle]
+            .into_iter()
+            .map(|kind| self.animal_count(kind))
+            .sum()
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
-        (2 * p.cells.len() as u32)
-            .saturating_mul(1u32 << stables)
+        let base = if self.lawn_fertilizer_size_one && p.cells.len() == 1 {
+            3u32.saturating_mul(1u32 << stables)
+        } else {
+            (2 * p.cells.len() as u32).saturating_mul(1u32 << stables)
+        };
+        let bonus = if stables == 0 {
+            self.pasture_without_stable_bonus
+        } else {
+            self.pasture_with_stable_bonus
+        };
+        base.saturating_add(bonus)
             .saturating_add(self.pasture_capacity_bonus)
+    }
+    /// How many animals one unfenced stable can hold: 1 by the base rule,
+    /// raised by E012 家畜の寝床 (and later C089 厩の親方 for one chosen stable).
+    pub fn unfenced_stable_capacity(&self) -> u32 {
+        1 + self.unfenced_stable_bonus
+    }
+    /// Sheep required for one sheep birth in the breeding phase: 2 by the
+    /// base rule, 1 while E084 ドリーの母 is played.
+    pub fn sheep_breeding_threshold(&self) -> u32 {
+        self.sheep_breeding_requirement.unwrap_or(2)
     }
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
@@ -3778,6 +3857,12 @@ pub fn validate_player_state(
         }
         if cell.stable_animal.is_some() && (!cell.stable || !matches!(cell.tile, Tile::Empty)) {
             return Err("invalid unfenced stable animal".into());
+        }
+        if cell.stable_extra > 0
+            && (cell.stable_animal.is_none()
+                || cell.stable_extra > player.unfenced_stable_capacity())
+        {
+            return Err("unfenced stable over capacity".into());
         }
     }
     Ok(())

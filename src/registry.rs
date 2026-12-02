@@ -559,6 +559,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::AnimalHolding { .. }
+                | crate::cards::CardEffect::EndGameBonus { .. } => continue,
+                // Animal gains accompany the card-play event, like the other
+                // on-play variants above.
+                crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -624,6 +629,7 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
@@ -654,6 +660,9 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
+                        | crate::cards::CardEffect::AnimalHolding { .. } => 1,
+                        #[cfg(test)]
+                        crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -1283,6 +1292,44 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             review,
         )?;
     }
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_immediate_resource_cards(),
+        &mut seen,
+    )?;
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_round_and_harvest_cards(),
+        &mut seen,
+    )?;
+    builder = add_cards_inner(builder, crate::cards::verified_passive_cards(), &mut seen)?;
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_extra_simple_cards(),
+        &mut seen,
+    )?;
+    // C-deck band 070-120 typed effects (kept out of the A/B two-player
+    // preset; see verified_band_c_cards).
+    builder = add_cards_inner(builder, crate::cards::verified_band_c_cards(), &mut seen)?;
+    // D-deck band 070-120 typed effects (kept out of the A/B two-player
+    // preset; see verified_band_d_cards).
+    builder = add_cards_inner(builder, crate::cards::verified_band_d_cards(), &mut seen)?;
+    // E-deck band 070-120 typed effects (kept out of the A/B two-player
+    // preset; see verified_band_e_cards).
+    builder = add_cards_inner(builder, crate::cards::verified_band_e_cards(), &mut seen)?;
+    // A-deck band 070-120 typed effects (kept out of the A/B two-player
+    // preset; see verified_band_a_cards).
+    builder = add_cards_inner(builder, crate::cards::verified_band_a_cards(), &mut seen)?;
+    // Common animal-holding infrastructure (see card_animal_hold).
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_animal_holding_cards(),
+        &mut seen,
+    )?;
+    // B-deck band cards with typed effects (kept out of the A/B two-player
+    // preset; see verified_band_b_cards).
+    builder = add_cards_inner(builder, crate::cards::verified_band_b_cards(), &mut seen)?;
+
     builder.freeze()
 }
 
