@@ -46,47 +46,81 @@ PR #558 は `mergeable=CONFLICTING`、PR #321 も `CONFLICTING`。未マージPR
 - 台帳12行を更新する（E001 は `in_progress`）。
 - `scripts/build_bga_card_specs.py` 管理下の E006/E024/E032/E034/E035 はビルダー側にも同じ状態を書く。
 - A005 仕様JSONは非ビルダー管理のため直接更新する。
+
 ## 第1章 E帯12枚の記録更新（2026-12-03）
 
 ### 変更
 
-- data/bga-card-base-ledger.csv の12行を更新した。
-  - E001: 
-ot_started → in_progress
-  - E006/E024/E032/E034/E035/E050/E107/E111/E113/E117/E118: 
-ot_started → implemented
-- 仕様JSONは E001 を除く11枚を implemented に更新した。E001 は既に in_progress で、pass-left 未実装の実態と一致するため変更しない。
-- scripts/build_bga_card_specs.py の E006/E024/E032/E034/E035 に同じ状態を追加し、再生成時の巻き戻りを防いだ。
+- `data/bga-card-base-ledger.csv` の12行を更新した。
+  - E001: `not_started` → `in_progress`
+  - E006/E024/E032/E034/E035/E050/E107/E111/E113/E117/E118: `not_started` → `implemented`
+- 仕様JSONは E001 を除く11枚を `implemented` に更新した。E001 は既に `in_progress` で、pass-left 未実装の実態と一致するため変更しない。
+- `scripts/build_bga_card_specs.py` の E006/E024/E032/E034/E035 に同じ状態を追加し、再生成時の巻き戻りを防いだ。
 
 ### 判定根拠
 
-- E001 は src/cards/presets.rs:2613-2637 で stable 3個の即時建設までを実装するが、PostPlayPassLeft がなく post_play = PlayedArea。仕様JSONの left_neighbor_hand と一致しないため部分実装とした。
+- E001 は `src/cards/presets.rs:2613-2637` で stable 3個の即時建設までを実装するが、`PostPlayPassLeft` がなく `post_play = PlayedArea`。仕様JSONの `left_neighbor_hand` と一致しないため部分実装とした。
 - 他11枚は定義・登録・テストが揃っており、印刷効果を型付き効果で表現している。
 - 台帳の変更は12セルのみ（旧HEADとセル単位で比較し、他列の差分0を確認）。BOMとCRLFも維持した。
 
 ### 検証
 
-- python scripts/validate_bga_card_specs.py → errors: []、spec_by_implementation.implemented = 57（+11）。
-- python tests/test_bga_card_specs_builder.py → 3 tests OK（再生成一致）。
+- `python scripts/validate_bga_card_specs.py` → `errors: []`、`spec_by_implementation.implemented = 57`（+11）。
+- `python tests/test_bga_card_specs_builder.py` → 3 tests OK（再生成一致）。
+
+## 第2章 記録衝突6枚の突合（2026-12-03）
+
+### 修正した記録
+
+- **A005**: `data/bga-card-specs/A005.json` の `review.implementation_status` を `not_started` → `implemented` に更新した。main の `src/cards/presets.rs:694` に `OnPlayGainPerStored` の定義があり、`presets.rs:806` のテスト `a005_clay_bonus_tracks_two_clay_per_reward` と `src/engine.rs:6934` の経路テストがある。台帳の `implemented` が正しく、仕様JSONが遅れていた。
+
+### 修正しなかった記録（main の記録が正しい）
+
+- **C070**: `src/` に `"C070"` の定義はない（0件）。仕様JSONは `not_started` / `needs_resolution` で、台帳も `not_started`。PR #321 の変更ファイル一覧に C070 は含まれない（`gh pr diff 321 --name-only` で0件）。
+- **A091 / B090 / B091 / E019**: `main` の `src/` に4枚の定義はない（`git grep` 0件）。PR #558 は4枚の実装と仕様JSONの `implemented` を含むが、2026-12-03 時点で `mergeable=CONFLICTING`、`mergeStateStatus=DIRTY` の未マージPR。main の台帳・仕様JSON（`not_started`）を正とした。
+
+### 判断の基準
+
+- 台帳は main の型付き効果定義・登録・テストの有無を記録する。未マージPRの内容は main の実装状態ではないため反映しない。
+- PR #558 / #321 は base が古く conflict しているため、このPRでは rebase も含めて触らない（他担当のPR）。
+
 ## 第3章 ゲート実行とPR作成（2026-12-03）
 
 - PR #614: https://github.com/cueikusuta/agricola-re-ai/pull/614
-- base: main / head: 
-esearch/deepai-ledger-code-sync-2
+- base: `main` / head: `research/deepai-ledger-code-sync-2`
 - マージは行わない。
 
 ### ローカルゲート（Python、Rust変更なし）
 
-- python scripts/validate_bga_card_specs.py → errors: []、spec_by_implementation.implemented = 57、spec_records = 840
-- python scripts/card_verification_blockers.py → problems: []、
-egister_holds: true
-- python scripts/validate_card_catalog.py --report ... → errors: []、structure_validation.ok = true
-- python tests/test_bga_card_specs_builder.py → 3 tests OK
+- `python scripts/validate_bga_card_specs.py` → `errors: []`、`spec_by_implementation.implemented = 57`、`spec_records = 840`
+- `python scripts/card_verification_blockers.py` → `problems: []`、`register_holds: true`
+- `python scripts/validate_card_catalog.py --report ...` → `errors: []`、`structure_validation.ok = true`
+- `python tests/test_bga_card_specs_builder.py` → 3 tests OK
+
+### Actions（データHEAD `05d5d35`）
+
+`pull_request` イベントではワークフローが起動せず、`statusCheckRollup` が空だった（check-runs 0件）。同一SHAに対して `workflow_dispatch` で実行し、以下を確認した。
+
+| チェック | 結論 | run |
+|---|---|---|
+| Detect changed files | success | [Rust CI 46943517268](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46943517268) |
+| cargo test | success | 同上 |
+| clippy | success | 同上 |
+| rustfmt | success | 同上 |
+| M1/M2/M7 seeded performance | success | 同上 |
+| CI required | success | 同上 |
+| Pipeline gates (spec/catalog/blockers) | success | [Pipeline Gates 46943512070](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46943512070) |
+
+- 最終docsコミット（`PROGRESS.md` / 本ファイル）は、検証済みデータHEAD `05d5d35` との差分がdocsのみ。
+- 上記7チェックは `05d5d35` の check-runs で全て success。
 
 ### 変更ファイル
 
-- data/bga-card-base-ledger.csv（12行）
-- data/bga-card-specs/ 12ファイル（E帯11 + A005）
-- scripts/build_bga_card_specs.py（5エントリの状態追加）
-- PROGRESS.md、
-esult-deepai-ledger-code-sync.md
+- `data/bga-card-base-ledger.csv`（12行）
+- `data/bga-card-specs/` 12ファイル（E帯11 + A005）
+- `scripts/build_bga_card_specs.py`（5エントリの状態追加）
+- `PROGRESS.md`、`result-deepai-ledger-code-sync.md`
+
+### マージ
+
+マージ禁止。レビュー後に人間が判断する。
