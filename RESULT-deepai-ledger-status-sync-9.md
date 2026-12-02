@@ -1,6 +1,6 @@
 # 台帳・仕様JSONの実装状況 9枚突合（結果）
 
-- ブランチ: `data/deepai-ledger-status-sync-9`
+- ブランチ: `data/deepai-ledger-status-sync-9`（PR #612）
 - 基準: `origin/main` = `6650320`（Merge PR #598）
 - 作業日: 2026-12-03
 - 対象: A015 / A018 / A023 / A024 / A025 / A026 / A085 / A087 / A118
@@ -121,7 +121,7 @@
 | `python tests/test_bga_card_eligibility.py` | 5 tests OK |
 | `python tests/test_bga_card_spec_cost_gate.py` | 7 tests OK |
 
-Rust の変更はないため、`cargo fmt` / `clippy` / 全テストは PR の Actions（`ci.yml` / `pipeline-gates.yml`）に委ねる。
+Rust の変更はないため、`cargo fmt` / `clippy` / 全テストは PR #612 の Actions（`ci.yml` / `pipeline-gates.yml`）に委ねる。チェック名・結論・run URL はPR本文の検証欄に記録する。
 
 ## 未決・注意
 
