@@ -1886,6 +1886,7 @@ CARDS = {
                    [special("place_on_round_spaces", good="food", amounts=[0, 1, 2, 3])]),
         ],
         "notes": "Place 0, 1, 2 and 3 food on the next 4 round spaces in that order.",
+        "implementation_status": "in_progress",
         "tests": [
             case("D043-normal", {"round": 4}, {"play": "D043"},
                  {"round_space_food": [0, 1, 2, 3]}),
@@ -3073,6 +3074,7 @@ CARDS = {
                    freq="every_round", dur="permanent", order=1),
         ],
         "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, take it to plow.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A019-normal", {"round": 3}, {"play": "A019"}, {"marked_round": 8}),
             case("A019-round", {"current_round": 8, "marker": True}, {"start_round": 8},
@@ -3328,6 +3330,7 @@ CARDS = {
             effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=3)]),
         ],
         "notes": "Place 1 food on each of the next 3 round spaces.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A044-normal", {"round": 4}, {"play": "A044"}, {"rounds_with_food": 3}),
             case("A044-late", {"round": 13}, {"play": "A044"}, {"rounds_with_food": 2}),
@@ -3373,6 +3376,7 @@ CARDS = {
                             rounds=per(count("fence"), 1))]),
         ],
         "notes": "Place 1 food on each of the next round spaces, up to the number of fences built.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A047-normal", {"fences_built": 3, "round": 5}, {"play": "A047"},
                  {"rounds_with_food": 3}),
@@ -4378,6 +4382,7 @@ CARDS = {
                    freq="every_round", dur="permanent", order=1),
         ],
         "notes": "Place 1 field tile on rounds +7/+8/+9; plow it at each marked round's start.",
+        "implementation_status": "in_progress",
         "tests": [
             case("B020-normal", {"round": 2}, {"play": "B020"}, {"marked_rounds": [9, 10, 11]}),
             case("B020-round", {"current_round": 9, "marker": True}, {"start_round": 9},

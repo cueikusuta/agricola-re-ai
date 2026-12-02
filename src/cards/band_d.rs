@@ -301,6 +301,44 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D043 ウサギ小屋 (Hutch): minor improvement costing 1 wood and 1 reed,
+        // 1 printed point, no prerequisites. On play, place 0, 1, 2 and 3 food
+        // on the next 4 round spaces in that order and gain each one when its
+        // round starts. Source: agricola.cloudfree.jp ?p=2878 (referenced by
+        // data/bga-card-specs/D043.json): 「この先4ラウンドのスペースに食料を
+        // 0、1、2、3の順で置く。これらのラウンドのはじめにその食料を得る。」
+        // The planning document's card table (wood 1 / rounds=remaining)
+        // disagrees with the spec JSON; the spec JSON is the source of truth
+        // (recorded human decision, 2026-11-30).
+        card(
+            "D043",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Reed, 1)],
+            vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 0,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 2,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 3,
+                        },
+                    ],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
     ]
 }
 
