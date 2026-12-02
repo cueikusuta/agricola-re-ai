@@ -1390,15 +1390,26 @@ impl Game {
     ///
     /// `card_accumulations` is included only when non-empty (PR #371 backward
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
-    /// uses the 9-element tuple and any tampering is detected. `card_uses_game`
+    /// uses the 9-element tuple and any tampering is detected. The round-space
+    /// delivery schedule (`Player::round_space_deliveries`, the
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// non-empty pattern: a game where every seat scheduled nothing keeps the
+    /// 8-element tuple, and any non-empty schedule adds the per-seat material
+    /// so a tampered future-round delivery is rejected on load. `card_uses_game`
     /// (once-per-game counters, PR #392) is always covered: it is public state
     /// whose integrity cannot be enforced by the v5-pinned `state_hash`.
     pub fn integrity_hash(&self) -> String {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
-        let data = if self.public.card_accumulations.is_empty() {
-            serde_json::to_vec(&(
+        // Round-space deliveries follow the same non-empty rule, so a save
+        // from before any delivery scheduling keeps its exact hash.
+        let data = match (
+            self.public.card_accumulations.is_empty(),
+            self.any_deliveries_scheduled(),
+        ) {
+            // Nothing scheduled anywhere: the historical 8-element tuple.
+            (true, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1407,9 +1418,22 @@ impl Game {
                 &self.public.card_uses_game,
                 &self.card_use_limits,
                 self.next_decision_id,
-            ))
-        } else {
-            serde_json::to_vec(&(
+            )),
+            // Round-space deliveries only: the ledger gains the per-seat
+            // schedule material.
+            (true, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // card_accumulations only: the PR #371 tuple, unchanged.
+            (false, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1419,10 +1443,44 @@ impl Game {
                 &self.public.card_accumulations,
                 &self.card_use_limits,
                 self.next_decision_id,
-            ))
+            )),
+            // Both ledgers in use: accumulations first, then the schedules.
+            (false, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
         }
         .expect("integrity serialization");
         format!("{:x}", Sha256::digest(&data))
+    }
+
+    /// Whether any seat has a non-empty `round_space_deliveries` schedule
+    /// (the `integrity_hash` inclusion switch for that field).
+    fn any_deliveries_scheduled(&self) -> bool {
+        self.public
+            .players
+            .iter()
+            .any(|player| !player.round_space_deliveries.is_empty())
+    }
+
+    /// Every seat's round-space delivery schedule, in seat order: the
+    /// `integrity_hash` material that makes a tampered future-round
+    /// delivery detectable on load (the non-empty-tuple pattern
+    /// `card_accumulations` established).
+    fn round_space_delivery_material(&self) -> Vec<&BTreeMap<u8, Vec<RoundSpaceDelivery>>> {
+        self.public
+            .players
+            .iter()
+            .map(|player| &player.round_space_deliveries)
+            .collect()
     }
 
     /// Create a lightweight clone for search (MCTS/PUCT).
