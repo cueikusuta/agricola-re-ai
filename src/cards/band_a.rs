@@ -551,6 +551,77 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
+        // no prerequisites. On play, place a field tile on the round space
+        // five rounds ahead (current round + 5) and take it to plow when that
+        // round starts. Source: agricola.cloudfree.jp ?p=3406 (BGA card page
+        // referenced by data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
+        // そのラウンドスペースに畑タイルを1枚置く。そのラウンドのはじめにその畑を
+        // 自分の農場に置ける。」 The card table of the planning document
+        // (wood 1 / rounds=remaining) disagrees with the spec JSON; the spec
+        // JSON is the source of truth (recorded human decision, 2026-11-30).
+        CardDefinition {
+            use_limit: None,
+            id: "A019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![5]),
+                    payloads: vec![crate::model::RoundSpacePayload::FieldTile],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
+        // point, no prerequisites (the source page's 条件 column reads "ちょうど
+        // 職業2" while spec JSON records prerequisites: [] — tracked as a
+        // spec-side gap, the spec JSON stays the source of truth). On play,
+        // place 1 food on each of the next 3 round spaces and gain it when
+        // each of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        CardDefinition {
+            use_limit: None,
+            id: "A044".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
+        // no prerequisites. On play, place 1 food on each of the next round
+        // spaces up to the number of fences the owner has ALREADY built (the
+        // count is read at play time) and gain each one when its round
+        // starts. Source: agricola.cloudfree.jp ?p=3378.
+        CardDefinition {
+            use_limit: None,
+            id: "A047".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::PerFenceBuilt,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

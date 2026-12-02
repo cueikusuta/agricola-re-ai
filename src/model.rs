@@ -320,7 +320,46 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// Deliveries this player's played cards scheduled on FUTURE round
+    /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
+    /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
+    /// per card placement. Every entry names the card that placed it, so the
+    /// round-start collector only takes that card's own markers, and entries
+    /// are consumed when their round starts.
+    ///
+    /// The map is skipped when empty, so a player who schedules nothing keeps
+    /// byte-identical JSON: the LOG_VERSION=5 `state_hash` (this field is not
+    /// part of `PlayerHashMaterialV5`, the PR #327/#371 pattern), every
+    /// existing save/observation and `CardSet::content_hash` stay unchanged.
+    /// Round numbers above 14 (the last round) are never stored.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
 }
+
+/// What a card places on a future round space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayload {
+    /// Goods the owner collects when that round starts (A044 池の小屋 /
+    /// A047 格子垣 / D043 ウサギ小屋).
+    Good { good: Good, amount: u32 },
+    /// A field tile the owner plows when that round starts (A019 手押し鋤 /
+    /// B020 鎖状農具).
+    FieldTile,
+}
+
+/// One delivery a played card scheduled on a future round space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundSpaceDelivery {
+    /// Card that placed this delivery. The round-start collector only takes
+    /// the placing card's own deliveries (per-card marker separation, the
+    /// rule `docs/bga-card-effect-vocabulary.md` records for
+    /// `round_space_has_marker`: markers are consumed atomically and per
+    /// owner, so overlapping cards never steal each other's goods).
+    pub card_id: String,
+    pub payload: RoundSpacePayload,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -362,7 +401,35 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            round_space_deliveries: BTreeMap::new(),
         }
+    }
+
+    /// Schedule one delivery on a future round space for a played card
+    /// (`place_on_round_spaces`). Rounds past the last one (14) are dropped
+    /// and zero-amount goods are not stored, so nothing is ever scheduled
+    /// for a round that never starts or grants nothing.
+    pub fn schedule_round_space_delivery(
+        &mut self,
+        round: u8,
+        card_id: &str,
+        payload: RoundSpacePayload,
+    ) {
+        if round == 0 || round > 14 {
+            return;
+        }
+        if let RoundSpacePayload::Good { amount, .. } = payload {
+            if amount == 0 {
+                return;
+            }
+        }
+        self.round_space_deliveries
+            .entry(round)
+            .or_default()
+            .push(RoundSpaceDelivery {
+                card_id: card_id.to_owned(),
+                payload,
+            });
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
     /// granted bonus points yet: `bonus_points` is omitted from
@@ -1323,15 +1390,26 @@ impl Game {
     ///
     /// `card_accumulations` is included only when non-empty (PR #371 backward
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
-    /// uses the 9-element tuple and any tampering is detected. `card_uses_game`
+    /// uses the 9-element tuple and any tampering is detected. The round-space
+    /// delivery schedule (`Player::round_space_deliveries`, the
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// non-empty pattern: a game where every seat scheduled nothing keeps the
+    /// 8-element tuple, and any non-empty schedule adds the per-seat material
+    /// so a tampered future-round delivery is rejected on load. `card_uses_game`
     /// (once-per-game counters, PR #392) is always covered: it is public state
     /// whose integrity cannot be enforced by the v5-pinned `state_hash`.
     pub fn integrity_hash(&self) -> String {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
-        let data = if self.public.card_accumulations.is_empty() {
-            serde_json::to_vec(&(
+        // Round-space deliveries follow the same non-empty rule, so a save
+        // from before any delivery scheduling keeps its exact hash.
+        let data = match (
+            self.public.card_accumulations.is_empty(),
+            self.any_deliveries_scheduled(),
+        ) {
+            // Nothing scheduled anywhere: the historical 8-element tuple.
+            (true, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1340,9 +1418,22 @@ impl Game {
                 &self.public.card_uses_game,
                 &self.card_use_limits,
                 self.next_decision_id,
-            ))
-        } else {
-            serde_json::to_vec(&(
+            )),
+            // Round-space deliveries only: the ledger gains the per-seat
+            // schedule material.
+            (true, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // card_accumulations only: the PR #371 tuple, unchanged.
+            (false, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1352,10 +1443,44 @@ impl Game {
                 &self.public.card_accumulations,
                 &self.card_use_limits,
                 self.next_decision_id,
-            ))
+            )),
+            // Both ledgers in use: accumulations first, then the schedules.
+            (false, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
         }
         .expect("integrity serialization");
         format!("{:x}", Sha256::digest(&data))
+    }
+
+    /// Whether any seat has a non-empty `round_space_deliveries` schedule
+    /// (the `integrity_hash` inclusion switch for that field).
+    fn any_deliveries_scheduled(&self) -> bool {
+        self.public
+            .players
+            .iter()
+            .any(|player| !player.round_space_deliveries.is_empty())
+    }
+
+    /// Every seat's round-space delivery schedule, in seat order: the
+    /// `integrity_hash` material that makes a tampered future-round
+    /// delivery detectable on load (the non-empty-tuple pattern
+    /// `card_accumulations` established).
+    fn round_space_delivery_material(&self) -> Vec<&BTreeMap<u8, Vec<RoundSpaceDelivery>>> {
+        self.public
+            .players
+            .iter()
+            .map(|player| &player.round_space_deliveries)
+            .collect()
     }
 
     /// Create a lightweight clone for search (MCTS/PUCT).

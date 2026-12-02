@@ -373,7 +373,11 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
-                                | crate::cards::CardEffect::PostPlayPassLeft => {
+                                | crate::cards::CardEffect::PostPlayPassLeft
+                                // A019/A044/A047/B020/D043: the placement is a
+                                // play-time event; the round-start collection
+                                // is indexed below.
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -383,6 +387,8 @@ impl CardRegistryBuilder {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
+                // A019/B020 (+ A044/A047/D043): collected at each round start.
+                crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => EventKind::RoundStart,
                 crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                     EventKind::RoundStart
                 }
@@ -780,6 +786,19 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                             *amount
                         }
+                        // A019/A044/A047/B020/D043: the payoff is per placed
+                        // payload; a field tile pays no good (neutral unit).
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                            payloads
+                                .iter()
+                                .map(|payload| match payload {
+                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::FieldTile => 1,
+                                })
+                                .max()
+                                .unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,

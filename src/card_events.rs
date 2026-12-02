@@ -174,6 +174,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => TriggerPhase::After,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => TriggerPhase::After,
+        // A019/A044/A047/B020/D043: the placement is instantaneous at play
+        // time (Before phase, resolved by dispatch_play); the round-start
+        // collection is the sibling variant below.
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => TriggerPhase::Before,
+        CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -1352,6 +1357,16 @@ fn resolve_phase_scan(
                     *num_spaces,
                     trigger_data,
                 )?,
+                // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
+                // round spaces and record them on the owner.
+                CardEffect::OnPlayPlaceOnRoundSpaces { targets, payloads } => {
+                    handle_on_play_place_on_round_spaces(ctx, card_id, targets, payloads)?
+                }
+                // A019/B020 (+ A044/A047/D043): collect this card's own
+                // deliveries for the round that just opened.
+                CardEffect::StartRoundCollectOwnRoundSpace => {
+                    handle_start_round_collect_own_round_space(ctx, card_id)?
+                }
                 // Dormant: harvest-feeding effects are executed by the engine's
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
@@ -1528,8 +1543,8 @@ pub struct PhaseTriggerData {
     // Not serialized; only used during deserialization to populate `site`.
     #[serde(skip_serializing, default = "EventKind::default")]
     pub event_kind: EventKind,
-    // Revealed round cards (for round-start effects that need to know the round action spaces).
-    // Only populated for RoundStart triggers.
+    /// Revealed round cards (for round-start effects that need to know the round action spaces).
+    /// Only populated for RoundStart triggers.
     #[serde(default)]
     pub revealed_round_cards: Vec<crate::model::RoundCard>,
     // C066 永遠のライ麦畑 owner's instead-choice for this harvest: `true`
@@ -1538,14 +1553,14 @@ pub struct PhaseTriggerData {
     // PR #385 review finding (b).
     #[serde(default)]
     pub c066_take_food_instead: bool,
-    // Sow action detail (plantings, bake) for after-sow effects.
-    // Only populated for sow spaces; `None` otherwise.
-    // v5 save compatibility: the field is omitted when `None` (identical
-    // bytes to pre-sow saves) and old saves without the field deserialize
-    // to `None` via `default`. Serializing it when `Some` is required for
-    // the ChooseTriggerOrder pause/resume path (model.rs rebuilds the
-    // trigger from the pending context; a skipped field would drop the
-    // payload and silently disable the sow effects at resolution time).
+    /// Sow action detail (plantings, bake) for after-sow effects.
+    /// Only populated for sow spaces; `None` otherwise.
+    /// v5 save compatibility: the field is omitted when `None` (identical
+    /// bytes to pre-sow saves) and old saves without the field deserialize
+    /// to `None` via `default`. Serializing it when `Some` is required for
+    /// the ChooseTriggerOrder pause/resume path (model.rs rebuilds the
+    /// trigger from the pending context; a skipped field would drop the
+    /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
 }
@@ -1859,6 +1874,11 @@ fn effect_condition_holds(
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
+        // A019/A044/A047/B020/D043: the placement writes the owner's
+        // round-space schedule, which is always possible (target rounds past
+        // 14 are dropped by the schedule helper), so the scan reports it
+        // triggerable for the play that just resolved.
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => trigger.site == EventKind::CardPlayed,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
@@ -1969,6 +1989,11 @@ fn effect_condition_holds(
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // A019/A044/A047/B020/D043: collection happens at every round start
+        // for the card's own scheduled deliveries; whether anything stands
+        // on this round's space is judged inside the handler (like B106's
+        // goods check), so a card with nothing scheduled spends no budget.
+        CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
         // Dormant: harvest-feeding effects are executed by the engine's
@@ -2738,6 +2763,16 @@ pub fn execute_chosen_triggers(
                 *num_spaces,
                 trigger_data,
             )?,
+            // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
+            // round spaces and record them on the owner.
+            CardEffect::OnPlayPlaceOnRoundSpaces { targets, payloads } => {
+                handle_on_play_place_on_round_spaces(ctx, card_id, targets, payloads)?
+            }
+            // A019/B020 (+ A044/A047/D043): collect this card's own
+            // deliveries for the round that just opened.
+            CardEffect::StartRoundCollectOwnRoundSpace => {
+                handle_start_round_collect_own_round_space(ctx, card_id)?
+            }
             // Dormant: harvest-feeding effects are executed by the engine's
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
@@ -3398,16 +3433,16 @@ fn handle_after_worker_gain_if_used(
     Ok(EffectResult::Resolved)
 }
 
-// A140 ショベル運搬人 (Shovel Bearer): after the owner uses ClayPit or
-// Hollow, the OTHER clay accumulation's current count becomes food
-// (ClayPit use reads Hollow, Hollow use reads ClayPit). The printed card
-// pays what is standing on the opposite accumulation after the normal
-// action resolved, so the count is read from the public accumulations the
-// dispatcher threads read-only — the used side's own remainder (already
-// taken by the core action) and pre-action values are never substituted.
-// A missing accumulation entry (or a zero count) grants nothing, and the
-// gain lands on the card owner only (this handler is reached solely for
-// the owner's own played cards).
+/// A140 ショベル運搬人 (Shovel Bearer): after the owner uses ClayPit or
+/// Hollow, the OTHER clay accumulation's current count becomes food
+/// (ClayPit use reads Hollow, Hollow use reads ClayPit). The printed card
+/// pays what is standing on the opposite accumulation after the normal
+/// action resolved, so the count is read from the public accumulations the
+/// dispatcher threads read-only — the used side's own remainder (already
+/// taken by the core action) and pre-action values are never substituted.
+/// A missing accumulation entry (or a zero count) grants nothing, and the
+/// gain lands on the card owner only (this handler is reached solely for
+/// the owner's own played cards).
 fn handle_after_worker_gain_other_accumulation_food(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -5129,7 +5164,7 @@ fn handle_harvest_field_gain_if_grain_harvested_at_least(
     Ok(EffectResult::Resolved)
 }
 
-// Handle AfterSowGain: gain `amount` of `good` after an unconditional sow action.
+/// Handle AfterSowGain: gain `amount` of `good` after an unconditional sow action.
 fn handle_after_sow_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -6276,13 +6311,126 @@ fn handle_start_round_place_food_on_next_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
-// B049 天秤 (Scales): grant `amount` of `good` when the owner's
-// improvements in front (base improvements + played minor-improvement
-// cards) and occupations are equal in number. The state is read AFTER
-// the newly placed card's zone move, so both counts include it — the
-// printed timing is "become equal" after each placement
-// (snapshot=after_event). Called from dispatch_play's two dedicated
-// after-play scans only.
+/// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+/// (spec `place_on_round_spaces`): write the card's payload(s) into the
+/// owner's round-space schedule.
+///
+/// The target rounds are OFFSETS from the round in which the card is played
+/// (offset 1 = the next round), which is what the source texts describe for
+/// A019 ("現在のラウンドに5を足し"), B020 ("7、8、9を足す"), A044/A047 ("これ以降
+/// の3ラウンド" / "この先のラウンド") and D043 ("この先4ラウンド"). A047's
+/// count is the number of fences the owner has already built at play time, so
+/// it is resolved here once instead of per round.
+///
+/// The schedule is the owner's public state
+/// ([`crate::model::Player::round_space_deliveries`]) and never carries a
+/// round past 14 (the game ends there) or a zero-amount payload: nothing is
+/// stored for a round that never starts or grants nothing. Multiple cards
+/// may target the same round; each entry names its own card, so collection
+/// ([`handle_start_round_collect_own_round_space`]) stays per card.
+fn handle_on_play_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+) -> Result<EffectResult, String> {
+    if payloads.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let player = &mut ctx.player;
+    let offsets: Vec<u8> = match targets {
+        crate::cards::RoundSpaceTargets::Offsets(list) => list.clone(),
+        // A047 格子垣: one round per fence already built at play time.
+        crate::cards::RoundSpaceTargets::PerFenceBuilt => {
+            (1..=u8::try_from(player.fences.len()).unwrap_or(u8::MAX)).collect()
+        }
+    };
+    let current = ctx.round;
+    for (index, offset) in offsets.iter().enumerate() {
+        // offset 0 would target the round the card is played in, which no
+        // source text asks for; skip it instead of collecting it instantly.
+        if *offset == 0 {
+            continue;
+        }
+        let payload = if payloads.len() == 1 {
+            payloads[0]
+        } else {
+            match payloads.get(index) {
+                Some(payload) => *payload,
+                // A payload list shorter than the target list: the card
+                // definition is malformed, so place nothing rather than
+                // guessing a payload for a round it never named.
+                None => continue,
+            }
+        };
+        player.schedule_round_space_delivery(current.saturating_add(*offset), card_id, payload);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
+/// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
+/// はじめにその食料を得る): take everything THIS card placed on the round that
+/// just opened.
+///
+/// Goods go to the owner's supply; a field tile is plowed with the engine's
+/// deterministic placement policy (`Player::plow_field` places the first
+/// legal cell, the same vocabulary `engine::auto_plow_fields` documents) so a
+/// full farm leaves the printed "may" unsatisfied without failing the round.
+/// Deliveries belonging to other cards are put back untouched.
+fn handle_start_round_collect_own_round_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+) -> Result<EffectResult, String> {
+    let round = ctx.round;
+    let entries = ctx
+        .player
+        .round_space_deliveries
+        .remove(&round)
+        .unwrap_or_default();
+    let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
+    for delivery in entries {
+        if delivery.card_id != card_id {
+            others.push(delivery);
+            continue;
+        }
+        match delivery.payload {
+            crate::model::RoundSpacePayload::Good { good, amount } => {
+                let next = ctx
+                    .player
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                ctx.player.supply.set(good, next);
+            }
+            // 置ける / 耕せる: plow when a legal cell exists, otherwise the
+            // marker is consumed and nothing is placed (never an error).
+            crate::model::RoundSpacePayload::FieldTile => {
+                // Result is deliberately ignored: the printed cards are
+                // permissive (置ける / 耕せる) and a full farm must not fail
+                // the round-start dispatch.
+                let _ = ctx.player.plow_field();
+            }
+        }
+    }
+    if !others.is_empty() {
+        ctx.player
+            .round_space_deliveries
+            .entry(round)
+            .or_default()
+            .extend(others);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// B049 天秤 (Scales): grant `amount` of `good` when the owner's
+/// improvements in front (base improvements + played minor-improvement
+/// cards) and occupations are equal in number. The state is read AFTER
+/// the newly placed card's zone move, so both counts include it — the
+/// printed timing is "become equal" after each placement
+/// (snapshot=after_event). Called from dispatch_play's two dedicated
+/// after-play scans only.
 fn handle_after_placement_gain_if_improvements_equal_occupations(
     ctx: &mut DispatchContext<'_>,
     id: &str,
@@ -6731,9 +6879,9 @@ fn dispatch_after_worker_any_player(
     Ok(())
 }
 
-// Dispatch AfterWorker phase for a completed worker action.
-// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
-// for post-work chain integration (Issue #270).
+/// Dispatch AfterWorker phase for a completed worker action.
+/// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
+/// for post-work chain integration (Issue #270).
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_after_worker(
     card_set: &CardSet,
@@ -7960,13 +8108,13 @@ mod tests {
         assert_eq!(players[0].supply.wood, 1);
     }
 
-    // A065 + E050 on one sow action: two simultaneous After triggers pause
-    // with ChooseTriggerOrder in the post-work chain. The paused context
-    // carries the trigger data through serialization (save/load), so the
-    // resume must still see the sow payload and fire BOTH effects. This
-    // pins the `#[serde(default, skip_serializing_if)]` contract on
-    // `PhaseTriggerData::sow_detail`: a skipped field would deserialize to
-    // `None` at resolution time and silently disable both sow effects.
+    /// A065 + E050 on one sow action: two simultaneous After triggers pause
+    /// with ChooseTriggerOrder in the post-work chain. The paused context
+    /// carries the trigger data through serialization (save/load), so the
+    /// resume must still see the sow payload and fire BOTH effects. This
+    /// pins the `#[serde(default, skip_serializing_if)]` contract on
+    /// `PhaseTriggerData::sow_detail`: a skipped field would deserialize to
+    /// `None` at resolution time and silently disable both sow effects.
     #[test]
     fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
         let mut definitions = verified_band_a_cards();
