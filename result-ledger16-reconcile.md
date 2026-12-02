@@ -99,3 +99,12 @@
 | `cargo test --lib a062_` | 4 pass |
 
 `cargo test --locked` の全件実行は行わず、PRのActions（`cargo test`）に委ねる。仕様・台帳のカウントは `not_started 749 / in_progress 24 / implemented 45 / tested 22`、台帳は `not_started 790 / in_progress 6 / implemented 44` で一致した。
+
+### Actions（PR #615、HEAD `fa3b525`）
+
+| チェック | 結果 | run |
+|---|---|---|
+| Rust CI（`CI required` / cargo test / clippy / rustfmt / seeded performance） | pass | [46942980295](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942980295) |
+| Pipeline Gates（spec/catalog/blockers） | pass | [46942980365](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942980365) |
+| BGA Card Spec Contract（`bga-spec-contract`） | pass | [46942980934](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942980934) |
+| Script test suites / Python unittest discovery | pass | [46942980272](https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942980272) |

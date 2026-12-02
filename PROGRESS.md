@@ -23,9 +23,9 @@
 ## 次
 
 - [x] ローカル対象テストとPythonゲートを実行（85 + 15 + 13 + 4 テスト pass）
-- [ ] コミット・push
-- [ ] PR作成（本文に1枚ずつの根拠、`in_progress` の理由、A109保留を記載）
-- [ ] Actionsの結果をPRに追記
+- [x] コミット・push
+- [x] PR作成（本文に1枚ずつの根拠、`in_progress` の理由、A109保留を記載）
+- [x] Actionsの結果を確認（Rust CI / Pipeline Gates / BGA Spec Contract / Script suites すべて pass）
 
 ## 注意
 
