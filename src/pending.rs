@@ -76,6 +76,14 @@ pub struct PostWorkResume {
     pub space_applied: bool,
 }
 
+/// Public board inputs to worker effects, captured before placement collects goods.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementSnapshot {
+    pub ordinal: u8,
+    pub accumulations: BTreeMap<crate::model::Space, u32>,
+    pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -87,6 +95,8 @@ pub struct WorkCompletion {
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
     pub previous_player: Player,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<PlacementSnapshot>,
     /// Explicit feeding plans supplied to the original apply. `None` means
     /// the resumed completion generates plans with the default policy
     /// (`SimpleHarvestDetails`); the policy object itself is not
@@ -1626,6 +1636,7 @@ mod tests {
                         detail: crate::engine::Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
@@ -1715,6 +1726,7 @@ mod tests {
                         detail: Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
