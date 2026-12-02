@@ -1725,7 +1725,7 @@ CARDS = {
                 effect("passive", [special("forbid_house_animals")],
                        freq="always", dur="permanent", snap="live_state", order=1),
             ],
-            "notes": "Gain 1 food in each feeding phase; may no longer keep animals in the house.",
+            "notes": "Gain 1 food in each feeding phase. The printed 'no animals in the house' restriction is not implemented (the engine has no house-animal state); tracked as follow-up work.",
             "implementation_status": "in_progress",
             "tests": [
             case("D012-normal", {"food": 0}, {"run_harvest": True}, {"food_delta": 1}),
@@ -1809,7 +1809,8 @@ CARDS = {
                                        improvements=["joinery", "well"])],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action.",
+        "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet.",
+ "implementation_status": "in_progress",
         "tests": [
             case("D026-normal", {"hand": ["joinery"]}, {"use_space": "minor_improvement"},
                  {"can_build": ["joinery", "well"]}),
@@ -1840,6 +1841,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2 bonus points if at least 7 goods stood in the fields before the final harvest.",
+ "implementation_status": "implemented",
         "tests": [
             case("D032-normal", {"goods_in_fields_before_final_harvest": 7},
                  {"end_scoring": True}, {"points_delta": 2}),
@@ -1855,6 +1857,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 4 bonus points if stone rooms outnumber people; only one card may award this.",
+ "implementation_status": "implemented",
         "tests": [
             case("D034-normal", {"stone_rooms": 3, "people": 2}, {"end_scoring": True},
                  {"points_delta": 4}),
@@ -1930,6 +1933,7 @@ CARDS = {
                    freq="every_round", dur="permanent"),
         ],
         "notes": "At the start of each work phase, 1 food from the general supply if Fishing holds at least 3 food.",
+ "implementation_status": "implemented",
         "tests": [
             case("D054-normal", {"fishing_accumulation": 3}, {"run_round": True},
                  {"food_delta": 1}),
@@ -1959,6 +1963,7 @@ CARDS = {
                    freq="every_harvest", dur="permanent"),
         ],
         "notes": "At the start of each harvest, 2 food if you have at least 3 grain fields.",
+ "implementation_status": "implemented",
         "tests": [
             case("D061-normal", {"grain_fields": 3}, {"run_harvest": True},
                  {"food_delta": 2}),
@@ -2421,6 +2426,7 @@ CARDS = {
                    freq="every_harvest", dur="permanent"),
         ],
         "notes": "Field phase: 1 food per harvested field tile orthogonally adjacent to the house.",
+ "implementation_status": "implemented",
         "tests": [
             case("D063-normal", {"harvested_fields_adjacent_house": 2},
                  {"run_harvest": True}, {"food_delta": 2}),
@@ -2436,6 +2442,7 @@ CARDS = {
                    freq="every_harvest", dur="permanent"),
         ],
         "notes": "Field phase: 1 extra grain from the general supply when at least 2 grain are harvested.",
+ "implementation_status": "implemented",
         "tests": [
             case("D065-normal", {"grain_harvested": 2}, {"run_harvest": True},
                  {"grain_delta": 1}),
@@ -2500,6 +2507,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each renovation costs 1 less reed and gives 1 stone at the end of the action.",
+ "implementation_status": "implemented",
         "tests": [
             case("D081-normal", {"house": "wood", "reed": 1, "stone": 0},
                  {"renovate": 1}, {"reed_delta": 0, "stone_delta": 1}),
@@ -2537,7 +2545,7 @@ CARDS = {
                        decision="owner"),
             ],
             "notes": "Gain 1 sheep on play; each feeding phase may turn 1 vegetable into an animal of a type already owned.",
-            "implementation_status": "in_progress",
+            "implementation_status": "implemented",
             "tests": [
             case("D084-normal", {"sheep": 0}, {"play": "D084"}, {"sheep_delta": 1}),
             case("D084-exchange", {"vegetable": 1, "owned_animal_types": ["sheep"]},
