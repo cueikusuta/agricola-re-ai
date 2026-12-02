@@ -73,5 +73,11 @@
 
 ## 第3章 PR
 
-- PR: （作成後に追記）
+- PR: [#619](https://github.com/cueikusuta/agricola-re-ai/pull/619)（base `main`、マージはしない）
+- ブランチ: `data/b144-id-mention-audit`
+- コミット:
+  - `docs: B帯12枚のID記載分類と実装ステータス突合の記録`
+  - `data: B帯8枚の実装ステータスを実態に合わせる`
+- ローカル検証: `validate_bga_card_specs.py` errors 0 / `card_verification_blockers.py` problems 0 / `validate_card_catalog.py` ok / `unittest discover -p "test_bga_card*.py"` 26 tests OK
+- CI: Actions の結果をPRへ追記する（`Pipeline gates` / `bga-card-contract` / `ci`）
 

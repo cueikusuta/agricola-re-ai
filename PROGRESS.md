@@ -17,7 +17,7 @@
 
 - 第1章（全数調査）: 完了。12枚すべてに `CardDefinition` があり、`src/registry.rs::build_default_registry` から登録されている。詳細は `result-deepai-b12-status.md` の第1章。
 - 第2章（反映）: 完了。8枚を更新（B016/B017/B058/B060/B064/B144 = `implemented`、B114/B135 = `in_progress`）。B063/B068/B097/B106 は仕様JSONをオープンPRが編集中のため据え置き（理由は結果ファイル第2章）。
-- 第3章（PR）: 進行中。`gh pr create` で base `main` にPRを作成し、結果ファイルへURLを追記する。
+- 第3章（PR）: 完了。[#619](https://github.com/cueikusuta/agricola-re-ai/pull/619) を作成（base `main`、マージしない）。CI結果はPRへ追記する。
 
 ### 次にやること
 
