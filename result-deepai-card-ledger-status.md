@@ -34,3 +34,18 @@
   - `python scripts/card_verification_blockers.py` / `python scripts/validate_card_catalog.py` → errors 0。
   - `cargo fmt --all -- --check` → 0。
 
+## 第2章 in_progress 側（6枚）
+
+- 台帳: A036 A037 A077 A090 A151 A152 を `in_progress` に更新（6行）。
+- 仕様JSON: A037 A077 A151 A152 はビルダーの `notes` に未実装理由を追記し `implementation_status = in_progress` を追加して再生成。
+  A036 は既に `implemented` だったため `in_progress` へ変更し、未接続の理由を notes に追記（ビルダー内の旧 `implemented` 行との二重キーは削除済み）。
+- A090 は `scripts/build_bga_card_specs.py` の `CARDS` に無い（`393903d` で A070-A114 の重複エントリが削除された際に外れた）ため、JSONを直接更新した。台帳との不一致はない。
+- 判定理由（コードは変えていない）:
+  - A036: 効果と契約テストはあるが `verified_exchange_cards()` は `build_default_registry` にも2人プリセットにも入らない（`src/registry.rs:1175-1200`、`src/cards/mod.rs:3636-3665`）。対戦で出せないため未接続。
+  - A037: `effects: vec![]`（`presets.rs:1470-1478`）。改築交換の語彙が無く、`tests/renovation_followup_tests.rs:495` が空効果を固定している。
+  - A077: on_play の粘土1のみ（`presets.rs:734-748`）。Pig Market の any-player 粘土2が未実装。語彙（`AfterAnyWorkerGain`）は既にあるためコメントの「語彙が無い」は古い。
+  - A090/A151/A152: ハンドラはある（`card_events.rs:1286/1298/1307`）が、汎用走査 `card_events.rs:1970-1985` がラウンド開始の決定チャネル未整備として false を返し、実戦では発動しない。
+- ローカル検証（再実行）: 仕様バリデータ errors 0、ビルダー再生成テスト 3件 OK、ブロッカー・カタログゲート errors 0。
+- 14枚すべてで台帳と仕様JSONの `implementation_status` が一致（不一致0）。
+
+

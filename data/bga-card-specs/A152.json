@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation."
+    "implementation_status": "in_progress",
+    "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation. The handler exists (src/card_events.rs:1307) but the generic round-start scan keeps it dormant (src/card_events.rs:1970-1985), so it does not fire in play (in_progress)."
   }
 }
