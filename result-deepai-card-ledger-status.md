@@ -48,4 +48,13 @@
 - ローカル検証（再実行）: 仕様バリデータ errors 0、ビルダー再生成テスト 3件 OK、ブロッカー・カタログゲート errors 0。
 - 14枚すべてで台帳と仕様JSONの `implementation_status` が一致（不一致0）。
 
+## 第3章 PR と Actions
+
+- PR: https://github.com/cueikusuta/agricola-re-ai/pull/618（base `main`、作成のみ・マージしない）。
+- このブランチでは `pull_request` イベントの check が付かなかった（`gh pr checks 618` が `no checks reported`）。
+  そのため `workflow_dispatch` で Rust CI / Pipeline Gates / Script test suites を最終HEADに対して実行し、run URL と結論は PR 本文に記録した。
+- `BGA Card Spec Contract` は `workflow_dispatch` を持たないため、同じ2ステップ（`validate_bga_card_specs.py` と `test_bga_card_specs_builder.py`）をローカルで実行して代替した。
+- 最終HEADは本文書と結果ファイルの更新のみ（データ・仕様は実行HEADと同一）。
+
+
 
