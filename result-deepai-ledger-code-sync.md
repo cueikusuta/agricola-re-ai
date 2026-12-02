@@ -50,6 +50,7 @@
 - `python scripts/validate_bga_card_specs.py` → `errors: []`、`spec_records: 840`、`spec_by_implementation: implemented 54 / in_progress 20 / not_started 750 / tested 16`。
 - `python -m unittest tests.test_bga_card_specs_builder -v` → 3 tests OK（`test_regeneration_matches_committed_files` を含む）。仕様JSONは `scripts/build_bga_card_specs.py` の再生成結果と一致。
 - `cargo fmt --check` → OK。Rustコード・テストは無変更のため、clippy/全テストはActionsに委ねる。
+- Actions: Pipeline Gates は workflow_dispatch 実行 `46943232678` で success。Rust CI は `46943227576` で実行し、結果はPRのチェック欄に反映する。
 - 台帳は13行のみ変更（`implementation_status` の1フィールド）。仕様は13ファイルのみ変更（`review.implementation_status` と、D012/D026/D009のメモ）。
 
 ## 残課題
