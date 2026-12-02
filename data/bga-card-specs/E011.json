@@ -87,8 +87,8 @@
       "E011-no-pasture"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "With a pasture orthogonally adjacent to your house, you can keep animals of any type on this card, up to the number of rooms in your house."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "With a pasture orthogonally adjacent to your house, you can keep animals of any type on this card, up to the number of rooms in your house. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }
