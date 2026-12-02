@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Each renovation: may pay 1 wood for 1 point and 1 grain."
+    "implementation_status": "in_progress",
+    "notes": "Each renovation: may pay 1 wood for 1 point and 1 grain. Registered with the printed cost but no effect: CardEffect has no renovation exchange, so src/cards/presets.rs keeps effects empty (test a037_remains_unimplemented_and_does_not_alter_anything)."
   }
 }

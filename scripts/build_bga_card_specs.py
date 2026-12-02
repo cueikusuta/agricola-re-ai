@@ -492,7 +492,8 @@ CARDS = {
                          cond("any_player")],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay.",
+        "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay. Only the on-play gain is implemented (src/cards/presets.rs:734-748); the Pig Market effect is still missing even though AfterAnyWorkerGain exists (in_progress).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A077-normal", {"clay": 0}, {"play": "A077"}, {"clay_delta": 1}),
             case("A077-other-player", {"clay": 0}, {"other_player_uses": "pig_market"},
@@ -3228,8 +3229,8 @@ CARDS = {
                                                             "args": ["completed_harvest"]}]}}])],
                    optional=True, decision="owner"),
         ],
-        "notes": "Exchange any number of food for points, capped at the number of completed harvests. Implemented as CardEffect::OnPlayExchange (give Food, receive Points, optional) in src/cards/presets.rs verified_exchange_cards(); the completed-harvest cap is derived from DispatchContext.round + model::HARVEST_ROUNDS in card_events::handle_on_play_exchange — no new saved field. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (A036-normal / A036-capped).",
-        "implementation_status": "implemented",
+        "notes": "Exchange any number of food for points, capped at the number of completed harvests. Implemented as CardEffect::OnPlayExchange (give Food, receive Points, optional) in src/cards/presets.rs verified_exchange_cards(); the completed-harvest cap is derived from DispatchContext.round + model::HARVEST_ROUNDS in card_events::handle_on_play_exchange — no new saved field. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (A036-normal / A036-capped). The effect and dispatcher contract tests exist, but verified_exchange_cards() is not part of build_default_registry or the 2-player preset, so the card cannot enter a game (in_progress).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A036-normal", {"food": 3, "completed_harvests": 5}, {"exchange": 3},
                  {"food_delta": -3, "points_delta": 3}),
@@ -3244,7 +3245,8 @@ CARDS = {
                    [spend("wood", 1), gain("grain", 1), points(1)],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Each renovation: may pay 1 wood for 1 point and 1 grain.",
+        "notes": "Each renovation: may pay 1 wood for 1 point and 1 grain. Registered with the printed cost but no effect: CardEffect has no renovation exchange, so src/cards/presets.rs keeps effects empty (test a037_remains_unimplemented_and_does_not_alter_anything).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A037-normal", {"wood": 1}, {"renovate": 1, "use_card": True},
                  {"wood_delta": -1, "grain_delta": 1, "points_delta": 1}),
@@ -3299,6 +3301,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Fishing gives 1 extra wood; the wood accumulation spaces give 1 extra food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A042-fishing", {"wood": 0}, {"use_space": "fishing"},
                  {"wood_delta": 1}),
@@ -3415,6 +3418,7 @@ CARDS = {
                    freq="every_round", dur="permanent"),
         ],
         "notes": "Preparation phase: 1 food whenever 1 reed is placed on a non-empty Reed Bank.",
+        "implementation_status": "implemented",
         "tests": [
             case("A049-normal", {"reed_bank_before": 1, "reed_bank_after": 2},
                  {"run_round": True}, {"food_delta": 1}),
@@ -3431,6 +3435,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Cattle Market use by any player: the owner gets 3 food and each other player 1.",
+        "implementation_status": "implemented",
         "tests": [
             case("A050-normal", {"food": 0}, {"other_player_uses": "cattle_market"},
                  {"owner_food_delta": 3, "other_food_delta": 1}),
@@ -3446,6 +3451,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Fishing use also gives 2 food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A051-normal", {"food": 0}, {"use_space": "fishing"}, {"food_delta": 2}),
             case("A051-not-triggered", {"food": 0}, {"use_space": "forest"}, {"food_delta": 0}),
@@ -3672,6 +3678,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "On play and after each Lessons or Clay Pit use: 1 clay.",
+        "implementation_status": "implemented",
         "tests": [
             case("A121-normal", {"clay": 0}, {"play": "A121"}, {"clay_delta": 1}),
             case("A121-lessons", {"clay": 0}, {"use_space": "lessons"}, {"clay_delta": 1}),
@@ -3687,6 +3694,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Grain Utilization use also gives 2 clay and 1 wood.",
+        "implementation_status": "implemented",
         "tests": [
             case("A122-normal", {"clay": 0, "wood": 0}, {"use_space": "grain_utilization"},
                  {"clay_delta": 2, "wood_delta": 1}),
@@ -4067,7 +4075,8 @@ CARDS = {
                          cond("round_space_unused")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person).",
+        "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person). The handler exists (src/card_events.rs:1298) but the generic round-start scan keeps it dormant (src/card_events.rs:1970-1985), so it does not fire in play (in_progress).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A151-normal", {"round": 2, "unused_round_cards": 1}, {"start_round": 2},
                  {"effect_copied": True, "person_placed": 0}),
@@ -4082,7 +4091,8 @@ CARDS = {
                    cond=[cond("lessons_used_by_fewer_players", n=1)],
                    optional=True, freq="every_round", dur="permanent", decision="owner"),
         ],
-        "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation.",
+        "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation. The handler exists (src/card_events.rs:1307) but the generic round-start scan keeps it dormant (src/card_events.rs:1970-1985), so it does not fire in play (in_progress).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A152-normal", {"lessons_users": 1, "players": 3, "food": 1}, {"use_card": True},
                  {"food_delta": -1, "occupation_granted": True}),
@@ -4131,6 +4141,7 @@ CARDS = {
                    freq="every_round", dur="permanent"),
         ],
         "notes": "At the start of each round: 1 food if Lessons holds at least 1 person.",
+        "implementation_status": "implemented",
         "tests": [
             case("A157-normal", {"lessons_occupants": 2}, {"start_round": 5},
                  {"food_delta": 1}),

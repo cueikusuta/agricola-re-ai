@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person)."
+    "implementation_status": "in_progress",
+    "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person). The handler exists (src/card_events.rs:1298) but the generic round-start scan keeps it dormant (src/card_events.rs:1970-1985), so it does not fire in play (in_progress)."
   }
 }
