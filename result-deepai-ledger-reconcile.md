@@ -24,6 +24,7 @@
   - B117: `src/cards/band_b.rs:406`、`src/registry.rs:1186`、`src/card_events.rs:1398`（AfterWorkPhaseGainIfResourceGreaterThan）、`tests/b_ch01_remaining_effects.rs` / `tests/ch02_b_onplay_gain.rs`。
   - B151: `src/cards/band_b.rs:435`、`src/registry.rs:1186`、`src/card_events.rs:3354`（IgnoreOccupationExceptMeetingPlace）+ `src/engine.rs:974`、`tests/b_ch01_remaining_effects.rs` / `tests/ch02_b_onplay_gain.rs`。
   - B160: `src/cards/band_b.rs:462`、`src/registry.rs:1186`、`src/card_events.rs:1406`（EndOfWorkPhaseGainIfSpacesOccupied）、`tests/b_ch01_remaining_effects.rs` / `tests/ch02_b_onplay_gain.rs`。
+
 ## 第2章 仕様 `not_started` の10枚 — 台帳と仕様を更新（完了）
 
 - 対象: B005, B009, B047, B051, B071, B073, B105, B122, B143, B153。
@@ -41,6 +42,7 @@
   - B122: `src/cards/band_b.rs:34`、`src/registry.rs:1186`、`src/card_events.rs:843`/`:1670`/`:2255`（AfterWorkerGain）、`tests/ch01_band_cards.rs`。
   - B143: `src/cards/band_b.rs:86`、`src/registry.rs:1186`、`src/card_events.rs:1265`/`:1696`/`:2671`（AfterAnyWorkerGainByCountIfNotActor）、`tests/b143_clay_warden.rs`。
   - B153: `src/cards/band_b.rs:277`、`src/registry.rs:1186`、`src/cards/mod.rs:3040`（MajorImprovementsLowestDoubledThresholds の終了時計算）、`tests/b153_dormitory_manager.rs`。
+
 ## 第3章 仕様が `in_progress` だった2枚（完了）
 
 - 対象: B132, B154。
@@ -57,4 +59,4 @@
 - 仕様: 最終的に19枚すべてが `review.implementation_status: tested`。内訳は、builder 表に status を追加した6枚（B005/B009/B071/B073/B105/B154）、JSON を直接更新した6枚（B047/B051/B122/B132/B143/B153）、既に tested で変更なしの7枚（B006/B007/B037/B054/B117/B151/B160）。
 - 変更しなかった記録: B007 の下段大進歩の対象構成（Issue #348）と B037 の play 前提条件（畑6・全種家畜、語彙不足）は `review.status: partial` と `unresolved_fields` を維持。推測実装はしない。
 - ローカル検証: integration 12ターゲット 174件、`cargo test --lib band_b` 53件が通過。Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）と `tests/test_bga_card_specs_builder.py` が通過。`cargo fmt --check` は Rust 変更なしのため対象差分なし。
-- PR: 本ブランチから作成（マージしない）。PR本文に各カードの根拠（定義・登録・dispatch・テスト）と、上記の未確定2件を記載する。
+- PR: #617（`research/deepai-notstarted-ledger-reconcile` → `main`）。マージしない。PR本文に各カードの根拠（定義・登録・dispatch・テスト）と、上記の未確定2件を記載する。
