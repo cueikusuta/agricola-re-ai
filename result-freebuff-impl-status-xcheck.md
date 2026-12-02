@@ -43,5 +43,10 @@
   （`--force` 再生成と committed 仕様JSONが一致することの確認を含む）。
   `python -m py_compile scripts/audit_impl_status_crosscheck.py` → OK。
 - Rust は無変更のため `cargo fmt` / `clippy` / `test` はローカル実行しない（AGENTS.md §18）。
-- コミットと push、PR 作成（base `main`、head `research/freebuff-impl-status-xcheck`）。マージしない。
-- Actions の結果は PR 本文のゲート欄に追記する。
+- コミットと push、PR 作成（#611、base `main`、head `research/freebuff-impl-status-xcheck`）。マージしない。
+- PR 作成後、PR イベントのワークフローが head `bfb063d` で起動しなかった（`actions/runs?head_sha` が 0 件）。
+  同じ SHA のブランチに対して `workflow_dispatch` で実行し、次の結果を得た。
+  - Pipeline Gates: success — https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942469907
+  - Rust CI（`Detect changed files` / `cargo test` / `clippy` / `rustfmt` / `M1・M2・M7 seeded performance` / `CI required` すべて success）— https://github.com/cueikusuta/agricola-re-ai/actions/runs/46942558240
+- ローカルの3ゲートも緑: `validate_bga_card_specs.py`（errors []）、`card_verification_blockers.py`
+  （problems []）、`validate_card_catalog.py`（errors []）。
