@@ -23,4 +23,25 @@
   その他 36（tested 16 + in_progress 20）。
 - 48件すべてにコード定義あり（定義なし0件）。効果は空でない（variant まで確認）。
 - 誤っている側: 47件が台帳、1件（A005）が仕様JSON。
-- 1件ごとのファイル名・行番号は `docs/impl-status-crosscheck.md` 第4章に記録する（次章）。
+- 1件ごとのファイル名・行番号は `docs/impl-status-crosscheck.md` 第4章。
+
+## 第3章 除外判定・変更0件の判断（完了）
+
+- 48件すべてが依頼文の除外範囲に該当した。
+  - コードにID記載があり台帳 not_started: 47件
+  - 名指し6枚: 1件（A005）
+  - 仕様JSONの `review.status = in_progress`: 0件（基準時点で存在しない）
+- よってデータ変更0件。判断理由と推奨アクションを `docs/impl-status-crosscheck.md` 第6〜7章に記録。
+- 依頼文の「122枚」に対し、基準 main の条件一致は151枚。枚数ではなく条件で除外を適用（保守側）。
+- 台帳の `implementation_status` は `scripts/collect_bga_card_data.py` が src から再生成するため、
+  台帳側の修正は収集再実行または同等更新が必要（ネットワーク必須）。
+
+## 第4章 検証と公開（完了）
+
+- ローカル: `python scripts/validate_bga_card_specs.py` → `errors: []`。
+  `python -m unittest discover -s tests -p "test_bga_card_specs_builder.py"` → 3 tests OK
+  （`--force` 再生成と committed 仕様JSONが一致することの確認を含む）。
+  `python -m py_compile scripts/audit_impl_status_crosscheck.py` → OK。
+- Rust は無変更のため `cargo fmt` / `clippy` / `test` はローカル実行しない（AGENTS.md §18）。
+- コミットと push、PR 作成（base `main`、head `research/freebuff-impl-status-xcheck`）。マージしない。
+- Actions の結果は PR 本文のゲート欄に追記する。
