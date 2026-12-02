@@ -3299,6 +3299,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Fishing gives 1 extra wood; the wood accumulation spaces give 1 extra food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A042-fishing", {"wood": 0}, {"use_space": "fishing"},
                  {"wood_delta": 1}),
@@ -3415,6 +3416,7 @@ CARDS = {
                    freq="every_round", dur="permanent"),
         ],
         "notes": "Preparation phase: 1 food whenever 1 reed is placed on a non-empty Reed Bank.",
+        "implementation_status": "implemented",
         "tests": [
             case("A049-normal", {"reed_bank_before": 1, "reed_bank_after": 2},
                  {"run_round": True}, {"food_delta": 1}),
@@ -3431,6 +3433,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Cattle Market use by any player: the owner gets 3 food and each other player 1.",
+        "implementation_status": "implemented",
         "tests": [
             case("A050-normal", {"food": 0}, {"other_player_uses": "cattle_market"},
                  {"owner_food_delta": 3, "other_food_delta": 1}),
@@ -3446,6 +3449,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Fishing use also gives 2 food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A051-normal", {"food": 0}, {"use_space": "fishing"}, {"food_delta": 2}),
             case("A051-not-triggered", {"food": 0}, {"use_space": "forest"}, {"food_delta": 0}),
@@ -3672,6 +3676,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "On play and after each Lessons or Clay Pit use: 1 clay.",
+        "implementation_status": "implemented",
         "tests": [
             case("A121-normal", {"clay": 0}, {"play": "A121"}, {"clay_delta": 1}),
             case("A121-lessons", {"clay": 0}, {"use_space": "lessons"}, {"clay_delta": 1}),
@@ -3687,6 +3692,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Grain Utilization use also gives 2 clay and 1 wood.",
+        "implementation_status": "implemented",
         "tests": [
             case("A122-normal", {"clay": 0, "wood": 0}, {"use_space": "grain_utilization"},
                  {"clay_delta": 2, "wood_delta": 1}),
@@ -4131,6 +4137,7 @@ CARDS = {
                    freq="every_round", dur="permanent"),
         ],
         "notes": "At the start of each round: 1 food if Lessons holds at least 1 person.",
+        "implementation_status": "implemented",
         "tests": [
             case("A157-normal", {"lessons_occupants": 2}, {"start_round": 5},
                  {"food_delta": 1}),
