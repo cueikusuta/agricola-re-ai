@@ -11,7 +11,7 @@
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
-use crate::cards::{CardEffect, CardSet};
+use crate::cards::{AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet};
 use crate::engine::Detail;
 use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
@@ -148,6 +148,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+        | CardEffect::AfterWorkerAccumulationCountGain { .. }
+        | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+        | CardEffect::AfterWorkerGainIfStockAtMost { .. }
+        | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => TriggerPhase::After,
         CardEffect::AfterSowGain { .. } => TriggerPhase::After,
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
         // End game scoring — After phase
@@ -245,6 +252,23 @@ pub struct DispatchContext<'a> {
     /// Runtime-only: the struct is never serialized, so saves and observations
     /// are untouched.
     pub pause_permitted: bool,
+    /// PRE-placement snapshot of the public goods accumulations
+    /// (`space -> count`), captured by the engine before the core action
+    /// resolved and threaded read-only into the after-worker scan.
+    /// Accumulation spaces pay out everything, so the pre-count of the used
+    /// space equals the amount taken by the action — the tier effects
+    /// (A107/A146/B162/D140/D143/D146/E055) compare against this map.
+    /// `None` on dispatch paths that carry no pre-action snapshot (legacy
+    /// test helpers and non-worker dispatch sites).
+    pub previous_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    /// PRE-placement snapshot of the public animal-market ledger (same
+    /// contract as `previous_accumulations`, for the animal markets).
+    pub previous_animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    /// 1-indexed position of THIS worker placement among the actor's
+    /// workers this round (A107/A163 read it to pay their ordinal tier).
+    /// 0 means the dispatch path does not know the ordinal, and ordinal
+    /// effects grant nothing rather than guessing.
+    pub worker_ordinal: u8,
 }
 
 /// Result of resolving a single effect.
@@ -556,6 +580,9 @@ fn resolve_phase_scan(
                 card_owner: player,
                 beneficiary: player,
                 pause_permitted: false,
+                previous_accumulations: None,
+                previous_animal_accumulations: None,
+                worker_ordinal: 0,
             };
             for &idx in &chosen_order {
                 let one = [idx];
@@ -949,6 +976,94 @@ fn resolve_phase_scan(
                     space,
                     animal,
                     good,
+                    *amount,
+                    trigger_data,
+                )?,
+                // A107 待ち構え / A163 熟練建築家: worker-ordinal tier on an
+                // accumulation space.
+                CardEffect::AfterWorkerOrdinalAccumulationGain { matcher, tiers } => {
+                    handle_after_worker_ordinal_accumulation_gain(
+                        ctx,
+                        matcher,
+                        tiers,
+                        trigger_data,
+                    )?
+                }
+                // A146/B162/D140/D143/D146/E055: pre-placement accumulation
+                // count tiers.
+                CardEffect::AfterWorkerAccumulationCountGain {
+                    matcher,
+                    mode,
+                    tiers,
+                    bonus_same_good,
+                } => handle_after_worker_accumulation_count_gain(
+                    ctx,
+                    matcher,
+                    *mode,
+                    tiers,
+                    *bonus_same_good,
+                    trigger_data,
+                )?,
+                // B161 軟弱者: unused >= min accumulation exists.
+                CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { min, gains } => {
+                    handle_after_worker_unused_accumulation_at_least_gain(
+                        ctx,
+                        *min,
+                        gains,
+                        trigger_data,
+                    )?
+                }
+                // D164 ペット育成人: market use with an empty home afterwards.
+                CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
+                    space,
+                    animal,
+                    amount,
+                } => handle_after_worker_gain_animal_if_home_empty(
+                    ctx,
+                    space,
+                    *animal,
+                    *amount,
+                    trigger_data,
+                )?,
+                // C058 木彫: wood-space use with own wood stock at most N.
+                CardEffect::AfterWorkerGainIfStockAtMost {
+                    matcher,
+                    good,
+                    max,
+                    gains,
+                } => handle_after_worker_gain_if_stock_at_most(
+                    ctx,
+                    matcher,
+                    *good,
+                    *max,
+                    gains,
+                    trigger_data,
+                )?,
+                // E059 刃付き櫛: food per animal standing on the sheep market.
+                CardEffect::AfterWorkerGainPerMarketAnimal {
+                    space,
+                    market,
+                    good,
+                    amount,
+                    cap,
+                } => handle_after_worker_gain_per_market_animal(
+                    ctx,
+                    space,
+                    market,
+                    *good,
+                    *amount,
+                    *cap,
+                    trigger_data,
+                )?,
+                // E067 穀物袋: grain per owned baking improvement.
+                CardEffect::AfterWorkerGainPerBakingImprovement {
+                    space,
+                    good,
+                    amount,
+                } => handle_after_worker_gain_per_baking_improvement(
+                    ctx,
+                    space,
+                    *good,
                     *amount,
                     trigger_data,
                 )?,
@@ -1643,6 +1758,34 @@ fn effect_condition_holds(
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
+        // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
+        // live in the handler (the scan cannot see the ordinal), so the
+        // condition gates the worker-placement site only.
+        CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+        }
+        // A146/B162/D140/D143/D146/E055: the pre-placement accumulation count
+        // is read from the snapshot inside the handler, so the scan gates the
+        // worker-placement site only.
+        CardEffect::AfterWorkerAccumulationCountGain { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+        }
+        // B161 軟弱者: the unused-accumulation existence check runs in the
+        // handler (it needs the whole pre-placement snapshot).
+        CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+        }
+        // D164 ペット育成人: the no-animals-at-home check runs in the handler.
+        CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C058 木彫: the owner's own post-action stock is read in the handler.
+        CardEffect::AfterWorkerGainIfStockAtMost { .. } => trigger.site == EventKind::WorkerPlaced,
+        // E059 刃付き櫛 / E067 穀物袋: fixed spaces, counts read in the handler.
+        CardEffect::AfterWorkerGainPerMarketAnimal { space, .. }
+        | CardEffect::AfterWorkerGainPerBakingImprovement { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterSowGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)
@@ -2268,6 +2411,88 @@ pub fn execute_chosen_triggers(
                 accumulation,
                 *min,
                 good,
+                *amount,
+                trigger_data,
+            )?,
+            // A107/A163: worker-ordinal tier on an accumulation space.
+            CardEffect::AfterWorkerOrdinalAccumulationGain { matcher, tiers } => {
+                handle_after_worker_ordinal_accumulation_gain(ctx, matcher, tiers, trigger_data)?
+            }
+            // A146/B162/D140/D143/D146/E055: pre-placement accumulation count
+            // tiers.
+            CardEffect::AfterWorkerAccumulationCountGain {
+                matcher,
+                mode,
+                tiers,
+                bonus_same_good,
+            } => handle_after_worker_accumulation_count_gain(
+                ctx,
+                matcher,
+                *mode,
+                tiers,
+                *bonus_same_good,
+                trigger_data,
+            )?,
+            // B161: an unused >= min accumulation space exists.
+            CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { min, gains } => {
+                handle_after_worker_unused_accumulation_at_least_gain(
+                    ctx,
+                    *min,
+                    gains,
+                    trigger_data,
+                )?
+            }
+            // D164: animal market use with no animals at home afterwards.
+            CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
+                space,
+                animal,
+                amount,
+            } => handle_after_worker_gain_animal_if_home_empty(
+                ctx,
+                space,
+                *animal,
+                *amount,
+                trigger_data,
+            )?,
+            // C058: wood space use with the owner's own wood stock at most N.
+            CardEffect::AfterWorkerGainIfStockAtMost {
+                matcher,
+                good,
+                max,
+                gains,
+            } => handle_after_worker_gain_if_stock_at_most(
+                ctx,
+                matcher,
+                *good,
+                *max,
+                gains,
+                trigger_data,
+            )?,
+            // E059: food per animal standing on the sheep market.
+            CardEffect::AfterWorkerGainPerMarketAnimal {
+                space,
+                market,
+                good,
+                amount,
+                cap,
+            } => handle_after_worker_gain_per_market_animal(
+                ctx,
+                space,
+                market,
+                *good,
+                *amount,
+                *cap,
+                trigger_data,
+            )?,
+            // E067: grain per owned baking improvement.
+            CardEffect::AfterWorkerGainPerBakingImprovement {
+                space,
+                good,
+                amount,
+            } => handle_after_worker_gain_per_baking_improvement(
+                ctx,
+                space,
+                *good,
                 *amount,
                 trigger_data,
             )?,
@@ -3292,6 +3517,304 @@ fn handle_after_worker_gain_if_animal_accumulation_at_least(
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
+}
+
+/// A107 待ち構え (Catcher) / A163 熟練建築家 (Building Expert): after the
+/// owner places their Nth worker of the round on an accumulation space
+/// accepted by `matcher`, grant `tiers[N-1]` to the card owner. A missing
+/// ordinal (dispatch paths that do not thread it) or a missing tier row
+/// grants nothing rather than guessing a tier.
+fn handle_after_worker_ordinal_accumulation_gain(
+    ctx: &mut DispatchContext<'_>,
+    matcher: &AccumulationMatcher,
+    tiers: &[Vec<(Good, u32)>],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !accumulation_matcher_accepts(*matcher, space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let ordinal = ctx.worker_ordinal;
+    if ordinal == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(gains) = tiers.get(ordinal as usize - 1) else {
+        return Ok(EffectResult::Resolved);
+    };
+    grant_goods(ctx, gains)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// A146 倉庫管理係 (Storehouse Steward) / B162 伐採人 (Forest Clearer) /
+/// D140 大口たたき (Loudmouth) / D143 木材裁断師 (Tree Cutter) /
+/// D146 荷物運搬人 (Porter) / E055 石の堰 (Stone Weir): after the owner uses
+/// an accumulation space accepted by `matcher`, compare the space's
+/// PRE-placement count (== the amount taken, because accumulation spaces pay
+/// out everything) against `tiers` and grant the first matching row.
+/// `bonus_same_good` adds that many of the used space's own good (D146).
+/// A dispatch path without a pre-placement snapshot (legacy test helpers)
+/// fails closed: no snapshot means no trigger.
+fn handle_after_worker_accumulation_count_gain(
+    ctx: &mut DispatchContext<'_>,
+    matcher: &AccumulationMatcher,
+    mode: AccumulationCountMode,
+    tiers: &[(u32, Vec<(Good, u32)>)],
+    bonus_same_good: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !accumulation_matcher_accepts(*matcher, space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(pre_count) = accumulation_pre_count(ctx, space) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let matched = match mode {
+        AccumulationCountMode::Exact => tiers
+            .iter()
+            .find(|(count, _)| *count == pre_count)
+            .map(|(_, gains)| gains),
+        AccumulationCountMode::AtLeast => tiers
+            .iter()
+            .find(|(count, _)| pre_count >= *count)
+            .map(|(_, gains)| gains),
+    };
+    let Some(gains) = matched else {
+        return Ok(EffectResult::Resolved);
+    };
+    grant_goods(ctx, gains)?;
+    if bonus_same_good > 0 {
+        // D146 grants one more of the material the space paid out; animal
+        // markets hold no good, so the bonus stays goods-only.
+        if let Some((good, _)) = space.accumulation() {
+            grant_goods(ctx, &[(good, bonus_same_good)])?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// B161 軟弱者 (Weakling): on each of the owner's own worker placements, if
+/// some accumulation space held at least `min` goods BEFORE the placement
+/// and the owner did not use that space, grant `gains`. A missing snapshot
+/// (legacy dispatch path) fails closed.
+fn handle_after_worker_unused_accumulation_at_least_gain(
+    ctx: &mut DispatchContext<'_>,
+    min: u32,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(snapshot) = ctx.previous_accumulations else {
+        return Ok(EffectResult::Resolved);
+    };
+    let unused_exists = snapshot
+        .iter()
+        .any(|(space, count)| *count >= min && Some(*space) != trigger.space);
+    if !unused_exists {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods(ctx, gains)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// D164 ペット育成人 (Pet Grower): after the owner uses `space` (an animal
+/// market), if the owner keeps NO animals at home afterwards (animals taken
+/// at that same market resolve before the after-worker scan, so they
+/// count), grant `amount` of `animal` through the deterministic auto
+/// placement (no pause: the headless contract resolves such grants with
+/// the same default the UI would propose first).
+fn handle_after_worker_gain_animal_if_home_empty(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    animal: Animal,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let at_home: u32 = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .iter()
+        .map(|kind| ctx.player.animal_count(*kind))
+        .sum();
+    if at_home != 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let plan = auto_animal_plan(ctx.player, animal, amount);
+    crate::engine::place_animals(ctx.player, &plan, amount)
+        .map_err(|e| format!("pet grower placement failed: {e}"))?;
+    // A153/B154: an animal acquisition is an acquisition on every route.
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// C058 木彫 (Woodcraft): after the owner uses an accumulation space
+/// accepted by `matcher` (printed: a wood accumulation space), if the
+/// owner's own stock of `good` (printed: wood) is at most `max` AFTER the
+/// action resolved, grant `gains` (printed: 1 food).
+fn handle_after_worker_gain_if_stock_at_most(
+    ctx: &mut DispatchContext<'_>,
+    matcher: &AccumulationMatcher,
+    good: Good,
+    max: u32,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !accumulation_matcher_accepts(*matcher, space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(good) > max {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods(ctx, gains)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// E059 刃付き櫛 (Comb and Cutter): after the owner uses `space` (printed:
+/// Day Laborer), grant `amount` of `good` per animal standing on `market`
+/// (printed: the sheep market), capped at `cap` (printed: 4 food).
+fn handle_after_worker_gain_per_market_animal(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    market: &Space,
+    good: Good,
+    amount: u32,
+    cap: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let standing = ctx
+        .animal_accumulations
+        .and_then(|map| map.get(market).copied())
+        .unwrap_or(0);
+    let total = standing.saturating_mul(amount).min(cap);
+    if total == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods(ctx, &[(good, total)])?;
+    Ok(EffectResult::Resolved)
+}
+
+/// E067 穀物袋 (Grain Bag): after the owner uses `space` (printed: the
+/// Grain Seeds space), grant `amount` of `good` per baking improvement the
+/// owner already owns (fireplace / cooking hearth / clay oven / stone
+/// oven — the same set the engine can bake with).
+fn handle_after_worker_gain_per_baking_improvement(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    good: Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let bakers = ctx
+        .player
+        .improvements
+        .iter()
+        .filter(|i| {
+            matches!(
+                i,
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
+            )
+        })
+        .count() as u32;
+    let total = bakers.saturating_mul(amount);
+    if total == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods(ctx, &[(good, total)])?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Whether the used worker-placement space is accepted by `matcher`.
+/// `Space::MeetingPlace` is a start-player food pile, not an accumulation
+/// space the printed cards mean, so the `Food` matcher skips it.
+fn accumulation_matcher_accepts(matcher: AccumulationMatcher, space: Space) -> bool {
+    match matcher {
+        AccumulationMatcher::BuildingMaterials => space.accumulation().is_some_and(|(good, _)| {
+            matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+        }),
+        AccumulationMatcher::Wood => space
+            .accumulation()
+            .is_some_and(|(good, _)| good == Good::Wood),
+        AccumulationMatcher::Food => {
+            space != Space::MeetingPlace
+                && space
+                    .accumulation()
+                    .is_some_and(|(good, _)| good == Good::Food)
+        }
+        AccumulationMatcher::NonWoodGoods => {
+            space != Space::MeetingPlace
+                && space
+                    .accumulation()
+                    .is_some_and(|(good, _)| good != Good::Wood)
+        }
+        AccumulationMatcher::Livestock => matches!(
+            space,
+            Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+        ),
+        AccumulationMatcher::Space(expected) => expected == space,
+    }
+}
+
+/// PRE-placement count of the used accumulation space from the engine's
+/// snapshot: `None` when the dispatch path carries no snapshot (fail closed)
+/// so the tier effects never fire off a guessed zero.
+fn accumulation_pre_count(ctx: &DispatchContext<'_>, space: Space) -> Option<u32> {
+    if matches!(
+        space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    ) {
+        ctx.previous_animal_accumulations
+            .and_then(|map| map.get(&space).copied())
+    } else {
+        ctx.previous_accumulations
+            .and_then(|map| map.get(&space).copied())
+    }
+}
+
+/// Grant a fixed list of goods to the card owner, skipping zero rows.
+fn grant_goods(ctx: &mut DispatchContext<'_>, gains: &[(Good, u32)]) -> Result<(), String> {
+    let player = &mut ctx.player;
+    for &(good, amount) in gains {
+        if amount == 0 {
+            continue;
+        }
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        player.supply.set(good, next);
+    }
+    Ok(())
 }
 
 /// A066 餌皿 (Feeding Dish): after the owner uses `space`, if the owner
@@ -5065,6 +5588,9 @@ pub fn dispatch_after_sow(
         card_owner: player,
         beneficiary: player,
         pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -5151,6 +5677,9 @@ pub fn dispatch_work_phase_end(
             card_owner: player,
             beneficiary: player,
             pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
         };
         resolve_phase(
             &mut ctx,
@@ -5841,6 +6370,9 @@ pub fn dispatch_play(
         card_owner: player,
         beneficiary: player,
         pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -6324,6 +6856,9 @@ pub fn dispatch_after_worker_with_previous(
         card_owner: player,
         beneficiary: player,
         pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -6380,6 +6915,9 @@ pub fn dispatch_after_worker_with_previous(
         card_owner: player,
         beneficiary: player,
         pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -6451,6 +6989,9 @@ pub fn dispatch_start_round(
             card_owner: player,
             beneficiary: player,
             pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
         };
 
         let trigger = PhaseTriggerData {
@@ -6540,6 +7081,9 @@ pub fn dispatch_after_clay_construction(
         card_owner: player,
         beneficiary: player,
         pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -6639,6 +7183,9 @@ pub fn dispatch_harvest_field(
         card_owner: player,
         beneficiary: player,
         pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -6728,6 +7275,9 @@ pub fn dispatch_after_harvest_complete(
         card_owner: player,
         beneficiary: player,
         pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -6807,6 +7357,9 @@ pub fn dispatch_after_harvest_bake(
         card_owner: player,
         beneficiary: player,
         pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -7499,6 +8052,9 @@ mod tests {
                 card_owner: 0,
                 beneficiary: 0,
                 pause_permitted: false,
+                previous_accumulations: None,
+                previous_animal_accumulations: None,
+                worker_ordinal: 0,
             };
             // `_all_players` is unused by execute_chosen_triggers; pass an
             // empty slice to avoid aliasing the mutably-borrowed player.
@@ -13922,6 +14478,9 @@ mod a052_throwing_axe_tests {
             card_owner: 0,
             beneficiary: 0,
             pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
         };
         let trigger = PhaseTriggerData {
             space: None,
