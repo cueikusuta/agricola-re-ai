@@ -23,6 +23,11 @@ pub struct AnimalPlan {
     pub pet: bool,
     pub cook: u32,
     pub discard: u32,
+    /// Animals kept on card holding spaces (the common card-holding
+    /// infrastructure, see `crate::card_animal_hold`): one entry per target
+    /// card. Empty for saves and replays written before the feature existed.
+    #[serde(default)]
+    pub to_cards: Vec<CardAnimalMove>,
 }
 impl AnimalPlan {
     pub fn discard_all(animal: Animal, n: u32) -> Self {
@@ -33,8 +38,22 @@ impl AnimalPlan {
             pet: false,
             cook: 0,
             discard: n,
+            to_cards: vec![],
         }
     }
+}
+/// One placement onto a played card's animal-holding space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalMove {
+    pub card_id: String,
+    pub quantity: u32,
+}
+/// The complete final animal list of one card holding space, submitted by a
+/// rearrangement free action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalState {
+    pub card_id: String,
+    pub animals: Vec<Animal>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastureOccupancy {
@@ -151,6 +170,8 @@ pub enum AnimalLocation {
     Pet,
     Stable(usize),
     Pasture(u8),
+    /// An animal kept on a played card's holding space.
+    Card(String),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FreeAction {
@@ -172,10 +193,25 @@ pub enum FreeAction {
         source: AnimalLocation,
         quantity: u32,
     },
+    /// E086 檻作り (Pen Builder): place wood from the player's supply on the
+    /// card, which turns it into capacity for twice as many animals.
+    PlaceWoodOnCard {
+        card_id: String,
+        quantity: u32,
+    },
     RearrangeAnimals {
         pasture: Vec<(u8, Option<Animal>, u32)>,
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
+        /// Extra animals held in each unfenced stable beyond the first
+        /// (`Cell::stable_extra`, raised by E012 家畜の寝床). Empty for saves
+        /// written before multi-animal stables.
+        #[serde(default)]
+        stable_extras: Vec<(usize, u32)>,
+        /// Final animal list of every card holding space. Must name each
+        /// holding exactly once, like `pasture`.
+        #[serde(default)]
+        cards: Vec<CardAnimalState>,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2060,12 +2096,20 @@ impl Game {
                     } else {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
-                    place_animals(p, plan, quantity)?;
+                    place_animals(p, plan, quantity, &self.card_set.definitions)?;
                 } else {
                     return Err("animal placement required".into());
                 }
             }
         }
+        // End of a worker action: a space that shrank during the action (a
+        // field sown on under A011, grain spent under C086, a pasture removed
+        // under B011/C012) has already returned its surplus animals to the
+        // general supply.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
@@ -2106,6 +2150,13 @@ impl Game {
                 }
                 p.supply.pay(*good, *quantity)?;
             }
+            FreeAction::PlaceWoodOnCard { card_id, quantity } => {
+                if *quantity == 0 {
+                    return Err("place zero wood".into());
+                }
+                p.supply.pay(Good::Wood, *quantity)?;
+                crate::card_animal_hold::store_wood(p, card_id, *quantity)?;
+            }
             FreeAction::CookAnimal {
                 animal,
                 source,
@@ -2131,11 +2182,32 @@ impl Game {
             FreeAction::RearrangeAnimals {
                 pasture,
                 stables,
+                stable_extras,
                 pet,
+                cards,
             } => {
-                rearrange_animals(p, pasture, stables, *pet)?;
+                rearrange_animals(
+                    p,
+                    pasture,
+                    stables,
+                    stable_extras,
+                    *pet,
+                    cards,
+                    &self.card_set.definitions,
+                )?;
+                // A shrinking space (a field that was sown on, grain that was
+                // spent, a pasture that was removed) returns its surplus
+                // animals to the general supply immediately.
+                crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
             }
         }
+        // Same end-of-transaction guarantee as execute_work: any capacity that
+        // shrank in this free action (spent grain, removed pasture) has
+        // already returned its surplus animals.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
 }
@@ -2227,10 +2299,14 @@ fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
-        p.supply.pay(good, 1)?;
+        // B115 板金工の親方 places 1 additional crop of the sown type on each
+        // field, so the sowing player pays one more good per field.
+        let extra = p.extra_sow_crop_per_field;
+        p.supply.pay(good, 1 + extra)?;
+        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            remaining: base + extra as u8,
         };
     }
     Ok(())
@@ -2936,15 +3012,32 @@ fn take_animals(
                 pasture.animal = None
             }
         }
+        AnimalLocation::Card(card_id) => {
+            let held = crate::card_animal_hold::holding(p, card_id)
+                .map(|h| h.animals.iter().filter(|a| **a == animal).count() as u32)
+                .unwrap_or(0);
+            if held < count {
+                return Err("card animal mismatch".into());
+            }
+            for _ in 0..count {
+                crate::card_animal_hold::remove_one(p, card_id, animal)?;
+            }
+        }
     }
     Ok(())
 }
-fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
+fn place_animals(
+    p: &mut Player,
+    plan: &AnimalPlan,
+    n: u32,
+    definitions: &[crate::cards::CardDefinition],
+) -> Result<()> {
     let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
         + plan.to_stables.len() as u32
         + u32::from(plan.pet)
         + plan.cook
-        + plan.discard;
+        + plan.discard
+        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
     if assigned != n {
         return Err("animal quantity mismatch".into());
     }
@@ -2984,6 +3077,17 @@ fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
         }
         p.pet = Some(plan.animal)
     }
+    // Card-holding placements: they must respect the slot's species rule and
+    // its dynamic capacity (see crate::card_animal_hold).
+    let mut seen_cards = BTreeSet::new();
+    for move_entry in &plan.to_cards {
+        if move_entry.quantity == 0 || !seen_cards.insert(move_entry.card_id.clone()) {
+            return Err("repeated/zero card assignment".into());
+        }
+        for _ in 0..move_entry.quantity {
+            crate::card_animal_hold::place(p, &move_entry.card_id, plan.animal, definitions)?;
+        }
+    }
     for past in &p.pastures {
         if past.quantity > p.pasture_capacity(past) {
             return Err("pasture overflow".into());
@@ -2994,11 +3098,15 @@ fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
     }
     Ok(())
 }
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn rearrange_animals(
     p: &mut Player,
     pasture: &[(u8, Option<Animal>, u32)],
     stables: &[(usize, Animal)],
+    stable_extras: &[(usize, u32)],
     pet: Option<Animal>,
+    cards: &[CardAnimalState],
+    definitions: &[crate::cards::CardDefinition],
 ) -> Result<()> {
     let before = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
     if pasture.len() != p.pastures.len()
@@ -3010,6 +3118,16 @@ pub(crate) fn rearrange_animals(
             != pasture.len()
     {
         return Err("must name each pasture exactly once".into());
+    }
+    if cards.len() != p.card_animal_holdings.len()
+        || cards
+            .iter()
+            .map(|entry| entry.card_id.clone())
+            .collect::<BTreeSet<_>>()
+            .len()
+            != cards.len()
+    {
+        return Err("must name each card holding exactly once".into());
     }
     for old in &mut p.pastures {
         let (_, kind, n) = pasture
@@ -3024,6 +3142,7 @@ pub(crate) fn rearrange_animals(
     }
     for c in &mut p.farm {
         c.stable_animal = None;
+        c.stable_extra = 0;
     }
     let mut used = BTreeSet::new();
     for (i, kind) in stables {
@@ -3035,6 +3154,38 @@ pub(crate) fn rearrange_animals(
             return Err("bad unfenced stable".into());
         }
         p.farm[*i].stable_animal = Some(*kind);
+    }
+    for (i, extra) in stable_extras {
+        if *i >= FARM_CELLS
+            || !used.insert(*i)
+            || *extra == 0
+            || !p.farm[*i].stable
+            || !matches!(p.farm[*i].tile, Tile::Empty)
+            || p.farm[*i].stable_animal.is_none()
+            || *extra > p.unfenced_stable_capacity()
+        {
+            return Err("bad extra stable animal".into());
+        }
+        p.farm[*i].stable_extra = *extra;
+    }
+    // Card holdings are rewritten from the submitted final state; every
+    // species rule and dynamic capacity is re-checked here.
+    for entry in cards {
+        let index = p
+            .card_animal_holdings
+            .iter()
+            .position(|holding| holding.card_id == entry.card_id)
+            .ok_or("missing card holding id")?;
+        let accepted = crate::card_animal_hold::accepts_state(
+            p,
+            &p.card_animal_holdings[index],
+            &entry.animals,
+            definitions,
+        );
+        if !accepted {
+            return Err("card holding capacity exceeded".into());
+        }
+        p.card_animal_holdings[index].animals = entry.animals.clone();
     }
     p.pet = pet;
     let after = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));

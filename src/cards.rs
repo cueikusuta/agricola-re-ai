@@ -156,6 +156,30 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
+    /// A card that is itself an animal-holding space (the common card-holding
+    /// infrastructure in `crate::card_animal_hold`): livestock kept on the
+    /// played card counts as accommodated on the farm. The slot kind and the
+    /// capacity source are data, so all 17 holding cards (A011, A086, A148,
+    /// B011, B012, B086, B148, C011, C012, C086, D086, D148, E011, E084, E086
+    /// and the pasture/stable modifiers B115, D011, E012 as passives) share one
+    /// implementation. Registered when the card is played; the capacity is
+    /// recomputed from live state and a shrinking space returns its surplus
+    /// animals to the general supply.
+    AnimalHolding {
+        kind: crate::card_animal_hold::SlotKind,
+        capacity: crate::card_animal_hold::SlotCapacity,
+        /// B011 畝 (Feedyard): 1 food per unused spot after each breeding phase.
+        #[serde(default)]
+        unused_food_yield: bool,
+    },
+    /// On-play gain of one animal (A011 ぬかるんだ畑, B148 ペット仲買人).
+    /// Animals are not goods: the gained animal is accommodated immediately —
+    /// first on the granting card's own holding space, then on a pasture,
+    /// then an unfenced stable, then the pet slot. If the farm has no room at
+    /// all, the animal is not gained (the player cannot accommodate it).
+    OnPlayGainAnimal {
+        animal: crate::model::Animal,
+    },
 }
 
 impl CardEffect {
@@ -196,6 +220,8 @@ impl CardEffect {
             CardEffect::OnPlayGainPerCount { .. } => "on_play_gain_per_count",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::AnimalHolding { .. } => "animal_holding",
+            CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
         }
     }
 }
@@ -229,6 +255,23 @@ pub enum PassiveRule {
     MajorStoneDiscountByRooms,
     StoneDiscount(u32),
     HousingSpace(u8),
+    /// B115 板金工の親方 (Tinsmith Master): +1 animal per pasture without a
+    /// stable (base capacity 2 per space; the bonus is flat per pasture).
+    PastureWithoutStableBonus(u32),
+    /// D011 芝生用肥料 (Lawn Fertilizer): a 1-space pasture holds 3 animals,
+    /// 6 with a stable, instead of 2/4.
+    LawnFertilizerSizeOne,
+    /// E012 家畜の寝床 (Animal Bedding): +1 animal per unfenced stable.
+    UnfencedStableBonus(u32),
+    /// E012 家畜の寝床 (Animal Bedding): +2 animals per pasture containing a
+    /// stable.
+    PastureWithStableBonus(u32),
+    /// B115 板金工の親方 (Tinsmith Master): extra crops placed on each sown
+    /// field (1 matching crop per field per sow action).
+    ExtraSowCropPerField(u32),
+    /// E084 ドリーの母 (Dolly's Mother): sheep breed from this many animals
+    /// instead of 2.
+    SheepBreedingRequirement(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -398,14 +441,10 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::OnPlayGainAnimal { .. } => 1,
                         CardEffect::OnPlayGain { amount, .. }
-                        | CardEffect::AfterWorkerGain { amount, .. } => *amount,
-                        CardEffect::EndGameBonus { .. }
-                        | CardEffect::Prerequisite { .. }
-                        | CardEffect::Passive { .. } => 1,
-                        #[cfg(test)]
-                        CardEffect::PendingProbe { .. } => 1,
-                        CardEffect::OnPlayGainPerStored { amount, .. }
+                        | CardEffect::AfterWorkerGain { amount, .. }
+                        | CardEffect::OnPlayGainPerStored { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
                         | CardEffect::StartRoundGainIfFoodAtLeastRound { amount, .. }
@@ -420,6 +459,12 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        CardEffect::EndGameBonus { .. }
+                        | CardEffect::Prerequisite { .. }
+                        | CardEffect::Passive { .. }
+                        | CardEffect::AnimalHolding { .. } => 1,
+                        #[cfg(test)]
+                        CardEffect::PendingProbe { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -749,6 +794,49 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
         })
 }
 
+/// Accommodate one gained animal on the farm: the granting card's own holding
+/// space first (its slot accepts the species), then a pasture with room, then
+/// an empty unfenced stable, then the pet slot. When nothing can take it the
+/// animal is not gained. Deterministic order keeps replays and the content
+/// hash stable; the player-facing order choice belongs to the placement
+/// decision API, not to an on-play gain.
+fn accommodate_one_animal(player: &mut Player, card_id: &str, animal: Animal, set: &CardSet) {
+    let definitions = &set.definitions;
+    if crate::card_animal_hold::place(player, card_id, animal, definitions).is_ok() {
+        return;
+    }
+    let pasture_id = player
+        .pastures
+        .iter()
+        .find(|pasture| {
+            (pasture.animal.is_none() || pasture.animal == Some(animal))
+                && pasture.quantity < player.pasture_capacity(pasture)
+        })
+        .map(|pasture| pasture.id);
+    if let Some(id) = pasture_id {
+        let pasture = player
+            .pastures
+            .iter_mut()
+            .find(|pasture| pasture.id == id)
+            .expect("pasture found above");
+        pasture.animal = Some(animal);
+        pasture.quantity += 1;
+        return;
+    }
+    let stable = (0..crate::model::FARM_CELLS).find(|&i| {
+        player.farm[i].stable
+            && matches!(player.farm[i].tile, Tile::Empty)
+            && player.farm[i].stable_animal.is_none()
+    });
+    if let Some(index) = stable {
+        player.farm[index].stable_animal = Some(animal);
+        return;
+    }
+    if player.pet.is_none() {
+        player.pet = Some(animal);
+    }
+}
+
 fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String> {
     let next = player
         .supply
@@ -826,6 +914,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
             }
+            CardEffect::OnPlayGainAnimal { animal } => {
+                accommodate_one_animal(player, id, *animal, set);
+            }
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -882,7 +973,27 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::PastureWithoutStableBonus(n) => {
+                    player.pasture_without_stable_bonus += n
+                }
+                PassiveRule::LawnFertilizerSizeOne => player.lawn_fertilizer_size_one = true,
+                PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
+                PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
+                PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::SheepBreedingRequirement(n) => {
+                    player.sheep_breeding_requirement = Some(*n)
+                }
             },
+            CardEffect::AnimalHolding {
+                kind,
+                capacity,
+                unused_food_yield,
+            } => {
+                let mut holding =
+                    crate::card_animal_hold::CardAnimalHolding::new(id, *kind, *capacity);
+                holding.unused_food_yield = *unused_food_yield;
+                crate::card_animal_hold::register(player, holding);
+            }
             _ => {}
         }
     }
@@ -4778,8 +4889,456 @@ mod card_set_content_hash_tests {
 ///
 /// This is the primary entry point for new code. The registry contains all
 /// implemented cards with stable CardId assignments and validated definitions.
+/// capacity) implemented on the common infrastructure in
+/// [`crate::card_animal_hold`].
+///
+/// Capacity sources are dynamic (pasture count, completed feeding phases,
+/// occupations in front, grain in supply, room count, wood on the card), so a
+/// shrinking space returns its surplus animals to the general supply — the
+/// engine enforces that at every transaction boundary. A086 調教師 and C089
+/// 厩の親方 are deliberately NOT in this set: their remaining halves need an
+/// on-play player choice (wood or grain / where to build the stable), which the
+/// work executor cannot represent yet, so they stay unimplemented until that
+/// decision path exists.
+pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
+    use crate::card_animal_hold::{SlotCapacity, SlotKind};
+    let holding = |id: &str,
+                   kind: CardKind,
+                   cost: Vec<(Good, u32)>,
+                   points: i32,
+                   kind_slot: SlotKind,
+                   capacity: SlotCapacity| CardDefinition {
+        use_limit: None,
+        id: id.to_owned(),
+        kind,
+        cost,
+        points,
+        effects: vec![CardEffect::AnimalHolding {
+            kind: kind_slot,
+            capacity,
+            unused_food_yield: false,
+        }],
+    };
+    vec![
+        // A011 ぬかるんだ畑 (Mud Patch): 1 boar on play; each unplanted field
+        // tile holds 1 boar.
+        CardDefinition {
+            use_limit: None,
+            id: "A011".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Specific(Animal::Boar),
+                    capacity: SlotCapacity::PerUnplantedField,
+                    unused_food_yield: false,
+                },
+            ],
+        },
+        // A086 調訓練師 (Animal Tamer): 1 animal in each room of the house.
+        // (The on-play wood-or-grain choice is not implemented yet.)
+        holding(
+            "A086",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Mixed,
+            SlotCapacity::PerRoom,
+        ),
+        // A148 綿羊飼い (Woolgrower): sheep up to the number of completed
+        // feeding phases.
+        holding(
+            "A148",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Specific(crate::model::Animal::Sheep),
+            SlotCapacity::PerFeedingPhase,
+        ),
+        // B011 畝 (Feedyard): 1 animal per pasture, mixed; after each breeding
+        // phase 1 food per unused spot.
+        CardDefinition {
+            use_limit: None,
+            id: "B011".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1), (Good::Grain, 1)],
+            points: 1,
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Mixed,
+                capacity: SlotCapacity::PerPasture,
+                unused_food_yield: true,
+            }],
+        },
+        // B012 家畜収容所 (Stockyard): up to 3 animals of one type; not a pasture.
+        holding(
+            "B012",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Stone, 1)],
+            1,
+            SlotKind::SameSpecies,
+            SlotCapacity::Fixed(3),
+        ),
+        // B086 トリュフ探し (Truffle Searcher): boars up to the number of
+        // completed feeding phases.
+        holding(
+            "B086",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Specific(crate::model::Animal::Boar),
+            SlotCapacity::PerFeedingPhase,
+        ),
+        // B115 板金工の親方 (Tinsmith Master): +1 animal per pasture without a
+        // stable; each sown field takes 1 extra matching crop.
+        CardDefinition {
+            use_limit: None,
+            id: "B115".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::PastureWithoutStableBonus(1),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ExtraSowCropPerField(1),
+                },
+            ],
+        },
+        // B148 ペット仲買人 (Pet Broker): 1 sheep on play; 1 sheep per
+        // occupation in front of the owner.
+        CardDefinition {
+            use_limit: None,
+            id: "B148".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Sheep,
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Specific(Animal::Sheep),
+                    capacity: SlotCapacity::PerOccupation,
+                    unused_food_yield: false,
+                },
+            ],
+        },
+        // C011 動物園 (Wildlife Reserve): up to 1 sheep, 1 boar and 1 cattle.
+        holding(
+            "C011",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            1,
+            SlotKind::Mixed,
+            SlotCapacity::OnePerSpecies,
+        ),
+        // C012 Cattle Farm: 1 cattle per pasture on the farm.
+        holding(
+            "C012",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            0,
+            SlotKind::Specific(crate::model::Animal::Cattle),
+            SlotCapacity::PerPasture,
+        ),
+        // C086 家畜の餌係 (Livestock Feeder): 1 grain on play; 1 animal of any
+        // type per grain in supply (counts as accommodated on the farm).
+        CardDefinition {
+            use_limit: None,
+            id: "C086".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Mixed,
+                    capacity: SlotCapacity::PerGrainInSupply,
+                    unused_food_yield: false,
+                },
+            ],
+        },
+        // D011 芝生用肥料 (Lawn Fertilizer): 1-space pastures hold 3 animals,
+        // 6 with a stable.
+        CardDefinition {
+            use_limit: None,
+            id: "D011".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::LawnFertilizerSizeOne,
+            }],
+        },
+        // D086 羊仲介者 (Sheep Agent): 1 sheep on each occupation in front of
+        // the owner (including this one) that cannot already hold animals.
+        holding(
+            "D086",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Specific(crate::model::Animal::Sheep),
+            SlotCapacity::PerOccupationWithoutHolding,
+        ),
+        // D148 屋内飼育の専門家 (Domestician Expert): 2 sheep per fence space
+        // between two orthogonally adjacent rooms.
+        holding(
+            "D148",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Specific(crate::model::Animal::Sheep),
+            SlotCapacity::TwoSheepPerRoomGap,
+        ),
+        // E011 ふれあい動物園 (Petting Zoo): animals of any type up to the
+        // room count, while a pasture is adjacent to the house.
+        holding(
+            "E011",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            0,
+            SlotKind::Mixed,
+            SlotCapacity::PerRoomWithAdjacentPasture,
+        ),
+        // E012 家畜の寝床 (Animal Bedding): +1 animal per unfenced stable and
+        // +2 animals per pasture with a stable.
+        CardDefinition {
+            use_limit: None,
+            id: "E012".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::UnfencedStableBonus(1),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::PastureWithStableBonus(2),
+                },
+            ],
+        },
+        // E084 ドリーの母 (Dolly's Mother): sheep breed from 1 animal; the card
+        // holds 1 sheep.
+        CardDefinition {
+            use_limit: None,
+            id: "E084".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::SheepBreedingRequirement(1),
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Specific(crate::model::Animal::Sheep),
+                    capacity: SlotCapacity::Fixed(1),
+                    unused_food_yield: false,
+                },
+            ],
+        },
+        // E086 檻作り (Pen Builder): wood placed on the card doubles as
+        // capacity for animals of any type.
+        holding(
+            "E086",
+            CardKind::Occupation,
+            vec![],
+            0,
+            SlotKind::Mixed,
+            SlotCapacity::TwoPerWoodOnCard,
+        ),
+    ]
+}
+
+/// implemented cards with stable CardId assignments and validated definitions.
 pub fn default_registry() -> Arc<CardRegistry> {
     build_default_registry().expect("default registry must build")
+}
+
+#[cfg(test)]
+mod animal_holding_card_tests {
+    use super::*;
+    use crate::card_animal_hold::{self, SlotCapacity, SlotKind};
+
+    fn set() -> CardSet {
+        CardSet {
+            definitions: verified_animal_holding_cards(),
+        }
+    }
+
+    fn play_card(id: &str, player: &mut Player) -> Result<(), String> {
+        let cards = set();
+        let mut hand = vec![id.to_string()];
+        let kind = cards.definition(id).expect("card in set").kind;
+        play(&cards, &mut hand, player, id, kind, 0)
+    }
+
+    #[test]
+    fn a011_grants_one_boar_on_the_cards_own_space() {
+        let mut player = Player::new(0, 0);
+        player.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        play_card("A011", &mut player).unwrap();
+        assert_eq!(player.animal_count(Animal::Boar), 1);
+        assert!(card_animal_hold::holding(&player, "A011").is_some());
+        // No free space at all: the animal cannot be accommodated, so it is
+        // not gained.
+        let mut full = Player::new(0, 0);
+        full.pet = Some(Animal::Boar);
+        play_card("A011", &mut full).unwrap();
+        assert_eq!(full.animal_count(Animal::Boar), 1);
+    }
+
+    #[test]
+    fn b012_registers_a_same_species_space_of_three() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 1;
+        player.supply.stone = 1;
+        play_card("B012", &mut player).unwrap();
+        assert_eq!(player.card_points, 1);
+        let holding = card_animal_hold::holding(&player, "B012").expect("holding");
+        assert_eq!(holding.kind, SlotKind::SameSpecies);
+        assert_eq!(holding.capacity, SlotCapacity::Fixed(3));
+    }
+
+    #[test]
+    fn b115_raises_stable_less_pastures_and_sowing() {
+        let mut player = Player::new(0, 0);
+        play_card("B115", &mut player).unwrap();
+        assert_eq!(player.pasture_without_stable_bonus, 1);
+        assert_eq!(player.extra_sow_crop_per_field, 1);
+        // A 1-space pasture without a stable holds 2 + 1 = 3 animals.
+        player.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2],
+            animal: Some(Animal::Sheep),
+            quantity: 3,
+        });
+        player.farm[2].tile = Tile::Pasture { id: 0 };
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 3);
+    }
+
+    #[test]
+    fn d011_makes_one_space_pastures_hold_three_or_six() {
+        let mut player = Player::new(0, 0);
+        play_card("D011", &mut player).unwrap();
+        assert!(player.lawn_fertilizer_size_one);
+        player.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2],
+            animal: Some(Animal::Sheep),
+            quantity: 3,
+        });
+        player.farm[2].tile = Tile::Pasture { id: 0 };
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 3);
+        player.farm[2].stable = true;
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 6);
+        // A two-space pasture keeps the base 2-per-space rule.
+        player.pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: vec![3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 4,
+        });
+        assert_eq!(player.pasture_capacity(&player.pastures[1]), 4);
+    }
+
+    #[test]
+    fn e012_bonuses_stables_and_pastures_with_stables() {
+        let mut player = Player::new(0, 0);
+        play_card("E012", &mut player).unwrap();
+        assert_eq!(player.card_points, 1);
+        assert_eq!(player.unfenced_stable_capacity(), 2);
+        player.farm[2].tile = Tile::Pasture { id: 0 };
+        player.farm[2].stable = true;
+        player.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2],
+            animal: Some(Animal::Sheep),
+            quantity: 6,
+        });
+        // 2 spaces x 2 (stable) + 2 (Animal Bedding) = 6.
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 6);
+    }
+
+    #[test]
+    fn e084_lets_one_sheep_breed_and_holds_one_sheep() {
+        let mut player = Player::new(0, 0);
+        play_card("E084", &mut player).unwrap();
+        assert_eq!(player.sheep_breeding_threshold(), 1);
+        let holding = card_animal_hold::holding(&player, "E084").expect("holding");
+        assert_eq!(holding.capacity, SlotCapacity::Fixed(1));
+        card_animal_hold::place(
+            &mut player,
+            "E084",
+            Animal::Sheep,
+            &verified_animal_holding_cards(),
+        )
+        .unwrap();
+        assert_eq!(player.animal_count(Animal::Sheep), 1);
+        // One sheep is enough for a birth while the card is played.
+        let plan = crate::breeding::BreedingPlan {
+            births: vec![crate::breeding::BirthChoice {
+                species: Animal::Sheep,
+                destination: crate::breeding::BirthDestination::Discard,
+            }],
+            before_birth: None,
+        };
+        plan.apply(&mut player).unwrap();
+        assert_eq!(player.animal_count(Animal::Sheep), 1);
+        // Without the card the base rule of two still applies.
+        let mut plain = Player::new(0, 0);
+        assert!(
+            plan.apply(&mut plain).is_err(),
+            "one sheep cannot breed by the base rule"
+        );
+    }
+
+    #[test]
+    fn c086_grants_one_grain_that_holds_one_animal() {
+        let mut player = Player::new(0, 0);
+        play_card("C086", &mut player).unwrap();
+        assert_eq!(player.supply.grain, 1);
+        card_animal_hold::place(
+            &mut player,
+            "C086",
+            Animal::Cattle,
+            &verified_animal_holding_cards(),
+        )
+        .unwrap();
+        assert_eq!(player.animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn a086_room_holding_needs_no_choice() {
+        let mut player = Player::new(0, 0);
+        play_card("A086", &mut player).unwrap();
+        // Two starting rooms hold one animal each, mixed types allowed.
+        card_animal_hold::place(
+            &mut player,
+            "A086",
+            Animal::Sheep,
+            &verified_animal_holding_cards(),
+        )
+        .unwrap();
+        card_animal_hold::place(
+            &mut player,
+            "A086",
+            Animal::Boar,
+            &verified_animal_holding_cards(),
+        )
+        .unwrap();
+        assert_eq!(player.animal_total(), 2);
+    }
 }
 
 /// Get a CardPool for the given player count and mode.

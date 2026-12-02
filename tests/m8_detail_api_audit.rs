@@ -419,6 +419,7 @@ fn animal_plan_accepts_pasture_stable_pet_cooking_and_discard_together() {
         pet: true,
         cook: 1,
         discard: 1,
+        to_cards: vec![],
     };
     // Without a cooking improvement the market cannot be cooked.
     let before = game.state_hash();
@@ -474,6 +475,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&mixed).is_err());
@@ -486,6 +488,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&short).is_err());
@@ -779,7 +782,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
         FreeAction::RearrangeAnimals {
             pasture: vec![(0, Some(Animal::Sheep), 2)],
             stables: vec![],
+            stable_extras: vec![],
             pet: None,
+            cards: vec![],
         },
     )
     .unwrap();
@@ -798,7 +803,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![(0, Some(Animal::Sheep), 3)],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: Some(Animal::Sheep),
+                cards: vec![],
             },
         )
         .is_err());

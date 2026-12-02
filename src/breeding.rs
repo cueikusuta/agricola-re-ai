@@ -24,7 +24,12 @@ pub struct BirthChoice {
 pub struct AnimalRearrangement {
     pub pasture: Vec<(u8, Option<Animal>, u32)>,
     pub stables: Vec<(usize, Animal)>,
+    #[serde(default)]
+    pub stable_extras: Vec<(usize, u32)>,
     pub pet: Option<Animal>,
+    /// Final animal list of every card holding space (`card_animal_hold`).
+    #[serde(default)]
+    pub cards: Vec<crate::engine::CardAnimalState>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +44,12 @@ impl BreedingPlan {
         let mut preview = player.clone();
         let mut births = Vec::new();
         for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-            if preview.animal_count(species) < 2 {
+            let threshold = if species == Animal::Sheep {
+                player.sheep_breeding_threshold()
+            } else {
+                2
+            };
+            if preview.animal_count(species) < threshold {
                 continue;
             }
             let location = preview
@@ -88,9 +98,18 @@ impl BreedingPlan {
     }
 
     pub fn apply(&self, player: &mut Player) -> Result<(), String> {
+        // E084 ドリーの母 lowers the sheep threshold from 2 to 1; other
+        // species keep the base rule.
+        let threshold = |species: Animal| {
+            if species == Animal::Sheep {
+                player.sheep_breeding_threshold()
+            } else {
+                2
+            }
+        };
         let eligible: BTreeSet<_> = [Animal::Sheep, Animal::Boar, Animal::Cattle]
             .into_iter()
-            .filter(|species| player.animal_count(*species) >= 2)
+            .filter(|species| player.animal_count(*species) >= threshold(*species))
             .collect();
         let selected: BTreeSet<_> = self.births.iter().map(|birth| birth.species).collect();
         if selected != eligible || selected.len() != self.births.len() {
@@ -98,11 +117,21 @@ impl BreedingPlan {
         }
         let mut changed = player.clone();
         if let Some(arrange) = &self.before_birth {
+            // Definitions are only needed to re-check a card holding's
+            // capacity; a cardless rearrangement never touches that path.
+            let definitions = if arrange.cards.is_empty() {
+                Vec::new()
+            } else {
+                crate::cards::card_set_full_catalog().definitions
+            };
             crate::engine::rearrange_animals(
                 &mut changed,
                 &arrange.pasture,
                 &arrange.stables,
+                &arrange.stable_extras,
                 arrange.pet,
+                &arrange.cards,
+                &definitions,
             )?;
         }
         for birth in &self.births {
@@ -260,7 +289,9 @@ mod animal_relocation_before_birth {
             before_birth: Some(AnimalRearrangement {
                 pasture: vec![(0, Some(Animal::Sheep), 1)],
                 stables: vec![(14, Animal::Sheep)],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }),
             births: vec![BirthChoice {
                 species: Animal::Sheep,
@@ -284,7 +315,9 @@ mod animal_relocation_before_birth {
             before_birth: Some(AnimalRearrangement {
                 pasture: vec![],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }),
             births: vec![BirthChoice {
                 species: Animal::Sheep,

@@ -59,6 +59,9 @@ fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        // Animal-holding spaces are continuous, like other passives — Before.
+        CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
@@ -494,6 +497,16 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
+                CardEffect::OnPlayGainAnimal { .. } => {
+                    handle_on_play_gain_animal(ctx, player, card_id, effect)?
+                }
+                CardEffect::AnimalHolding {
+                    kind,
+                    capacity,
+                    unused_food_yield,
+                } => {
+                    handle_animal_holding(ctx, player, card_id, kind, capacity, *unused_food_yield)
+                }
                 CardEffect::OnPlayGainPerStored {
                     stored,
                     divisor,
@@ -799,6 +812,8 @@ fn effect_condition_holds(
                 && count_distinct_sown_crops(trigger.sow_detail.as_ref()) > 0
         }
         CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGainAnimal { .. } => true,
+        CardEffect::AnimalHolding { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -901,6 +916,21 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
+            CardEffect::OnPlayGainAnimal { .. } => {
+                handle_on_play_gain_animal(ctx, player, &trigger.card_id, effect)?
+            }
+            CardEffect::AnimalHolding {
+                kind,
+                capacity,
+                unused_food_yield,
+            } => handle_animal_holding(
+                ctx,
+                player,
+                &trigger.card_id,
+                kind,
+                capacity,
+                *unused_food_yield,
+            ),
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -1231,6 +1261,83 @@ fn handle_passive(
         }
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
+        crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+            p.pasture_without_stable_bonus += n
+        }
+        crate::cards::PassiveRule::LawnFertilizerSizeOne => p.lawn_fertilizer_size_one = true,
+        crate::cards::PassiveRule::UnfencedStableBonus(n) => p.unfenced_stable_bonus += n,
+        crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
+        crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
+        crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+            p.sheep_breeding_requirement = Some(*n)
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Register an animal-holding space when its card is played (Before phase),
+/// mirroring `cards::apply_on_play_effects` so both dispatch paths agree.
+/// Idempotent per card id, so a duplicated zone move cannot stack spaces.
+fn handle_animal_holding(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    kind: &crate::card_animal_hold::SlotKind,
+    capacity: &crate::card_animal_hold::SlotCapacity,
+    unused_food_yield: bool,
+) -> EffectResult {
+    let mut holding = crate::card_animal_hold::CardAnimalHolding::new(card_id, *kind, *capacity);
+    holding.unused_food_yield = unused_food_yield;
+    crate::card_animal_hold::register(ctx.player, holding);
+    EffectResult::Resolved
+}
+
+/// Accommodate the animal an on-play animal gain grants (A011, B148):
+/// the granting card's own holding space first, then a pasture, then an
+/// unfenced stable, then the pet slot. Deterministic, like the legacy
+/// `cards::apply_on_play_effects` twin.
+fn handle_on_play_gain_animal(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    effect: &CardEffect,
+) -> Result<EffectResult, String> {
+    let CardEffect::OnPlayGainAnimal { animal } = effect else {
+        return Ok(EffectResult::Resolved);
+    };
+    let p = &mut ctx.player;
+    if crate::card_animal_hold::place(p, card_id, *animal, &ctx.card_set.definitions).is_ok() {
+        return Ok(EffectResult::Resolved);
+    }
+    let pasture_id = p
+        .pastures
+        .iter()
+        .find(|pasture| {
+            (pasture.animal.is_none() || pasture.animal == Some(*animal))
+                && pasture.quantity < p.pasture_capacity(pasture)
+        })
+        .map(|pasture| pasture.id);
+    if let Some(id) = pasture_id {
+        let pasture = p
+            .pastures
+            .iter_mut()
+            .find(|pasture| pasture.id == id)
+            .expect("pasture found above");
+        pasture.animal = Some(*animal);
+        pasture.quantity += 1;
+        return Ok(EffectResult::Resolved);
+    }
+    let stable = (0..crate::model::FARM_CELLS).find(|&i| {
+        p.farm[i].stable
+            && matches!(p.farm[i].tile, crate::model::Tile::Empty)
+            && p.farm[i].stable_animal.is_none()
+    });
+    if let Some(index) = stable {
+        p.farm[index].stable_animal = Some(*animal);
+        return Ok(EffectResult::Resolved);
+    }
+    if p.pet.is_none() {
+        p.pet = Some(*animal);
     }
     Ok(EffectResult::Resolved)
 }
@@ -2300,7 +2407,26 @@ pub mod legacy {
                     }
                     crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                     crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                    crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+                        player.pasture_without_stable_bonus += n
+                    }
+                    crate::cards::PassiveRule::LawnFertilizerSizeOne => {
+                        player.lawn_fertilizer_size_one = true
+                    }
+                    crate::cards::PassiveRule::UnfencedStableBonus(n) => {
+                        player.unfenced_stable_bonus += n
+                    }
+                    crate::cards::PassiveRule::PastureWithStableBonus(n) => {
+                        player.pasture_with_stable_bonus += n
+                    }
+                    crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
+                        player.extra_sow_crop_per_field += n
+                    }
+                    crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+                        player.sheep_breeding_requirement = Some(*n)
+                    }
                 },
+                CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
                 _ => {}
             }
         }

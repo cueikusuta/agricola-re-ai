@@ -307,7 +307,11 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
+                | crate::cards::CardEffect::AnimalHolding { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. } => continue,
+                // Animal gains accompany the card-play event, like the other
+                // on-play variants above.
+                crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -373,11 +377,13 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
-                        | crate::cards::CardEffect::Passive { .. } => 1,
+                        | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::AnimalHolding { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
@@ -793,6 +799,12 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
     // A-deck band 070-120 typed effects (kept out of the A/B two-player
     // preset; see verified_band_a_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_a_cards(), &mut seen)?;
+    // Common animal-holding infrastructure (see card_animal_hold).
+    builder = add_cards_inner(
+        builder,
+        crate::cards::verified_animal_holding_cards(),
+        &mut seen,
+    )?;
     // B-deck band cards with typed effects (kept out of the A/B two-player
     // preset; see verified_band_b_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_b_cards(), &mut seen)?;
