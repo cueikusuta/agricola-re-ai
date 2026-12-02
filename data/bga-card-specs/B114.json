@@ -94,7 +94,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each round start with 3+ rooms and 2 family: 1 food + 1 grain/vegetable."
+    "implementation_status": "in_progress",
+    "notes": "Verified against BGA wiki card page. Each round start with 3+ rooms and 2 family: 1 food + 1 grain/vegetable. Engine status: the fixed 1-food step is implemented (src/cards/presets.rs:1339, src/card_events.rs:5291); the choose-1-grain-or-1-vegetable step is still needs_resolution, so this entry is in_progress."
   }
 }
