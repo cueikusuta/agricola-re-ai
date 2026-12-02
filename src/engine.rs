@@ -1756,17 +1756,11 @@ impl Game {
                 // Also check if this is the last event and we expect a pause at the end
                 let is_last_event = event_iter.peek().is_none();
                 if next_is_resolution || (expect_pause_at_end && is_last_event) {
-                    // Original game paused: use apply_with_plans and process resolution next
                     g.apply_recorded_with_pause(event)?;
-                    // The next event (pending_resolution) will be processed in the next iteration
-                } else {
-                    // Original game did not pause: use one-shot apply_with_harvest_policy
-                    g.apply_recorded_no_pause(event)?;
+                    continue;
                 }
-            } else {
-                // Free actions and pending_resolution events use the standard path
-                g.apply_recorded(event)?;
             }
+            g.apply_recorded(event)?;
         }
         Ok(g)
     }
@@ -1792,38 +1786,21 @@ impl Game {
                 {
                     return Err("replay work metadata/player mismatch".into());
                 }
-                // Determine if this is a harvest turn by checking the state
-                // before the action (current replay state).
-                let is_harvest_turn = self.will_harvest_after_work();
-                if is_harvest_turn {
-                    // Harvest turn: the original game used apply_with_harvest_policy
-                    // with the recorded feeding/breeding plans.
-                    struct ReplayHarvestPolicy {
-                        feeding: Vec<FeedingPlan>,
-                        breeding: Vec<BreedingPlan>,
-                    }
-                    impl HarvestDetailPolicy for ReplayHarvestPolicy {
-                        fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
-                            self.feeding[obs.player_id].clone()
-                        }
-                        fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
-                            self.breeding[obs.player_id].clone()
-                        }
-                    }
-                    let feeding = harvest_plans
-                        .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
-                    let breeding = breeding_plans.unwrap_or_else(|| {
-                        (0..self.config.players)
-                            .map(|i| BreedingPlan::simple(&self.public.players[i]))
-                            .collect()
-                    });
-                    let policy = ReplayHarvestPolicy { feeding, breeding };
-                    self.apply_with_harvest_policy(action, &policy)?;
-                } else {
-                    // Non-harvest turn: the original game used apply (one-shot).
-                    // Use apply_with_harvest_policy with SimpleHarvestDetails to match.
-                    self.apply_with_harvest_policy(action, &SimpleHarvestDetails)?;
+                // A completed placement records both decisions for every seat at
+                // harvest, and neither decision between harvests. The engine
+                // consumes the recorded plans directly, including its length
+                // and legality checks, just as it does on the original move.
+                let harvest = self.will_harvest_after_work();
+                if harvest_plans.is_some() != harvest || breeding_plans.is_some() != harvest {
+                    return Err("replay harvest decisions missing or unexpected".into());
                 }
+                self.apply_with_plans_impl(
+                    action,
+                    harvest_plans,
+                    breeding_plans,
+                    &SimpleHarvestDetails,
+                    false,
+                )?;
             }
             RecordedAction::Free { player, action } => {
                 if event.kind != "free" || event.player != Some(player) {
@@ -1904,89 +1881,6 @@ impl Game {
             }
             RecordedAction::PendingResolution { .. } => {
                 return Err("pending_resolution not expected in with-pause path".into());
-            }
-        }
-        if self.state_hash() != event.after {
-            return Err("replay poststate hash mismatch".into());
-        }
-        Ok(())
-    }
-
-    /// Variant of `apply_recorded` for work events that did NOT pause in the
-    /// original game. Uses `apply_with_harvest_policy` (allow_pause=false) to
-    /// match the one-shot apply behavior. Used for work events without a
-    /// following pending_resolution, and for all free/pending_resolution events.
-    fn apply_recorded_no_pause(&mut self, event: &Event) -> Result<()> {
-        if self.state_hash() != event.before {
-            return Err("replay prestate hash mismatch".into());
-        }
-        let action: RecordedAction =
-            serde_json::from_value(event.payload.clone()).map_err(|e| e.to_string())?;
-        match action {
-            RecordedAction::Work {
-                player,
-                action,
-                harvest_plans,
-                breeding_plans,
-            } => {
-                if event.kind != "work"
-                    || event.player != Some(player)
-                    || player != self.public.active_player
-                {
-                    return Err("replay work metadata/player mismatch".into());
-                }
-                // Determine if this is a harvest turn by checking the state
-                // before the action (current replay state).
-                let is_harvest_turn = self.will_harvest_after_work();
-                // The recorded plans must match the turn shape: a harvest turn
-                // carries both feeding and breeding plans; a non-harvest turn
-                // carries none. A missing/unexpected set is a tampered or
-                // truncated log and must be rejected (replay_integrity).
-                if is_harvest_turn {
-                    if harvest_plans.is_none() || breeding_plans.is_none() {
-                        return Err("replay harvest decisions missing or unexpected".into());
-                    }
-                } else if harvest_plans.is_some() || breeding_plans.is_some() {
-                    return Err("replay harvest decisions missing or unexpected".into());
-                }
-                if is_harvest_turn {
-                    // Harvest turn: the original game used apply_with_harvest_policy
-                    // with the recorded feeding/breeding plans.
-                    struct ReplayHarvestPolicy {
-                        feeding: Vec<FeedingPlan>,
-                        breeding: Vec<BreedingPlan>,
-                    }
-                    impl HarvestDetailPolicy for ReplayHarvestPolicy {
-                        fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
-                            self.feeding[obs.player_id].clone()
-                        }
-                        fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
-                            self.breeding[obs.player_id].clone()
-                        }
-                    }
-                    let feeding = harvest_plans
-                        .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
-                    let breeding = breeding_plans.unwrap_or_else(|| {
-                        (0..self.config.players)
-                            .map(|i| BreedingPlan::simple(&self.public.players[i]))
-                            .collect()
-                    });
-                    let policy = ReplayHarvestPolicy { feeding, breeding };
-                    self.apply_with_harvest_policy(action, &policy)?;
-                } else {
-                    // Non-harvest turn: the original game used apply (one-shot).
-                    // Use apply_with_harvest_policy with SimpleHarvestDetails to match.
-                    self.apply_with_harvest_policy(action, &SimpleHarvestDetails)?;
-                }
-            }
-            RecordedAction::Free { player, action } => {
-                if event.kind != "free" || event.player != Some(player) {
-                    return Err("replay free action metadata/player mismatch".into());
-                }
-                self.apply_free(player, action)?;
-            }
-            RecordedAction::PendingResolution { .. } => {
-                return Err("pending_resolution not expected in no-pause path".into());
             }
         }
         if self.state_hash() != event.after {
