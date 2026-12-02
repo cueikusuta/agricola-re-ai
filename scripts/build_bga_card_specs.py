@@ -716,7 +716,8 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Full implementation (after_renovation free-stable step) is delegated to PR #452 (m10/hermes-ch-renovation-followup, AfterRenovationGain); PR #454 drops the OnPlayGain definition here (restack ch02 4-card composition).",
+ "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Full implementation (after_renovation free-stable step) is delegated to PR #452 (m10/hermes-ch-renovation-followup, AfterRenovationGain); PR #454 drops the OnPlayGain definition here (restack ch02 4-card composition). main ships the definition (src/cards/presets.rs:1447) and the after_renovation free-stable decision (src/card_events.rs:1199, src/pending.rs:221); PR #452 is merged.",
+        "implementation_status": "implemented",
         "tests": [
             case("B016-normal", {"food": 0}, {"play": "B016"}, {"food_delta": 1}),
             case("B016-renovate", {"stables": 0}, {"renovate": 1, "build_stable": True},
@@ -796,6 +797,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain 1 food on play; each vegetable taken from a field in the field phase gives 1 extra food.",
+        "implementation_status": "implemented",
         "tests": [
             case("B058-normal", {"food": 0}, {"play": "B058"}, {"food_delta": 1}),
             case("B058-harvest", {"vegetables_from_fields": 2}, {"harvest_field_phase": 1},
@@ -4331,6 +4333,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "After a wood accumulation space: may pay 2 wood to plow 1 field; the wood stays there.",
+        "implementation_status": "implemented",
         "tests": [
             case("B017-normal", {"wood": 2}, {"use_space": "forest", "use_card": True},
                  {"wood_delta": -2, "fields_delta": 1, "space_wood_delta": 2}),
