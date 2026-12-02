@@ -5126,13 +5126,13 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             ],
         },
         // E084 ドリーの母 (Dolly's Mother): sheep breed from 1 animal; the card
-        // holds 1 sheep.
+        // holds 1 sheep and is worth 1 printed point.
         CardDefinition {
             use_limit: None,
             id: "E084".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::Passive {
                     rule: PassiveRule::SheepBreedingRequirement(1),

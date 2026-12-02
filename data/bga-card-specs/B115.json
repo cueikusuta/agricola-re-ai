@@ -94,8 +94,8 @@
       "B115-sow-action-extra-crop-per-field"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki card page. Pastures without stables hold 1 animal each. Each Sow: each field gets +1 matching crop."
   }
 }
