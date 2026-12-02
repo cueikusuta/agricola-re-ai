@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "In the field phase of each harvest, gain 1/2/3/4 food for 2/4/6/7+ fields. Stays in played area."
   }
 }

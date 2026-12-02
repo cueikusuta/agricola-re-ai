@@ -2021,6 +2021,7 @@ CARDS = {
                                        threshold=4, amount=1)]),
         ],
         "notes": "Gain 1 of each building resource already held 4 or more of; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("E006-normal", {"wood": 4, "clay": 3, "reed": 5, "stone": 0},
                  {"play": "E006"}, {"wood_delta": 1, "clay_delta": 0,
@@ -2160,6 +2161,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "When a Minor Improvement action is granted, may build a major improvement instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("E024-normal", {"hand": ["clay_oven"]}, {"use_space": "minor_improvement"},
                  {"can_build_any_major": True}),
@@ -2245,6 +2247,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 1 point for each of the 5 farmyard columns that contains at least one room.",
+        "implementation_status": "implemented",
         "tests": [
             case("E032-normal", {"columns_with_room": 3}, {"end_scoring": True},
                  {"points_delta": 3}),
@@ -2279,6 +2282,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2 bonus points if every farmyard space is used.",
+        "implementation_status": "implemented",
         "tests": [
             case("E034-normal", {"unused_farmyard_spaces": 0}, {"end_scoring": True},
                  {"points_delta": 2}),
@@ -2294,6 +2298,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2/3/5 bonus points for exactly 4/3/2 family members.",
+        "implementation_status": "implemented",
         "tests": [
             case("E035-four", {"family": 4}, {"end_scoring": True}, {"points_delta": 2}),
             case("E035-two", {"family": 2}, {"end_scoring": True}, {"points_delta": 5}),

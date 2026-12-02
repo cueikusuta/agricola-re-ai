@@ -46,3 +46,25 @@ PR #558 は `mergeable=CONFLICTING`、PR #321 も `CONFLICTING`。未マージPR
 - 台帳12行を更新する（E001 は `in_progress`）。
 - `scripts/build_bga_card_specs.py` 管理下の E006/E024/E032/E034/E035 はビルダー側にも同じ状態を書く。
 - A005 仕様JSONは非ビルダー管理のため直接更新する。
+## 第1章 E帯12枚の記録更新（2026-12-03）
+
+### 変更
+
+- data/bga-card-base-ledger.csv の12行を更新した。
+  - E001: 
+ot_started → in_progress
+  - E006/E024/E032/E034/E035/E050/E107/E111/E113/E117/E118: 
+ot_started → implemented
+- 仕様JSONは E001 を除く11枚を implemented に更新した。E001 は既に in_progress で、pass-left 未実装の実態と一致するため変更しない。
+- scripts/build_bga_card_specs.py の E006/E024/E032/E034/E035 に同じ状態を追加し、再生成時の巻き戻りを防いだ。
+
+### 判定根拠
+
+- E001 は src/cards/presets.rs:2613-2637 で stable 3個の即時建設までを実装するが、PostPlayPassLeft がなく post_play = PlayedArea。仕様JSONの left_neighbor_hand と一致しないため部分実装とした。
+- 他11枚は定義・登録・テストが揃っており、印刷効果を型付き効果で表現している。
+- 台帳の変更は12セルのみ（旧HEADとセル単位で比較し、他列の差分0を確認）。BOMとCRLFも維持した。
+
+### 検証
+
+- python scripts/validate_bga_card_specs.py → errors: []、spec_by_implementation.implemented = 57（+11）。
+- python tests/test_bga_card_specs_builder.py → 3 tests OK（再生成一致）。
