@@ -40,7 +40,7 @@ ID_FIELD = re.compile(r'id:\s*"(?P<id>[A-E]\d{3})"')
 NAMED_CONSTRUCTOR = re.compile(r'\w+\(\s*"(?P<id>[A-E]\d{3})"')
 # `card(`, `scoring(` and friends start the definition; the id follows on the
 # next non-comment line, which the line-wise scan below has to look ahead for.
-OPEN_CONSTRUCTOR = re.compile(r'^\s*\w+\(\s*$')
+OPEN_CONSTRUCTOR = re.compile(r"^\s*(?:let\s+(?:mut\s+)?\w+\s*=\s*)?\w+\(\s*$")
 ONLY_ID = re.compile(r'^\s*"(?P<id>[A-E]\d{3})"\s*,\s*$')
 
 

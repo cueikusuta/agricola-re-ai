@@ -43,6 +43,11 @@
   （`--force` 再生成と committed 仕様JSONが一致することの確認を含む）。
   `python -m py_compile scripts/audit_impl_status_crosscheck.py` → OK。
 - Rust は無変更のため `cargo fmt` / `clippy` / `test` はローカル実行しない（AGENTS.md §18）。
+- `tests/test_audit_impl_status_crosscheck.py` を追加（台帳と仕様JSONのID集合一致、
+  台帳 `implemented` の全件にコード定義があること、分類・除外規則の4点）。
+  `python -m unittest discover -s tests -p "test_*.py"` → 292 tests OK。
+- 定義検出の修正: `let mut card = scoring(` の形を取りこぼしていたため、
+  コード定義のあるカード数が185→186に変わった（食い違い48件・条件一致151枚は不変）。
 - コミットと push、PR 作成（#611、base `main`、head `research/freebuff-impl-status-xcheck`）。マージしない。
 - PR 作成後、PR イベントのワークフローが head `bfb063d` で起動しなかった（`actions/runs?head_sha` が 0 件）。
   同じ SHA のブランチに対して `workflow_dispatch` で実行し、次の結果を得た。
