@@ -10,7 +10,9 @@
 - 第0章 完了: 対象18枚を `origin/main` 上で実測し、判定を確定した。
 - 第1章 完了: E帯12枚の台帳・仕様JSON・ビルダーを更新（E001 は `in_progress` 維持）。
 - 第2章 完了: 記録衝突6枚を突合。A005 の仕様JSONのみ修正し、他5枚は main の記録が正しいと確定。
-- 第3章 未着手: ゲート実行・PR作成。
+- 第3章 進行中: 3本のPythonゲートは成功。PR #614 を作成し、Actions の結果待ち。
+
+- PR: https://github.com/cueikusuta/agricola-re-ai/pull/614
 
 ## 実測サマリ
 
@@ -46,4 +48,4 @@
 
 1. 第3章: `pipeline-gates.yml` の3本のPythonゲートをローカル実行する。
 2. PRを作成する（マージしない）。PR本文に18枚の根拠と検証結果を記載する。
-3. PR番号を PROGRESS.md / 結果ファイルへ追記して push する。
+3. Actions の結果を確認し、PR本文の検証欄へチェック名・結論・run URL を追記する。

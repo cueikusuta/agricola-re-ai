@@ -68,3 +68,25 @@ ot_started → implemented
 
 - python scripts/validate_bga_card_specs.py → errors: []、spec_by_implementation.implemented = 57（+11）。
 - python tests/test_bga_card_specs_builder.py → 3 tests OK（再生成一致）。
+## 第3章 ゲート実行とPR作成（2026-12-03）
+
+- PR #614: https://github.com/cueikusuta/agricola-re-ai/pull/614
+- base: main / head: 
+esearch/deepai-ledger-code-sync-2
+- マージは行わない。
+
+### ローカルゲート（Python、Rust変更なし）
+
+- python scripts/validate_bga_card_specs.py → errors: []、spec_by_implementation.implemented = 57、spec_records = 840
+- python scripts/card_verification_blockers.py → problems: []、
+egister_holds: true
+- python scripts/validate_card_catalog.py --report ... → errors: []、structure_validation.ok = true
+- python tests/test_bga_card_specs_builder.py → 3 tests OK
+
+### 変更ファイル
+
+- data/bga-card-base-ledger.csv（12行）
+- data/bga-card-specs/ 12ファイル（E帯11 + A005）
+- scripts/build_bga_card_specs.py（5エントリの状態追加）
+- PROGRESS.md、
+esult-deepai-ledger-code-sync.md
