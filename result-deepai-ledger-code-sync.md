@@ -1,6 +1,7 @@
 # DeepAI 第7章 — 台帳×コード実装状態の同期（19枚）
 
 - ブランチ: `research/deepai-ledger-code-sync`
+- PR: #616（マージしない）
 - 基点: `origin/main` = `6650320`（Merge PR #598）
 - 対象: コードにIDがあるが台帳 `implementation_status=not_started` の19枚（D004/D005/D009/D012/D026/D030/D032/D034/D035/D054/D061/D062/D063/D065/D081/D084/D100/D105/D109）
 - 方針: コード上の各ID言及を「定義（`CardDefinition` / 効果ハンドラ）」と「テスト・コメント・プリセット言及」に分類し、台帳 `data/bga-card-base-ledger.csv` と仕様 `data/bga-card-specs/<ID>.json` の `review.implementation_status` を実態に合わせた。**Rustコードは変更していない。**
