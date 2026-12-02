@@ -90,8 +90,8 @@
       "D011-stable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "A 1-space pasture holds 3 animals (6 with a stable)."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "A 1-space pasture holds 3 animals (6 with a stable). Pasture/stable capacity modifier implemented through the common PassiveRule set in src/cards.rs; capacity is recomputed from live state."
   }
 }
