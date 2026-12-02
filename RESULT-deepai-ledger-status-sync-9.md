@@ -121,7 +121,20 @@
 | `python tests/test_bga_card_eligibility.py` | 5 tests OK |
 | `python tests/test_bga_card_spec_cost_gate.py` | 7 tests OK |
 
-Rust の変更はないため、`cargo fmt` / `clippy` / 全テストは PR #612 の Actions（`ci.yml` / `pipeline-gates.yml`）に委ねる。チェック名・結論・run URL はPR本文の検証欄に記録する。
+Rust の変更はないため、`cargo fmt` / `clippy` / 全テストは PR #612 の Actions（`ci.yml` / `pipeline-gates.yml`）に委ねる。
+
+Actions の結果（PR #612）:
+
+| ワークフロー | 対象 | 結果 |
+| --- | --- | --- |
+| Rust CI（dispatch） | head `73725cd` | success（rustfmt / clippy / cargo test / seeded performance / CI required）run 46943923041 |
+| Pipeline Gates（dispatch） | head `73725cd` | success run 46943928359 |
+| BGA Card Spec Contract（pull_request） | data commit `17e1749` | success run 46942689051 |
+| Script test suites（pull_request） | data commit `17e1749` | success run 46942689182 |
+| Pipeline Gates（pull_request） | data commit `17e1749` | success run 46942689062 |
+| Rust CI（pull_request） | data commit `17e1749` | success run 46942689288 |
+
+補足: PR 作成後の push で `pull_request` イベントが発火しなかったため、最終 head に対しては `workflow_dispatch` で Rust CI と Pipeline Gates を再実行した。データ差分（台帳・仕様・builder）は `17e1749` の pull_request run が検証しており、それ以降の差分はドキュメントのみ。
 
 ## 未決・注意
 
