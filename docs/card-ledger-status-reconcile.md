@@ -46,6 +46,7 @@
 A036 は効果の実装もディスパッチャ契約テストも揃っているが、`verified_exchange_cards()` が `build_default_registry` の
 `independent_cards`（`registry.rs:1175-1200`）に含まれず、`verified_basic_card_set`（`mod.rs:3636-3665`）にも入れていない。
 そのため `card_pool` / `card_set_for_game` から到達できず、実戦では使えない。`in_progress`（未接続）とした。
+2人プリセットから外している理由は `presets.rs:3021-3022` に「MCTSダイジェストを変えないため」と明記されており、除外自体は意図的である。それでも一般プールにも入っていない以上、記録は未接続のままとする。
 
 ### 2.2 空効果・休眠は in_progress
 
