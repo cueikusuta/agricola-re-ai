@@ -58,3 +58,33 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## E帯 `needs_resolution` 解釈確定記録（2026-12-03）
+
+一次出典（Unofficial Agricola (Revised Edition) Compendium v4.1・公式ルールブック／付録・BGAバグ報告）に基づき、E帯の対象94枚のうち解釈上の疑問・未構造化が残っていた43枚の読みを確定した。
+
+### 共通出典
+- Lookout Games Official Rules: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+- Lookout Games Official Appendix: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+- Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+- Agricola Norge Compendium: https://agricola.no/wp-content/uploads/2024/07/compendium.pdf
+
+### `bga_checked` へ昇格したカード（7枚）
+- **E037 牛の頭骨 (Ox Skull)**: 英語原文（Compendium v4.1）により、プレイ時の即座の食料1獲得が確定（日本語Wikiの要約漏れを解消）。終了時牛0頭でボーナス3点。テストケース `E037.json` も更新。
+- **E061 揚げ床 (Raised Bed)**: 日本語の「レンガ」は `clay` と同義でありコスト不一致なし。前提は小麦畑2（`grain_field_count`）、各収穫開始時に食料4獲得。
+- **E121 丘の耕作者 (Hill Cultivator)**: 選択式ではなくスペース固定で、小麦の種→レンガ2、野菜の種→レンガ3。
+- **E122 小作農 (Cottar)**: 大小進歩のプレイ・建設ごとに木1またはレンガ1の排他選択。
+- **E126 収税官 (Tax Collector)**: 職業のためプレイ前提条件なし（石の家改築前から出せる）。石の家に住んでいる間の各ラウンド開始時、木2／レンガ2／葦1／石1から1つを排他選択。
+- **E137 亜麻農家 (Flax Farmer)**: 葦原使用で小麦1、小麦の種使用で葦1（傍証: https://en.boardgamearena.com/bug?id=133097 ）。
+- **E141 野菜販売人 (Vegetable Vendor)**: 大進歩スペース使用で野菜1、野菜の種使用で任意の大進歩／小進歩アクション追加。
+
+### 解釈確定（語彙・基盤不足のため `needs_resolution` 維持、36枚）
+- **E027 / E086 / E109 / E153 / E155 / E162 / E164 / E166 / E168**:
+  - E027は労働フェイズ終了時に個人ストックからカード上へ食料を不可逆移動（6食料破棄で無料大進歩、傍証: https://en.boardgamearena.com/bug?id=150643 ）。
+  - E086は木材を破棄せずカード上へ不可逆配置し、配置木材×2頭の任意種混在家畜を収容（傍証: https://en.boardgamearena.com/bug?id=102014 ）。
+  - E109は各収穫1回限り1葦→2食料＋小進歩アクションで1葦1石のカゴ製作所。
+  - E153は各収穫1回限りちょうど1石→1食料＋1点（傍証: https://br.boardgamearena.com/bug?id=101727 ）。
+  - E155はラウンド11以降解禁（R10まで家族成長不可、他全員が成長済みなら解除、傍証: https://br.boardgamearena.com/bug?id=168788 ）。
+  - E162は個人ストックからカード上へ食料移動。E164は耕作（plow）による畑獲得限定。E166は小劇場と漁（使用前に食料1以上必要）。E168は空き部屋の材質に応じて木=羊1／レンガ=猪1／石=牛1。
+- **E123–E125 / E127–E136**: E123は下から石・レンガ・石・葦・木・レンガのスタック最上位使用。E124は木・石の任意破棄不可（支払いは可）、終了時個人ストックの木・石1個につき-1点。E125は全プレイヤーの配置終了後にストックから1人配置。E127は柵内厩を独立カテゴリ扱いとして最大4点カテゴリ3つ以上で無料部屋。E128は大進歩建設ごとに任意食料1→畑1耕作。E129は日雇い配置中にR1–9の既占有非累積スペース使用可。E130は家族を増やす使用時に任意資材1軽減で大小進歩。E131は自分の最後の人物で小劇場（3人戦推奨エラッタは資材市場）使用時に食料1で職業。E132は収穫時1小麦+1野菜→6食料＋終了時非累積1/2/3組→2/4/6点（傍証: https://en.boardgamearena.com/bug?id=98497 ）。E133は繁殖フェイズで農場に配置された新生家畜2頭→1点・3頭以上→2点（分数や種類数ではない）。E134は各収穫で作物または新生家畜1個を保管しゲーム中1回限り異種2/3/4/5種で3/5/7/9点。E135/E136は単一段階木材＋終了時最多タイ全員2点（Official Rules p.11）。
+- **E138–E140 / E142–E152**: 全14枚の未構造化職業効果を Compendium v4.1（および E144 傍証: https://en.boardgamearena.com/bug?id=110323 ）に基づき確定。いずれも動的倍増・任意未来ラウンド予約・翌ラウンド限定効果・カード能力タグ参照・スペース上トークン配置・他プレイヤー柵取得等の基盤不足により `needs_resolution` 維持。
