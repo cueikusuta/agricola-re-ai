@@ -1984,15 +1984,24 @@ CARDS = {
     "E004": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("discard_field_grain", wood_per_grain=2)],
-                   optional=True, decision="owner"),
+            effect("on_play", [special("discard_field_grain", wood_per_grain=2)]),
+        ],
+        "checked_on": "2026-12-04",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "Unofficial Compendium v4.1 E004 entry: mandatory immediate removal of all grain from one field.",
+            },
         ],
         "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left.",
         "tests": [
             case("E004-normal", {"grain_on_one_field": 3}, {"play": "E004", "discard": 3},
                  {"grain_delta": -3, "wood_delta": 6}),
-            case("E004-declined", {"grain_on_one_field": 3}, {"play": "E004", "discard": 0},
-                 {"grain_delta": 0, "wood_delta": 0}),
+            case("E004-no-grain-field", {"grain_on_one_field": 0}, {"play": "E004"},
+                 {"grain_delta": 0, "wood_delta": 0},
+                 notes="Mandatory effect; if no field has grain, 0 grain removed and 0 wood gained."),
         ],
     },
     "E005": {
@@ -2258,10 +2267,19 @@ CARDS = {
             effect("passive", [special("disable_one_stable_pasture")],
                    freq="always", dur="permanent", snap="live_state"),
             effect("after_worker_space", [points(1)],
-                   cond=[cond("worker_space_used", spaces=["reed_bank"])],
+                   cond=[cond("takes_reed_or_stone_from_space", goods=["reed"])],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "One pasture with a stable cannot hold animals; each Reed Bank use gives 1 point.",
+        "checked_on": "2026-12-04",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "Unofficial Compendium v4.1 E033 entry: Each time you get reed from an action space, you get 1 bonus point.",
+            },
+        ],
+        "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point.",
         "tests": [
             case("E033-normal", {"pastures_with_stable": 2}, {"play": "E033"},
                  {"usable_pastures_with_stable": 1}),
@@ -4575,7 +4593,7 @@ def build_spec(row: dict) -> dict:
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
