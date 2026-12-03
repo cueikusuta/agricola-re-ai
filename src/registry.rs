@@ -793,7 +793,10 @@ impl CardRegistryBuilder {
                                 .iter()
                                 .map(|payload| match payload {
                                     crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
-                                    crate::model::RoundSpacePayload::FieldTile => 1,
+                                    crate::model::RoundSpacePayload::FieldTile
+                                    | crate::model::RoundSpacePayload::Stable
+                                    | crate::model::RoundSpacePayload::Room
+                                    | crate::model::RoundSpacePayload::Marker => 1,
                                 })
                                 .max()
                                 .unwrap_or(1)
