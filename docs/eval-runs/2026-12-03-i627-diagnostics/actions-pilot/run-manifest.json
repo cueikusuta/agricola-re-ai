@@ -1,0 +1,174 @@
+{
+  "additional_action_space": false,
+  "arms": {
+    "baseline": {
+      "details_policy_id": "card_choice_details",
+      "draft_policy_id": "card_value@draft-ai-v1",
+      "game_policy_id": "mcts",
+      "policy": "mcts",
+      "puct_config_id": null
+    },
+    "candidate": {
+      "details_policy_id": "card_choice_details",
+      "draft_policy_id": "card_value@draft-ai-v1",
+      "game_policy_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+      "policy": "puct",
+      "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0"
+    },
+    "opponent": {
+      "game_policy_id": "mcts",
+      "note": "opponent seats use the frozen baseline configuration",
+      "policy": "mcts",
+      "simulation_count": 32,
+      "stopping_rule": "policy default (fixed 32 simulations)",
+      "time_budgeted": false
+    }
+  },
+  "artifact": {
+    "matches": "shard-0/matches.jsonl",
+    "row_schema_version": 2,
+    "shards": 1
+  },
+  "artifact_url": null,
+  "attempt": 1,
+  "card_set_count": 80,
+  "card_set_hash": "c23b45d973a677a6fb746082f2bf767484777dab86ac946b3b4b8c74ae021afe",
+  "cards": "fixture_4p",
+  "code_sha": "7fb231920a7d489c0fba6582b40fd0f9203d600c",
+  "comparison_design": {
+    "changed_factors": [
+      "game_policy"
+    ],
+    "comparison_kind": "game_policy",
+    "head_to_head": true,
+    "mirror_baseline": true,
+    "opponent_is_baseline": true
+  },
+  "compute_budget": {
+    "baseline_puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "budget_description": "simulation-capped:20ms:reserve=none:mcts=32x2:puct=puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0:max_sims=100000:draft_pick=none(observed)",
+    "decision_budget_ms": 20,
+    "detail_reserve_ms": 0,
+    "draft_pick_budget_enforced": false,
+    "draft_pick_budget_ms": 20,
+    "mcts_simulations": 32,
+    "mcts_tree_depth": 2,
+    "opponent_seats_time_budgeted": false,
+    "opponent_simulations": 32,
+    "opponent_stopping_rule": "policy default (fixed 32 simulations)",
+    "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "puct_simulations": 32,
+    "search_mode": "simulation-capped",
+    "time_budget_max_simulations": 100000
+  },
+  "condition_id": "7398afe6475ac53ac1be3ecda7654fb6f4f2bee8a3b64865193619fca526c352",
+  "condition_parts": {
+    "additional_action_space": "false",
+    "baseline_policy": "mcts",
+    "card_condition": "fixture_4p",
+    "code_sha": "7fb231920a7d489c0fba6582b40fd0f9203d600c",
+    "compute_budget": "simulation-capped:20ms:reserve=none:mcts=32x2:puct=puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0:max_sims=100000:draft_pick=none(observed)",
+    "deck_content_hash": "c23b45d973a677a6fb746082f2bf767484777dab86ac946b3b4b8c74ae021afe",
+    "draft_mode": "draft_10_7_simultaneous",
+    "engine_version": "0.1.0",
+    "opponent_profile": "mcts",
+    "players": "4",
+    "ruleset": "agricola-revised-2016-draft-right-v1"
+  },
+  "draft": {
+    "deck_version": "eval-fixture-4p-v1",
+    "draft_ruleset": {
+      "direction_minor": "right",
+      "direction_occupation": "right",
+      "pick_order": "not decided (U1 / #155)",
+      "start_player_stream": "independent (draft seed xor constant)"
+    },
+    "mode": "draft_10_7_simultaneous",
+    "protocol_open_items": [
+      "U1: #155 simultaneous-pick order/timeout conventions are not decided"
+    ],
+    "ruleset_id": "eval-4p-10-7-right-v1"
+  },
+  "elapsed_seconds": 4405.683795074,
+  "engine_sha": "7fb231920a7d489c0fba6582b40fd0f9203d600c",
+  "engine_version": "0.1.0",
+  "environment": {
+    "build_profile": "release",
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "host_os": "linux",
+    "measurement_started_at_unix": 1796266477,
+    "rustc_version": null,
+    "rustc_version_source": "captured only when the build sets RUSTC_VERSION"
+  },
+  "experiment_id": "eval-4-fixture_4p-draft_10_7_simultaneous-7398afe6475a",
+  "finished_at_unix": 1796270883,
+  "harness": "eval_harness",
+  "official_final_mode": false,
+  "official_final_mode_blocked_by": [
+    "test-fixture pool: functional verification only",
+    "G1 40+40 official verified pool is not met",
+    "U1 (#155) 10-7 draft conventions remain undecided"
+  ],
+  "official_pool_ready": false,
+  "package_version": "0.1.0",
+  "players": 4,
+  "pool_gate_snapshot": {
+    "g1_met": false,
+    "g1_required_per_kind": 40,
+    "measured_at_sha": "7fb231920a7d489c0fba6582b40fd0f9203d600c",
+    "measured_from": "src/card_pool.rs builtin_review_registry (fail closed: absent or unverified = not usable)",
+    "players": 4,
+    "usable_minor_improvements_4p": 0,
+    "usable_minor_improvements_verified": 0,
+    "usable_occupations_4p": 0,
+    "usable_occupations_verified": 0
+  },
+  "preregistration": {
+    "changed_factors": [
+      "game_policy"
+    ],
+    "comparison_kind": "game_policy",
+    "decision_rule_version": "lexicographic-first-v1 (design §3.3)",
+    "interim_plan": "not registered: smoke / exploratory run only",
+    "max_blocks": null,
+    "note": "This harness records the plan; a strength claim needs an experiment registered before the run.",
+    "primary_comparison": "candidate focus seat vs baseline opponents (head-to-head) + baseline mirror arm",
+    "registered": false
+  },
+  "preregistration_file": "run-manifest.pre.json",
+  "preregistration_sha256": "d54032a176b28e886944936d9ff16a7cb0e4ec50748c4f90afef361065653fc1",
+  "provenance_incomplete": false,
+  "row_count": 120,
+  "run_id": "7398afe6475a-s1726000-b0-draft_10_7_simultaneous-fixture_4p",
+  "run_mode": "unregistered",
+  "schema_version": 2,
+  "seeds": {
+    "block_seed": "seed_start + block_index",
+    "blocks": 15,
+    "bootstrap": {
+      "iterations": 10000,
+      "method": "percentile-block",
+      "seed": 20261106
+    },
+    "draft_block_seed": "draft_seed_start + block_index",
+    "draft_seed_start": 2726000,
+    "first_block": 0,
+    "seed_start": 1726000,
+    "shards": 1,
+    "split_version": null,
+    "test_range_locked": null
+  },
+  "smoke_blocks_cap": 4,
+  "started_at_unix": 1796266477,
+  "status": "finished",
+  "strength_claim_allowed": false,
+  "unimplemented": [
+    "interference_proxy (design §1.4/U2): operational definition undecided",
+    "discarded_private_ids_seat_attribution (design §5.3): flat list, engine change needed",
+    "draft pick deadline enforcement (design §3.5): observed only, not enforced",
+    "L1 draft-only proxy metrics (design §4.3/U10): out of scope for this chapter",
+    "dataset_split / G0 binding (design §2.3): not wired into the harness yet",
+    "seed registry collision check (design §2.3/U6): requires a registered range",
+    "multi-shard execution (design §2.3/§2.7): single shard-0 only"
+  ]
+}
