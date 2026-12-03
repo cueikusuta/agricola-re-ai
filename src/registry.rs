@@ -452,15 +452,17 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 // D081 / B016 renovation follow-ups fire from the same clay
-                                // construction dispatch as the legacy family.
-                                crate::cards::CardEffect::AfterRenovationGain { .. }
-                                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
-                                // A120 レンガ大工: the renovation half writes the round-space
-                                // schedule, so it is indexed under the same clay-construction
-                                // event (its collection half is the RoundStart variant).
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
-                                    EventKind::ClayConstruction
-                                }
+                // construction dispatch as the legacy family.
+                crate::cards::CardEffect::AfterRenovationGain { .. }
+                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                // A120 レンガ大工: the renovation half writes the round-space
+                // schedule, so it is indexed under the same clay-construction
+                // event (its collection half is the RoundStart variant).
+                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                // B134 名家録の編纂者: same ClayConstruction After scan as the legacy family.
+                | crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -709,6 +711,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        // B134: the food amount bounds the resource gain; the
+                        // bonus points are not a supply resource.
+                        crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                            food,
+                            ..
+                        } => *food,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

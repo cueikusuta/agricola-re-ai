@@ -1023,6 +1023,7 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+<<<<<<< HEAD
     /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
     /// renovation that leaves the house no longer wooden (the spec's
     /// `after_renovation` trigger with the negated `house_is: wood`
@@ -1060,6 +1061,25 @@ pub enum CardEffect {
     SpecialBreed {
         grain: u32,
         allow_field_grain: bool,
+    },
+    /// B134 名家録の編纂者 (Housebook Master): after the owner's renovation
+    /// ends at the stone house (the wood -> clay -> stone ladder makes that
+    /// at most once per game), gain `food` food and `points` bonus points
+    /// when the current round is within `min_round..=max_round`. The printed
+    /// table (rounds 1-11 -> 3 food + 3 points, round 12 -> 2/2, round 13 ->
+    /// 1/1, later rounds nothing) is expressed as three effects of this
+    /// variant whose round ranges partition the round axis, so exactly one
+    /// row resolves per renovation. Fired from the same ClayConstruction
+    /// After scan as [`CardEffect::AfterRenovationGain`]; the stone-house
+    /// gate and the round range are judged in the condition scan and
+    /// re-checked in the handler. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterRenovationGainFoodAndPointsIfRoundInRange {
+        min_round: u8,
+        max_round: u8,
+        food: u32,
+        points: u32,
     },
 }
 
@@ -1339,6 +1359,9 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
+            CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                "after_renovation_gain_food_and_points_if_round_in_range"
+            }
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
@@ -1887,6 +1910,9 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                            food, ..
+                        } => *food,
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..
