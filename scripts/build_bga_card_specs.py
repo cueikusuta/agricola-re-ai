@@ -1264,6 +1264,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [plow(1, adjacent=False)])],
         "notes": "Immediately plow 1 field; it needs no adjacency to another field.",
+ "implementation_status": "tested",
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
@@ -1290,6 +1291,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [gain("cattle", 2)])],
         "notes": "Gain 2 cattle on play; the card prints -3 points.",
+ "implementation_status": "implemented",
         "tests": [
             case("C083-normal", {"cattle": 0}, {"play": "C083"}, {"cattle_delta": 2}),
             case("C083-capacity-full", {"cattle": 0, "free_cattle_capacity": 0},
