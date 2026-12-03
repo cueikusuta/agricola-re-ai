@@ -39,8 +39,39 @@ pub enum CardKind {
     MinorImprovement,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeStage {
+    Start,
+    Return,
+    AfterReturn,
+    AfterHome,
+    RoundEnd,
+}
+
+impl From<HomeStage> for crate::registry::EventKind {
+    fn from(stage: HomeStage) -> Self {
+        use crate::registry::EventKind;
+        match stage {
+            HomeStage::Start => EventKind::HomeStart,
+            HomeStage::Return => EventKind::HomeReturn,
+            HomeStage::AfterReturn => EventKind::HomeAfterReturn,
+            HomeStage::AfterHome => EventKind::AfterHome,
+            HomeStage::RoundEnd => EventKind::RoundEnd,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardEffect {
+    /// A fixed grant at one of the home or round-end sites.
+    HomeGain {
+        stage: HomeStage,
+        #[serde(default)]
+        round: Option<u8>,
+        good: Good,
+        amount: u32,
+    },
     /// Test-only probe: an effect whose resolution requires a player decision.
     /// Compiled only in the crate's own test build, so the production card pool
     /// and `CardSet::content_hash` are unaffected. It exists so the dispatcher's
@@ -1162,6 +1193,7 @@ impl CardEffect {
     /// engine actually implements, never a guessed printed effect.
     pub fn public_tag(&self) -> &'static str {
         match self {
+            CardEffect::HomeGain { .. } => "home_gain",
             #[cfg(test)]
             CardEffect::PendingProbe { .. } => "pending_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
@@ -1769,6 +1801,9 @@ impl CardSet {
             {
                 return Err("invalid or duplicate card id".into());
             }
+            if card.effects.iter().any(|effect| matches!(effect, CardEffect::HomeGain { round: Some(round), .. } if !(1..=14).contains(round))) {
+                return Err("invalid home effect round".into());
+            }
             if !(-10..=20).contains(&card.points)
                 || card
                     .cost
@@ -1776,7 +1811,8 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
-                        CardEffect::OnPlayGain { amount, .. }
+                        CardEffect::HomeGain { amount, .. }
+                        | CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }

@@ -201,6 +201,11 @@ pub enum EventKind {
     /// `end_of_work_phase`). Appended at the enum tail for the same serde
     /// stability reason as `AfterSow`.
     WorkPhaseEnd,
+    HomeStart,
+    HomeReturn,
+    HomeAfterReturn,
+    AfterHome,
+    RoundEnd,
 }
 
 impl EventKind {
@@ -216,6 +221,11 @@ impl EventKind {
             EventKind::ImprovementPlayed,
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
+            EventKind::HomeStart,
+            EventKind::HomeReturn,
+            EventKind::HomeAfterReturn,
+            EventKind::AfterHome,
+            EventKind::RoundEnd,
         ]
     }
 }
@@ -343,6 +353,7 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
+                crate::cards::CardEffect::HomeGain { stage, .. } => (*stage).into(),
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
@@ -594,6 +605,9 @@ impl CardRegistryBuilder {
                     card.external_id
                 )));
             }
+            if card.effects.iter().any(|effect| matches!(effect, crate::cards::CardEffect::HomeGain { round: Some(round), .. } if !(1..=14).contains(round))) {
+                return Err(RegistryBuildError::InvalidDefinition(format!("invalid home effect round: {}", card.external_id)));
+            }
             if !(-10..=20).contains(&card.points)
                 || card
                     .cost
@@ -601,7 +615,8 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
-                        crate::cards::CardEffect::OnPlayGain { amount, .. }
+                        crate::cards::CardEffect::HomeGain { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainPerAnimal {

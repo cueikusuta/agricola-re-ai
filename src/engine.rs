@@ -1257,7 +1257,34 @@ impl Game {
             .entry(space)
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
+        self.public
+            .worker_placements
+            .push(crate::model::WorkerPlacement {
+                player,
+                space,
+                newborns: 0,
+            });
         self.public.workers_placed[player] += 1;
+    }
+
+    pub(crate) fn update_placement_newborns(
+        &mut self,
+        player: usize,
+        space: Space,
+        previous_newborns: u8,
+    ) {
+        let newborns = self.public.players[player]
+            .newborns
+            .saturating_sub(previous_newborns);
+        if let Some(placement) = self
+            .public
+            .worker_placements
+            .iter_mut()
+            .rev()
+            .find(|placement| placement.player == player && placement.space == space)
+        {
+            placement.newborns = newborns;
+        }
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1358,6 +1385,44 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        Ok(())
+    }
+
+    fn dispatch_home_stage(&mut self, stage: crate::cards::HomeStage) -> Result<()> {
+        crate::card_events::dispatch_timed_phase(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            stage.into(),
+            self.public.start_player,
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn prepare_home_phase(&mut self) -> Result<()> {
+        for player in &mut self.public.players {
+            player.supply.track_work_materials = false;
+        }
+        if self.card_set.enabled() {
+            self.dispatch_work_phase_end()?;
+            for stage in [
+                crate::cards::HomeStage::Start,
+                crate::cards::HomeStage::Return,
+                crate::cards::HomeStage::AfterReturn,
+                crate::cards::HomeStage::AfterHome,
+            ] {
+                self.dispatch_home_stage(stage)?;
+            }
+        }
         Ok(())
     }
 
@@ -1740,6 +1805,7 @@ impl Game {
         // bookkeeping (chronological-first record, occupants, used set).
         next.consume_bassinet_share(player, action.space);
         next.commit_worker_placement(player, action.space);
+        next.update_placement_newborns(player, action.space, self.public.players[player].newborns);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
@@ -1750,6 +1816,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.prepare_home_phase()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -1767,6 +1834,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.prepare_home_phase()?;
             preview.harvest_fields()?;
             preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = forced_breeding {
@@ -2011,6 +2079,8 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
+        next.update_placement_newborns(id, action.space, self.public.players[id].newborns);
+        next.prepare_home_phase()?;
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;
@@ -2640,14 +2710,15 @@ impl Game {
         // player placed their quota — and the printed trigger resolves
         // BEFORE the harvest starts. `public.used` still holds this round's
         // occupied spaces for B160's all-spaces-occupied condition.
-        if self.card_set.enabled() {
-            self.dispatch_work_phase_end()?;
-        }
+        self.prepare_home_phase()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        if self.card_set.enabled() {
+            self.dispatch_home_stage(crate::cards::HomeStage::RoundEnd)?;
         }
         if self.public.round == 14 {
             self.public.finished = true
@@ -2981,12 +3052,12 @@ impl Game {
             }
             Space::ResourceMarket => {
                 match (self.config.players, detail) {
-                    (2, Detail::None) => p.supply.stone += 1,
-                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.reed += 1,
-                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.stone += 1,
+                    (2, Detail::None) => p.supply.gain(Good::Stone, 1),
+                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.gain(Good::Reed, 1),
+                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.gain(Good::Stone, 1),
                     (4, Detail::None) => {
-                        p.supply.reed += 1;
-                        p.supply.stone += 1;
+                        p.supply.gain(Good::Reed, 1);
+                        p.supply.gain(Good::Stone, 1);
                     }
                     _ => return Err("incorrect resource market selection".into()),
                 }
@@ -5689,6 +5760,14 @@ mod grow_with_minor_regression_tests {
             })
             .is_ok());
         assert!(game.public.players[0].bassinet_first_occupied_used);
+        let shared: Vec<_> = game
+            .public
+            .worker_placements
+            .iter()
+            .filter(|placement| placement.space == Space::DayLaborer)
+            .map(|placement| placement.player)
+            .collect();
+        assert_eq!(shared, vec![1, 0]);
         // GrainSeeds stays illegal after the ability is used this round.
         assert!(game
             .apply(Action {
