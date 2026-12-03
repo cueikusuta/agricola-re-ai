@@ -1,0 +1,353 @@
+{
+  "schema_version": 1,
+  "source": {
+    "harness": "eval_harness",
+    "experiment_id": "eval-4-fixture_4p-draft_10_7_simultaneous-7c9da2cc61e6",
+    "run_id": "7c9da2cc61e6-s702560-b0-draft_10_7_simultaneous-fixture_4p",
+    "run_mode": "smoke",
+    "measurement_mode": "smoke",
+    "strength_claim_allowed": false,
+    "code_sha": "18ff12759b974eb38e38094968a79ad09e7afcb4",
+    "engine_version": "0.1.0",
+    "started_at_unix": 1796265860
+  },
+  "condition": {
+    "condition_id": "7c9da2cc61e6eef4899c77ee51a86609c277db4bc2ad11a73660dba4c49005eb",
+    "players": 4,
+    "cards": "fixture_4p",
+    "card_set_count": 80,
+    "card_set_hash": "c23b45d973a677a6fb746082f2bf767484777dab86ac946b3b4b8c74ae021afe",
+    "draft_mode": "draft_10_7_simultaneous",
+    "additional_action_space": false,
+    "search_mode": "simulation-capped",
+    "decision_budget_ms": 20,
+    "arms": {
+      "baseline": {
+        "details_policy_id": "card_choice_details",
+        "draft_policy_id": "card_value@draft-ai-v1",
+        "game_policy_id": "mcts",
+        "policy": "mcts",
+        "puct_config_id": null
+      },
+      "candidate": {
+        "details_policy_id": "card_choice_details",
+        "draft_policy_id": "card_value@draft-ai-v1",
+        "game_policy_id": "puct-s1-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+        "policy": "puct",
+        "puct_config_id": "puct-s1-d2-c1.5-pt6-vt8-terminal-rl0-fp0"
+      },
+      "opponent": {
+        "game_policy_id": "mcts",
+        "note": "opponent seats use the frozen baseline configuration",
+        "policy": "mcts",
+        "simulation_count": 1,
+        "stopping_rule": "policy default (fixed 1 simulations)",
+        "time_budgeted": false
+      }
+    }
+  },
+  "seeds": {
+    "seed_start": 702560,
+    "draft_seed_start": 1702560,
+    "first_block": 0,
+    "blocks": 1,
+    "bootstrap": {
+      "method": "percentile-block",
+      "iterations": 10000,
+      "seed": 20261106
+    }
+  },
+  "completeness": {
+    "total_games": 8,
+    "games_per_arm": 4,
+    "missing_records": 0,
+    "duplicate_records": 0,
+    "all_finished": true,
+    "all_replay_verified": true
+  },
+  "comparison_design": {
+    "head_to_head": true,
+    "mirror_baseline": true,
+    "comparison_kind": "game_policy",
+    "changed_factors": [
+      "game_policy"
+    ],
+    "note": "head_to_head=true means the fixed opponent is the baseline policy, so the candidate focus seat meets it directly and the baseline arm is a mirror control. head_to_head=false is a common-opponent benchmark and must not be reported as a direct result."
+  },
+  "metrics": {
+    "candidate": {
+      "games": 4,
+      "first_credit": 1.0,
+      "first_credit_pct": 100.0,
+      "solo_first_rate": 1.0,
+      "first_reach_rate": 1.0,
+      "tied_first_game_rate": 0.0,
+      "expected_rank": 1,
+      "score_margin": {
+        "mean": 55.91666666666667,
+        "sd": 16.914545570361977,
+        "min": 31.0,
+        "max": 68.66666666666667,
+        "p10": 31.0,
+        "p25": 31.0,
+        "p50": 61.333333333333336,
+        "p75": 62.66666666666667,
+        "p90": 68.66666666666667,
+        "histogram_bin_width": 5,
+        "histogram": [
+          {
+            "lower": 30,
+            "upper": 35,
+            "count": 1
+          },
+          {
+            "lower": 35,
+            "upper": 40,
+            "count": 0
+          },
+          {
+            "lower": 40,
+            "upper": 45,
+            "count": 0
+          },
+          {
+            "lower": 45,
+            "upper": 50,
+            "count": 0
+          },
+          {
+            "lower": 50,
+            "upper": 55,
+            "count": 0
+          },
+          {
+            "lower": 55,
+            "upper": 60,
+            "count": 0
+          },
+          {
+            "lower": 60,
+            "upper": 65,
+            "count": 2
+          },
+          {
+            "lower": 65,
+            "upper": 70,
+            "count": 1
+          }
+        ]
+      },
+      "first_credit_by_seat": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "first_credit_seat_spread": 0.0,
+      "seat_credit_expected_if_symmetric": 0.25
+    },
+    "baseline": {
+      "games": 4,
+      "first_credit": 0.25,
+      "first_credit_pct": 25.0,
+      "solo_first_rate": 0.25,
+      "first_reach_rate": 0.25,
+      "tied_first_game_rate": 0.0,
+      "expected_rank": 2.5,
+      "score_margin": {
+        "mean": 0.0,
+        "sd": 15.487151185800823,
+        "min": -16.333333333333332,
+        "max": 21.0,
+        "p10": -16.333333333333332,
+        "p25": -16.333333333333332,
+        "p50": -3.0,
+        "p75": -1.6666666666666679,
+        "p90": 21.0,
+        "histogram_bin_width": 5,
+        "histogram": [
+          {
+            "lower": -20,
+            "upper": -15,
+            "count": 1
+          },
+          {
+            "lower": -15,
+            "upper": -10,
+            "count": 0
+          },
+          {
+            "lower": -10,
+            "upper": -5,
+            "count": 0
+          },
+          {
+            "lower": -5,
+            "upper": 0,
+            "count": 2
+          },
+          {
+            "lower": 0,
+            "upper": 5,
+            "count": 0
+          },
+          {
+            "lower": 5,
+            "upper": 10,
+            "count": 0
+          },
+          {
+            "lower": 10,
+            "upper": 15,
+            "count": 0
+          },
+          {
+            "lower": 15,
+            "upper": 20,
+            "count": 0
+          },
+          {
+            "lower": 20,
+            "upper": 25,
+            "count": 1
+          }
+        ]
+      },
+      "first_credit_by_seat": [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      "first_credit_seat_spread": 1.0,
+      "seat_credit_expected_if_symmetric": 0.25
+    }
+  },
+  "deltas": {
+    "first_credit": {
+      "block_delta_mean": 0.75,
+      "paired_block_bootstrap_95ci": [
+        0.75,
+        0.75
+      ],
+      "block_delta_sd": null,
+      "required_seed_blocks_estimate_5pp_80pct_power": null,
+      "direction": "positive = candidate wins more first-place credit"
+    },
+    "expected_rank": {
+      "block_delta_mean": -1.5,
+      "paired_block_bootstrap_95ci": [
+        -1.5,
+        -1.5
+      ],
+      "block_delta_sd": null,
+      "required_seed_blocks_estimate_5pp_80pct_power": null,
+      "direction": "negative = candidate has the better (smaller) rank"
+    },
+    "score_margin": {
+      "block_delta_mean": 55.91666666666667,
+      "paired_block_bootstrap_95ci": [
+        55.91666666666667,
+        55.91666666666667
+      ],
+      "block_delta_sd": null,
+      "required_seed_blocks_estimate_5pp_80pct_power": null,
+      "direction": "positive = candidate has the larger score margin"
+    }
+  },
+  "guards": {
+    "completeness": {
+      "status": "pass",
+      "note": "every block/arm/seat is present exactly once and replay-verified"
+    },
+    "condition_uniformity": {
+      "status": "pass",
+      "note": "search mode, budget, deck and config ids agree on every row"
+    },
+    "direct_comparison": {
+      "status": "pass",
+      "note": "only a head-to-head run can be interpreted as a direct result",
+      "head_to_head": true
+    },
+    "saturation": {
+      "status": "fail",
+      "note": "a saturated ceiling cannot resolve the +5 pp target",
+      "max_first_credit_pct": 100.0,
+      "threshold_pct": 95.0
+    },
+    "mirror_symmetry": {
+      "status": "descriptive",
+      "note": "the mirror arm should sit near 1/k, but the design fixes no pass/fail threshold (U5); investigate a large deviation before interpreting",
+      "baseline_first_credit": 0.25,
+      "expected_if_symmetric": 0.25,
+      "absolute_deviation": 0.0,
+      "baseline_seat_credit_spread": 1.0
+    },
+    "ten_second_observation": {
+      "status": "not_applicable",
+      "note": "simulation-capped runs make no wall-clock 10 s claim"
+    },
+    "official_final_mode": {
+      "status": "fail",
+      "note": "test-fixture pool: functional verification only; G1 40+40 official verified pool is not met; U1 (#155) 10-7 draft conventions remain undecided",
+      "blocked_by": [
+        "test-fixture pool: functional verification only",
+        "G1 40+40 official verified pool is not met",
+        "U1 (#155) 10-7 draft conventions remain undecided"
+      ]
+    },
+    "smoke_mode": {
+      "status": "fail",
+      "note": "a smoke run is a wiring check, not a measurement"
+    },
+    "unregistered_mode": {
+      "status": "pass",
+      "note": "an unregistered run cannot carry a strength claim (design §3.3)"
+    }
+  },
+  "decision": {
+    "preregistered": false,
+    "layer1_signal": "adopted_target_met",
+    "layer1_thresholds": {
+      "target_pp": 5.0,
+      "adopted": "point >= +5 pp and CI lower > 0",
+      "improvement_below_target": "CI lower > 0 and point < +5 pp",
+      "hold": "95% CI includes zero",
+      "rejected": "95% CI upper bound is below zero"
+    },
+    "layer1_evidence": {
+      "point_pp": 75.0,
+      "ci95_pp": [
+        75.0,
+        75.0
+      ]
+    },
+    "layer2_rank_reference": {
+      "reference_allowed": false,
+      "status": "descriptive_only",
+      "point": -1.5,
+      "ci95": [
+        -1.5,
+        -1.5
+      ],
+      "direction": "negative = candidate has the better (smaller) rank",
+      "note": "The second layer never replaces the first-layer adoption rule; its statistical convention is undecided (U5)."
+    },
+    "guards_passed": false,
+    "unresolved_guards": [
+      "saturation",
+      "official_final_mode",
+      "smoke_mode"
+    ],
+    "final": "undetermined",
+    "final_reason": "the manifest has no pre-registered decision (design §3.3); the first-layer signal below is descriptive only"
+  },
+  "claim_policy": {
+    "strength_claim_allowed": false,
+    "reason": "This report computes design metrics; adoption requires a pre-registered lexicographic decision and passing guards.",
+    "smoke_warning": "SMOKE RUN: the numbers are a wiring check, not a strength measurement.",
+    "fixture_warning": "TEST FIXTURE CARDS: functional verification only; not an official card pool."
+  },
+  "markdown": "# 対戦AI評価レポート\n\n- 実行モード: **smoke**\n- condition_id: `7c9da2cc61e6eef4899c77ee51a86609c277db4bc2ad11a73660dba4c49005eb`\n- 人数: 4 / カード: `fixture_4p` / ドラフト: `draft_10_7_simultaneous`\n- 探索: `simulation-capped`（予算 20 ms）\n- seed: 702560 から 1 ブロック（1ブロック = 4 席 × 2arm）\n- 試合: 8（arm あたり 4）\n- 直接対戦（head_to_head）: True\n\n> **注意:** SMOKE RUN: the numbers are a wiring check, not a strength measurement.\n\n> **注意:** TEST FIXTURE CARDS: functional verification only; not an official card pool.\n\n## 指標\n\n| arm | 首位率 | 単独1位率 | 首位到達率 | 期待順位 | 得点差平均 |\n|---|---:|---:|---:|---:|---:|\n| candidate | 100.00 pp | 100.00 pp | 100.00 pp | 1.000 | 55.92 |\n| baseline | 25.00 pp | 25.00 pp | 25.00 pp | 2.500 | 0.00 |\n\n## 差（candidate − baseline、seedブロック単位）\n\n| 指標 | 点推定 | 95%CI | ブロックSD | 必要ブロック数（5pp/80%） |\n|---|---:|---|---:|---:|\n| 首位率 | 0.750 | [0.750, 0.750] | - | - |\n| 期待順位（負 = 候補が良い） | -1.500 | [-1.500, -1.500] | - | - |\n| 得点差（正 = 候補が良い） | 55.917 | [55.917, 55.917] | - | - |\n\n首位率のCIは分布の95%区間であり、+5pp目標の達成判定ではない。候補が採用かどうかは事前登録した辞書式判定（章3）で行う。\n\n## 席別首位率（0〜1）\n\n| arm | 席0 | 席1 | 席2 | 席3 | spread |\n|---|---:|---:|---:|---:|---:|\n| candidate | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 |\n| baseline | 0.000 | 0.000 | 1.000 | 0.000 | 1.000 |\n\n## ガード（記録）\n\n- 飽和（首位率 ≥ 95%）: fail（最大 100.0%）\n- 鏡像armの首位率: 0.250（対称なら 0.250、絶対偏差 0.000） — descriptive\n- 直接対戦として解釈可: True\n- 10秒観測: not_applicable\n- 公式最終モード: fail\n- 未解決ガード: saturation, official_final_mode, smoke_mode\n\n## 判定（辞書式二層）\n\n- 事前登録: False\n- 第一層シグナル: `adopted_target_met`（首位率差 75.00 pp、95%CI [75.00, 75.00] pp）\n- 第二層（期待順位）: 参照可 False / descriptive_only（点推定 -1.500、95%CI [-1.500, -1.500]）\n- 最終: `undetermined` — the manifest has no pre-registered decision (design §3.3); the first-layer signal below is descriptive only\n\n## 得点差の分布（candidate / baseline）\n\n| arm | min | p10 | p50 | p90 | max |\n|---|---:|---:|---:|---:|---:|\n| candidate | 31.00 | 31.00 | 61.33 | 68.67 | 68.67 |\n| baseline | -16.33 | -16.33 | -3.00 | 21.00 | 21.00 |\n\n## 注意\n\n- This report computes design metrics; adoption requires a pre-registered lexicographic decision and passing guards.\n- 首位率の独立標本は試合ではなく seed ブロック。4席を独立試合として数えない。\n- 期待順位・得点差は補助指標であり、首位率の判定を覆さない（設計 §1.3・§3.3）。\n- 異なる condition_id の Run を合算しない（設計 §5.5）。\n"
+}
+
