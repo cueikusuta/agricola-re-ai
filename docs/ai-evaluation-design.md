@@ -35,7 +35,7 @@
 - **評価の物差し（辞書式）**: まず首位率で版を比べる。首位率の差が統計的に判別できない場合に限り、期待順位（小さいほど良い）を第二層として参照する。得点差・計算コストはロードマップ§3に従い補助指標として必ず記録するが、採用判定の根拠にはしない。「有意差がない」ことを「同等」の証明と混同しない（ロードマップ§3.2）。
 - **探索・学習の報酬**: `score_margin = 自分の最終得点 − 相手全員の最終得点の平均`（4人戦では相手3人の平均）。最終得点は公式準拠のタイブレーク・終了時カードボーナスを含む `standings_with_cards` 系の得点を使う。これはロードマップ§3.4の R-B であり、本タスクの前提P2により標準報酬として固定する。
 - **分離の原則**: 報酬は連続値で教師信号を得やすい一方、4人戦では「得点差は大きいが2位」の手を過大評価し得る（ロードマップ§3.4）。**学習目標＝最終目的ではない。** 報酬・探索・学習のあらゆる変更は、最終的に首位率（物差し第一層）で検証する。首位率を改善できない代理報酬の改善は採用根拠にしない。
-- 正本との整合注記: ロードマップ§3.4は報酬を「実験対象」とし R-A（首位クレジット）/ R-B（得点差）/ R-C（複合）の比較を求めている。本書は前提P2を新しい決定として R-B を標準に固定するが、R-A/R-C を対照として残すかどうかは §6 に未決定として残す。ロードマップの「首位率で最終検証する」原則は変更しない。
+- 本設計の既定は得点差のR-B。M13/M14ではロードマップ §3.4 に従い、同条件でR-A（首位クレジット）、R-B、R-C（複合）を比較する。実施時期はU3で扱う。
 
 ### 1.4 「自分の損になる妨害はしない」の設計上の扱い
 
@@ -195,7 +195,7 @@
 
 | 指標 | 定義 | 備考 |
 |---|---|---|
-| 最終得点 | `standings_with_cards` 系の得点（印刷得点＋終了時カードボーナス）。公式準拠の資源タイブレーク後に competition rank を付与 | rank = 1＋（より高得点、または同得点で資源が多いプレイヤー数）。同得点・同資源は同順位とし、次の順位は同順位者数だけ飛ばす |
+| 最終得点 | `standings_with_cards` 系の得点（印刷得点＋終了時カードボーナス）。建設資材（木材・レンガ・葦・石材）の合計による公式タイブレーク後に competition rank を付与 | rank = 1＋（より高得点、または同得点で建設資材が多いプレイヤー数）。同得点・同建設資材数は同順位とし、次の順位は同順位者数だけ飛ばす |
 | **首位率（首位クレジット）** | 各試合で `credit = 1/k`（焦点席が1位のとき。`k` = 同率1位者数）、それ以外0。armの全試合平均 | ロードマップ§3.1。**評価用の勝利クレジットであり、公式ルールの順位判定を変更しない** |
 | 期待順位 | competition rank（1〜4）の平均。小さいほど良い | 行には焦点席の rank を `expected_rank_observation` として記録 |
 | **得点差** | `score_margin = 焦点席の最終得点 − 相手3人の最終得点の平均` | 探索・学習の報酬（P2）と同一定義。平均と分布を記録 |
@@ -222,12 +222,12 @@
 |---|---|---|
 | **採用（目標達成）** | 点推定 ≥ +5pp かつ 差の95%CI下限 > 0 | 暫定採用。基準昇格は §2.5 の手続き |
 | **改善確認（目標未達）** | CI下限 > 0 だが点推定 < +5pp | 改善として記録。**+5pp目標の達成にはしない**（ロードマップ§3.2） |
-| **判定保留** | CIが0を跨ぐ | 必要ブロック数を再推定し、事前宣言した上限・回数で追加計測。最終判定時点で再判定 |
-| **不採用** | 点推定 ≤ 0（特にCI上限 < 0 なら明確な劣化） | 採用しない。理由と条件を記録 |
+| **判定保留** | 95%CIが0を含む | 必要ブロック数を再推定し、事前宣言した上限・回数で追加計測。最終判定時点で再判定 |
+| **不採用** | 95%CI上限 < 0 | 採用しない。理由と条件を記録 |
 
 **第二層: 期待順位（第一層が統計的に判別できない場合のみ）**
 
-- 首位率の差が判別できない（判定保留・未判定）ときに限り、期待順位差のブロック区間を参照する。期待順位が有意に小さい版を「期待順位で優位（首位率は未判定）」として**報告上の順位付け**に使う。
+- 首位率の差が判別できない（判定保留・未判定）ときに限り、期待順位差のブロック区間を参照する。U5確定までは期待順位を記述統計として添える。U5確定後は、期待順位が有意に小さい版を「期待順位で優位（首位率は未判定）」として**報告上の順位付け**に使う。
 - **第二層は採用判定の代替ではない。** 採用（目標達成）は常に第一層の基準を満たすことを要求する。ロードマップの「得点差だけで強いAIと断定しない」「首位率の悪化を下位指標で隠さない」原則を維持する。
 - 両層とも判別できない場合は「**未判定（同等の証明ではない）**」とする。得点差・計算コストはロードマップ§3の順位に従い補助情報として記録するが、採用根拠にしない。
 - 第二層の統計規約（CIが0を除外することを要求するか、同等性マージンを置くか）は未決定（§6）。確定するまで第二層の出力は記述的参照に留める。
@@ -253,7 +253,7 @@
 - 測定対象は**対戦中のCPUの1回の意思決定**（ワーカー配置・カード・資源・配置などの詳細決定を含む）。**ドラフトの1ピック（職業＋小進歩の同時選択）も独立した1意思決定**として同じ上限で評価する（ロードマップ§3.3）。なお章1実装はドラフトピックの期限を**強制せず観測のみ**であり、`draft_pick_budget_enforced=false`・`pick_over_budget_ms_count` に観測値を記録するに留まる（§5.3）。本項を満たす強制機構が実装されるまでは、ドラフトの10秒遵守は主張しない。
 - 予算は探索＋詳細決定を1つの時計で束縛し、詳細用の予約（`detail_reserve_ms`）を予算内に確保する。協調的 deadline の観測許容は既存規約どおり `max(予算の1%, 1ms)` とし、厳密な超過（overshoot）も記録する。
 - 検索開始前から必ず合法な初期候補を確保し、期限切れ時はその候補へフォールバックする。未確定の不正手・パニックを返さない。
-- **最終受け入れは観測した全焦点手が10秒以内**（`focus_observed_all_decisions_within_10s`）を要求する。平均・中央値・p95・p99・最大・タイムアウト率・フォールバック率を記録する。
+- 最終受け入れには、合法手へのフォールバックを含む期限管理と、対戦とドラフトの全焦点意思決定で10秒以内の実測を求める。対戦は `focus_observed_all_decisions_within_10s=true` で確認する。ドラフトは1ピックごとの期限強制を実装し、10秒以内の観測を別に確認する。平均、中央値、p95、p99、最大、タイムアウト率、フォールバック率を記録する。
 - 基準CPU・実行モード（Rust release）・`cpu_model`・rustc版・測定時刻を記録する。ハードウェア差で結果が変わるため、異なるCPU間の絶対時間比較はしない（§2.4）。
 - オフライン学習・大量バッチには10秒制約を適用しない。バッチ速度を10秒遵守の証拠にしない。
 
@@ -342,6 +342,8 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 
 実装（章1 #418）が書くのは **2段階** である。まず試合開始**前**に `run-manifest.pre.json`（`status: "running"`）を書き、全試合終了後に `run-manifest.json`（`status: "finished"`）を書く。最終マニフェストは `preregistration_file`（`run-manifest.pre.json`）と `preregistration_sha256`（pre.json の SHA-256）で事前登録を束縛する。`scripts/eval_report.py` は `preregistration_sha256` と実ファイルの一致を検証し、不一致なら拒否（fail closed）する。マニフェストの冪等性のため、出力先に `run-manifest.json` / `run-manifest.pre.json` / `shard-0/matches.jsonl` が既に存在する場合は実行自体を拒否する。
 
+以下は型とキーの例。方策や計測値は実行時に決まる。
+
 ```json
 {
   "schema_version": 2,
@@ -418,12 +420,12 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 }
 ```
 
-- 現行の行スキーマ2では、機能検証の `smoke` と未登録計測の `unregistered` を使う。どちらも `strength_claim_allowed=false`。正式計測の `full` は将来の拡張とする。§3.3 の承認と事前登録、seed・G0 との照合、§4.1 の前提条件の検証を機械的に強制できるまで昇格経路を設けない。
+- 現行の行スキーマ2では、機能検証の `smoke` と未登録計測の `unregistered` を使う。どちらも `strength_claim_allowed=false`。正式計測の `full` は将来の拡張とする。§3.3 の承認と事前登録、seed・G0 との照合、§3.5 と §4.1 の条件の検証を機械的に強制できるまで昇格経路を設けない。
 - `engine_version` は crate version（`CARGO_PKG_VERSION`）、`engine_sha` は code identity（`code_sha` と同値）、`package_version` も crate version。`code_sha` は `--code-sha` 引数 / `EVAL_CODE_SHA` / `GITHUB_SHA` の順に解決され、非 `smoke` 実行では40/64桁hexが必須。取得できない場合は `provenance_incomplete=true` が記録され、非 smoke 実行では拒否される（`engine_version` と `engine_sha` は**同名別義ではなく用途が違う**: 前者は crate の semver、後者はコードの同一性）。
 - `preregistration` は**実行前**に確定して記録する（§5.2 の pre.json 二段書き）。結果を見てから判定規則・追加上限・seed範囲を書き換えない。`preregistration` にも `comparison_kind` / `changed_factors` を記録し、`comparison_design`（manifest 本体）と同じ値を取る。smoke/exploratory 実行では `registered=false`・`max_blocks=null` が正直な記録であり、強さの主張に使わない。
 - `pool_gate_snapshot` に配布可能枚数と計測時のコード SHA を記録する。G1（40+40）未達、U1未決、またはフィクスチャ使用時は、ハーネスが `official_final_mode=false` と理由を記録する。集計は機能検証用の指標を出力し、正式な強さの主張と採用判定は保留する。
-- 相手席の方策が焦点席と異なる既定設定で動く場合（§2.5）、そのことを `arms` に明記する。実装は `arms.opponent` に `stopping_rule` / `simulation_count` / `time_budgeted` / `note` として記録し、`comparison_design.opponent_is_baseline` で直接対戦（鏡像）か共通相手ベンチマークかを表す。`arms.candidate` / `arms.baseline` の `puct_config_id` が異なる場合（PUCT構成差）も `comparison_kind=puct_config` として記録される。
-- `condition_id` は `condition_parts`（文字列→文字列の map。M8-3 の旧方式の識別子には、その版の定義を適用する。
+- 相手席の方策が焦点席と異なる既定設定で動く場合（§2.5）、そのことを `arms` に明記する。実装は `arms.opponent` に `stopping_rule` / `simulation_count` / `time_budgeted` / `note` として記録し、`comparison_design.opponent_is_baseline` で直接対戦（鏡像）か共通相手ベンチマークかを表す。`arms.candidate` / `arms.baseline` の `puct_config_id` が異なる場合（PUCT構成差）も `changed_factors` に `puct_config` として記録する。
+- `condition_id` は、キー昇順の文字列マップ `condition_parts` をUTF-8のJSONオブジェクトに直列化したバイト列の SHA-256。値はすべて文字列。`src/eval_harness.rs::condition_id` が計算する。M8-3の旧方式には、旧方式の識別子の定義を適用する。
 
 ### 5.3 試合行（`paired_eval` schema v1 ＋ 最終モード拡張＝行スキーマ2）
 
@@ -468,7 +470,7 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位クレジット・差・95%CI・席別内訳・参考値3種・`comparison_design`・`saturation`・必要ブロック数・速度・config ID・10秒観測フラグ）。行スキーマ2のレポートは `scripts/eval_report.py`（#419/#420、REPORT_SCHEMA_VERSION=1）であり、そこへの反映を実装に合わせて次とする:
 
 - **判定区分**（§3.3）: `decision.layer1_signal`（`adopted_target_met` / `improvement_below_target` / `hold` / `rejected`。※旧提案名 `layer1_category`・値 `adopted` は実装に存在しない）、`decision.layer2_rank_reference`（`{reference_allowed, status, point, ci95, direction}`。期待順位差と区間・参照可否。層2は記述的参照のみで採用判定に使わない＝U5）、`decision.final`（`undetermined` を含む。事前登録がなければ、またはガード不合格なら `undetermined`）、`decision.guards_passed` / `decision.unresolved_guards` / `decision.preregistered`。
-- **比較種別**: `comparison_design` に `comparison_kind`（`game_policy` / `puct_config` / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される（章1実装では両者に同一の値が書かれるが、両者の一致を機械検証する強制はない → 残件 Issue 参照）。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
+- **比較種別**: `comparison_design` に `comparison_kind`（`game_policy`（PUCT構成差のみの場合を含む） / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される（章1実装では両者に同一の値が書かれるが、両者の一致を機械検証する強制はない → 実装確認先は [#554](https://github.com/cueikusuta/agricola-re-ai/issues/554)）。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
 - 期待順位差・得点差差のブロック区間（§3.2）。得点差は平均に加えて分布（分位・ヒストグラム。実装は5点刻みのヒストグラム）を記録する。
 - ピック時間分位とフォールバック率のドラフト別集計、手札代理指標、L1↔L2相関は将来のL1評価で扱う。現行レポートはL2の対戦成績を報告し、ピックの観測値は試合行に保持する。
 - ガード結果一覧（§3.4）と、ガード不合格時の「判定不能」明示（実装は `smoke_mode` / `unregistered_mode` ガードを含む）。
@@ -476,9 +478,9 @@ schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位�
 ### 5.5 版どうしの比較可能性の規則
 
 1. **直接比較は `condition_id` 一致が前提**。モード・デッキ版・ドラフト方式・予算モード・予算値・相手構成のいずれかが違えば別条件であり、合算しない。
-2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する（schema v1 用 `paired_eval_stats.py` に存在する検証。行スキーマ2の `eval_report.py` は manifest 側の PUCT スカラーと行を突合しない → 残件 Issue 参照）。
+2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する（schema v1 用 `paired_eval_stats.py` に存在する検証。行スキーマ2の `eval_report.py` は manifest 側の PUCT スカラーと行を突合しない → 実装確認先は [#554](https://github.com/cueikusuta/agricola-re-ai/issues/554)）。
 3. **未知の `schema_version` は拒否**する。旧形式行（config IDなし等）は履歴として受理するが、新形式と暗黙に混在させない。
-4. 異なるRun間の比較は、同一 `condition_id`・同一bootstrap規約の場合のみ「比較可能」と表示する。条件をまたぐ主張は**橋渡し実験**（同一seed群で両条件を実行）を別途登録して行う。
+4. 異なるRun間の比較は、同一 `condition_id`・同一のseedブロック集合・同一bootstrap規約の場合のみ「比較可能」と表示する。条件をまたぐ主張は**橋渡し実験**（同一seed群で両条件を実行）を別途登録して行う。
 5. **過去データを書き換えない**。基準が昇格しても旧Runは旧基準の記録として残し、各Runのマニフェストが「どの版を基準にしたか」を保持する（§2.5）。
 6. 数値は実ファイルから再計算する。試合数・hashを手入力した証拠は受理しない（`g0_evidence.py` の規約。G0 evidence v2）。
 
@@ -507,7 +509,7 @@ schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位�
 |---|---|---|---|
 | U1 | 10-7同時ドラフトの残る慣行（同時ピックの順序・時間切れ方針・人数別例外） | #155 の open rule decision。公式付録にパス式10-7の具体手順がなく、推測固定は AGENTS.md 3 違反。ドラフト評価条件（§4）が変わる | #155 のユーザー裁定。確定まで最終モード正式評価は保留 |
 | U2 | 自損妨害禁止（P3）の強制機構 | 得点差報酬は `h > 3c` 型の自損妨害を正当化し得る（§1.4）。候補フィルタ・報酬ペナルティ・辞書式報酬のいずれも反実事実の近似が必要で、実験なしに選べない。操作的な検出定義も未確立 | 専用Issueで小規模実験。現行プールは他人影響カードを隔離しており（M10-ADVANCED）、プール拡張前に決定 |
-| U3 | 得点差報酬（R-B）標準化後も R-A/R-C を対照として残すか | ロードマップ§3.4は報酬3種の比較を求めるが、前提P2は R-B を標準に固定する。比較の範囲・コストの折り合いが未決 | M13/M14 の報酬実験登録時。最終検証が首位率である原則は維持 |
+| U3 | R-A・R-B・R-C の比較時期 | ロードマップ §3.4 はM13/M14で同条件の三案比較を求める。本設計の既定はR-B | M13/M14の実験計画を登録するとき |
 | U4 | 最終モード一次比較の標準時間予算値 | 10秒は人間対戦の上限。4人戦は1試合の決断数が多く（概算80超）、10秒予算の1,000試合/armは実行時間が大きい。短い開発予算は別条件になり混同できない | パイロット実測（所要時間・区間幅）の後、マニフェストに固定 |
 | U5 | 第二層（期待順位）の統計規約 | ロードマップは首位率の判定基準しか定義していない。CIが0を除外することを要求するか、同等性マージンを置くかで「優位」の主張が変わる | 第二層を判定に使う前に事前登録。それまで第二層出力は記述的参照（§3.3） |
 | U6 | 最終モード評価のseed範囲 | 使用済み・予約済み範囲（§2.3）と重複できず、プール版が変われば同一seedでも初期状態が変わる。登録時に実測照合が必要 | 最初の実験登録時にレジストリ照合のうえ割当 |
