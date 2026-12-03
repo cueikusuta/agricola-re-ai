@@ -18,6 +18,7 @@ class CombineShardsTest(unittest.TestCase):
         self.base = Path(self.temp.name)
         self.manifest, self.rows = make_run(blocks=2)
         self.manifest["code_sha"] = "a" * 40
+        self.manifest["condition_parts"] = {"ruleset": "test-rules"}
         self.manifest["comparison_design"] = {"comparison_kind": "game_policy", "changed_factors": ["game_policy"]}
         self.manifest["preregistration"].update(comparison_kind="game_policy", changed_factors=["game_policy"])
 
@@ -28,7 +29,7 @@ class CombineShardsTest(unittest.TestCase):
         manifest["seeds"].update(first_block=first, blocks=count)
         if manifest_change:
             manifest_change(manifest)
-        pre = {key: manifest[key] for key in ("arms", "compute_budget", "comparison_design", "preregistration", "code_sha", "condition_id", "seeds", "players", "cards", "card_set_count", "card_set_hash", "draft")}
+        pre = {key: manifest[key] for key in ("arms", "compute_budget", "comparison_design", "preregistration", "code_sha", "condition_id", "condition_parts", "seeds", "players", "cards", "card_set_count", "card_set_hash", "draft")}
         pre_bytes = json.dumps(pre).encode()
         (root / "run-manifest.pre.json").write_bytes(pre_bytes)
         manifest["preregistration_sha256"] = hashlib.sha256(pre_bytes).hexdigest()
@@ -58,7 +59,8 @@ class CombineShardsTest(unittest.TestCase):
             combine([a, b], 0, 2)
 
     def test_preregistration_seed_or_code_tampering_is_rejected(self):
-        for key, value in (("code_sha", "f" * 40), ("seeds", {"seed_start": 99999999})):
+        for key, value in (("code_sha", "f" * 40), ("seeds", {"seed_start": 99999999}),
+                           ("condition_parts", {"ruleset": "other"})):
             with self.subTest(key=key):
                 root = self.shard(key, 0, 1)
                 pre_path = root / "run-manifest.pre.json"
