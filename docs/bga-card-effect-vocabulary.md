@@ -353,7 +353,7 @@
 - `after_renovation` / `after_improvement`: `conditions` の `any_player` / `other_player_only` との併用を正式許可（根拠: `C149` 資材再生業者、`C153` 原型製作者、`D077` 再生レンガ、`D163` 旅する壁職人、`E154` 辺境伯、`E156` 粘土坑所有者）。
 - `frequency`: `once_per_work_phase`（1労働フェイズにつき1回まで。根拠: `B124` 整地人、`D093` 羊調査員）および `once_per_harvest`（1収穫につき1回まで。根拠: `C124` 石材輸入業者、`D133` ビール露店経営者、`D155` 黒檀細工職人、`E109` 編みひも作り、`E153` 石の彫刻家）を追加。
 
-- **この語彙で確定可能になるカード（単独13件）**: `B124` 整地人 / `D073` 補給ボート / `D090` 鋤鍛冶 / `D104` 耕作者 / `D123` 改築準備 / `D129` 材木の名手 / `D133` ビール露店経営者 / `D141` 種屋 / `D152` パトロン / `D155` 黒檀細工職人 / `E067` 穀物袋 / `E105` 開拓者（V03併用）/ `E164` 山の耕作者（BGA確定後）。複合関与を含む全133件は集計文書を参照。
+- **この語彙のみで確定可能になるカード（単独13件）**: `B027` 工具箱 / `B124` 整地人 / `C110` 自家醸造師 / `C153` 原型製作者 / `C155` 食料供給人 / `D089` 厩番 / `D104` 耕作者 / `D123` 改築準備 / `D129` 材木の名手 / `D133` ビール露店経営者 / `D155` 黒檀細工職人 / `D160` 助産師 / `D163` 旅する壁職人。複合関与を含む全133件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -394,7 +394,7 @@
 | `person_on_accumulation_space`（PublicState公開） | 累積スペースに配置中の自分の人物数（エンジン公開必須） | `B004` 薪の山 |
 | `space_use_count_this_game` | 指定アクションスペースのゲーム内使用回数 | `C104` コレクター |
 
-- **この語彙で確定可能になるカード（単独14件）**: `B004` 薪の山 / `B052` 成育農場 / `B140` 農場労働者 / `C020` もぐら鋤 / `C100` 使用人頭 / `C111` 小動物飼育員 / `C157` 資源分析者 / `C161` 芋掘り / `D145` 屋根点検者 / `E061` 揚げ床 / `E065` お布施袋 / `E111` 世捨て人 / `E157` 使用権利人 / `E163` 女パトロン。
+- **この語彙のみで確定可能になるカード（単独14件）**: `B052` 成育農場 / `B140` 農場労働者 / `C020` もぐら鋤 / `C100` 使用人頭 / `C111` 小動物飼育員 / `C137` 炭焼き / `C157` 資源分析者 / `C161` 芋掘り / `D145` 屋根点検者 / `E061` 揚げ床 / `E065` お布施袋 / `E157` 使用権利人 / `E163` 女パトロン / `E165` 熟練猟師。複合関与を含む全123件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -420,7 +420,7 @@
 | `add_good_to_accumulation` (`operation: other`) | `space`, `good`, `amount`, `source` (`supply`/`owner`)。累積スペースへ品物を追加 | `B028` 林学教育（森林へ木材2戻す）、`C093` 内地管理者（対の累積スペースへ石1）、`C156` 装蹄師（牛市場へ牛1追加）、`D101` 菓子職人（穀物活用へ食料配置） |
 | `move_good_between_accumulations` (`operation: other`) | `from_space`, `to_space`, `good`, `amount`。累積スペース間で品物を移動 | `E166` 肉焼き名人「使用した累積スペースから他方へ食料移動」 |
 
-- **この語彙で確定可能になるカード（単独5件）**: `B139` 森林科学者 / `C145` 森林評論家 / `C154` 双子の研究者 / `C156` 装蹄師 / `C159` 漁師の友人（`E105` 開拓者・`E158` 石材保管人等もV01/V02併用で確定）。
+- **この語彙のみで確定可能になるカード（単独5件）**: `C154` 双子の研究者 / `C156` 装蹄師 / `C159` 漁師の友人 / `D101` 菓子職人 / `D105` 彫刻家。複合関与を含む全58件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -435,7 +435,7 @@
 | `allow_major_via_minor` 拡張 (`operation: other`) | `cost_override`（建設コスト上書き）および `supply_region`（`"lower_row"` 等）を追加 | `D131` 職人技術奨励者（下段大進歩）、`E109` 編みひも作り（葦1+石1で建設） |
 | `buy_good_or_animal` (`operation: other`) | `options: [{good, cost}]`, `max_total`, `requires_capacity`（家畜は収容必須） | `C167` 家畜買い取り人（食料1/2/2で羊/猪/牛1購入）、`D161` キャベツ買い |
 
-- **この語彙で確定可能になるカード（単独9件）**: `C062` 調理場の拡張 / `D088` 石臼職人 / `D095` 現場監督 / `D096` 家具調達人 / `D113` 食料商人 / `D121` 左官 / `D125` 森林交易人 / `D131` 職人技術奨励者 / `E106` 急ぎの売り手。
+- **この語彙のみで確定可能になるカード（単独9件）**: `C062` 調理場の拡張 / `D088` 石臼職人 / `D095` 現場監督 / `D096` 家具調達人 / `D113` 食料商人 / `D121` 左官 / `D125` 森林交易人 / `D131` 職人技術奨励者 / `E106` 急ぎの売り手。複合関与を含む全38件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -452,7 +452,7 @@
 | `skip_phase` (`operation: other`) | `scope` (`entire_next_harvest` / `field_and_breeding_this_harvest`), `waive_feeding` (bool) | `C108` 居候（次の収穫スキップ・給餌不要）、`E058` 昼どきのビール（畑・繁殖フェイズスキップ） |
 | `forbid_action` (`operation: other`) | `action` (`play_occupation` / `family_growth` / `discard_goods`), `goods`, `until_round`, `escape_condition` | `D050` 対外援助（R12〜14制限）、`E101` はみだし者（職業禁止）、`E124` 市長候補者（木・石廃棄禁止）、`E155` 空想家（家族増員禁止＋解除条件） |
 
-- **この語彙で確定可能になるカード（単独6件）**: `A092` 養父母 / `A094` 怠惰な種まき / `B024` 投げ縄 / `C108` 居候 / `C140` 包装の達人 / `E115` 種の下僕（`C168` 動物捕り等もV02併用で確定）。
+- **この語彙のみで確定可能になるカード（単独6件）**: `A092` 養父母 / `A094` 怠惰な種まき / `B024` 投げ縄 / `C140` 包装の達人 / `C168` 動物捕り / `E115` 種の下僕。複合関与を含む全39件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -468,7 +468,7 @@
 | `negate_unused_space_penalty` (`operation: other`) | `cost_per_space`（食料1等）, `max_spaces`（`"any"`）。未使用農場マスの-1点減点を免除（正の得点にはせず村長条件に寄与） | `D132` 隠れ農夫 |
 | `override_family_scoring` (`operation: other`) | `points_per_person`（通常の1人3点を上書き） | `E159` 老いた守銭奴 |
 
-- **この語彙で確定可能になるカード（単独4件）**: `B035` 装蹄刀 / `B136` 執事 / `D031` 貯蔵部屋 / `D100` 君主 / `D132` 隠れ農夫（単独条件確認済み）。
+- **この語彙のみで確定可能になるカード（単独4件）**: `B035` 装蹄刀 / `D031` 貯蔵部屋 / `D100` 君主 / `D132` 隠れ農夫。複合関与を含む全34件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -480,7 +480,7 @@
 | `take_from_card_storage` (`operation: other`) | `good`, `amount`（整数 / `"up_to": n` / `"all"` / `"top"`）, `destination` (`owner` / `supply`), `trigger_when_reaches`（到達時自動発火） | `C075` 薪（4木まで移動）、`C146` 工房の助手（ペア回収）、`C148` 泥だらけの入居者（レンガ4到達で即時交換）、`D126` 畑の耕作者（7品スタック順消費）、`E123` 資材ためこみ屋（最上段使用） |
 | `card_animal_capacity` (`modify_capacity` 拡張) | `scope: "card"`, `capacity_expr`（式可、例 `pasture_count` や `occupations_without_animal_capacity`）, `same_type_only` (bool), `is_pasture: false`（繁殖不可明示）, `unused_capacity_count` カウント源 | `B011` 畝（牧場数容量・空き容量1につき食料1）、`B012` 家畜収容所（同種3頭・牧場ではない）、`D086` 羊仲介者（動的羊容量） |
 
-- **この語彙で確定可能になるカード（単独5件）**: `B011` 畝 / `B012` 家畜収容所 / `B055` 整備保証 / `D020` 折り返し鋤 / `D126` 畑の耕作者 / `E110` 歯医者。
+- **この語彙のみで確定可能になるカード（単独5件）**: `B012` 家畜収容所 / `B055` 整備保証 / `D020` 折り返し鋤 / `D158` マメな会計士 / `E110` 歯医者。複合関与を含む全34件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -495,7 +495,7 @@
 | 非資源コスト（返却・支払い） | `{ "kind": "return_improvement", "options": ["fireplace","cooking_hearth"] }` / `{ "kind": "return_stable", "amount": 1 }` / `{ "kind": "spend_fence", "amount": 1 }` / `{ "kind": "return_or_cook_animal", "animal": "wild_boar", "amount": 1 }` | `A060` 東洋かまど（かまど/調理場返却）、`C054` 露店（厩1返却・柵1支払）、`C060` 陶工の小窯（レンガ窯/石窯返却）、`D082` 狩りの記念品（猪1返却/調理）、`D102` 厩の見本作り（厩1返却） |
 | 支払った選択肢の参照 | `paid_cost_option_index`（カウント源・条件）。どのORコストを払ったかで後続効果のラウンド数等を分岐 | `B065` 小麦貯蔵庫（木2→2R / レンガ2→3R / 石2→4R） |
 
-- **この語彙で確定可能になるカード（単独14件）**: `A004` 幅木 / `A009` 子供の動物市場 / `A020` 畝立て鋤 / `A064` 大麦製粉機 / `B036` ガラスビン / `C040` ズタ袋 / `C044` 鶏小屋 / `D083` 残飯 / `E002` 改築資材 / `E021` 羊皮の絨毯 / `E030` 子供のおもちゃ / `E047` 樹液採取器 / `E048` 町役場（＋B044/B046等も予約配置確認済みなら即確定）。
+- **この語彙のみで確定可能になるカード（単独14件）**: `A004` 幅木 / `A009` 子供の動物市場 / `A020` 畝立て鋤 / `A064` 大麦製粉機 / `B036` ガラスビン / `C040` ズタ袋 / `C044` 鶏小屋 / `C165` 獲物捕り / `D083` 残飯 / `E002` 改築資材 / `E021` 羊皮の絨毯 / `E030` 子供のおもちゃ / `E047` 樹液採取器 / `E048` 町役場。複合関与を含む全27件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -509,7 +509,7 @@
 | `marker_kind` 拡張 | 既存品物に加え `stone_room_conditional`（R12開始時に石の家なら無料建設・そうでなければ破棄）、`field_tile`（無料耕作マーカー）、`person_from_supply`（指定ラウンドのみ使用可能な人物） | `B014` 鷹の塔、`D022` 労働許可証、`D091` 鋤手 |
 | `reveal_round_space_early` (`operation: other`) | `round: 14`。ラウンド14のアクションスペースカードを早期公開する | `B023` 最終章 |
 
-- **この語彙で確定可能になるカード（単独2件）**: `A089` 厩設計士 / `C078` ヒキガエル / `C166` 牛使い / `D091` 鋤手 / `D111` 内装業者 / `E120` くず回収者（複合条件解消含む）。
+- **この語彙のみで確定可能になるカード（単独2件）**: `C078` ヒキガエル / `C166` 牛使い。複合関与を含む全25件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -520,7 +520,7 @@
 | `anytime` (`trigger`) | 手番内の任意の合法時点（労働フェイズのアクション前後・収穫中の給餌判断時等）で人物を置かずに発動できるフリーアクション。**エンジン契約**: (1) 受付窓（`allowed_windows`: `own_turn`, `feeding_phase`, `any_round_boundary`）、(2) 連続実行と状態ハッシュの決定論的記録、(3) 取消禁止境界（非公開情報公開後は不可）、(4) `frequency`（`unlimited` / `once_per_round` / `once_per_game`）を必須とする | `A071` 掘り返しシャベル、`B032` 煮沸釜、`C018` 回転鋤、`C057` 生野菜、`C069` 区画整理、`C087` 左官屋、`C094` 厩掃除人、`C101` 屋台の所有者、`C115` 種まき人、`C139` 籠造りの妻、`D013` こて、`D106` ウイスキー蒸留者、`D114` 種商人、`D122` 粘土運搬人、`D124` 密使、`D162` レンガ焼き、`E022` ゲストルーム、`E134` 総合農家 |
 | `round_purchase_window` (`trigger` / `allowed_windows`) | `once_per_round` で各ラウンドの任意のタイミングに実行できる購入・交換窓 | `C009` 自動水受け皿、`C143` 石買い付け人、`C101` 屋台の所有者、`E022` ゲストルーム |
 
-- **この語彙で確定可能になるカード（単独1件・BGA解釈含むと多数）**: `A071` 掘り返しシャベル / `C018` 回転鋤 / `C057` 生野菜 / `C069` 区画整理 / `C139` 籠造りの妻 / `D106` ウイスキー蒸留者 / `D114` 種商人 / `E022` ゲストルーム。
+- **この語彙のみで確定可能になるカード（単独1件）**: `A071` 掘り返しシャベル。複合関与を含む全22件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -534,7 +534,7 @@
 | `breed_animal` 正式仕様 (`operation: other`) | `animal_types`（`["any"]` 等）, `exact_types_count` (1), `counts_as_breeding_phase: false`（繁殖フェイズ外） | `C084` ライ麦飼料、`D167` 純血種の育成者 |
 | その他農場操作 (`operation: other`) | `swap_major_improvement`（家具製作所⇔製陶所⇔カゴ製作所）、`grant_residence_slot`（部屋不要の居住枠付与）、`gain_begging_marker`（物乞いカード直接取得）、`modify_feeding_requirement`（食料要求変更）、`fence_pasture_using_only_just_gained_wood` | `B015` 工作台、`C104` コレクター、`D027` 再教育、`D085` 読書家、`E159` 老いた守銭奴 |
 
-- **この語彙で確定可能になるカード（単独4件）**: `C084` ライ麦飼料 / `C117` 補助作業員 / `D001` ジグザグ鍬 / `D148` 屋内飼育の専門家。
+- **この語彙のみで確定可能になるカード（単独4件）**: `C084` ライ麦飼料 / `C117` 補助作業員 / `D148` 屋内飼育の専門家 / `D167` 純血種の育成者。複合関与を含む全21件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -547,7 +547,7 @@
 | `transfer_resource` (`operation: other`) | `from` (`owner` / `acting_player`), `to` (`acting_player` / `owner`), `good`, `amount` | `D128` 建設の獅子（改築/建設した他者へ食料1支払い）、`C162` 森林所有者 |
 | `decision_owner: affected_player` 解決規則 | `resolution_order: "turn_order_from_active"` を規定し、影響を受ける各プレイヤーが独立に選択する契約を確定 | `E167` 酪農家、`D159` 葦売り（他者による2食料ブロック選択） |
 
-- **この語彙で確定可能になるカード（他カテゴリ併用で10件）**: `B042` 森の宿屋 / `B138` 森の守護者 / `C051` 漁網 / `C162` 森林所有者 / `D128` 建設の獅子 / `D139` 議長 / `D159` 葦売り / `E081` 錬金術師の研究室 / `E160` 海藻集め / `E167` 酪農家。
+- **この語彙が関与するカード（単独0件・他語彙併用で全10件）**: `B042` 森の宿屋 / `B138` 森の守護者 / `C051` 漁網 / `C162` 森林所有者 / `D128` 建設の獅子 / `D139` 議長 / `D159` 葦売り / `E081` 錬金術師の研究室 / `E160` 海藻集め / `E167` 酪農家。
 
 ---
 
@@ -558,7 +558,7 @@
 | `grant_card_action_space` (`operation: other`) | `space_id`, `visibility` (`public` / `owner_only`), `non_owner_tax`（V12 `tax_space_use` 参照）, `round_variants`（ラウンド帯ごとの効果分岐）, `compound_actions`（複合アクション、通常スペースコンボ非発火フラグ `triggers_base_space_combos: false`） | `B042` 森の宿屋（公開）、`C104` コレクター（個人専用）、`C162` 森林所有者（公開）、`D023` 開拓者の魂（個人専用・R3-5/R6-8分岐）、`D051` アーチ道（公開/永続）、`D127` 稼ぎ頭（個人専用・複合3アクション）、`E081` 錬金術師の研究室（公開）、`E161` パン職人の長老（個人専用） |
 | `grant_personal_accumulation_space` (`operation: other`) | `space_id`, `visibility: "owner_only"`, `replenish_trigger`（例 `stone_accumulation_space_revealed`）, `good`, `amount` | `D116` 樹木検査人（個人累積スペース） |
 
-- **この語彙で確定可能になるカード（単独1件・複合含む9件）**: `E161` パン職人の長老（単独）/ `B042`, `C104`, `C162`, `D023`, `D051`, `D116`, `D127`, `E081`。
+- **この語彙のみで確定可能になるカード（単独1件）**: `E161` パン職人の長老。複合関与を含む全9件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -569,4 +569,4 @@
 | `card_as_field` (`operation: other`、`count_as_field` の上位互換) | `counts_as_fields`（得点・畑数カウント上の枚数、既定1）, `plants_as_fields`（播種時の畑数換算、既定1、石の庭は3）, `allowed_crops`（`["grain","vegetable"]` / `["vegetable"]` / `["wood"]` / `["stone"]`）, `sow_harvest_like`（`"grain"` / `"vegetable"`）, `is_farmyard_tile: false` | `C070` レタス畑（野菜専用）、`D025` 魔女の踊り場（畑＋職業＋無効果大進歩かまど）、`D075` 樹木畑（木を小麦同様に播種・畑2扱い）、`E068` サクランボ果樹園（木を小麦同様に播種）、`E069` スイカ畑（野菜専用）、`E070` 輪作畑（通常畑）、`E072` アーティチョーク畑（通常畑）、`E080` 石の庭（石を野菜同様に播種・畑1扱い/播種3扱い） |
 | `on_card_field_harvest` / `on_card_field_last_good_removed` (`trigger`) | 当該カード畑から品物を収穫したとき（`on_card_field_harvest`）、または収穫に限らず最後の品物を取り除いたとき（`on_card_field_last_good_removed`） | `C070` レタス畑（収穫野菜→4食料）、`E068` サクランボ果樹園（最後の木収穫→野菜1）、`E069` スイカ畑（最後の野菜収穫→畑1耕作）、`E070` 輪作畑（最後の小麦/野菜除去→自動再種まき）、`E072` アーティチョーク畑（1品以上収穫→食料1） |
 
-- **この語彙で確定可能になるカード（単独3件・複合含む8件）**: `C070` レタス畑 / `D075` 樹木畑 / `E072` アーティチョーク畑 / `E080` 石の庭（単独・複合含む全8件: `C070`, `D025`, `D075`, `E068`, `E069`, `E070`, `E072`, `E080`）。
+- **この語彙のみで確定可能になるカード（単独3件）**: `C070` レタス畑 / `D075` 樹木畑 / `E080` 石の庭。複合関与を含む全8件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
