@@ -40,6 +40,7 @@ pub enum TriggerPhase {
 // Mapping from CardEffect variant to its TriggerPhase.
 fn effect_phase(effect: &CardEffect) -> TriggerPhase {
     match effect {
+        CardEffect::HomeGain { .. } => TriggerPhase::After,
         #[cfg(test)]
         // The probe models an effect whose resolution needs a player choice,
         // which is exactly the Interrupt phase (2016 Lookout p.8: the active
@@ -709,6 +710,9 @@ fn resolve_phase_scan(
                 }
                 CardEffect::Prerequisite { rule } => {
                     handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
+                }
+                CardEffect::HomeGain { good, amount, .. } => {
+                    handle_on_play_gain(ctx, player, good, *amount)?
                 }
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
@@ -1848,6 +1852,11 @@ fn effect_condition_holds(
         // resolution window (start_round rejects a carried pending), which
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
+        CardEffect::HomeGain {
+            stage,
+            round: required_round,
+            ..
+        } => trigger.site == (*stage).into() && required_round.is_none_or(|r| r == round),
         CardEffect::OnPlayGain { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
@@ -2137,6 +2146,9 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::Prerequisite { rule } => {
                 handle_prerequisite(ctx, player, &trigger.card_id, rule, trigger_data)?
+            }
+            CardEffect::HomeGain { good, amount, .. } => {
+                handle_on_play_gain(ctx, player, good, *amount)?
             }
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
@@ -5700,6 +5712,41 @@ pub fn dispatch_work_phase_end(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_timed_phase(
+        card_set,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        EventKind::WorkPhaseEnd,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_timed_phase(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    site: EventKind,
+    start_player: usize,
+) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let trigger = PhaseTriggerData {
         space: None,
@@ -5707,8 +5754,8 @@ pub fn dispatch_work_phase_end(
         baked: false,
         previous_player: None,
         used_spaces: used_spaces.clone(),
-        site: EventKind::WorkPhaseEnd,
-        event_kind: EventKind::WorkPhaseEnd,
+        site,
+        event_kind: site,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
@@ -5717,7 +5764,8 @@ pub fn dispatch_work_phase_end(
     // `all_players` snapshot below), so an indexed loop is the only shape the
     // borrow checker accepts here.
     #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
+    for offset in 0..players.len() {
+        let player = (start_player + offset) % players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: &mut players[player],
@@ -5728,7 +5776,7 @@ pub fn dispatch_work_phase_end(
             used_spaces,
             accumulations: None,
             well_food_schedule: None,
-            start_player: player,
+            start_player,
             animal_accumulations: None,
             event_budget,
             card_uses,

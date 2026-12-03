@@ -1388,6 +1388,44 @@ impl Game {
         Ok(())
     }
 
+    fn dispatch_home_stage(&mut self, stage: crate::cards::HomeStage) -> Result<()> {
+        crate::card_events::dispatch_timed_phase(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            stage.into(),
+            self.public.start_player,
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn prepare_home_phase(&mut self) -> Result<()> {
+        for player in &mut self.public.players {
+            player.supply.track_work_materials = false;
+        }
+        if self.card_set.enabled() {
+            self.dispatch_work_phase_end()?;
+            for stage in [
+                crate::cards::HomeStage::Start,
+                crate::cards::HomeStage::Return,
+                crate::cards::HomeStage::AfterReturn,
+                crate::cards::HomeStage::AfterHome,
+            ] {
+                self.dispatch_home_stage(stage)?;
+            }
+        }
+        Ok(())
+    }
+
     /// One-shot transactional apply that CANNOT represent a card-effect
     /// interrupt.
     ///
@@ -1778,6 +1816,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.prepare_home_phase()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -1795,6 +1834,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.prepare_home_phase()?;
             preview.harvest_fields()?;
             preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = forced_breeding {
@@ -2040,6 +2080,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.update_placement_newborns(id, action.space, self.public.players[id].newborns);
+        next.prepare_home_phase()?;
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;
@@ -2665,22 +2706,19 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
-        // End the work accounting before work-end and home-phase effects.
-        for player in &mut self.public.players {
-            player.supply.track_work_materials = false;
-        }
         // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
         // player placed their quota — and the printed trigger resolves
         // BEFORE the harvest starts. `public.used` still holds this round's
         // occupied spaces for B160's all-spaces-occupied condition.
-        if self.card_set.enabled() {
-            self.dispatch_work_phase_end()?;
-        }
+        self.prepare_home_phase()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        if self.card_set.enabled() {
+            self.dispatch_home_stage(crate::cards::HomeStage::RoundEnd)?;
         }
         if self.public.round == 14 {
             self.public.finished = true
