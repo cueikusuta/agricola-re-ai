@@ -375,6 +375,42 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C121 陶土こね (Clay Kneader): no cost, 0 points. On play, gain 1 wood
+        // and 2 clay immediately; each use of the Grain Seeds or Vegetable
+        // Seeds action space grants 1 clay (agricola.cloudfree.jp ?p=2968;
+        // ledger card_text: …アクションスペース「小麦の種」か「野菜の種」を
+        // 使用するたび、レンガ1を得る). The spec JSON's per-use "wood" row
+        // contradicts the original text; the ledger transcription and the
+        // wiki page both print clay, so the definition follows the original
+        // (spec audit PR to follow separately).
+        CardDefinition {
+            use_limit: None,
+            id: "C121".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::GrainSeeds,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::VegetableSeeds,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

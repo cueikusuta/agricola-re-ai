@@ -278,6 +278,42 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
+        // the Grain Seeds action space grants 2 clay; each use of the
+        // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
+        // ?p=2632; ledger card_text: 「小麦の種」か「野菜の種」のアクション
+        // スペースを使うたびに、それぞれレンガ2か3を得る - 2 pairs with
+        // grain seeds, 3 with vegetable seeds).
+        CardDefinition {
+            use_limit: None,
+            id: "E121".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                gain(Space::GrainSeeds, Good::Clay, 2),
+                gain(Space::VegetableSeeds, Good::Clay, 3),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E137 亜麻農家 (Flax Farmer): no cost, 0 points. Each use of the
+        // Reed Bank accumulation space grants 1 additional grain; each use of
+        // the Grain Seeds action space grants 1 additional reed
+        // (agricola.cloudfree.jp ?p=2616; ledger card_text: 累積スペース
+        // 「葦原」を使うたびに、追加で小麦1。「小麦の種」のアクションスペースを
+        // 使うたびに、追加で葦1).
+        CardDefinition {
+            use_limit: None,
+            id: "E137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                gain(Space::ReedBank, Good::Grain, 1),
+                gain(Space::GrainSeeds, Good::Reed, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
