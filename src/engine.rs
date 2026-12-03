@@ -1257,7 +1257,34 @@ impl Game {
             .entry(space)
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
+        self.public
+            .worker_placements
+            .push(crate::model::WorkerPlacement {
+                player,
+                space,
+                newborns: 0,
+            });
         self.public.workers_placed[player] += 1;
+    }
+
+    pub(crate) fn update_placement_newborns(
+        &mut self,
+        player: usize,
+        space: Space,
+        previous_newborns: u8,
+    ) {
+        let newborns = self.public.players[player]
+            .newborns
+            .saturating_sub(previous_newborns);
+        if let Some(placement) = self
+            .public
+            .worker_placements
+            .iter_mut()
+            .rev()
+            .find(|placement| placement.player == player && placement.space == space)
+        {
+            placement.newborns = newborns;
+        }
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1740,6 +1767,7 @@ impl Game {
         // bookkeeping (chronological-first record, occupants, used set).
         next.consume_bassinet_share(player, action.space);
         next.commit_worker_placement(player, action.space);
+        next.update_placement_newborns(player, action.space, self.public.players[player].newborns);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
@@ -2011,6 +2039,7 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
+        next.update_placement_newborns(id, action.space, self.public.players[id].newborns);
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;
@@ -5689,6 +5718,14 @@ mod grow_with_minor_regression_tests {
             })
             .is_ok());
         assert!(game.public.players[0].bassinet_first_occupied_used);
+        let shared: Vec<_> = game
+            .public
+            .worker_placements
+            .iter()
+            .filter(|placement| placement.space == Space::DayLaborer)
+            .map(|placement| placement.player)
+            .collect();
+        assert_eq!(shared, vec![1, 0]);
         // GrainSeeds stays illegal after the ability is used this round.
         assert!(game
             .apply(Action {

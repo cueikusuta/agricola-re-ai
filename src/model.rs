@@ -1011,6 +1011,10 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Workers placed during this work phase, in placement order. Unlike
+    /// `space_occupant_owner`, this retains every owner on a shared space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worker_placements: Vec<WorkerPlacement>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1043,6 +1047,16 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+}
+
+/// One worker placed on an action space in the current round.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerPlacement {
+    pub player: usize,
+    pub space: Space,
+    /// Newborns created by this placement return from the same space.
+    #[serde(default)]
+    pub newborns: u8,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1430,6 +1444,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            worker_placements: Vec::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1608,7 +1623,15 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        format!("{:x}", Sha256::digest(&data))
+        // Keep historical hashes for saves written before the placement
+        // ledger existed; otherwise bind the public ledger to the save.
+        if self.public.worker_placements.is_empty() {
+            format!("{:x}", Sha256::digest(&data))
+        } else {
+            let material = serde_json::to_vec(&(&data, &self.public.worker_placements))
+                .expect("placement integrity serialization");
+            format!("{:x}", Sha256::digest(material))
+        }
     }
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
@@ -1753,7 +1776,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -1809,6 +1832,11 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        if !result.public.worker_placements.is_empty()
+            && result.public.worker_placements != replayed.public.worker_placements
+        {
+            return Err("saved worker placements differ from logged action replay".into());
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
@@ -1839,6 +1867,11 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        // Old saves did not contain this public history. Reconstruct it only
+        // after validating the original saved integrity stamp and event chain.
+        if result.public.worker_placements.is_empty() {
+            result.public.worker_placements = replayed.public.worker_placements;
+        }
         Ok(result)
     }
     pub fn start_round(&mut self) -> Result<(), String> {
@@ -1861,6 +1894,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.worker_placements.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2885,6 +2919,11 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+        next.update_placement_newborns(
+            player,
+            completion.action.space,
+            completion.previous_player.newborns,
+        );
 
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
@@ -2970,6 +3009,11 @@ impl Game {
         step: crate::pending::ChainStep,
         completion: &crate::pending::WorkCompletion,
     ) -> Result<Transition, String> {
+        next.update_placement_newborns(
+            player,
+            completion.action.space,
+            completion.previous_player.newborns,
+        );
         let after_pos = p
             .context
             .get("card_index")
