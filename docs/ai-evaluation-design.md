@@ -1,6 +1,6 @@
 # 対戦AI評価基盤 設計書
 
-初版: 2026-11-20。対象リポジトリ: `cueikusuta/agricola-re-ai`。
+初版: 2026-11-20。改訂: 2026-11-30（§5「計測の記録形式」を行スキーマ2の実装＝#418/#419/#420（章1〜3）に合わせ、実装で確定したフィールド名を反映。Issue #421 のワークオーダーに基づく。初版の正本は PR #400。本コピーは PR #400 が未マージのため、main へ直接持ち込んだ §5 整合版）。対象リポジトリ: `cueikusuta/agricola-re-ai`。
 **本書は設計提案であり、実装・実測結果・強さの主張を含まない。** 既存コード・データ・他文書の変更は伴わない。
 
 正本の優先順位: ルールは2016年改訂版Lookout公式資料、基本設計は `docs/design.md`、M7以降の工程・評価条件・受け入れ基準は `docs/roadmap-m7-onward.md`（以下「ロードマップ」）。本書はロードマップの評価原則を**最終形（4人戦・10-7ドラフト）向けに具体化**する位置付けであり、ロードマップの暫定基準（+5pp・1手10秒・初期1,000試合・95%区間）を変更しない。相違があれば本書より正本が優先し、相違点は報告する。
@@ -76,7 +76,7 @@
 
 ### 1.8 変更スコープ
 
-本書（`docs/ai-evaluation-design.md`）のみ。ルールエンジン・探索コード・カードエンジン・UI・既存データは一切変更しない。進捗記録として `PROGRESS.md` をリポジトリ直下に置く（本タスク指示による作業ログであり、設計成果物ではない）。
+本書は評価条件と記録形式を定める。実行ごとの記録は §5.6 に従う。
 
 ## 2. 自己対戦の回し方
 
@@ -97,7 +97,7 @@
 - **candidate arm**: 焦点席に候補版を置き、残り3席は凍結基準版で固定する。焦点席はブロック内で全4席を1回ずつ巡回する（座席ローテーション）。
 - **baseline arm**: 全4席を凍結基準版にする**鏡像対照（mirror control）**。candidate arm と同一 seed・同一席条件で実行する。
 - 一意キーは `(condition_id, block_index, arm_id, candidate_seat)`。再試行も同じキー・同じseedで行い、二重計上を禁止する。集約時にキーの重複・欠落・条件違いを拒否する（fail closed）。
-- `condition_id = SHA256(players, ruleset, deck_content_hash, draft_mode, opponent_profile, compute_budget, engine_version)`（`docs/github-actions-mass-simulation-m8-3.md` §3 の定義に `draft_mode` を追加）。
+- `condition_id = SHA256(condition_parts)`。`condition_parts`（実装・章1 #418 確定）は `players` / `ruleset`（`agricola-revised-2016-draft-right-v1`）/ `deck_content_hash` / `card_condition` / `draft_mode` / `additional_action_space` / `opponent_profile` / `baseline_policy` / `compute_budget`（モード・予算・PUCT構成・ドラフトピック予算の記述を含む）/ `engine_version`（crate version）/ `code_sha`（コード同一性）。
 - 集計レポートの `comparison_design.head_to_head=true` かつ `mirror_baseline=true` を直接対戦の条件とする。共通相手ベンチマーク（両armが同じ固定場に別々に対戦）は `head_to_head=false` であり、直接対戦の結果として報告しない。
 - **最終モードの版は「ドラフト方策 × ゲーム方策」の組**で識別する。arm = `(draft_policy_id, game_policy_id)`。ドラフトだけ・ゲームだけの寄与分離は §4 で扱う。
 
@@ -250,7 +250,7 @@
 
 ### 3.5 1手10秒上限の受け入れ計測
 
-- 測定対象は**対戦中のCPUの1回の意思決定**（ワーカー配置・カード・資源・配置などの詳細決定を含む）。**ドラフトの1ピック（職業＋小進歩の同時選択）も独立した1意思決定**として同じ上限で評価する（ロードマップ§3.3）。
+- 測定対象は**対戦中のCPUの1回の意思決定**（ワーカー配置・カード・資源・配置などの詳細決定を含む）。**ドラフトの1ピック（職業＋小進歩の同時選択）も独立した1意思決定**として同じ上限で評価する（ロードマップ§3.3）。なお章1実装はドラフトピックの期限を**強制せず観測のみ**であり、`draft_pick_budget_enforced=false`・`pick_over_budget_ms_count` に観測値を記録するに留まる（§5.3）。本項を満たす強制機構が実装されるまでは、ドラフトの10秒遵守は主張しない。
 - 予算は探索＋詳細決定を1つの時計で束縛し、詳細用の予約（`detail_reserve_ms`）を予算内に確保する。協調的 deadline の観測許容は既存規約どおり `max(予算の1%, 1ms)` とし、厳密な超過（overshoot）も記録する。
 - 検索開始前から必ず合法な初期候補を確保し、期限切れ時はその候補へフォールバックする。未確定の不正手・パニックを返さない。
 - **最終受け入れは観測した全焦点手が10秒以内**（`focus_observed_all_decisions_within_10s`）を要求する。平均・中央値・p95・p99・最大・タイムアウト率・フォールバック率を記録する。
@@ -324,92 +324,159 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 
 ## 5. 計測の記録形式
 
-**目的: あとから版どうしを比べられること。** そのためには「どの条件で・どの版で・どのseedで・どの規約で集計したか」が機械可読に固定され、条件の違いが暗黙に混ざらないことが必要である。本章のスキーマは**設計提案（未実装）**であり、既存実装のフィールドは §1.7 の基盤を正本とする。
+**目的: あとから版どうしを比べられること。** そのためには「どの条件で・どの版で・どのseedで・どの規約で集計したか」が機械可読に固定され、条件の違いが暗黙に混ざらないことが必要である。本章のスキーマはもともと設計提案だったが、**行スキーマ2・マニフェスト2は章1〜3実装（#418/#419/#420、いずれも未マージ）で実装済み**であり、以下は2026-11-30の改訂で実装確定名へ合わせたものである。変更していない設計の意味（§1〜§4、§6）は初版のまま。既存実装のフィールドは §1.7 の基盤を正本とする。
 
 ### 5.1 記録の層
 
 | 層 | ファイル | 役割 | 既存基盤 |
 |---|---|---|---|
-| 実行マニフェスト | `run-manifest.json` | 実験同一性・条件・事前登録（判定規則・追加上限・seed範囲） | `docs/m13-runs/*/run-manifest.json`、m8-3設計§5 |
-| 試合行 | `shard-N/matches.jsonl` | 1試合1行。再演検証付きの権威側記録 | `paired_eval` schema v1 |
-| ドラフト記録 | 試合行に内包、または `draft-events.jsonl` | ドラフトイベント・ピック時間・観測投影 | `DraftState`/`DraftEpisode`（拡張提案） |
-| 集計レポート | `report.json` | 指標・区間・ガード・判定区分 | `paired_eval_stats.py` |
+| 実行マニフェスト | `run-manifest.json`（＋実行前に `run-manifest.pre.json`） | 実験同一性・条件・事前登録（判定規則・追加上限・seed範囲） | `docs/m13-runs/*/run-manifest.json`、m8-3設計§5。schema 2 は章1実装（#418）で `run-manifest.pre.json`→`run-manifest.json` の二段書き（§5.2） |
+| 試合行 | `shard-N/matches.jsonl` | 1試合1行。再演検証付きの権威側記録 | `paired_eval` schema v1。章1〜3実装（#418/#419/#420）は**行スキーマ2**（`schema_version: 2`）を書き、`scripts/eval_report.py` が検証する（§5.3/§5.4） |
+| ドラフト記録 | 試合行に内包（`draft-events.jsonl` は未採用） | ドラフトイベント・ピック時間・観測投影 | `DraftState`/`DraftEpisode`（`src/draft.rs`）。行スキーマ2は `draft_actions` / `draft_event_count` / `draft_state_hash` / `draft_replay_hash` を試合行に内包する（§5.3） |
+| 集計レポート | `report.json` | 指標・区間・ガード・判定区分 | 既存 v1 行は `paired_eval_stats.py`。行スキーマ2は `scripts/eval_report.py`（REPORT_SCHEMA_VERSION=1）（#419/#420） |
 | 失敗記録 | `errors.jsonl` | 失敗seed・理由・再現コマンド | m8-3設計§5 |
 | 学習データ | `episodes.jsonl` | `EpisodeRecord`（評価試合とは別系統） | `src/episode_data.rs` |
 | G0証拠 | `evidence.json` + `checks.json` | 実ファイルから再計算したhash束縛 | `docs/m12-dataset-split-and-g0.md` |
 
-### 5.2 実行マニフェスト（提案骨子）
+### 5.2 実行マニフェスト（`run-manifest.json`、行スキーマ2）
+
+実装（章1 #418）が書くのは **2段階** である。まず試合開始**前**に `run-manifest.pre.json`（`status: "running"`）を書き、全試合終了後に `run-manifest.json`（`status: "finished"`）を書く。最終マニフェストは `preregistration_file`（`run-manifest.pre.json`）と `preregistration_sha256`（pre.json の SHA-256）で事前登録を束縛する。`scripts/eval_report.py` は `preregistration_sha256` と実ファイルの一致を検証し、不一致なら拒否（fail closed）する。マニフェストの冪等性のため、出力先に `run-manifest.json` / `run-manifest.pre.json` / `shard-0/matches.jsonl` が既に存在する場合は実行自体を拒否する。
 
 ```json
 {
   "schema_version": 2,
-  "experiment_id": "eval-4p-draft107-<slug>",
-  "condition_id": "<SHA256(players, ruleset, deck_content_hash, draft_mode, opponent_profile, compute_budget, engine_version)>",
-  "preregistration": {
-    "primary_comparison": "candidate vs frozen-baseline (head-to-head + mirror)",
-    "decision_rule_version": "lexicographic-first-v1 (§3.3)",
-    "interim_plan": "initial 250 blocks -> 1 predeclared increment -> final",
-    "max_blocks": 1000,
+  "harness": "eval_harness",
+  "experiment_id": "eval-4-<cards>-<draft>-<condition_id先頭12桁>",
+  "run_id": "<condition_id先頭12桁>-s<seed_start>-b<block_start>-<draft>-<cards>",
+  "status": "finished",
+  "run_mode": "smoke|unregistered",
+  "strength_claim_allowed": false,
+  "condition_id": "<SHA256(condition_parts)>",
+  "condition_parts": {
+    "players": "4",
+    "ruleset": "agricola-revised-2016-draft-right-v1",
+    "deck_content_hash": "...",
+    "card_condition": "fixture_4p",
+    "draft_mode": "draft_10_7_simultaneous",
+    "additional_action_space": "false",
+    "opponent_profile": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "baseline_policy": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "compute_budget": "time-budgeted:10000ms:reserve=derived:mcts=32x2:puct=puct-...:max_sims=...:draft_pick=none(observed)",
+    "engine_version": "<crate version (CARGO_PKG_VERSION)>",
+    "code_sha": "<40/64 hex>"
+  },
+  "code_sha": "<40/64 hex|unknown>", "provenance_incomplete": false,
+  "engine_version": "<crate version>", "engine_sha": "<code identity = code_sha>", "package_version": "<crate version>",
+  "players": 4, "additional_action_space": false, "cards": "fixture_4p", "card_set_count": 80, "card_set_hash": "...",
+  "official_pool_ready": false, "official_final_mode": false,
+  "official_final_mode_blocked_by": ["G1 40+40 official verified pool is not met", "U1 (#155) 10-7 draft conventions remain undecided"],
+  "draft": {
+    "mode": "draft_10_7_simultaneous",
+    "ruleset_id": "eval-4p-10-7-right-v1",
+    "deck_version": "eval-fixture-4p-v1",
+    "draft_ruleset": { "direction_occupation": "right", "direction_minor": "right", "start_player_stream": "independent (draft seed xor constant)", "pick_order": "not decided (U1 / #155)" },
+    "protocol_open_items": ["U1: #155 simultaneous-pick order/timeout conventions are not decided"]
+  },
+  "arms": {
+    "candidate": { "game_policy_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "policy": "puct", "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "draft_policy_id": "card_value@draft-ai-v1", "details_policy_id": "simple_details|card_choice_details" },
+    "baseline":  { "game_policy_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "policy": "puct", "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "draft_policy_id": "...", "details_policy_id": "simple_details" },
+    "opponent":  { "game_policy_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "policy": "puct", "stopping_rule": "policy default (fixed 32 simulations)", "simulation_count": 32, "time_budgeted": false, "note": "opponent seats use the frozen baseline configuration" }
+  },
+  "compute_budget": {
+    "search_mode": "time-budgeted|simulation-capped", "decision_budget_ms": 0, "detail_reserve_ms": 0,
+    "mcts_simulations": 32, "mcts_tree_depth": 2, "puct_simulations": 32, "puct_config_id": "puct-...",
+    "time_budget_max_simulations": 0,
+    "draft_pick_budget_ms": 0, "draft_pick_budget_enforced": false,
+    "opponent_seats_time_budgeted": false, "opponent_stopping_rule": "policy default (fixed 32 simulations)",
+    "opponent_simulations": 32, "budget_description": "..."
+  },
+  "seeds": {
+    "seed_start": 0, "draft_seed_start": 0, "first_block": 0, "blocks": 250, "shards": 1,
+    "split_version": null, "test_range_locked": null,
+    "block_seed": "seed_start + block_index", "draft_block_seed": "draft_seed_start + block_index",
     "bootstrap": { "method": "percentile-block", "iterations": 10000, "seed": 20261106 }
   },
-  "code_sha": "...", "engine_sha": "...", "ruleset_version": "...",
-  "players": 4, "card_mode": "verified_4p", "card_set_count": 80, "card_set_hash": "...",
-  "pool_gate_snapshot": { "usable_occupations_4p": 40, "usable_minors_4p": 40, "measured_at_sha": "..." },
-  "draft_mode": "draft_10_7_simultaneous",
-  "draft_ruleset": { "direction": "right/right", "start_player_stream": "independent", "pick_order": "<#155確定値>" },
-  "arms": {
-    "candidate": { "game_policy_id": "...", "config_id": "...", "weights_hash": "...", "draft_policy_id": "...", "details_policy_id": "..." },
-    "baseline":  { "game_policy_id": "puct", "config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0", "draft_policy_id": "...", "code_sha": "..." }
+  "preregistration": {
+    "registered": true,
+    "primary_comparison": "candidate focus seat vs baseline opponents (head-to-head) + baseline mirror arm",
+    "comparison_kind": "game_policy|puct_config|draft_contribution|full_stack|common_opponent",
+    "changed_factors": ["game_policy"],
+    "decision_rule_version": "lexicographic-first-v1 (design §3.3)",
+    "interim_plan": "initial 250 blocks -> 1 predeclared increment -> final",
+    "max_blocks": 1000,
+    "note": "This harness records the plan; a strength claim needs an experiment registered before the run."
   },
-  "compute_budget": { "search_mode": "time-budgeted|simulation-capped", "decision_budget_ms": 0, "detail_reserve_ms": 0, "simulations": 32, "time_budget_max_simulations": 0 },
-  "seeds": { "seed_start": 0, "blocks": 250, "shards": 8, "split_version": "...", "test_range_locked": "..." },
-  "environment": { "host_os": "...", "cpu_model": "...", "rustc_version": "...", "build_profile": "release" },
-  "run_id": "...", "attempt": 1, "started_at": "...", "finished_at": "...", "artifact_url": "..."
+  "preregistration_file": "run-manifest.pre.json", "preregistration_sha256": "<SHA256(run-manifest.pre.json)>",
+  "pool_gate_snapshot": { "players": 4, "usable_occupations_4p": 40, "usable_minor_improvements_4p": 40, "g1_met": true, "g1_required_per_kind": 40, "measured_at_sha": "..." },
+  "comparison_design": { "head_to_head": true, "mirror_baseline": true, "opponent_is_baseline": true, "comparison_kind": "game_policy", "changed_factors": ["game_policy"] },
+  "environment": { "host_os": "...", "cpu_model": "...", "build_profile": "release", "rustc_version": "...", "rustc_version_source": "captured only when the build sets RUSTC_VERSION", "measurement_started_at_unix": 0 },
+  "started_at_unix": 0, "finished_at_unix": 0, "elapsed_seconds": 0.0,
+  "attempt": 1, "artifact_url": null,
+  "artifact": { "matches": "shard-0/matches.jsonl", "row_schema_version": 2, "shards": 1 },
+  "unimplemented": ["...（manifest の `unimplemented` 配列を参照）"],
+  "row_count": 2000
 }
 ```
 
-- `preregistration` は**実行前**に確定して記録する。結果を見てから判定規則・追加上限・seed範囲を書き換えない。
-- `pool_gate_snapshot` は配布可能枚数の実測（`card_pool_report`）を登録時のSHA付きで残す。40+40未達なら最終モードの実行自体を拒否する。
-- 相手席の方策が焦点席と異なる既定設定で動く場合（§2.5）、そのことを `arms` に明記する。
+- 現行の行スキーマ2では、機能検証の `smoke` と未登録計測の `unregistered` を使う。どちらも `strength_claim_allowed=false`。正式計測の `full` は将来の拡張とする。§3.3 の承認と事前登録、seed・G0 との照合、§4.1 の前提条件の検証を機械的に強制できるまで昇格経路を設けない。
+- `engine_version` は crate version（`CARGO_PKG_VERSION`）、`engine_sha` は code identity（`code_sha` と同値）、`package_version` も crate version。`code_sha` は `--code-sha` 引数 / `EVAL_CODE_SHA` / `GITHUB_SHA` の順に解決され、非 `smoke` 実行では40/64桁hexが必須。取得できない場合は `provenance_incomplete=true` が記録され、非 smoke 実行では拒否される（`engine_version` と `engine_sha` は**同名別義ではなく用途が違う**: 前者は crate の semver、後者はコードの同一性）。
+- `preregistration` は**実行前**に確定して記録する（§5.2 の pre.json 二段書き）。結果を見てから判定規則・追加上限・seed範囲を書き換えない。`preregistration` にも `comparison_kind` / `changed_factors` を記録し、`comparison_design`（manifest 本体）と同じ値を取る。smoke/exploratory 実行では `registered=false`・`max_blocks=null` が正直な記録であり、強さの主張に使わない。
+- `pool_gate_snapshot` に配布可能枚数と計測時のコード SHA を記録する。G1（40+40）未達、U1未決、またはフィクスチャ使用時は、ハーネスが `official_final_mode=false` と理由を記録する。集計は機能検証用の指標を出力し、正式な強さの主張と採用判定は保留する。
+- 相手席の方策が焦点席と異なる既定設定で動く場合（§2.5）、そのことを `arms` に明記する。実装は `arms.opponent` に `stopping_rule` / `simulation_count` / `time_budgeted` / `note` として記録し、`comparison_design.opponent_is_baseline` で直接対戦（鏡像）か共通相手ベンチマークかを表す。`arms.candidate` / `arms.baseline` の `puct_config_id` が異なる場合（PUCT構成差）も `comparison_kind=puct_config` として記録される。
+- `condition_id` は `condition_parts`（文字列→文字列の map。M8-3 の旧方式の識別子には、その版の定義を適用する。
 
-### 5.3 試合行（既存 schema v1 ＋ 最終モード拡張）
+### 5.3 試合行（`paired_eval` schema v1 ＋ 最終モード拡張＝行スキーマ2）
 
-**既存の必須フィールド**（`paired_eval_stats.py` が検証する。抜粋）:
+**検証器の棲み分け**: `scripts/paired_eval_stats.py`（main に存在）は **schema v1 行だけ**を受理し、`row["schema_version"] != 1` を拒否（fail closed）する。章1〜3実装が書く**行スキーマ2**は `scripts/eval_report.py`（#419/#420。同一ファイルが両PRに含まれる）が検証し、行の欠落・重複・`condition_id` 不一致・ブロック/arm/席の欠落・`run-manifest.pre.json` のSHA不一致を拒否する。行スキーマ2を paired_eval_stats.py に食わせると拒否されるため、v2 行の検証は必ず eval_report.py を使う。
 
-- 同一性: `schema_version`, `block_index`, `seed`, `arm_id`, `candidate_seat`, `players`, `cards`, `additional_action_space`, `focus_policy`, `opponent_policy`, `candidate_puct_config_id`, `baseline_puct_config_id`, `puct_*` スカラー。
+**既存の必須フィールド（schema v1。`paired_eval_stats.py` が検証する。抜粋）**:
+
+- 同一性: `schema_version(=1)`, `block_index`, `seed`, `arm_id`, `candidate_seat`, `players`, `cards`, `additional_action_space`, `focus_policy`, `opponent_policy`, `candidate_puct_config_id`, `baseline_puct_config_id`, `puct_config_id`, `focus_puct_config_id`。PUCTスカラーは候補構成を表す: `puct_simulations_config`, `puct_tree_depth`, `puct_c`, `puct_prior_temperature`, `puct_value_temperature`, `puct_leaf`, `puct_root_limit`, `puct_final_prior_weight`。凍結ベースライン構成は `baseline_puct_simulations`, `baseline_puct_tree_depth`, `baseline_puct_c`, `baseline_puct_prior_temperature`, `baseline_puct_value_temperature`, `baseline_puct_leaf`, `baseline_puct_root_limit`, `baseline_puct_final_prior`（計8個）。
 - 完全性: `finished`, `rounds_completed=14`, `replay_verified`, `replay_hash`（64桁hex）, `card_set_count`, `card_set_hash`。
 - 結果: `scores_by_seat`, `ranks_by_seat`, `first_place_credit`, `expected_rank_observation`, `score_margin`。
-- 時間: `total_wall_ms`, `decisions`, `focus_decisions`, `max_policy_select_ms`, `p50/p95/p99_policy_select_ms`, `focus_max/p95/p99_decision_ms`, `focus_max/p95_detail_ms`, `timeout_count`, `fallback_count`, `focus_*_fallback_count`, `focus_late_decision_count`, `focus_max_decision_overshoot_ms`, `focus_budget_tolerance_ms`。
-- 予算モード: `search_mode`, `decision_budget_ms`, `mcts_deadline_active`, `deterministic_policy_selection`, `search_budget_enforced`, `whole_decision_budget_enforced`, `detail_reserve_ms`, `time_budget_max_simulations`, `focus_observed_all_decisions_within_budget(_tolerance/_10s)`。
+- 時間: `total_wall_ms`, `decisions`, `focus_decisions`, `max_policy_select_ms`, `p50/p95/p99_policy_select_ms`, `focus_max/p95/p99_decision_ms`, `focus_max/p95_detail_ms`, `timeout_count`, `fallback_count`, `focus_*_fallback_count`（`focus_decision_fallback_count` / `focus_selection_fallback_count` / `focus_detail_fallback_count` / `focus_detail_declined_count`）, `focus_late_decision_count`, `focus_late_beyond_tolerance_count`, `focus_max_decision_overshoot_ms`, `focus_budget_tolerance_ms`, `focus_timeout_count`。
+- 予算モード: `search_mode`, `decision_budget_ms`, `mcts_deadline_active`, `search_deadline_active`, `deterministic_policy_selection`, `search_budget_enforced`, `whole_decision_budget_enforced`, `detail_reserve_ms`, `time_budget_max_simulations`, `mcts_simulations_cap`, `mcts_simulations_completed`, `search_simulations_completed`, `mcts_simulations_per_decision`, `max_deadline_overshoot_ms`, `max_search_elapsed_ms`, `mcts_tree_depth`, `focus_observed_all_decisions_within_budget(_tolerance/_10s)`。
 
-**最終モード拡張（提案・`schema_version` を上げて追加）**:
+**最終モード拡張（行スキーマ2。`schema_version: 2`。章1 #418 で実装済み）**:
 
 | フィールド | 内容 | 公開境界 |
 |---|---|---|
-| `draft_mode`, `draft_ruleset_id` | ドラフト方式と確定パラメータ | 条件メタデータ |
+| `condition_id` | `condition_parts` の SHA-256（§5.2）。manifest と行で一致しなければ eval_report.py が拒否 | 条件メタデータ |
+| `draft_seed` | ドラフトseed（`draft_seed_start + block_index`）。非ドラフト時は `null` | 条件メタデータ |
+| `draft_mode`, `draft_ruleset_id`, `draft_deck_version` | ドラフト方式と確定パラメータ（デッキ版を含む） | 条件メタデータ |
 | `draft_policy_id_by_seat`, `game_policy_id_by_seat` | 全4席の方策版（焦点席だけでなく全席） | 条件メタデータ |
 | `draft_replay_hash` | ドラフトイベント列の再演ハッシュ | コーディネータ側 |
+| `draft_state_hash` | ドラフト終了時の状態ハッシュ（第三者再演用） | コーディネータ側 |
+| `draft_actions` | ドラフトイベント（各席の正当な観測投影に基づく行動列） | コーディネータ側 |
+| `draft_event_count` | `draft_actions` の件数（`u64`） | コーディネータ側 |
 | `start_player` | ドラフト前抽選の初回スタートプレイヤー | 公開情報 |
-| `final_hands_by_seat`, `discarded_private_ids` | 各席の最終手札・破棄カード | **コーディネータ側のみ。AI観測・学習サンプルに出さない** |
-| `focus_pick_max_ms`, `focus_pick_p95_ms`, `pick_timeout_count`, `pick_fallback_count` | 1ピック単位の時間・フォールバック | 計測 |
-| `interference_proxy` | 妨害系カードのプレイ/選択回数と自己得点損失の代理計数（§1.4） | 計測 |
+| `final_hands_by_seat`, `discarded_private_ids` | 各席の最終手札（`[{occupations: [...7枚], minor_improvements: [...7枚]} × players]`）と破棄カードID（平坦なリスト。**席への帰属は未実装**・章1 manifest の `unimplemented` に記載） | **コーディネータ側のみ。AI観測・学習サンプルに出さない** |
+| `focus_pick_max_ms`, `focus_pick_p95_ms`, `pick_timeout_count` | 1ピック単位の時間（職業＋小進歩の同時選択を1意思決定）と、判定時間を超えたピック数。`search_mode=time-budgeted` のときだけ実測値、それ以外 `0`／`pick_timeout_count` は観測値 | 計測 |
+| `pick_over_budget_ms_count` | 判定予算（`decision_budget_ms`）を超えたピック数。**期限超過の件数そのもの（観測のみ）** | 計測 |
+| `pick_illegal_fallback_count` | 非法手を合法候補へ差し替えた回数（**期限フォールバックではない**）。非ドラフト時は `null` | 計測 |
+| `draft_pick_budget_enforced` | ドラフトピックの期限を**強制しない**ことを示すフラグ。章1実装は常に `false`（期限は観測のみ） | 計測 |
+| `focus_observed_all_picks_within_budget` | ピック期限を強制する方式の合否欄。現行方式は観測のみのため `null` | 計測 |
+| `interference_proxy` | 妨害系カードのプレイ/選択回数と自己得点損失の代理計数（§1.4）。**実装は `null` 固定（U2 未決のため未実装）** | 計測 |
+| `game_start_player`, `initial_state_hash`, `draft_wall_ms`, `policy_select_only` | ゲーム開始プレイヤー／初期状態ハッシュ（再演の基点）／ドラフト所要ms／ポリシーが行動層を直接選んだことの印 | コーディネータ側 |
 
 - 行は**信頼できるコーディネータ側の記録**であり、`TrainingSample`（公開情報のみ）とは別物。この境界は `EpisodeRecord` と同じ規約で保つ。
-- 集約側は拡張フィールドの型・範囲・席数一致を検証し、`draft_mode` と行の条件が一致しないレポートを拒否する。
+- 集約側は拡張フィールドの型・範囲・席数一致を検証し、`draft_mode` と行の条件が一致しないレポートを拒否する。**行スキーマ2の検証は `scripts/eval_report.py` を正本とする**（v1 用 `paired_eval_stats.py` は schema_version≠1 を拒否する）。`final_hands_by_seat` は `7+7` を席数分含み、`draft_policy_id_by_seat` / `game_policy_id_by_seat` は全席分を含むことが検証される。
+- ドラフト記録の `draft-events.jsonl`（別ファイル化）は未採用。行に内包する。
 
-### 5.4 集計レポート（既存 ＋ 拡張）
+### 5.4 集計レポート（v1: `paired_eval_stats.py` ／ v2: `scripts/eval_report.py`）
 
-既存 `paired_eval_stats.py` のレポート（首位クレジット・差・95%CI・席別内訳・参考値3種・`comparison_design`・`saturation`・必要ブロック数・速度・config ID・10秒観測フラグ）に、次を追加する:
+schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位クレジット・差・95%CI・席別内訳・参考値3種・`comparison_design`・`saturation`・必要ブロック数・速度・config ID・10秒観測フラグ）。行スキーマ2のレポートは `scripts/eval_report.py`（#419/#420、REPORT_SCHEMA_VERSION=1）であり、そこへの反映を実装に合わせて次とする:
 
-- **判定区分**（§3.3）: `decision.layer1_category`（adopted / improvement_below_target / hold / rejected）、`decision.layer2_rank_reference`（期待順位差と区間・参照可否）、`decision.final`（未判定を含む）。
-- 期待順位差・得点差差のブロック区間（§3.2）。得点差は平均に加えて分布（分位・ヒストグラム）を記録する。
-- ドラフト節（L1/L2）: ピック時間分位・フォールバック率・手札代理指標・L1↔L2相関（§4.5）。
-- ガード結果一覧（§3.4）と、ガード不合格時の「判定不能」明示。
+- **判定区分**（§3.3）: `decision.layer1_signal`（`adopted_target_met` / `improvement_below_target` / `hold` / `rejected`。※旧提案名 `layer1_category`・値 `adopted` は実装に存在しない）、`decision.layer2_rank_reference`（`{reference_allowed, status, point, ci95, direction}`。期待順位差と区間・参照可否。層2は記述的参照のみで採用判定に使わない＝U5）、`decision.final`（`undetermined` を含む。事前登録がなければ、またはガード不合格なら `undetermined`）、`decision.guards_passed` / `decision.unresolved_guards` / `decision.preregistered`。
+- **比較種別**: `comparison_design` に `comparison_kind`（`game_policy` / `puct_config` / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される（章1実装では両者に同一の値が書かれるが、両者の一致を機械検証する強制はない → 残件 Issue 参照）。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
+- 期待順位差・得点差差のブロック区間（§3.2）。得点差は平均に加えて分布（分位・ヒストグラム。実装は5点刻みのヒストグラム）を記録する。
+- ピック時間分位とフォールバック率のドラフト別集計、手札代理指標、L1↔L2相関は将来のL1評価で扱う。現行レポートはL2の対戦成績を報告し、ピックの観測値は試合行に保持する。
+- ガード結果一覧（§3.4）と、ガード不合格時の「判定不能」明示（実装は `smoke_mode` / `unregistered_mode` ガードを含む）。
 
 ### 5.5 版どうしの比較可能性の規則
 
 1. **直接比較は `condition_id` 一致が前提**。モード・デッキ版・ドラフト方式・予算モード・予算値・相手構成のいずれかが違えば別条件であり、合算しない。
-2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する（既存実装）。
+2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する（schema v1 用 `paired_eval_stats.py` に存在する検証。行スキーマ2の `eval_report.py` は manifest 側の PUCT スカラーと行を突合しない → 残件 Issue 参照）。
 3. **未知の `schema_version` は拒否**する。旧形式行（config IDなし等）は履歴として受理するが、新形式と暗黙に混在させない。
 4. 異なるRun間の比較は、同一 `condition_id`・同一bootstrap規約の場合のみ「比較可能」と表示する。条件をまたぐ主張は**橋渡し実験**（同一seed群で両条件を実行）を別途登録して行う。
 5. **過去データを書き換えない**。基準が昇格しても旧Runは旧基準の記録として残し、各Runのマニフェストが「どの版を基準にしたか」を保持する（§2.5）。
@@ -417,14 +484,14 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 
 ### 5.6 保全（長期archive）
 
-- GitHub Actions Artifactは保持期間で消える。**正式Runはリポジトリ内 `docs/eval-runs/<date>-<slug>/` に保全する**（`run-manifest.json`・`report.json`・`shard-N.matches.jsonl.gz`・evidence）。先行例: `docs/m13-runs/`・`docs/g0-runs/`。ポインタ方針は `docs/perf/` のREADME慣行に倣う。
-- 保全対象は「あとから版を比較するのに必要な最小完全セット」（マニフェスト・全試合行・レポート・証拠）。生ログはArtifact側に残し、長期保全は圧縮試合行とする。
+- GitHub Actions Artifactは保持期間で消える。正式Runは `docs/eval-runs/<date>-<slug>/` に保全する。行スキーマ2では `run-manifest.pre.json` と `run-manifest.json` の原本、`report.json`、全シャードの圧縮済み試合行と証拠を保存する。実行SHA、再現コマンド、Run URLと試合行の復元手順をREADMEに記す。
+- `docs/m13-runs/` と `docs/g0-runs/` は保全方法の先行例。それぞれの既存マニフェストは、行スキーマ2の入力形式としては使わない。再集計時は試合行をマニフェスト内のパスへ復元し、事前マニフェストのバイト列を保持する。
 - 秘密情報（内部seedのAI入力・非公開手札の観測流出）は記録に含めない。コーディネータ側フィールドとAI観測の境界（§5.3）を保全時も保つ。
 
 ### 5.7 スキーマ進化
 
 - `schema_version` は単調増加。読取側は未知版を拒否（fail closed）。
-- 追加フィールドは旧行で欠落を許す（後方互換）。**意味の変更は新版＋移行フィクスチャ**（旧版で生成した実データを新版が読めることの証明）を伴う。旧データを無言で再解釈しない（ドラフトschema v1→v2の先例）。
+- 追加フィールドは旧行で欠落を許す（後方互換）。**意味の変更は新版＋移行フィクスチャ**（旧版で生成した実データを新版が読めることの証明）を伴う。旧データを無言で再解釈しない（評価試合行 schema v1→v2 の先例。v1 は `paired_eval_stats.py` が、v2 は `eval_report.py` がそれぞれfail closedで検証し、混在を拒否する）。
 
 ### 5.8 学習データとG0証拠（別系統）
 
