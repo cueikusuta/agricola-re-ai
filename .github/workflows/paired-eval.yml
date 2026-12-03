@@ -423,6 +423,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
@@ -432,27 +433,65 @@ jobs:
           shared-key: i627-eval-release
       - name: Build evaluator
         run: cargo build --release --locked --bin eval_harness
-      - name: Run and replay-verify each game
+      - name: Run assigned blocks and replay-verify each game
         shell: bash
         run: |
           set -euo pipefail
           INDEX=${{ matrix.shard }}
-          FIRST=$((250 * INDEX / 16))
-          COUNT=$((250 * (INDEX + 1) / 16 - FIRST))
           export EVAL_CPU_MODEL="$(lscpu | sed -n 's/^Model name: *//p')"
-          ./target/release/eval_harness --output "results/i627-$INDEX" --code-sha "$GITHUB_SHA" \
-            --players 4 --blocks "$COUNT" --block-start "$FIRST" --seed-start 1726000 --draft-seed-start 2726000 \
-            --candidate puct --baseline mcts --opponent mcts --draft-mode draft_10_7_simultaneous \
-            --cards fixture_4p --candidate-draft-ai card_value --baseline-draft-ai card_value \
-            --additional-action-space false --search-mode simulation-capped --decision-budget-ms 20 \
-            --mcts-simulations 32 --mcts-tree-depth 2 --puct-simulations 32 --puct-tree-depth 2 \
-            --puct-prior-temp 6
-          python scripts/eval_report.py --root "results/i627-$INDEX"
+          for BLOCK in $(seq "$INDEX" 16 249); do
+            ROOT="results/i627-$INDEX/block-$BLOCK"
+            ./target/release/eval_harness --output "$ROOT" --code-sha "$GITHUB_SHA" \
+              --players 4 --blocks 1 --block-start "$BLOCK" --seed-start 1826000 --draft-seed-start 2826000 \
+              --candidate puct --baseline mcts --opponent mcts --draft-mode draft_10_7_simultaneous \
+              --cards fixture_4p --candidate-draft-ai card_value --baseline-draft-ai card_value \
+              --additional-action-space false --search-mode simulation-capped --decision-budget-ms 20 \
+              --mcts-simulations 32 --mcts-tree-depth 2 --puct-simulations 32 --puct-tree-depth 2 \
+              --puct-prior-temp 6
+          done
       - name: Preserve original manifests and all available rows
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: i627-shard-${{ matrix.shard }}
           path: results/i627-${{ matrix.shard }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+  fixture-i627-aggregate:
+    name: Validate all 250 fixture blocks
+    needs: fixture-i627
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/i627-puct-strong-reference' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: i627-shard-*
+          path: results
+      - name: Verify assignment, original manifests, rows and aggregate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib
+          root = pathlib.Path('results')
+          for index in range(16):
+              shard = root / f'i627-shard-{index}'
+              expected = {f'block-{i}' for i in range(index, 250, 16)}
+              actual = {p.name for p in shard.iterdir() if p.is_dir()}
+              if actual != expected:
+                  raise SystemExit(f'shard {index}: block assignment mismatch: {actual ^ expected}')
+          PY
+          mapfile -d '' ROOTS < <(find results -name run-manifest.json -printf '%h\0' | sort -z)
+          test "${#ROOTS[@]}" = 250
+          python scripts/eval_combine_shards.py --blocks 250 --output combined "${ROOTS[@]}"
+      - name: Preserve combined report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i627-combined-report
+          path: combined/
           if-no-files-found: warn
           retention-days: 30
