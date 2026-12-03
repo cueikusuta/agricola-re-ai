@@ -199,8 +199,7 @@ PREREQ = {
         "C029": [cond("resource_count", good="grain", n=0)],
         "C036": [cond("occupation_count", n=1)],
         "C050": [cond("stable_count", n=3), cond("pasture_count", n=3)],
-        "C052": [cond("has_improvement", kind="fireplace"),
-                 cond("has_improvement", kind="cooking_hearth")],
+        "C052": [cond("has_improvement", kind="cooking_improvement")],
         "C058": [cond("occupation_count", n=1)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A027": [cond("has_improvement", kind="fireplace"),
@@ -4436,11 +4435,21 @@ CARDS = {
         },
         "C029": {
             "post": "played_area",
+            "checked_on": "2026-12-04",
+            "extra_references": [
+                {
+                    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                    "language": "en",
+                    "checked_on": "2026-12-04",
+                    "note": "Unofficial Compendium v4.1 C029 entry: all other players get 1 food each.",
+                },
+            ],
             "effects": [
                 effect("harvest_field_phase",
                        [spend("grain", 1),
                         points(2),
-                        gain("food", 1, target="all_other_players")],
+                        {"operation": "gain_resource", "target": "all_other_players",
+                         "params": {"good": "food", "amount": 1}}],
                        optional=True, freq="every_harvest", dur="permanent",
                        decision="owner",
                        notes="At each field phase end: pay 1 grain for 2 bonus points; each other player then gains 1 food.")
@@ -4498,21 +4507,29 @@ CARDS = {
         },
         "C052": {
                     "post": "played_area",
+                    "checked_on": "2026-12-04",
+                    "extra_references": [
+                        {
+                            "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                            "language": "en",
+                            "checked_on": "2026-12-04",
+                            "note": "Unofficial Compendium v4.1 C052 entry: Req cooking improvement (Fireplace OR Cooking Hearth); owner only (no any_player).",
+                        },
+                    ],
                     "effects": [
                         effect("after_worker_space",
                                [gain("food", per(count("new_wild_boar_gained"), 1))],
-                               cond=[cond("worker_space_used", space="pig_market"),
-                                     cond("any_player")],
+                               cond=[cond("worker_space_used", space="pig_market")],
                                freq="every_use", dur="permanent",
                                notes="For each new wild boar gained from the effect of an action space, also gain 1 food (modeled on the pig_market space; per-boar vs per-use granularity noted).")
                     ],
                     "notes": "Cost: 1 reed. Printed points: 1. Prerequisite: must have a cooking improvement (wiki: 鍋の進歩 = fireplace or cooking hearth). Encoded as two separate has_improvement prerequisites (fireplace, cooking_hearth). Effect: for each new wild boar gained from an action space effect, gain 1 food. Per-boar granularity confirmed (wiki: 新しい猪ごとに). Source limited to pig_market space in model; source text says 'action space effect' generally. Verified via BGA Wiki (wiki_literature - predicate scope limitation). Source: https://agricola.cloudfree.jp/?p=3037 (ja, 2026-11-16). 条件：鍋の進歩（かまど/調理場）。コスト：1葦。勝利点：1。効果：アクションスペースの効果により得た新しい猪ごとに食料1も得る。プレイエリアに残る。",
                     "tests": [
-                        case("C052-normal", {"food": 0, "wild_boar": 0}, {"other_player_uses": "pig_market"},
+                        case("C052-normal", {"food": 0, "wild_boar": 0}, {"use_space": "pig_market"},
                              {"food_delta": 1}),
-                        case("C052-two-boars", {"food": 0, "wild_boar": 0}, {"other_player_uses": "pig_market", "boars_gained": 2},
+                        case("C052-two-boars", {"food": 0, "wild_boar": 0}, {"boars_gained": 2, "use_space": "pig_market"},
                              {"food_delta": 2}),
-                        case("C052-not-triggered", {"food": 0, "wild_boar": 0}, {"other_player_uses": "cattle_market"},
+                        case("C052-not-triggered", {"food": 0, "wild_boar": 0}, {"use_space": "cattle_market"},
                              {"food_delta": 0}),
                     ],
                     "status": "bga_checked",
@@ -4575,7 +4592,7 @@ def build_spec(row: dict) -> dict:
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }

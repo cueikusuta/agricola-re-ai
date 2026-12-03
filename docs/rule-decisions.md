@@ -61,7 +61,7 @@
 
 ## 2026-12-04 C帯 `bga_checked` 仕様の再照合（対象50枚、進行中PR重複39枚除外）
 
-C帯の `review.status: bga_checked` 89枚のうち、進行中PRが触っていない50枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致33枚、修正13枚、`needs_resolution` 戻し4枚）。
+C帯の `review.status: bga_checked` 89枚のうち、進行中PRが触っていない50枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致33枚、修正14枚、`needs_resolution` 戻し3枚；C034はPR #654の確定を反映して `bga_checked` へ復帰）。
 
 ### 転記誤りの修正（13枚）
 - **C016 畑の柵（Field Fences）**：`effects[0]` を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3073`)。
@@ -78,8 +78,10 @@ C帯の `review.status: bga_checked` 89枚のうち、進行中PRが触ってい
 - **C088 見習い大工（Carpenter's Apprentice）**：3・4軒目の厩割引条件を `stable_count min: 3` → `min: 2` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3001`)。
 - **C114 土壌科学者（Soil Scientist）**：レンガ累積スペースに `hollow` を追加し、両効果の交換に `return_to: "accumulation_space"` を追記。出典：Compendium v4.1 / BGA wiki (`?p=2975`)。
 
-### `needs_resolution` へ戻したカード（4枚）
+### `needs_resolution` へ戻したカード（3枚）
 - **C025 蒸気機械（Steam Machine）**：「労働フェイズの最後に使ったアクションスペース」判定語彙の未確定および日英間の任意/強制表現揺れ。
-- **C034 ナピアグラス培養機（Elephantgrass Plant）**：前提条件の出典食い違い（BGA wiki: なし vs Compendium v4.1: Req 2 Occs.）。
 - **C039 アトリエボート（Studio Boat）**：1〜3人戦での小劇場化（追加アクションスペース化）の語彙未定義・未構造化。
 - **C046 マンドリン（Mandoline）**：「各ラウンド1度」の任意タイミング・フリーアクション受付窓の語彙未確定（現行 `round_start` 限定）。
+
+### 出典食い違いの確認・確定（1枚）
+- **C034 ナピアグラス培養機（Elephantgrass Plant）**：前提条件について一時 `needs_resolution` に戻したが、PR #654（一次出典：PlayAgricola `id=9377`・Compendium v4.1・BGAフォーラム `t=39894`）に基づき前提条件「職業2（`occupation_count: n=2`）」を反映し `bga_checked` に戻した。
