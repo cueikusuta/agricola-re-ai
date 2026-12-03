@@ -415,3 +415,5 @@ jobs:
           path: results/report.json
           if-no-files-found: error
           retention-days: 7
+
+# Issue #627: diagnostic dispatch preparation.
