@@ -416,4 +416,3 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Issue #627: diagnostic dispatch preparation.
