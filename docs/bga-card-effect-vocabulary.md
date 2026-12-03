@@ -88,6 +88,7 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `pick_random_from_hand` | `pool`, `sample_size`, `then`。手札から `pool` のカードを `sample_size` 枚無作為に引く。`then` は後続指示（`play_free`＝無料でプレイ / `play_for_2_food_or_pass_left`＝飯2でプレイ、払えなければ左隣の手札へ渡す）。A003/B003 で使用。決定主体は `decision_owner: "random"`。|
 
 ## 数量式（`amount` / `points` に入る式木）
 

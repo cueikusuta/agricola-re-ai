@@ -1062,6 +1062,7 @@ CARDS = {
                                        must_be_adjacent=True)]),
         ],
         "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B002-normal", {"pastures": 1, "wood": 0}, {"play": "B002"},
                  {"pastures_delta": 1, "wood_delta": 0,
@@ -2708,6 +2709,7 @@ CARDS = {
                              receive=[{"good": "vegetable", "amount": 1}])]),
         ],
         "notes": "Exchange 1 grain for 1 vegetable; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B008-normal", {"grain": 1}, {"play": "B008"},
                  {"grain_delta": -1, "vegetable_delta": 1}),
@@ -4315,6 +4317,7 @@ CARDS = {
                    notes="random selection; may pay 2 food to play it, or it goes to the left neighbour"),
         ],
         "notes": "Draw 1 random occupation; play it for 2 food or pass it left; the card also passes left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B003-normal", {"hand_occupations": 4, "food": 2}, {"play": "B003", "pay": True},
                  {"food_delta": -2, "occupation_played": 1}),
