@@ -26,6 +26,11 @@ def combine(roots: list[Path], first_block: int, blocks: int) -> dict:
     )
     for root in roots:
         manifest, shard_rows = load_run(root)
+        pre = json.loads((root / "run-manifest.pre.json").read_text(encoding="utf-8"))
+        for key in ("code_sha", "condition_id", "seeds", "players", "cards",
+                    "card_set_count", "card_set_hash", "draft"):
+            if key not in pre or key not in manifest or pre[key] != manifest[key]:
+                raise RunError(f"{root}: pre-manifest {key} mismatch")
         validate_rows(manifest, shard_rows)
         if original is None:
             original = manifest
