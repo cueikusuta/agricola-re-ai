@@ -30,6 +30,12 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C034 entry cross-checked; returned to needs_resolution."
       }
     ]
   },
@@ -80,15 +86,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.prerequisites: 出典間で前提条件が食い違う（BGA wiki https://agricola.cloudfree.jp/?p=3055 は条件なし、Unofficial Compendium v4.1・Play Agricola・BGAフォーラムは Req 2 Occs.＝職業2以上）。実物カード・BGA実機での確認が必要。"
+    ],
     "test_case_ids": [
       "C034-harvest-exchange-reed",
       "C034-harvest-no-reed",
       "C034-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3055"
   }
