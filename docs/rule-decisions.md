@@ -58,3 +58,31 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 B帯 `bga_checked` 仕様の再照合（対象52枚、進行中PR重複77枚除外）
+
+B帯の `review.status: bga_checked` 129枚のうち、進行中PRが触っていない52枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致32枚、修正17枚、`needs_resolution` 戻し3枚）。
+
+### 転記誤りの修正（17枚）
+- **B020 鎖状農具（Chain Float）**：`effects[1]` のラウンド開始時耕作を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3237`)。
+- **B067 手押し台車（Hand Truck）**：小麦獲得量を固定値 `1` から `per(count(person_on_accumulation_space), 1)` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3190`)。
+- **B075 木工作業場（Wood Workshop）**：`post_play.destination` を `left_neighbor_hand` → `played_area`、`frequency` を `once` → `every_use` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3182`)。
+- **B079 荷揚げかご（Corf）**：`post_play.destination` を `left_neighbor_hand` → `played_area`、`frequency` を `once` → `every_use` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3178`)。
+- **B080 硬磁器（Hard Porcelain）**：`post_play.destination` を `left_neighbor_hand` → `played_area`、任意（`optional: true`, `decision_owner: "owner"`）、`frequency: "every_use"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3177`)。
+- **B081 手引き車（Handcart）**：`post_play.destination` を `left_neighbor_hand` → `played_area`、任意（`optional: true`, `decision_owner: "owner"`）、`frequency: "once_per_round"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3176`)。
+- **B082 資産価値（Value Assets）**：`post_play.destination` を `left_neighbor_hand` → `played_area`、任意（`optional: true`, `decision_owner: "owner"`）、`frequency: "every_use"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3175`)。
+- **B085 作手（Farm Hand）**：`effects[0]` を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3172`)。
+- **B087 日雇い農夫（Cottager）**：`effects[0]` を強制→任意（`optional: true`, `decision_owner: "owner"`）にし、部屋建設上限 `max_rooms: 1` を追記。出典：Compendium v4.1 / BGA wiki (`?p=3170`)。
+- **B102 女性顧問（Consultant）**：`player_count_table` に1人プレイ時（`"1": "grain"`, `"1": 2`）を補完。出典：Compendium v4.1 / BGA wiki (`?p=3155`)。
+- **B123 屋根付け（Roof Ballaster）**：二重計上されていた先頭の `spend_resource(food: 1)` を削除し、`exchange` 単一ステップに修正。出典：Compendium v4.1 / BGA wiki (`?p=3134`)。
+- **B147 緑衣の狩人（Huntsman）**：非標準家畜名 `boar` → `wild_boar`、`duration: "instant"` → `"permanent"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3110`)。
+- **B149 屋外飼育人（Open Air Farmer）**：誤記されていた `build_stable` を `fence_pasture`（`spaces: 2, wood_cost: 2`）に修正し、前提条件 `stable_in_supply_at_least(n=3)` を追記。出典：Compendium v4.1 / BGA wiki (`?p=3108`)。
+- **B150 大規模農家（Large-Scale Farmer）**：`frequency: "once_per_round"` → `"every_use"` + `max_per_turn: 1`（Compendium ERRATA：各手番1回まで）、`duration: "instant"` → `"permanent"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3107`)。
+- **B157 塩作り（Salter）**：非標準家畜名 `boar` → `wild_boar`、`frequency: "once_per_play"` → `"every_use"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3100`)。
+- **B165 獲物調達人（Game Provider）**：非標準家畜名 `boar` → `wild_boar`、`duration: "instant"` → `"permanent"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3092`)。
+- **B167 厩舎長（Stable Sergeant）**：非標準家畜名 `boar` → `wild_boar` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3090`)。
+
+### `needs_resolution` へ戻したカード（3枚）
+- **B117 情報屋（Informant）**：プレイ時即時「木材1」の有無について BGA wiki（あり）と Compendium v4.1（なし）が食い違う。
+- **B131 装備品揃え（Equipper）**：Compendium v4.1 の「小さい進歩アクションではない」裁定と現行 `grant_action(minor_improvement)` の整合が未確定。
+- **B168 牧畜の達人（Pasture Master）**：改築時「食料2」の有無について BGA wiki（あり）と Compendium v4.1（なし）が食い違う。

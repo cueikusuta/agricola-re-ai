@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B168 entry cross-checked; returned to needs_resolution."
       }
     ]
   },
@@ -72,11 +78,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": ["B168-normal"],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0]: 出典間の食い違い。BGA wiki（https://agricola.cloudfree.jp/?p=3089）および台帳 TEXT には「改築するたびに食料2を得る」効果があるが、Unofficial Compendium v4.1 には食料2の記載がなく厩のある牧場の家畜追加獲得のみ。BGA版調整を採用するか印刷原文に合わせるかの確定が必要。"
+    ],
+    "test_case_ids": [
+      "B168-normal"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Renovate: gain food 2 + 1 animal per stabled pasture. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

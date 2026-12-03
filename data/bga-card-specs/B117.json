@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B117 entry cross-checked; returned to needs_resolution."
       }
     ]
   },
@@ -91,15 +97,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0]: 出典間の食い違い。BGA wiki（https://agricola.cloudfree.jp/?p=3140）および台帳 TEXT にはプレイ時即時「木材1を得る」効果があるが、Unofficial Compendium v4.1 にはプレイ時即時獲得の記載がなく「各労働フェイズ終了時に石材>レンガなら木材1」のみ。BGA版調整を採用するか印刷原文に合わせるかの確定が必要。"
+    ],
     "test_case_ids": [
       "B117-normal",
       "B117-work-phase",
       "B117-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "tested",
     "notes": "Gain 1 wood; after each work phase with more stone than clay in supply, gain 1 wood. Both halves are implemented: the on-play gain with OnPlayGain and the end-of-work-phase gain with the dedicated AfterWorkPhaseGainIfResourceGreaterThan variant fired for every player once the round's worker quota is filled (EventKind::WorkPhaseEnd); equal counts never fire (tests/b_ch01_remaining_effects.rs)."
   }
