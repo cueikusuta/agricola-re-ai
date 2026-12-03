@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -52,8 +58,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "whether it works in rounds without harvest only",
-      "exact definition of 'round without harvest'"
+      "effects: 語彙・基盤不足 — 非収穫ラウンド終了時トリガー（end_of_non_harvest_round）でのパン焼きアクション付与およびいつでも1小麦→2食料のパン焼きレート定義が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D064-cost-prereq"
@@ -61,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action."
+    "notes": "解釈確定（Compendium v4.1）: 収穫のないラウンド（R1〜3,5,6,8,10,12）の終了時に「パンを焼く」アクションを行える。またパン焼き能力（小麦1→食料2）を持つ。残課題は語彙・エンジン基盤不足のみ。"
   }
 }
