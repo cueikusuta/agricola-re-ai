@@ -58,3 +58,55 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 A帯 `needs_resolution` カードの効果解釈整理（A089/A092/A094/A097/A103）
+
+A帯で `review.status: needs_resolution` となっていたカード（対象外 A060 を除く10枚）を精査し、解釈の問題（A）に該当する5枚について英語原文（Unofficial Agricola Revised Edition Compendium v4.1）、Lookout 公式ルールブック・公式付録、BGA バグレポートを照合した。`AGENTS.md` §6 に従い、カード原文・公式PDFの抜粋は収録せず、要点と出典URLのみを残す。残る5枚（A004/A009/A020/A064/A071）は語彙・基盤不足（B）のため `needs_resolution` を維持する。
+
+### A089 厩設計士（Stable Planner、職業）
+
+- **確定した解釈**：現在ラウンドに +3/+6/+9 を足した値が 14 を超える場合、対応するラウンドスペースが存在しないためマーカーは置かない（14以下のみ配置する）。また、ラウンド開始時に建てる厩は自分の手番の行動ではないため、手番中の厩建設トリガー（A074 等）を発火しない。
+- **根拠**：公式ルールブック p.6（全14ラウンド・ラウンドスペース1〜14）、公式付録 p.2（Well の項：残りラウンド数が不足する場合は実際に残っているラウンドスペースのみに置く）、Compendium v4.1 A089 注釈。
+- **仕様JSONの扱い**：`A089.json` に `max_round: 14` / `overflow: "ignore"` を明記し、`review.status` を `bga_checked` へ昇格。`data/bga-card-tests/A089.json` の境界ケースを更新。
+- **出典**：
+  - Lookout 公式ルールブック p.6: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Lookout 公式付録 p.2（Well）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（A089 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（A089）: https://agricola.cloudfree.jp/?p=3336
+
+### A092 養父母（Adoptive Parents、職業）
+
+- **確定した解釈**：家族を増やした同じラウンドに食料1を支払うことで、その新たに得た子でそのラウンド中にアクションを実行できる。その場合、その子は「新生児（newborn）」とみなされず、同ラウンドの収穫では大人として食料2を要する。
+- **仕様JSONの扱い**：解釈は確定したが、増員人物ごとの同ラウンド行動窓・食料支払いタイミング・新生児フラグ解除を扱うエンジン契約（`allow_family_member_to_act`）が未整備のため、`review.status` は `needs_resolution` を維持し、不足基盤のみを `unresolved_fields` に残した。
+- **出典**：
+  - Lookout 公式ルールブック p.3（A092 図版・本文）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（A092 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA バグレポート #48234: https://en.boardgamearena.com/bug?id=48234
+  - BGA アグリコラカード情報 wiki（A092）: https://agricola.cloudfree.jp/?p=3333
+
+### A094 怠惰な種まき（Lazy Sowman、職業）
+
+- **確定した解釈**：自分の手番中に「制約のない種まき（unconditional Sow）」を辞退するたび、未配置の人物1人を任意のアクションスペース（占有済み含む）に即座に配置できる。公式付録 p.5 の定義により、人物配置由来かカード効果由来かを問わず制約なし種まきが対象となる。ただし公式エラッタにより、占有済みの「集会所（Meeting Place）」は選べない。
+- **仕様JSONの扱い**：`A094.json` に `except_space: "meeting_place"` を追記し、全要素が既存語彙（`sow_action_declined` / `sow_unconditional` / `place_unplaced_person`）で表現できるため `review.status` を `bga_checked` へ昇格。カード由来種まき辞退のテストケースを追加。
+- **出典**：
+  - Lookout 公式付録 p.5（Unconditional "Sow" action）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（A094 項・ERRATA）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（A094）: https://agricola.cloudfree.jp/?p=3331
+
+### A097 新入生（Freshman、職業）
+
+- **確定した解釈**：アクションスペース由来・カード効果由来を問わず「パンを焼く」アクションを得るたび、代わりに職業コストなしで職業1枚をプレイできる（小麦や窯を所持していなくても「穀物活用」等で置換可能）。公式エラッタにより、発動は**1手番につき1回（once per turn）**に制限される（B025 Bread Paddle 等との無限連鎖防止）。
+- **仕様JSONの扱い**：解釈を反映して `effects[0]` とテスト `A097-boundary` を更新したが、`play_occupation_without_cost` によるアクション置換操作が `docs/bga-card-effect-vocabulary.md` に未登録のため `review.status` は `needs_resolution` を維持した。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（A097 項・p.26 公式 ERRATA 脚注36）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（A097）: https://agricola.cloudfree.jp/?p=3328
+
+### A103 港の商人（Portmonger、職業）
+
+- **確定した解釈**：食料の累積スペース（漁・小劇場）から食料を 1 / 2 / 3以上 取るたび、**位置対応の択一（非累積）**で野菜1 / 小麦1 / 葦1を得る（ちょうど1食料→野菜1、ちょうど2食料→小麦1、3食料以上→葦1）。
+- **根拠**：公式付録 p.4（"The Card Text" のスラッシュ規則）および Compendium v4.1 A103 項。
+- **仕様JSONの扱い**：登録済み語彙 `gain_good_by_food_tier`（`mode: "positional"`）で `A103.json` の `effects` を構造化し、`review.status` を `bga_checked` へ昇格。`data/bga-card-tests/A103.json` から保留ケースを除去し期待値を確定。
+- **出典**：
+  - Lookout 公式付録 p.4（The Card Text スラッシュ規則）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（A103 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（A103）: https://agricola.cloudfree.jp/?p=3322
