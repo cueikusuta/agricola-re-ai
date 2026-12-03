@@ -1,14 +1,14 @@
 //! t_45273004 アクションスペース使用時トリガー章（単純追加資源獲得 16 枚）の
-//! うち、既存語彙で精密に表現できる 6 枚 (B040/C121/D055/D141/E121/E137) の
-//! テスト。
+//! うち、本 PR で実装した 9 枚 (B040/B112/B156/C121/D055/D141/D144/E121/E137)
+//! のテスト。
 //!
 //! Direct cases drive the production dispatcher
-//! (`dispatch_after_worker_with_previous`); the two E2E cases drive the real
+//! (`dispatch_after_worker_with_previous`); the three E2E cases drive the real
 //! `Game::apply` work path (Lessons play + worker placement) so the on-play
-//! grants and the post-work chain are pinned end to end. The remaining 10
-//! cards of the task need engine vocabulary this batch deliberately does not
-//! add (before-worker dispatch, round-card identity predicates, gain choice,
-//! alternative costs) and are deferred to follow-up cards.
+//! grants and the post-work chain are pinned end to end. The remaining 7
+//! cards of the task (A124/A126/B120/C160/E105: before-worker dispatch +
+//! choice pause; B056: worker-on-space prerequisite; D083: alternative cost)
+//! are deferred to follow-up card t_3a93d479.
 
 use agricola_re_ai::card_events::dispatch_after_worker_with_previous;
 use agricola_re_ai::cards::{
