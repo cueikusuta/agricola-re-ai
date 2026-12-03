@@ -113,3 +113,80 @@ fn legacy_save_reconstructs_placements_from_replay() {
     assert_eq!(restored.public.worker_placements, expected);
     Game::load_json(&restored.save_json().unwrap()).unwrap();
 }
+
+#[test]
+fn material_acquisitions_count_gross_amount_and_survive_save() {
+    use agricola_re_ai::model::Good;
+    let mut game = Game::new(Config::default());
+    let player = game.public.active_player;
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.players[player].supply.work_materials_gained, 3);
+    let mut supply = game.public.players[player].supply.clone();
+    supply.pay(Good::Wood, 2).unwrap();
+    supply.gain(Good::Clay, 4);
+    assert_eq!(supply.work_materials_gained, 7);
+    let saved = game.save_json().unwrap();
+    let loaded = Game::load_json(&saved).unwrap();
+    assert_eq!(
+        loaded.public.players[player].supply.work_materials_gained,
+        3
+    );
+    assert_eq!(
+        loaded.observation(player).unwrap().public.players[player]
+            .supply
+            .work_materials_gained,
+        3
+    );
+}
+
+#[test]
+fn acquired_material_counter_is_reset_for_next_work_phase() {
+    let mut game = Game::new(Config::default());
+    let player = game.public.active_player;
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.players[player].supply.work_materials_gained, 3);
+    game.start_round().unwrap();
+    assert_eq!(game.public.players[player].supply.work_materials_gained, 0);
+}
+
+#[test]
+fn modified_material_history_is_rejected_on_load() {
+    let mut game = Game::new(Config::default());
+    let player = game.public.active_player;
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let mut saved: serde_json::Value = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+    saved["public"]["players"][player]["supply"]["work_materials_gained"] = serde_json::json!(7);
+    assert!(Game::load_json(&saved.to_string()).is_err());
+}
+
+#[test]
+fn legacy_save_reconstructs_material_history() {
+    let mut game = Game::new(Config::default());
+    let player = game.public.active_player;
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let mut legacy = game.clone();
+    legacy.public.players[player].supply.work_materials_gained = 0;
+    let saved = legacy.save_json().unwrap();
+    let loaded = Game::load_json(&saved).unwrap();
+    assert_eq!(
+        loaded.public.players[player].supply.work_materials_gained,
+        3
+    );
+    Game::load_json(&loaded.save_json().unwrap()).unwrap();
+}

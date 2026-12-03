@@ -110,7 +110,7 @@ pub enum Crop {
     Vegetable,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Supply {
     pub wood: u32,
     pub clay: u32,
@@ -119,7 +119,27 @@ pub struct Supply {
     pub food: u32,
     pub grain: u32,
     pub vegetable: u32,
+    /// Materials acquired since the beginning of the current work phase.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_materials_gained: u32,
+    /// Runtime switch; reconstructed from the phase when a game is loaded.
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub track_work_materials: bool,
 }
+impl PartialEq for Supply {
+    fn eq(&self, other: &Self) -> bool {
+        self.wood == other.wood
+            && self.clay == other.clay
+            && self.reed == other.reed
+            && self.stone == other.stone
+            && self.food == other.food
+            && self.grain == other.grain
+            && self.vegetable == other.vegetable
+            && self.work_materials_gained == other.work_materials_gained
+    }
+}
+impl Eq for Supply {}
 impl Supply {
     pub fn get(&self, k: Good) -> u32 {
         match k {
@@ -133,6 +153,14 @@ impl Supply {
         }
     }
     pub fn set(&mut self, k: Good, n: u32) {
+        if self.track_work_materials
+            && matches!(k, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+        {
+            self.work_materials_gained = self
+                .work_materials_gained
+                .checked_add(n.saturating_sub(self.get(k)))
+                .expect("work material counter overflow");
+        }
         match k {
             Good::Wood => self.wood = n,
             Good::Clay => self.clay = n,
@@ -1081,7 +1109,7 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     family: &'a u8,
     newborns: &'a u8,
     house: &'a House,
-    supply: &'a Supply,
+    supply: SupplyHashMaterialV5<'a>,
     farm: Vec<CellHashMaterialV5<'a>>,
     pastures: &'a Vec<Pasture>,
     pet: &'a Option<Animal>,
@@ -1100,6 +1128,31 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     begging: &'a u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     field_goods_before_final_harvest: &'a Option<u32>,
+}
+
+#[derive(Serialize)]
+struct SupplyHashMaterialV5<'a> {
+    wood: &'a u32,
+    clay: &'a u32,
+    reed: &'a u32,
+    stone: &'a u32,
+    food: &'a u32,
+    grain: &'a u32,
+    vegetable: &'a u32,
+}
+
+impl<'a> From<&'a Supply> for SupplyHashMaterialV5<'a> {
+    fn from(supply: &'a Supply) -> Self {
+        Self {
+            wood: &supply.wood,
+            clay: &supply.clay,
+            reed: &supply.reed,
+            stone: &supply.stone,
+            food: &supply.food,
+            grain: &supply.grain,
+            vegetable: &supply.vegetable,
+        }
+    }
 }
 
 /// The exact `PublicState` field set the LOG_VERSION=5 `state_hash` tuple
@@ -1145,7 +1198,7 @@ impl PublicState {
                     family: &p.family,
                     newborns: &p.newborns,
                     house: &p.house,
-                    supply: &p.supply,
+                    supply: (&p.supply).into(),
                     farm: p
                         .farm
                         .iter()
@@ -1625,11 +1678,24 @@ impl Game {
         .expect("integrity serialization");
         // Keep historical hashes for saves written before the placement
         // ledger existed; otherwise bind the public ledger to the save.
-        if self.public.worker_placements.is_empty() {
-            format!("{:x}", Sha256::digest(&data))
+        let work_materials: Vec<_> = self
+            .public
+            .players
+            .iter()
+            .map(|p| p.supply.work_materials_gained)
+            .collect();
+        if work_materials.iter().all(|&n| n == 0) {
+            if self.public.worker_placements.is_empty() {
+                format!("{:x}", Sha256::digest(&data))
+            } else {
+                let material = serde_json::to_vec(&(&data, &self.public.worker_placements))
+                    .expect("placement integrity serialization");
+                format!("{:x}", Sha256::digest(material))
+            }
         } else {
-            let material = serde_json::to_vec(&(&data, &self.public.worker_placements))
-                .expect("placement integrity serialization");
+            let material =
+                serde_json::to_vec(&(&data, &self.public.worker_placements, &work_materials))
+                    .expect("placement integrity serialization");
             format!("{:x}", Sha256::digest(material))
         }
     }
@@ -1698,7 +1764,7 @@ impl Game {
     #[allow(clippy::too_many_arguments)] // pre-sampled parts mirror the Game field list
     pub fn search_from_parts(
         config: Config,
-        public: PublicState,
+        mut public: PublicState,
         hidden_round_deck: Vec<RoundCard>,
         rng: RngStreams,
         delayed_well: BTreeMap<u8, Vec<usize>>,
@@ -1709,6 +1775,14 @@ impl Game {
         card_use_limits: BTreeMap<String, u32>,
         next_decision_id: u64,
     ) -> Self {
+        let work_active = !public.finished
+            && !matches!(
+                pending.as_ref().map(|p| &p.continuation),
+                Some(crate::pending::Continuation::RoundSpace)
+            );
+        for player in &mut public.players {
+            player.supply.track_work_materials = work_active;
+        }
         let start_player = public.start_player;
         let round_seed = config.seed ^ 0x38DB_3BE3_DF45_3FAF;
         let action_seed = config.seed ^ 0x6A09_E667_F3BC_C909;
@@ -1837,6 +1911,24 @@ impl Game {
         {
             return Err("saved worker placements differ from logged action replay".into());
         }
+        if result
+            .public
+            .players
+            .iter()
+            .any(|p| p.supply.work_materials_gained != 0)
+            && result
+                .public
+                .players
+                .iter()
+                .map(|p| p.supply.work_materials_gained)
+                .ne(replayed
+                    .public
+                    .players
+                    .iter()
+                    .map(|p| p.supply.work_materials_gained))
+        {
+            return Err("saved material acquisitions differ from logged action replay".into());
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
@@ -1872,6 +1964,17 @@ impl Game {
         if result.public.worker_placements.is_empty() {
             result.public.worker_placements = replayed.public.worker_placements;
         }
+        for (player, replay_player) in result
+            .public
+            .players
+            .iter_mut()
+            .zip(&replayed.public.players)
+        {
+            if player.supply.work_materials_gained == 0 {
+                player.supply.work_materials_gained = replay_player.supply.work_materials_gained;
+            }
+            player.supply.track_work_materials = replay_player.supply.track_work_materials;
+        }
         Ok(result)
     }
     pub fn start_round(&mut self) -> Result<(), String> {
@@ -1880,6 +1983,9 @@ impl Game {
         // round would make its `state_hash_before` meaningless.
         if self.pending.is_some() {
             return Err("pending decision must be resolved before round start".into());
+        }
+        for player in &mut self.public.players {
+            player.supply.track_work_materials = false;
         }
 
         self.public.round += 1;
@@ -2023,6 +2129,10 @@ impl Game {
             };
             self.pending = Some(pending.clone());
             return Ok(Transition::Paused(Box::new(pending)));
+        }
+        for player in &mut self.public.players {
+            player.supply.work_materials_gained = 0;
+            player.supply.track_work_materials = true;
         }
         Ok(Transition::Completed)
     }

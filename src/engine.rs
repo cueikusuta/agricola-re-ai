@@ -2665,6 +2665,10 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
+        // End the work accounting before work-end and home-phase effects.
+        for player in &mut self.public.players {
+            player.supply.track_work_materials = false;
+        }
         // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
         // player placed their quota — and the printed trigger resolves
         // BEFORE the harvest starts. `public.used` still holds this round's
@@ -3010,12 +3014,12 @@ impl Game {
             }
             Space::ResourceMarket => {
                 match (self.config.players, detail) {
-                    (2, Detail::None) => p.supply.stone += 1,
-                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.reed += 1,
-                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.stone += 1,
+                    (2, Detail::None) => p.supply.gain(Good::Stone, 1),
+                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.gain(Good::Reed, 1),
+                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.gain(Good::Stone, 1),
                     (4, Detail::None) => {
-                        p.supply.reed += 1;
-                        p.supply.stone += 1;
+                        p.supply.gain(Good::Reed, 1);
+                        p.supply.gain(Good::Stone, 1);
                     }
                     _ => return Err("incorrect resource market selection".into()),
                 }
