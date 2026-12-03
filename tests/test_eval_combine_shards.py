@@ -17,6 +17,7 @@ class CombineShardsTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.manifest, self.rows = make_run(blocks=2)
+        self.manifest["code_sha"] = "a" * 40
         self.manifest["comparison_design"] = {"comparison_kind": "game_policy", "changed_factors": ["game_policy"]}
         self.manifest["preregistration"].update(comparison_kind="game_policy", changed_factors=["game_policy"])
 
@@ -27,7 +28,7 @@ class CombineShardsTest(unittest.TestCase):
         manifest["seeds"].update(first_block=first, blocks=count)
         if manifest_change:
             manifest_change(manifest)
-        pre = {key: manifest[key] for key in ("arms", "compute_budget", "comparison_design", "preregistration")}
+        pre = {key: manifest[key] for key in ("arms", "compute_budget", "comparison_design", "preregistration", "code_sha", "condition_id", "seeds", "players", "cards", "card_set_count", "card_set_hash", "draft")}
         pre_bytes = json.dumps(pre).encode()
         (root / "run-manifest.pre.json").write_bytes(pre_bytes)
         manifest["preregistration_sha256"] = hashlib.sha256(pre_bytes).hexdigest()
@@ -55,6 +56,22 @@ class CombineShardsTest(unittest.TestCase):
         b = self.shard("b", 1, 1, manifest_change=lambda m: m.update(code_sha="another"))
         with self.assertRaises(RunError):
             combine([a, b], 0, 2)
+
+    def test_preregistration_seed_or_code_tampering_is_rejected(self):
+        for key, value in (("code_sha", "f" * 40), ("seeds", {"seed_start": 99999999})):
+            with self.subTest(key=key):
+                root = self.shard(key, 0, 1)
+                pre_path = root / "run-manifest.pre.json"
+                pre = json.loads(pre_path.read_text(encoding="utf-8"))
+                pre[key] = value
+                pre_bytes = json.dumps(pre).encode()
+                pre_path.write_bytes(pre_bytes)
+                manifest_path = root / "run-manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["preregistration_sha256"] = hashlib.sha256(pre_bytes).hexdigest()
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaises(RunError):
+                    combine([root], 0, 1)
 
 
 if __name__ == "__main__":
