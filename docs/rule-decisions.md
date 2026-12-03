@@ -58,3 +58,16 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 D帯 `bga_checked` 仕様の再照合（対象9枚、進行中PR重複33枚除外）
+
+D帯の `review.status: bga_checked` 42枚のうち、進行中PRが触っていない9枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した。
+
+### 転記誤りの修正（4枚）
+- **D108 石工（Stone Carver）**：`trigger` を `harvest_field_phase` → `harvest_feeding`、`frequency` を `once_per_game` → `once_per_harvest`、`duration` を `instant` → `permanent` に修正（テスト `D108.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=2813`)。
+- **D112 若い農夫（Young Farmer）**：`duration` を `instant` → `permanent` に修正し、強制の小麦1獲得（`optional: false`）と任意の種まきアクション（`optional: true`、不要な `without_room: true` を削除）の2効果に分離。出典：Compendium v4.1 / BGA wiki (`?p=2809`)。
+- **D118 唐変木（Bonehead）**：`duration` を `instant` → `permanent` に修正し、`after_improvement`（`via_major_or_minor_action: true` 削除）と `after_occupation`（`include_this_card: true`）の双方で手札からのカードプレイを拾う形に修正（テスト `D118-on-play-stack` も自身プレイ分の1木即時獲得を反映）。出典：Compendium v4.1 / BGA wiki (`?p=2803`)。
+- **D120 粘土配達人（Clay Deliveryman）**：資材名の非標準表記 `brick` を標準語彙 `clay` に修正（テスト `D120.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=2801`)。
+
+### `needs_resolution` へ戻したカード（1枚）
+- **D057 卸売市場（Wholesale Market）**：コストについて BGA wiki（`?p=2864`：`1 木, 2 野菜`）と Compendium v4.1（`Cost 2W 2V`＝木2・野菜2）が食い違うため `needs_resolution` に戻した。あわせてテスト `D057.json` の残りラウンド数計算誤り（R9→5、R14→0）を修正。
