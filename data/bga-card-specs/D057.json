@@ -33,7 +33,7 @@
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
         "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 D057 entry lists Cost 2W 2V (conflicts with BGA wiki 1 wood, 2 vegetables)"
+        "note": "Unofficial Compendium v4.1 D057 entry lists Cost 2W 2V; BGA wiki 1 wood, 2 vegetables confirmed per PR #654 and 2026-12-04 human decision (BGA priority)."
       }
     ]
   },
@@ -80,10 +80,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: 出典間でコストが食い違う（BGA wiki https://agricola.cloudfree.jp/?p=2864 は 木1・野菜2、Unofficial Compendium v4.1 は 2W 2V＝木2・野菜2）。実物カードまたはBGA実機での確認が必要。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D057-normal",
       "D057-last-round"
@@ -91,6 +89,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Place 1 food on each remaining round space. Returned to needs_resolution due to cost discrepancy (BGA wiki: 1W 2V vs Compendium v4.1: 2W 2V)."
+    "notes": "Place 1 food on each remaining round space. Cost 1 wood, 2 vegetables confirmed per PR #654 and 2026-12-04 human decision (BGA priority over Compendium v4.1 2W 2V)."
   }
 }

@@ -1943,12 +1943,23 @@ CARDS = {
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining")]),
         ],
-        "notes": "Place 1 food on each remaining round space.",
+        "checked_on": "2026-12-04",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "Unofficial Compendium v4.1 D057 entry lists Cost 2W 2V; BGA wiki 1 wood, 2 vegetables confirmed per PR #654 and 2026-12-04 human decision (BGA priority).",
+            },
+        ],
+        "notes": "Place 1 food on each remaining round space. Cost 1 wood, 2 vegetables confirmed per PR #654 and 2026-12-04 human decision (BGA priority over Compendium v4.1 2W 2V).",
         "tests": [
             case("D057-normal", {"round": 9}, {"play": "D057"},
-                 {"rounds_with_food": 6, "food_per_space": 1}),
+                 {"rounds_with_food": 5, "food_per_space": 1},
+                 notes="Played in round 9: remaining unplayed round spaces are R10-R14 (5 spaces)."),
             case("D057-last-round", {"round": 14}, {"play": "D057"},
-                 {"rounds_with_food": 1}),
+                 {"rounds_with_food": 0},
+                 notes="Played in round 14: 0 remaining unplayed round spaces."),
         ],
     },
     "D061": {
@@ -4575,7 +4586,7 @@ def build_spec(row: dict) -> dict:
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
