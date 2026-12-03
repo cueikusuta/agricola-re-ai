@@ -793,6 +793,7 @@ fn run(options: &Options) -> Result<(), String> {
         "mcts_tree_depth": options.mcts_tree_depth,
         "puct_simulations": options.puct.simulations,
         "puct_config_id": puct_config_id(&candidate_puct),
+        "baseline_puct_config_id": puct_config_id(&baseline_puct),
         "time_budget_max_simulations": DEFAULT_TIME_BUDGET_MAX_SIMULATIONS,
         "draft_pick_budget_ms": options.decision_budget_ms,
         "draft_pick_budget_enforced": false,
@@ -1047,7 +1048,11 @@ fn run(options: &Options) -> Result<(), String> {
         "completed {} games in {:.3}s; mode={}; condition={}; output={}",
         options.blocks * options.players * 2,
         experiment_start.elapsed().as_secs_f64(),
-        if options.smoke { "smoke" } else { "full" },
+        if options.smoke {
+            "smoke"
+        } else {
+            "unregistered"
+        },
         condition_id,
         options.output.display()
     );
@@ -1275,19 +1280,11 @@ fn run_one_game(
                 json!({
                     "focus_pick_max_ms": focus_max_ms,
                     "focus_pick_p95_ms": percentile_ms(focus_ns, 0.95),
-                    "pick_timeout_count": if deadline_enforced {
-                        focus_timeouts
-                    } else {
-                        0
-                    },
+                    "pick_timeout_count": 0,
                     "pick_over_budget_ms_count": focus_timeouts,
                     "pick_illegal_fallback_count": draft_run.fallbacks_by_seat[seat],
                     "draft_pick_budget_enforced": false,
-                    "focus_observed_all_picks_within_budget": if deadline_enforced {
-                        json!(focus_timeouts == 0)
-                    } else {
-                        Value::Null
-                    },
+                    "focus_observed_all_picks_within_budget": Value::Null,
                 }),
             )
         }
