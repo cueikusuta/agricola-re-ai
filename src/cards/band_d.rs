@@ -433,6 +433,75 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D055 新しい市場 (New Market): cost 1 wood + 1 clay, 1 printed point.
+        // Each use of an action space card revealed in rounds 8-11 (stage 3
+        // and stage 4: Vegetable Seeds, Pig Market, Cattle Market, Eastern
+        // Quarry) grants 1 additional food (agricola.cloudfree.jp ?p=2866;
+        // ledger card_text: ラウンド8～11のアクションスペースを使用するたび、
+        // 追加で食料1). The round deck is shuffled within each stage, but
+        // every stage-3/4 card is revealed in rounds 8-11, so the trigger set
+        // is static; base accumulation spaces are not round cards and never
+        // trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "D055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                gain(Space::VegetableSeeds, Good::Food, 1),
+                gain(Space::PigMarket, Good::Food, 1),
+                gain(Space::CattleMarket, Good::Food, 1),
+                gain(Space::EasternQuarry, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D141 種屋 (Seed Seller): no cost, 0 points. On play, gain 1 grain
+        // D144 水辺の労働者 (Water Worker): no cost, 0 points. Each use of
+        // 漁 (Fishing), 葦原 (Reed Bank), 日雇い労働者 (Day Laborer), or
+        // the action space revealed in round 4 grants 1 additional reed
+        // (agricola.cloudfree.jp ?p=2777; ledger card_text: 「漁」、「葦原」、
+        // 「日雇い労働者」もしくは4ラウンド目のアクションスペースを使うたびに、
+        // 追加で葦1). The round-4 slot holds one of the four stage-1 cards
+        // (shuffled within the stage), so that row is the dynamic
+        // AfterWorkerGainIfRevealedInRounds predicate. The spec JSON's
+        // second row (`frequency: once_per_game`) contradicts the printed
+        // たび (every use); the definition follows the original (spec audit
+        // PR to follow separately).
+        card(
+            "D144",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                gain(Space::Fishing, Good::Reed, 1),
+                gain(Space::ReedBank, Good::Reed, 1),
+                gain(Space::DayLaborer, Good::Reed, 1),
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds: vec![4],
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
+        // immediately; each use of the Grain Seeds action space grants 1
+        // additional grain (agricola.cloudfree.jp ?p=2780; ledger card_text:
+        // …アクションスペース「小麦の種」を使用するたび、追加で小麦1). The
+        // spec JSON's sow_and_or_bake_bread condition contradicts the original
+        // text; the ledger and the wiki page both print the Grain Seeds space
+        // (寸評: 小麦の種に2回行けば小麦の入庫判定が2回ある), so the
+        // definition follows the original (spec audit PR to follow separately).
+        card(
+            "D141",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                gain(Space::GrainSeeds, Good::Grain, 1),
+            ],
+        ),
     ]
 }
 
