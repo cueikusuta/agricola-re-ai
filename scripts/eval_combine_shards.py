@@ -19,7 +19,7 @@ def combine(roots: list[Path], first_block: int, blocks: int) -> dict:
     rows = []
     sources = []
     identities = (
-        "schema_version", "harness", "code_sha", "condition_id", "players", "cards",
+        "schema_version", "harness", "code_sha", "condition_id", "condition_parts", "players", "cards",
         "card_set_count", "card_set_hash", "additional_action_space", "draft", "arms",
         "compute_budget", "comparison_design", "preregistration", "run_mode",
         "strength_claim_allowed", "engine_version",
