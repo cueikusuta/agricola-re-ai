@@ -1,0 +1,145 @@
+{
+  "arms": {
+    "baseline": {
+      "details_policy_id": "card_choice_details",
+      "draft_policy_id": "card_value@draft-ai-v1",
+      "game_policy_id": "greedy",
+      "policy": "greedy",
+      "puct_config_id": null
+    },
+    "candidate": {
+      "details_policy_id": "card_choice_details",
+      "draft_policy_id": "card_value@draft-ai-v1",
+      "game_policy_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+      "policy": "puct",
+      "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0"
+    },
+    "opponent": {
+      "game_policy_id": "greedy",
+      "note": "opponent seats use the frozen baseline configuration",
+      "policy": "greedy",
+      "simulation_count": null,
+      "stopping_rule": "policy default (no search)",
+      "time_budgeted": false
+    }
+  },
+  "card_set_count": 80,
+  "card_set_hash": "c23b45d973a677a6fb746082f2bf767484777dab86ac946b3b4b8c74ae021afe",
+  "cards": "fixture_4p",
+  "code_sha": "18ff12759b974eb38e38094968a79ad09e7afcb4",
+  "comparison_design": {
+    "changed_factors": [
+      "game_policy"
+    ],
+    "comparison_kind": "game_policy",
+    "head_to_head": true,
+    "mirror_baseline": true,
+    "opponent_is_baseline": true
+  },
+  "compute_budget": {
+    "baseline_puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "budget_description": "time-budgeted:20ms:reserve=derived:mcts=64x2:puct=puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0:max_sims=100000:draft_pick=none(observed)",
+    "decision_budget_ms": 20,
+    "detail_reserve_ms": 2,
+    "draft_pick_budget_enforced": false,
+    "draft_pick_budget_ms": 20,
+    "mcts_simulations": 64,
+    "mcts_tree_depth": 2,
+    "opponent_seats_time_budgeted": false,
+    "opponent_simulations": null,
+    "opponent_stopping_rule": "policy default (no search)",
+    "puct_config_id": "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0",
+    "puct_simulations": 32,
+    "search_mode": "time-budgeted",
+    "time_budget_max_simulations": 100000
+  },
+  "condition_id": "7cdcb914a88e3f43d75a98932c3302048f01df3ea56c2e499c8268e4096da817",
+  "condition_parts": {
+    "additional_action_space": "false",
+    "baseline_policy": "greedy",
+    "card_condition": "fixture_4p",
+    "code_sha": "18ff12759b974eb38e38094968a79ad09e7afcb4",
+    "compute_budget": "time-budgeted:20ms:reserve=derived:mcts=64x2:puct=puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0:max_sims=100000:draft_pick=none(observed)",
+    "deck_content_hash": "c23b45d973a677a6fb746082f2bf767484777dab86ac946b3b4b8c74ae021afe",
+    "draft_mode": "draft_10_7_simultaneous",
+    "engine_version": "0.1.0",
+    "opponent_profile": "greedy",
+    "players": "4",
+    "ruleset": "agricola-revised-2016-draft-right-v1"
+  },
+  "draft": {
+    "deck_version": "eval-fixture-4p-v1",
+    "draft_ruleset": {
+      "direction_minor": "right",
+      "direction_occupation": "right",
+      "pick_order": "not decided (U1 / #155)",
+      "start_player_stream": "independent (draft seed xor constant)"
+    },
+    "mode": "draft_10_7_simultaneous",
+    "protocol_open_items": [
+      "U1: #155 simultaneous-pick order/timeout conventions are not decided"
+    ],
+    "ruleset_id": "eval-4p-10-7-right-v1"
+  },
+  "environment": {
+    "build_profile": "release",
+    "cpu_model": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "host_os": "windows",
+    "measurement_started_at_unix": 1796261540,
+    "rustc_version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "rustc_version_source": "captured only when the build sets RUSTC_VERSION"
+  },
+  "experiment_id": "eval-4-fixture_4p-draft_10_7_simultaneous-7cdcb914a88e",
+  "harness": "eval_harness",
+  "official_final_mode": false,
+  "official_final_mode_blocked_by": [
+    "test-fixture pool: functional verification only",
+    "G1 40+40 official verified pool is not met",
+    "U1 (#155) 10-7 draft conventions remain undecided"
+  ],
+  "players": 4,
+  "pool_gate_snapshot": {
+    "g1_met": false,
+    "g1_required_per_kind": 40,
+    "measured_at_sha": "18ff12759b974eb38e38094968a79ad09e7afcb4",
+    "measured_from": "src/card_pool.rs builtin_review_registry (fail closed: absent or unverified = not usable)",
+    "players": 4,
+    "usable_minor_improvements_4p": 0,
+    "usable_minor_improvements_verified": 0,
+    "usable_occupations_4p": 0,
+    "usable_occupations_verified": 0
+  },
+  "preregistration": {
+    "changed_factors": [
+      "game_policy"
+    ],
+    "comparison_kind": "game_policy",
+    "decision_rule_version": "lexicographic-first-v1 (design §3.3)",
+    "interim_plan": "not registered: smoke / exploratory run only",
+    "max_blocks": null,
+    "note": "This harness records the plan; a strength claim needs an experiment registered before the run.",
+    "primary_comparison": "candidate focus seat vs baseline opponents (head-to-head) + baseline mirror arm",
+    "registered": false
+  },
+  "provenance_incomplete": false,
+  "run_id": "7cdcb914a88e-s702560-b0-draft_10_7_simultaneous-fixture_4p",
+  "schema_version": 2,
+  "seeds": {
+    "block_seed": "seed_start + block_index",
+    "blocks": 4,
+    "bootstrap": {
+      "iterations": 10000,
+      "method": "percentile-block",
+      "seed": 20261106
+    },
+    "draft_block_seed": "draft_seed_start + block_index",
+    "draft_seed_start": 1702560,
+    "first_block": 0,
+    "seed_start": 702560,
+    "shards": 1,
+    "split_version": null,
+    "test_range_locked": null
+  },
+  "started_at_unix": 1796261540,
+  "status": "running"
+}
