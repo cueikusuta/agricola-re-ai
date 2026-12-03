@@ -194,6 +194,8 @@ fn draft_fixture_smoke_records_the_coordinator_only_draft_fields() {
             "synergy",
             "--baseline-draft-ai",
             "card_value",
+            "--search-mode",
+            "time-budgeted",
             "--smoke",
         ])
         .status()
@@ -235,11 +237,11 @@ fn draft_fixture_smoke_records_the_coordinator_only_draft_fields() {
         assert_eq!(row["pick_timeout_count"], 0);
         assert_eq!(row["pick_illegal_fallback_count"], 0);
         assert_eq!(row["draft_pick_budget_enforced"], false);
-        assert_eq!(row["pick_over_budget_ms_count"], 0);
+        assert!(row["pick_over_budget_ms_count"].is_u64());
         assert_eq!(
             row["focus_observed_all_picks_within_budget"],
             serde_json::Value::Null,
-            "a simulation-capped run does not enforce a pick deadline"
+            "time-budgeted game decisions do not enforce a pick deadline"
         );
         assert_eq!(
             row["draft_actions"].as_array().unwrap().len(),
