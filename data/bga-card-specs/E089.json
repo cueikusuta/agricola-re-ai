@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 E089 entry: After you play your 2nd, 3rd, 5th, and 7th occupation (including this one), you can build 1 stable at no cost."
       }
     ]
   },
@@ -54,13 +60,13 @@
           "target": "board",
           "params": {
             "amount": 1,
-            "cost": 0
+            "wood_cost": 0
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_trigger",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner"
@@ -81,13 +87,13 @@
           "target": "board",
           "params": {
             "amount": 1,
-            "cost": 0
+            "wood_cost": 0
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_trigger",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner"
@@ -108,13 +114,13 @@
           "target": "board",
           "params": {
             "amount": 1,
-            "cost": 0
+            "wood_cost": 0
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_trigger",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "owner"
@@ -135,13 +141,13 @@
           "target": "board",
           "params": {
             "amount": 1,
-            "cost": 0
+            "wood_cost": 0
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_trigger",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 3,
       "decision_owner": "owner"
@@ -161,7 +167,7 @@
       "E089-4th-occupation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "After playing 2nd, 3rd, 5th, 7th occupation (including this), build 1 stable for free. Stays in played area."
   }

@@ -58,3 +58,15 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 E帯 `bga_checked` 仕様の再照合（対象48枚、進行中PR重複26枚除外）
+
+E帯の `review.status: bga_checked` 74枚のうち、進行中PRが触っていない48枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致42枚、修正6枚、`needs_resolution` 戻し0枚）。
+
+### 転記誤りの修正（6枚）
+- **E004 落雷（Thunderbolt）**：`effects[0]` を任意（`optional: true`）→強制（`optional: false`, `decision_owner: "none"`）に修正（テスト `E004.json` も `E004-declined` を `E004-no-grain-field` に更新）。出典：Compendium v4.1 / BGA wiki (`?p=2749`)。
+- **E033 ビーバーの巣（Beaver Colony）**：葦獲得条件を `reed_bank` 限定からアクションスペース経由の葦獲得全般（`takes_reed_or_stone_from_space`, `goods: ["reed"]`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=2720`)。
+- **E051 鯨油（Whale Oil）**：職業プレイ前の食料獲得元を `source: "card"` → `"general_supply"`、`duration: "instant"` → `"permanent"` に修正（カード上の食料は消費しない。テスト `E051-occupation` も `food_on_card: 2` 維持に修正）。出典：Compendium v4.1 / BGA wiki (`?p=2702`)。
+- **E085 皮なめし職人（Master Tanner）**：家畜種別 `"boar"` → 標準語彙 `"wild_boar"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=2668`)。
+- **E089 厩大工（Stallwright）**：`effects[0..3]` を強制（`optional: false`）→任意（`optional: true`）、`duration: "instant"` → `"permanent"`、パラメータ `cost: 0` → `wood_cost: 0` に修正。出典：Compendium v4.1 / BGA wiki (`?p=2664`)。
+- **E094 預言者（Prophet）**：最初の改築アクションを任意（`optional: true`）→強制（`optional: false`, `decision_owner: "none"`）に修正（改築なしで柵のみ建設するテストケース `E094-fences-only` を削除）。出典：Compendium v4.1 / BGA wiki (`?p=2659`)。
