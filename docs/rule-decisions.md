@@ -58,3 +58,21 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 A帯 `bga_checked` 仕様の再照合（対象74枚、進行中PR重複81枚除外）
+
+A帯の `review.status: bga_checked` 155枚のうち、進行中PRが触っていない74枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致62枚、修正12枚、`needs_resolution` 戻し0枚）。
+
+### 転記誤りの修正（12枚）
+- **A019 手押し鋤（Handplow）**：`effects[1]` のラウンド開始時畑配置を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3406`)。
+- **A126 熟練職人（Master Workman）**：条件を `round_in` → `round_space_in`、テーブルキーを `round` → `round_space` に修正（テスト `A126.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3299`)。
+- **A131 工芸指南（Craft Teacher）**：3種進歩のAND所有条件を、いずれかの建設イベント条件（`improvement_built_in`）に修正（テスト `A131.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3294`)。
+- **A136 監督官（Drudgery Reeve）**：残りラウンド表の不要な `"1": 1` を削除し、終了時得点対象を `owner` → `all_players` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3289`)。
+- **A149 塗装美術家（House Artist）**：誤転記されていた農地/耕作効果を、小劇場（`traveling_players`）使用時の部屋建設（葦1割引）へ修正（テスト `A149.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3276`)。
+- **A161 菜園の世話人（Patch Caretaker）**：`grain_seeds` / `grain` の誤転記を、累積スペース（`space_kind: "accumulation"`）/ `vegetable` へ修正（テスト `A161.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3264`)。
+- **A162 森の監督者（Forest Tallyman）**：`reed_bank` の誤転記を `forest`（`combine_forest_and_clay_pit` / `combined_forest_clay`）へ修正（テスト `A162.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3263`)。
+- **A163 熟練建築家（Building Expert）**：`traveling_players` を `resource_market` に、1番目/2番目の資源 `clay`/`wood` 逆転を `wood`/`clay` に修正（テスト `A163.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3262`)。
+- **A164 柴刈り（Wood Worker）**：`trigger: passive` を木材累積スペース使用時に、交換先 `reed` を `sheep` に修正し `return_to: "accumulation_space"` を追記（テスト `A164.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3261`)。
+- **A166 草干し（Haydryer）**：`harvest_end` → `harvest_start`、対象家畜を `cattle` のみ、割引基準を所有家畜数→牧場数（`max(0, 4 - count(pasture))`）に修正（テスト `A166.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3259`)。
+- **A167 種畜買い付け人（Breeder Buyer）**：同一手番での部屋1以上＋厩1以上建設の複合条件（`after_worker_space` + `rooms_built_this_turn_at_least` + `stables_built_this_turn_at_least`）に修正（テスト `A167.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3258`)。
+- **A168 動物訓練士（Animal Teacher）**：テーブルキーの非標準名 `"pig"` を `"wild_boar"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3257`)。

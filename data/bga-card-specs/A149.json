@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A149 entry: Each time you use Traveling Players, you also get a Build Rooms action; each room built costs 1 reed less."
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "farmland"
+            "space": "traveling_players"
           }
         }
       ],
@@ -53,17 +59,20 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "cultivation",
-            "one_field_only": true
+            "action": "build_rooms",
+            "discount": {
+              "reed": 1,
+              "per_room": true
+            }
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -77,8 +86,8 @@
       "A149-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each Farmland use also grants a Cultivation action limited to 1 field."
+    "notes": "Each time using Traveling Players, also get a Build Rooms action with 1 reed discount per room."
   }
 }
