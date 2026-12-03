@@ -289,14 +289,41 @@ CARDS = {
         "effects": [
             effect("on_play", [gain("clay", 1)]),
             effect("passive", [special("substitute_cost", material_from="wood", material_to="clay",
-                                       scope="fence_building")],
+                                       scope="fence_building", granularity="per_fence_segment",
+                                       mixed_payment_allowed=True, owner_choice=True)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 clay on play; clay may replace wood when building fences.",
+        "notes": "Gain 1 clay on play; clay may replace wood when building fences, per fence segment (1 clay for 1 wood). The owner may mix wood and clay within one Build Fences action and may choose wood even when clay is sufficient ('can', not 'must'). Confirmed 2026-11-30 against the Unofficial Agricola Compendium (Rammed Clay note 1), BGG thread 1700731, and the Lookout 2016 rulebook (1 wood per fence); see Issue #550.",
+        "extra_references": [
+            {
+                "url": "https://www.reedstonefood.com/agricola/compendium",
+                "language": "en",
+                "checked_on": "2026-11-30",
+                "note": "Unofficial Agricola Compendium (Loki31 v11.2); Rammed Clay (A016) note 1: both wood and clay may be used for the same Build Fences action",
+            },
+            {
+                "url": "https://boardgamegeek.com/thread/1700731/rammed-clay",
+                "language": "en",
+                "checked_on": "2026-11-30",
+                "note": "BGG rules Q&A: combined wood+clay fence payment allowed (e.g. 4 wood + 2 clay for 6 fences); card reads 'can', not 'must'",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-11-30",
+                "note": "Lookout 2016 Revised rulebook: each fence built in a Build Fences action costs 1 wood (per-segment cost)",
+            },
+        ],
         "tests": [
             case("A016-normal", {"clay": 0}, {"play": "A016"}, {"clay_delta": 1}),
             case("A016-substitute", {"clay": 4, "wood": 0, "fence_segments": 4},
                  {"build_fences": 4}, {"wood_spent": 0, "clay_spent": 4}),
+            case("A016-mixed-payment", {"clay": 6, "wood": 6, "fence_segments": 6},
+                 {"build_fences": 6, "pay_wood": 4, "pay_clay": 2},
+                 {"wood_spent": 4, "clay_spent": 2}),
+            case("A016-wood-choice", {"clay": 6, "wood": 6, "fence_segments": 6},
+                 {"build_fences": 6, "pay_wood": 6, "pay_clay": 0},
+                 {"wood_spent": 6, "clay_spent": 0}),
         ],
     },
     "A021": {

@@ -62,7 +62,7 @@
 | kind | 用途 |
 |---|---|
 | `choice` | `options` から1つを選ぶ。選択者は `decision_owner` |
-| `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限 |
+| `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限。任意で `granularity`（例: `per_fence_segment`）、`mixed_payment_allowed`、`owner_choice` を付し、置換の単位・混合可否・所有者の選択可否を明示する（A016 で使用） |
 | `ignore_occupation` | `space`, `occupied_by_others`, `except_space`。占有されていても使える権限 |
 | `forbid_renovation` | 以後の改築を禁止する継続効果 |
 | `build_improvement` | `options`（カード名配列）, `cost`。指定コストで大進歩を建設 |
