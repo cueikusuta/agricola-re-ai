@@ -401,7 +401,7 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
   "preregistration": {
     "registered": true,
     "primary_comparison": "candidate focus seat vs baseline opponents (head-to-head) + baseline mirror arm",
-    "comparison_kind": "game_policy|puct_config|draft_contribution|full_stack|common_opponent",
+    "comparison_kind": "game_policy|draft_contribution|full_stack|common_opponent",
     "changed_factors": ["game_policy"],
     "decision_rule_version": "lexicographic-first-v1 (design §3.3)",
     "interim_plan": "initial 250 blocks -> 1 predeclared increment -> final",
@@ -470,6 +470,7 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位クレジット・差・95%CI・席別内訳・参考値3種・`comparison_design`・`saturation`・必要ブロック数・速度・config ID・10秒観測フラグ）。行スキーマ2のレポートは `scripts/eval_report.py`（#419/#420、REPORT_SCHEMA_VERSION=1）であり、そこへの反映を実装に合わせて次とする:
 
 - **判定区分**（§3.3）: `decision.layer1_signal`（`adopted_target_met` / `improvement_below_target` / `hold` / `rejected`。※旧提案名 `layer1_category`・値 `adopted` は実装に存在しない）、`decision.layer2_rank_reference`（`{reference_allowed, status, point, ci95, direction}`。期待順位差と区間・参照可否。層2は記述的参照のみで採用判定に使わない＝U5）、`decision.final`（`undetermined` を含む。事前登録がなければ、またはガード不合格なら `undetermined`）、`decision.guards_passed` / `decision.unresolved_guards` / `decision.preregistered`。
+- 章2の初版は、首位率差の点推定が0以下なら `rejected` を返した。§3.3に従う集計器では95%区間が0を含むとき `hold` とする。この修正以前のレポートを使う場合は区間から再判定する。
 - **比較種別**: `comparison_design` に `comparison_kind`（`game_policy`（PUCT構成差のみの場合を含む） / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される（章1実装では両者に同一の値が書かれるが、両者の一致を機械検証する強制はない → 実装確認先は [#554](https://github.com/cueikusuta/agricola-re-ai/issues/554)）。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
 - 期待順位差・得点差差のブロック区間（§3.2）。得点差は平均に加えて分布（分位・ヒストグラム。実装は5点刻みのヒストグラム）を記録する。
 - ピック時間分位とフォールバック率のドラフト別集計、手札代理指標、L1↔L2相関は将来のL1評価で扱う。現行レポートはL2の対戦成績を報告し、ピックの観測値は試合行に保持する。
