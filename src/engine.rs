@@ -928,10 +928,10 @@ impl Game {
             // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
             // standing before the action took it. The worker ordinal is the
             // just-placed worker's position among this player's workers this
-            // round (`commit_worker_placement` already advanced it).
+            // round. This dispatch precedes `commit_worker_placement`.
             Some(previous_accumulations),
             Some(previous_animal_accumulations),
-            self.public.workers_placed[player],
+            self.public.workers_placed[player] + 1,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1860,6 +1860,11 @@ impl Game {
         // commit, so the ClayConstruction trigger on resume sees the player
         // without the improvement this action bought.
         let previous_player = self.public.players[player].clone();
+        let placement = crate::pending::PlacementSnapshot {
+            ordinal: self.public.workers_placed[player] + 1,
+            accumulations: self.public.accumulations.clone(),
+            animal_accumulations: self.public.animal_accumulations.clone(),
+        };
         // P0-1: commit the mid-action state (worker action + partial card
         // effects applied) so resume does not lose mid-action modifications.
         *self = next;
@@ -1915,6 +1920,7 @@ impl Game {
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
             previous_player,
+            placement: Some(placement),
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
             logged_before: if record {

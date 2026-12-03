@@ -2731,6 +2731,7 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
+                    let placement = completion.placement.as_ref();
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -2756,9 +2757,9 @@ impl Game {
                         card_owner: player,
                         beneficiary: player,
                         pause_permitted: true,
-                        previous_accumulations: None,
-                        previous_animal_accumulations: None,
-                        worker_ordinal: 0,
+                        previous_accumulations: placement.map(|p| &p.accumulations),
+                        previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                        worker_ordinal: placement.map_or(0, |p| p.ordinal),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3149,6 +3150,12 @@ impl Game {
                 // Collect all players for snapshot
                 let all_players = self.public.players.clone();
 
+                let placement = match &pending.continuation {
+                    crate::pending::Continuation::PostWork { completion, .. } => {
+                        completion.placement.as_ref()
+                    }
+                    crate::pending::Continuation::None => None,
+                };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
                     card_set: &self.card_set,
@@ -3175,9 +3182,9 @@ impl Game {
                     card_owner,
                     beneficiary: card_owner,
                     pause_permitted: false,
-                    previous_accumulations: None,
-                    previous_animal_accumulations: None,
-                    worker_ordinal: 0,
+                    previous_accumulations: placement.map(|p| &p.accumulations),
+                    previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                    worker_ordinal: placement.map_or(0, |p| p.ordinal),
                 };
 
                 // Execute in chosen order
