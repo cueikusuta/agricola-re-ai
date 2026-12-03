@@ -998,6 +998,12 @@ pub enum CardEffect {
         targets: RoundSpaceTargets,
         /// One payload per target round; a single entry is repeated.
         payloads: Vec<RoundSpacePayload>,
+        /// An optional future action; absent for legacy automatic deliveries.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<crate::model::RoundSpaceAction>,
+        /// Goods are taken from the owner's stock when true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_supply: bool,
     },
     /// Round-start half of [`CardEffect::OnPlayPlaceOnRoundSpaces`]: at each
     /// round start, collect everything THIS card placed on the current
@@ -1031,6 +1037,98 @@ pub enum RoundSpaceTargets {
     /// time (1..=fence count) — the printed count is read from
     /// `Player::fences` when the card is played, not per round.
     PerFenceBuilt,
+    /// One or more explicitly numbered future rounds.
+    Absolute(Vec<u8>),
+    /// The current round plus the owner's wood, clay, reed and stone in stock.
+    ConstructionMaterialsInStock,
+    /// The player may choose a subset of these positive offsets.
+    ChooseOffsets { offsets: Vec<u8>, min: u8, max: u8 },
+    /// The player chooses a consecutive prefix of future rounds.
+    ChooseConsecutive { min: u8, max: u8 },
+    /// The player chooses future odd-numbered rounds.
+    ChooseFutureOdd { min: u8, max: u8 },
+    /// The first `count` odd-numbered rounds after the current round.
+    NextOdd { count: u8 },
+}
+
+impl RoundSpaceTargets {
+    /// Resolve target positions once, at placement time. Invalid positions are
+    /// retained as `None` so a parallel payload list cannot shift to a
+    /// different round when an earlier target is outside the game.
+    pub fn resolve(&self, current: u8, player: &crate::model::Player) -> Vec<Option<u8>> {
+        let future =
+            |round: u32| (round > u32::from(current) && round <= 14).then_some(round as u8);
+        match self {
+            Self::Offsets(offsets) => offsets
+                .iter()
+                .map(|offset| future(u32::from(current) + u32::from(*offset)))
+                .collect(),
+            Self::PerFenceBuilt => (1..=player.fences.len().min(14))
+                .map(|offset| future(u32::from(current) + offset as u32))
+                .collect(),
+            Self::Absolute(rounds) => rounds
+                .iter()
+                .map(|round| future(u32::from(*round)))
+                .collect(),
+            Self::ConstructionMaterialsInStock => {
+                let supply = &player.supply;
+                let count = u64::from(supply.wood)
+                    + u64::from(supply.clay)
+                    + u64::from(supply.reed)
+                    + u64::from(supply.stone);
+                let target = u64::from(current) + count;
+                vec![if target > u64::from(current) && target <= 14 {
+                    Some(target as u8)
+                } else {
+                    None
+                }]
+            }
+            Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 1)
+                .take(usize::from(*count))
+                .map(|round| Some(round as u8))
+                .collect(),
+            // These must first be resolved by the play detail supplied by the
+            // owner. The dispatcher rejects unresolved choices.
+            Self::ChooseOffsets { .. }
+            | Self::ChooseConsecutive { .. }
+            | Self::ChooseFutureOdd { .. } => vec![],
+        }
+    }
+
+    /// Validate a player's explicit play-time selection of absolute rounds.
+    pub fn validate_selection(&self, current: u8, rounds: &[u8]) -> Result<(), String> {
+        let (min, max) = match self {
+            Self::ChooseOffsets { min, max, .. }
+            | Self::ChooseConsecutive { min, max }
+            | Self::ChooseFutureOdd { min, max } => (*min as usize, *max as usize),
+            _ => return Err("card does not ask for round-space selection".into()),
+        };
+        if min > max
+            || rounds.len() < min
+            || rounds.len() > max
+            || rounds.iter().any(|r| *r <= current || *r > 14)
+            || rounds.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err("invalid round-space selection".into());
+        }
+        let valid = match self {
+            Self::ChooseOffsets { offsets, .. } => {
+                rounds.iter().all(|r| offsets.contains(&(r - current)))
+            }
+            Self::ChooseConsecutive { .. } => rounds
+                .iter()
+                .enumerate()
+                .all(|(i, r)| u16::from(*r) == u16::from(current) + i as u16 + 1),
+            Self::ChooseFutureOdd { .. } => rounds.iter().all(|r| r % 2 == 1),
+            _ => false,
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err("rounds are outside the card's permitted selection".into())
+        }
+    }
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1831,7 +1929,10 @@ impl CardSet {
                             .iter()
                             .map(|payload| match payload {
                                 RoundSpacePayload::Good { amount, .. } => *amount,
-                                RoundSpacePayload::FieldTile => 1,
+                                RoundSpacePayload::FieldTile
+                                | RoundSpacePayload::Stable
+                                | RoundSpacePayload::Room
+                                | RoundSpacePayload::Marker => 1,
                             })
                             .max()
                             .unwrap_or(1),
@@ -2264,7 +2365,7 @@ impl CardState {
 }
 
 /// Verify card affordability using aggregate costs (including occupation fees).
-fn card_costs(
+pub(crate) fn card_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,

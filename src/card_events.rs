@@ -1359,9 +1359,19 @@ fn resolve_phase_scan(
                 )?,
                 // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
                 // round spaces and record them on the owner.
-                CardEffect::OnPlayPlaceOnRoundSpaces { targets, payloads } => {
-                    handle_on_play_place_on_round_spaces(ctx, card_id, targets, payloads)?
-                }
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets,
+                    payloads,
+                    action,
+                    from_supply,
+                } => handle_on_play_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    targets,
+                    payloads,
+                    action.as_ref(),
+                    *from_supply,
+                )?,
                 // A019/B020 (+ A044/A047/D043): collect this card's own
                 // deliveries for the round that just opened.
                 CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -2765,9 +2775,19 @@ pub fn execute_chosen_triggers(
             )?,
             // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
             // round spaces and record them on the owner.
-            CardEffect::OnPlayPlaceOnRoundSpaces { targets, payloads } => {
-                handle_on_play_place_on_round_spaces(ctx, card_id, targets, payloads)?
-            }
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets,
+                payloads,
+                action,
+                from_supply,
+            } => handle_on_play_place_on_round_spaces(
+                ctx,
+                card_id,
+                targets,
+                payloads,
+                action.as_ref(),
+                *from_supply,
+            )?,
             // A019/B020 (+ A044/A047/D043): collect this card's own
             // deliveries for the round that just opened.
             CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -6333,25 +6353,27 @@ fn handle_on_play_place_on_round_spaces(
     card_id: &str,
     targets: &crate::cards::RoundSpaceTargets,
     payloads: &[crate::model::RoundSpacePayload],
+    action: Option<&crate::model::RoundSpaceAction>,
+    from_supply: bool,
 ) -> Result<EffectResult, String> {
     if payloads.is_empty() {
         return Ok(EffectResult::Resolved);
     }
-    let player = &mut ctx.player;
-    let offsets: Vec<u8> = match targets {
-        crate::cards::RoundSpaceTargets::Offsets(list) => list.clone(),
-        // A047 格子垣: one round per fence already built at play time.
-        crate::cards::RoundSpaceTargets::PerFenceBuilt => {
-            (1..=u8::try_from(player.fences.len()).unwrap_or(u8::MAX)).collect()
-        }
-    };
-    let current = ctx.round;
-    for (index, offset) in offsets.iter().enumerate() {
-        // offset 0 would target the round the card is played in, which no
-        // source text asks for; skip it instead of collecting it instantly.
-        if *offset == 0 {
-            continue;
-        }
+    if action.is_none() && from_supply {
+        return Err("stock-funded round-space placement requires an action".into());
+    }
+    if matches!(
+        targets,
+        crate::cards::RoundSpaceTargets::ChooseOffsets { .. }
+            | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
+            | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. }
+    ) {
+        return Err("round-space placement requires an explicit play-time selection".into());
+    }
+    let mut player = ctx.player.clone();
+    let rounds = targets.resolve(ctx.round, &player);
+    for (index, round) in rounds.into_iter().enumerate() {
+        let Some(round) = round else { continue };
         let payload = if payloads.len() == 1 {
             payloads[0]
         } else {
@@ -6363,8 +6385,29 @@ fn handle_on_play_place_on_round_spaces(
                 None => continue,
             }
         };
-        player.schedule_round_space_delivery(current.saturating_add(*offset), card_id, payload);
+        if let Some(action) = action {
+            if from_supply {
+                player.reserve_round_space_action(
+                    ctx.round,
+                    round,
+                    card_id,
+                    payload,
+                    action.clone(),
+                )?;
+            } else {
+                player.schedule_round_space_grant_action(
+                    ctx.round,
+                    round,
+                    card_id,
+                    payload,
+                    action.clone(),
+                )?;
+            }
+        } else {
+            player.schedule_round_space_delivery(round, card_id, payload);
+        }
     }
+    *ctx.player = player;
     Ok(EffectResult::Resolved)
 }
 
@@ -6390,7 +6433,7 @@ fn handle_start_round_collect_own_round_space(
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if delivery.card_id != card_id {
+        if delivery.card_id != card_id || delivery.action.is_some() {
             others.push(delivery);
             continue;
         }
@@ -6412,6 +6455,11 @@ fn handle_start_round_collect_own_round_space(
                 // the round-start dispatch.
                 let _ = ctx.player.plow_field();
             }
+            // These require a round-start decision/continuation. Never let
+            // the legacy automatic collector consume them prematurely.
+            crate::model::RoundSpacePayload::Stable
+            | crate::model::RoundSpacePayload::Room
+            | crate::model::RoundSpacePayload::Marker => others.push(delivery),
         }
     }
     if !others.is_empty() {

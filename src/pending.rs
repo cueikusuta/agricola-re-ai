@@ -116,6 +116,8 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
+    /// Continue resolving reservations due at this round's start.
+    RoundSpace,
 }
 
 /// The kind of decision pending.
@@ -231,6 +233,11 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// The owner chooses which of their simultaneous reservations resolves.
+    RoundSpace {
+        round: u8,
+        entries: Vec<crate::model::RoundSpaceDelivery>,
+    },
 }
 
 /// A single gain option.
@@ -320,6 +327,11 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// `None` declines the optional action (goods are still collected).
+    RoundSpace {
+        entry: usize,
+        detail: Option<crate::engine::Detail>,
+    },
 }
 
 impl PendingKind {
@@ -366,6 +378,10 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: None,
+            }),
             _ => None,
         }
     }
@@ -394,6 +410,16 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::RoundSpace { entries, .. },
+                PendingResolution::RoundSpace { entry, .. },
+            ) => {
+                if *entry < entries.len() {
+                    Ok(())
+                } else {
+                    Err("invalid reservation index".into())
+                }
+            }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
                 if options.iter().any(|o| o == chosen) {
                     Ok(())
