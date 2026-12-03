@@ -159,6 +159,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
         CardEffect::PostPlayPassLeft => TriggerPhase::Before,
+        // Anytime free-action chapter: never dispatched by the phase
+        // dispatcher; the owner triggers it through
+        // `engine::FreeAction::CardExchange`/`CardFreeAction`, which resolve
+        // the card definition directly (same position as the fireplace
+        // cooking free action). Before keeps the play-time scan a no-op.
+        CardEffect::AnytimeExchange { .. } => TriggerPhase::Before,
+        CardEffect::AnytimeFreeAction { .. } => TriggerPhase::Before,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
         CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
@@ -1276,6 +1283,11 @@ fn resolve_phase_scan(
                     // Zone move executed by the engine play arm, not here.
                     EffectResult::Resolved
                 }
+                CardEffect::AnytimeExchange { .. } | CardEffect::AnytimeFreeAction { .. } => {
+                    // Anytime free actions resolve through
+                    // `FreeAction::CardExchange`/`CardFreeAction`, never here.
+                    EffectResult::Resolved
+                }
                 // B-band ch01 remaining effects (B054/B117/B160)
                 CardEffect::AfterSowGainPerStable { good, amount } => {
                     handle_after_sow_gain_per_stable(ctx, good, *amount)?
@@ -1824,6 +1836,8 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
+        CardEffect::AnytimeExchange { .. } => true,
+        CardEffect::AnytimeFreeAction { .. } => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
         //
         // Optional round-start actions stay dormant in the generic scan for
@@ -1966,6 +1980,11 @@ pub fn execute_chosen_triggers(
 
         // Dispatch to handler
         let result = match effect {
+            // Anytime free-action chapter: resolved exclusively through
+            // `FreeAction::CardExchange`/`CardFreeAction`, never here.
+            CardEffect::AnytimeExchange { .. } | CardEffect::AnytimeFreeAction { .. } => {
+                EffectResult::Resolved
+            }
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -2676,6 +2695,9 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::StableCount(min) => {
+            p.farm.iter().filter(|c| c.stable).count() >= usize::from(*min)
+        }
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -3090,6 +3112,8 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        // C050 厩の庭: rounds that had not begun at play time (14 - round).
+        crate::cards::CountKind::RoundsNotStarted => 14u32.saturating_sub(u32::from(ctx.round)),
     };
     let bonus = count
         .checked_mul(amount)
@@ -5962,6 +5986,31 @@ pub fn dispatch_play(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    // C143 石買い付け人 の毎ラウンド購入など、「次のラウンドから」解禁する
+    // anytime 変換の開始ラウンドを記録する（採択時のゲート判定に使う）。
+    if let Some(card) = card_set.definition(new_card_id) {
+        let unlock = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::AnytimeExchange { options, .. } => Some(
+                    options
+                        .iter()
+                        .map(|option| u32::from(option.min_round_offset))
+                        .max()
+                        .unwrap_or(0),
+                ),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        if unlock > 0 {
+            players[player]
+                .anytime_unlock_rounds
+                .insert(new_card_id.to_owned(), round.saturating_add(unlock as u8));
+        }
+    }
+
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace

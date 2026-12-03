@@ -334,6 +334,13 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Round from which each played card's gated anytime conversion unlocks
+    /// (C143 石買い付け人: the round after the card was played). Recorded when
+    /// the card is played; the same non-empty serde/integrity pattern as
+    /// `round_space_deliveries`, so games that never play a gated card keep
+    /// byte-identical saves, `state_hash` and `integrity_hash`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub anytime_unlock_rounds: BTreeMap<String, u8>,
 }
 
 /// What a card places on a future round space.
@@ -402,6 +409,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            anytime_unlock_rounds: BTreeMap::new(),
         }
     }
 
@@ -1406,7 +1414,7 @@ impl Game {
         // from before any delivery scheduling keeps its exact hash.
         let data = match (
             self.public.card_accumulations.is_empty(),
-            self.any_deliveries_scheduled(),
+            self.any_anytime_ledger_in_use(),
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
             (true, false) => serde_json::to_vec(&(
@@ -1464,23 +1472,37 @@ impl Game {
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
     /// (the `integrity_hash` inclusion switch for that field).
-    fn any_deliveries_scheduled(&self) -> bool {
-        self.public
-            .players
-            .iter()
-            .any(|player| !player.round_space_deliveries.is_empty())
-    }
-
     /// Every seat's round-space delivery schedule, in seat order: the
     /// `integrity_hash` material that makes a tampered future-round
     /// delivery detectable on load (the non-empty-tuple pattern
     /// `card_accumulations` established).
-    fn round_space_delivery_material(&self) -> Vec<&BTreeMap<u8, Vec<RoundSpaceDelivery>>> {
+    #[allow(clippy::type_complexity)]
+    fn round_space_delivery_material(
+        &self,
+    ) -> Vec<(
+        &BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+        &BTreeMap<String, u8>,
+    )> {
         self.public
             .players
             .iter()
-            .map(|player| &player.round_space_deliveries)
+            .map(|player| {
+                (
+                    &player.round_space_deliveries,
+                    &player.anytime_unlock_rounds,
+                )
+            })
             .collect()
+    }
+
+    /// True when any seat carries a per-player anytime ledger: a round-space
+    /// delivery schedule or an anytime-unlock round (C143 石買い付け人 plays a
+    /// card whose conversion only unlocks from the next round). Either one
+    /// switches `integrity_hash` to the extended tuple.
+    fn any_anytime_ledger_in_use(&self) -> bool {
+        self.public.players.iter().any(|player| {
+            !player.round_space_deliveries.is_empty() || !player.anytime_unlock_rounds.is_empty()
+        })
     }
 
     /// Create a lightweight clone for search (MCTS/PUCT).
