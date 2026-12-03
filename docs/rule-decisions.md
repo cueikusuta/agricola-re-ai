@@ -58,3 +58,30 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 A151・A152・A157 の発動タイミング・条件解釈（帰宅フェイズ）
+
+読み取り専用の `bga_checked` 再照合で、以下の3枚について現行仕様JSONの記録誤りを確認した。3枚とも進行中 PR #618 と重複しているため、仕様JSONの修正は PR #618 のマージまたはクローズ後に実施し、先行して確定解釈のみをここに記録する。
+
+### A151 吟遊楽人（Minstrel）
+- **現在の仕様JSON記録（`data/bga-card-specs/A151.json`）**：`trigger: "round_start"`、`optional: false`（`decision_owner: "none"`）、条件 `round_space_in([1, 2, 3, 4])` + `round_space_unused`（1か所「だけ」空いている条件が不完全）。
+- **正しい解釈**：発動タイミングは**各帰宅フェイズのはじめ**（`returning_home_phase`）。ラウンド1〜4のアクションスペースカードが**ちょうど1か所だけ**空いていれば、**任意**（`optional: true`, `decision_owner: "owner"`）でそのアクションスペースの効果を得られる（人物配置や「アクションスペースを使う」扱いにはしない）。
+- **出典**：
+  - Unofficial Agricola (Revised Edition) Compendium v4.1（`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`）：*"At the start of each returning home phase, if only one action space card on round space 1 to 4 is unoccupied, you can use the effect of that action space."*
+  - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3274
+
+### A152 夜学生（Night-School Student）
+- **現在の仕様JSON記録（`data/bga-card-specs/A152.json`）**：`trigger: "round_start"`、条件 `lessons_used_by_fewer_players(n: 1)`。
+- **正しい解釈**：発動タイミングは**各帰宅フェイズ**（`returning_home_phase`）。条件は「アクションスペース『授業』から人物を戻したプレイヤーが**0人（1人もいない）**」であること。条件を満たせば、任意で職業コストとして食料1を払って職業を1枚出せる。
+- **出典**：
+  - Unofficial Agricola (Revised Edition) Compendium v4.1（`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`）：*"Each returning home phase in which no player returns a person from a "Lessons" action space, you can play an occupation for an occupation cost of 1 food."*
+  - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3273
+
+### A157 ボヘミアン（Bohemian）
+- **現在の仕様JSON記録（`data/bga-card-specs/A157.json`）**：`trigger: "round_start"`、条件 `lessons_occupants_at_least(n: 1)`（授業に1人以上配置されている＝逆条件）。
+- **正しい解釈**：発動タイミングは**各帰宅フェイズのはじめ**（`returning_home_phase`）。条件は「アクションスペース『授業』が**1か所以上空いている（unoccupied）**」こと（現行の `lessons_occupants_at_least: 1` は正反対）。条件を満たせば食料1を得る。
+- **出典**：
+  - Unofficial Agricola (Revised Edition) Compendium v4.1（`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`）：*"At the start of each returning home phase, if at least one "Lessons" action space is unoccupied, you get 1 food."*
+  - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3268
+
+- **反映予定**：PR #618 のマージまたはクローズ後に、`data/bga-card-specs/A151.json` / `A152.json` / `A157.json`（および必要に応じて対応テストJSON）を上記解釈へ修正する。
