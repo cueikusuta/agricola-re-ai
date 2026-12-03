@@ -432,7 +432,9 @@ jobs:
         with:
           shared-key: i627-eval-release
       - name: Build evaluator
-        run: cargo build --release --locked --bin eval_harness
+        run: |
+          export RUSTC_VERSION="$(rustc --version)"
+          cargo build --release --locked --bin eval_harness
       - name: Run assigned blocks and replay-verify each game
         shell: bash
         run: |
