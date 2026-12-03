@@ -72,6 +72,13 @@ def _comparable(a_manifest: dict, a_report: dict, b_manifest: dict, b_report: di
         a_manifest["arms"]["opponent"]["game_policy_id"]
         == b_manifest["arms"]["opponent"]["game_policy_id"]
     )
+    checks["baseline_draft_policy"] = (
+        a_manifest["arms"]["baseline"].get("draft_policy_id")
+        == b_manifest["arms"]["baseline"].get("draft_policy_id")
+    )
+    checks["bootstrap"] = (
+        a_manifest["seeds"].get("bootstrap") == b_manifest["seeds"].get("bootstrap")
+    )
     for field in ("seed_start", "draft_seed_start", "first_block", "blocks"):
         checks[f"seeds.{field}"] = (
             a_manifest["seeds"][field] == b_manifest["seeds"][field]

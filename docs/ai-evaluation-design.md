@@ -471,7 +471,7 @@ schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位�
 
 - **判定区分**（§3.3）: `decision.layer1_signal`（`adopted_target_met` / `improvement_below_target` / `hold` / `rejected`。※旧提案名 `layer1_category`・値 `adopted` は実装に存在しない）、`decision.layer2_rank_reference`（`{reference_allowed, status, point, ci95, direction}`。期待順位差と区間・参照可否。層2は記述的参照のみで採用判定に使わない＝U5）、`decision.final`（`undetermined` を含む。事前登録がなければ、またはガード不合格なら `undetermined`）、`decision.guards_passed` / `decision.unresolved_guards` / `decision.preregistered`。
 - 章2の初版は、首位率差の点推定が0以下なら `rejected` を返した。§3.3に従う集計器では95%区間が0を含むとき `hold` とする。この修正以前のレポートを使う場合は区間から再判定する。
-- **比較種別**: `comparison_design` に `comparison_kind`（`game_policy`（PUCT構成差のみの場合を含む） / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される（章1実装では両者に同一の値が書かれるが、両者の一致を機械検証する強制はない → 実装確認先は [#554](https://github.com/cueikusuta/agricola-re-ai/issues/554)）。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
+- **比較種別**: `comparison_design` に `comparison_kind`（`game_policy`（PUCT構成差のみの場合を含む） / `draft_contribution` / `full_stack` / `common_opponent`）と `changed_factors`（`game_policy` / `draft_policy` / `puct_config`）を記録し、`head_to_head` と併せて出力する。`manifest.comparison_design.comparison_kind` / `changed_factors` が arm 同一性から導かれる値と矛盾する場合は eval_report.py が拒否（fail closed）する。`preregistration` にも `comparison_kind` / `changed_factors` が記録される。集計器は事前・事後マニフェストの両方を読み、これらの値をarmから導出した値とも照合する。`scripts/eval_compare.py`（章3 #420）は同一 `condition_id` のRun間の対応差を `comparison_kind` 付きで出力する。
 - 期待順位差・得点差差のブロック区間（§3.2）。得点差は平均に加えて分布（分位・ヒストグラム。実装は5点刻みのヒストグラム）を記録する。
 - ピック時間分位とフォールバック率のドラフト別集計、手札代理指標、L1↔L2相関は将来のL1評価で扱う。現行レポートはL2の対戦成績を報告し、ピックの観測値は試合行に保持する。
 - ガード結果一覧（§3.4）と、ガード不合格時の「判定不能」明示（実装は `smoke_mode` / `unregistered_mode` ガードを含む）。
@@ -479,7 +479,7 @@ schema v1 行のレポートは既存 `paired_eval_stats.py` のもの（首位�
 ### 5.5 版どうしの比較可能性の規則
 
 1. **直接比較は `condition_id` 一致が前提**。モード・デッキ版・ドラフト方式・予算モード・予算値・相手構成のいずれかが違えば別条件であり、合算しない。
-2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する（schema v1 用 `paired_eval_stats.py` に存在する検証。行スキーマ2の `eval_report.py` は manifest 側の PUCT スカラーと行を突合しない → 実装確認先は [#554](https://github.com/cueikusuta/agricola-re-ai/issues/554)）。
+2. provenance（engine/rules/cards/code/AI版）の一様性を集約側で強制し、不一致は fail closed で拒否する。config ID と行内スカラーの矛盾も拒否する。行スキーマ1は `paired_eval_stats.py`、行スキーマ2は `eval_report.py` が検証する。
 3. **未知の `schema_version` は拒否**する。旧形式行（config IDなし等）は履歴として受理するが、新形式と暗黙に混在させない。
 4. 異なるRun間の比較は、同一 `condition_id`・同一のseedブロック集合・同一bootstrap規約の場合のみ「比較可能」と表示する。条件をまたぐ主張は**橋渡し実験**（同一seed群で両条件を実行）を別途登録して行う。
 5. **過去データを書き換えない**。基準が昇格しても旧Runは旧基準の記録として残し、各Runのマニフェストが「どの版を基準にしたか」を保持する（§2.5）。

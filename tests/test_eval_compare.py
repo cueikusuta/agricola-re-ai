@@ -61,6 +61,23 @@ class EvalCompareTests(unittest.TestCase):
         with self.assertRaises(RunError):
             compare_runs(a_manifest, a_rows, changed, rows)
 
+    def test_different_baseline_draft_policies_are_not_compared(self):
+        a_manifest, a_rows = make_run(draft=True, candidate_policy="best")
+        b_manifest, b_rows = make_run(draft=True, candidate_policy="worse")
+        b_manifest["arms"]["baseline"]["draft_policy_id"] = "synergy"
+        for row in b_rows:
+            row["draft_policy_id_by_seat"] = ["synergy"] * b_manifest["players"]
+        with self.assertRaisesRegex(RunError, "baseline_draft_policy"):
+            compare_runs(a_manifest, a_rows, b_manifest, b_rows)
+
+    def test_different_bootstrap_protocols_are_not_compared(self):
+        a_manifest, a_rows = make_run(candidate_policy="best")
+        b_manifest, b_rows = make_run(candidate_policy="worse")
+        a_manifest["seeds"]["bootstrap"] = {"seed": 42}
+        b_manifest["seeds"]["bootstrap"] = {"seed": 24}
+        with self.assertRaisesRegex(RunError, "bootstrap"):
+            compare_runs(a_manifest, a_rows, b_manifest, b_rows)
+
     def test_common_opponent_runs_are_not_differenced(self):
         a_manifest, a_rows = make_run(candidate_policy="best", opponent="eval")
         b_manifest, b_rows = make_run(candidate_policy="worse", opponent="eval")
