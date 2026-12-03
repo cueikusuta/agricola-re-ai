@@ -303,3 +303,40 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-02追補：ラウンド開始時効果カードの現行 main 棚卸し
+
+`data/bga-card-specs/` で `trigger: "round_start"` を持つカードは、main `6650320` 時点で **46枚**である
+（2026-11-22 追補の7枚時点から、C074 / C077 / C079 / C103 / C111 / C118 / E102 / E111 / E119 / E120 が追加）。
+分類の全表は [`bga-card-round-start-inventory.md`](bga-card-round-start-inventory.md) に置いた。
+本節は語彙の観点だけを記す。
+
+### 「定義あり」と「稼働」を混同しない
+- 前節の「7枚分完了」は**語彙マッピングと dispatch 配線**の完了であり、効果の解決完了ではない。
+  同節が書くとおり A090 / A151 / A152 / B097 / B135 / C064 の6枚は dormant で、`effect_condition_holds` が
+  `false` を返す。**この6枚を「実装済み」に数えない。**
+- 逆に、`StartRoundGainIfFamilyAndRooms` / `StartRoundGainIfLessonsOccupants` /
+  `StartRoundGainIfAccumulationGrew` / `StartRoundGainIfAccumulationAtLeast` /
+  `StartRoundGainIfNoHarvestAndAnimals` / `StartRoundGainIfNoMinorPlayed` は
+  `trigger.site == EventKind::RoundStart` だけで発火し、条件は handler 側で判定する。
+  こちらは**稼働**である（B106 と同じ設計）。
+- 前節の `B106` の記述は「条件充足時に無条件で獲得できる唯一のカード」だが、現行 main では
+  `StartRoundGainIfFamilyAndRooms` 等の6 variant も同じ性質（プレイヤー決定を要さない）を持つ。
+  「唯一」は 2026-11-22 時点の記述であり、現在は当てはまらない。
+
+### ラウンドスペース予約（`place_on_round_spaces`）の現状
+- 語彙 `OnPlayPlaceOnRoundSpaces` / `StartRoundCollectOwnRoundSpace` と、
+  公開台帳 `Player::round_space_deliveries` は main にある。
+- 対応しているのは **on_play から置く経路だけ**である。`after_stables_built` /
+  `after_room_construction` / `after_renovation` から置く経路は無く、対応する `EventKind` も無い。
+- `rounds` は現行 `RoundSpaceTargets` が `Offsets(Vec<u8>)` と `PerFenceBuilt` のみで、
+  `"remaining_even"` / `"remaining_odd"` の解決は未実装。C074 / C079 / B096 はここで止まる。
+- 回収側は「そのカードが置いた配送だけを取る」実装で、`round_space_has_placed_good` を条件にした
+  variant は無い。C074 / C077 / C079 / B125 の round_start 側は、`StartRoundCollectOwnRoundSpace` と
+  同じ「置いた本人の分だけ取る」意味論で表現できる見込みが高い（判定は実装 Issue 側で行う）。
+
+### カード上在庫（A081 型）は別語彙
+- PR #505 が追加する `AfterWorkerStackOnCard` / `StartRoundReleaseCardGoods` は、
+  カード上に品物を積んで後で受け取る型の語彙であり、上記の予約配置とは別機構である。
+- この型は Issue #595（カード上カウンター蓄積・補充・消費 21枚）が共通基盤として扱う。
+  単独カードの語彙追加ではなく、同 Issue のバッチに合わせる。
