@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "card_id": "E103",
+  "cases": [
+    {
+      "id": "E103-pile-on-play",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play"
+      },
+      "action": {
+        "play": "E103"
+      },
+      "expected": {
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ]
+      },
+      "notes": "On play, 1 clay, 1 wood and 1 grain are piled on the card from bottom to top."
+    },
+    {
+      "id": "E103-gain-matching-top",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ],
+        "gained_good": "grain"
+      },
+      "action": {
+        "trigger": "after_good_gain",
+        "good": "grain"
+      },
+      "expected": {
+        "card_top_moved_to_supply": "grain",
+        "gains": {
+          "wild_boar": 1
+        },
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood"
+        ]
+      },
+      "notes": "Gaining grain (the top item) moves that grain to the supply and grants 1 wild boar."
+    },
+    {
+      "id": "E103-gain-non-matching-top",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ],
+        "gained_good": "clay"
+      },
+      "action": {
+        "trigger": "after_good_gain",
+        "good": "clay"
+      },
+      "expected": {
+        "gains": {},
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ]
+      },
+      "notes": "Gaining clay while grain is on top does not trigger the effect."
+    },
+    {
+      "id": "E103-next-top-after-move",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood"
+        ],
+        "gained_good": "wood"
+      },
+      "action": {
+        "trigger": "after_good_gain",
+        "good": "wood"
+      },
+      "expected": {
+        "card_top_moved_to_supply": "wood",
+        "gains": {
+          "wild_boar": 1
+        },
+        "card_goods_bottom_to_top": [
+          "clay"
+        ]
+      },
+      "notes": "After the grain is taken, wood becomes the top item and matches a wood gain."
+    }
+  ]
+}

@@ -382,6 +382,7 @@ pub const FIXTURE_DRAFT_POOL_PER_KIND: usize = DRAFT_107_DEALT_PER_KIND * 4;
 pub fn fixture_4p_card_set() -> Result<CardSet, String> {
     let definition = |id: String, kind: DefinitionKind| CardDefinition {
         use_limit: None,
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
         id,
         kind,
         cost: vec![],

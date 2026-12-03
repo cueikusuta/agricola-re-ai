@@ -1,11 +1,14 @@
 """Fail-closed tests for the design-aligned eval_harness report."""
 import copy
+import hashlib
 import json
 import unittest
 
 from scripts.eval_report import (
     RunError,
+    comparison_signature,
     is_head_to_head,
+    layer1_category,
     load_run,
     validate_and_report,
 )
@@ -20,7 +23,7 @@ def make_run(
     *,
     draft=False,
     opponent=None,
-    run_mode="full",
+    run_mode="unregistered",
     registered=False,
     official_final_mode=False,
     candidate_credit="all",
@@ -361,6 +364,15 @@ class EvalReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "shard-0").mkdir()
+            kind, factors = comparison_signature(manifest)
+            signature = {"comparison_kind": kind, "changed_factors": factors}
+            manifest["comparison_design"] = dict(signature)
+            manifest["preregistration"].update(signature)
+            pre = {key: manifest[key] for key in
+                   ("preregistration", "comparison_design", "arms", "compute_budget")}
+            pre_bytes = json.dumps(pre).encode("utf-8")
+            (root / "run-manifest.pre.json").write_bytes(pre_bytes)
+            manifest["preregistration_sha256"] = hashlib.sha256(pre_bytes).hexdigest()
             (root / "run-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with (root / "shard-0" / "matches.jsonl").open("w", encoding="utf-8") as file:
                 for row in rows:
@@ -370,6 +382,19 @@ class EvalReportTests(unittest.TestCase):
             self.assertEqual(len(loaded_rows), len(rows))
             report = validate_and_report(loaded_manifest, loaded_rows)
             self.assertEqual(report["completeness"]["total_games"], len(rows))
+            for section in ("preregistration", "comparison_design"):
+                with self.subTest(section=section):
+                    changed = copy.deepcopy(manifest)
+                    del changed[section]["changed_factors"]
+                    pre[section] = changed[section]
+                    pre_bytes = json.dumps(pre).encode("utf-8")
+                    (root / "run-manifest.pre.json").write_bytes(pre_bytes)
+                    changed["preregistration_sha256"] = hashlib.sha256(pre_bytes).hexdigest()
+                    (root / "run-manifest.json").write_text(json.dumps(changed), encoding="utf-8")
+                    with self.assertRaisesRegex(RunError, f"{section} must declare"):
+                        load_run(root)
+                    pre[section] = manifest[section]
+
 
 
     def test_unregistered_runs_stay_undetermined_even_with_a_clear_signal(self):
@@ -381,37 +406,24 @@ class EvalReportTests(unittest.TestCase):
         self.assertIn("pre-registered", report["decision"]["final_reason"])
         self.assertIn("undetermined", report["markdown"])
 
-    def test_registered_and_guarded_run_applies_the_lexicographic_rule(self):
-        manifest, rows = make_run(
-            candidate_credit="half", registered=True, official_final_mode=True
-        )
-        report = validate_and_report(manifest, rows)
-        self.assertTrue(report["decision"]["preregistered"])
-        self.assertTrue(report["decision"]["guards_passed"])
-        self.assertEqual(report["decision"]["layer1_signal"], "adopted_target_met")
-        self.assertEqual(report["decision"]["final"], "adopted_target_met")
-        self.assertFalse(
-            report["decision"]["layer2_rank_reference"]["reference_allowed"]
-        )
+    def test_full_and_registered_runs_are_rejected(self):
+        for params in ({"run_mode": "full"}, {"run_mode": "smoke", "registered": True}):
+            with self.subTest(params=params):
+                manifest, rows = make_run(**params)
+                with self.assertRaises(RunError):
+                    validate_and_report(manifest, rows)
 
-    def test_registered_smoke_run_is_blocked_by_the_smoke_guard(self):
-        manifest, rows = make_run(
-            candidate_credit="half",
-            registered=True,
-            official_final_mode=True,
-            run_mode="smoke",
-        )
-        report = validate_and_report(manifest, rows)
-        self.assertIn("smoke_mode", report["decision"]["unresolved_guards"])
-        self.assertEqual(report["decision"]["final"], "undetermined")
+    def test_zero_crossing_is_hold_even_with_negative_point(self):
+        self.assertEqual(layer1_category(-0.02, -0.08, 0.04), "hold")
+        self.assertEqual(layer1_category(-0.02, -0.04, -0.01), "rejected")
 
-    def test_registered_fixture_run_is_blocked_by_the_final_mode_guard(self):
-        manifest, rows = make_run(draft=True, registered=True)
-        report = validate_and_report(manifest, rows)
-        self.assertIn(
-            "official_final_mode", report["decision"]["unresolved_guards"]
-        )
-        self.assertEqual(report["decision"]["final"], "undetermined")
+    def test_preregistered_comparison_must_match_the_arms(self):
+        for field, value in (("comparison_kind", "full_stack"), ("changed_factors", [])):
+            with self.subTest(field=field):
+                manifest, rows = make_run()
+                manifest["preregistration"][field] = value
+                with self.assertRaisesRegex(RunError, f"preregistration.{field}"):
+                    validate_and_report(manifest, rows)
 
     def test_score_margin_histogram_is_never_empty(self):
         manifest, rows = make_run()
@@ -500,20 +512,56 @@ class EvalReportTests(unittest.TestCase):
         manifest["arms"]["baseline"]["game_policy_id"] = "puct-b"
         manifest["arms"]["baseline"]["policy"] = "puct"
         manifest["arms"]["opponent"]["game_policy_id"] = "puct"
-        manifest["arms"]["candidate"]["puct_config_id"] = "puct-a"
-        manifest["arms"]["baseline"]["puct_config_id"] = "puct-b"
+        candidate_id = "puct-s32-d2-c1.5-pt3-vt8-terminal-rl0-fp0"
+        baseline_id = "puct-s32-d2-c1.5-pt6-vt8-terminal-rl0-fp0"
+        manifest["arms"]["candidate"]["puct_config_id"] = candidate_id
+        manifest["arms"]["baseline"]["puct_config_id"] = baseline_id
+        manifest["compute_budget"].update(
+            puct_config_id=candidate_id, baseline_puct_config_id=baseline_id
+        )
         for row in rows:
-            focus_id = "puct-a" if row["arm_id"] == "candidate" else "puct-b"
+            candidate = row["arm_id"] == "candidate"
+            focus_id = "puct-a" if candidate else "puct-b"
             row["focus_policy"] = "puct"
             row["game_policy_id_by_seat"] = [
                 focus_id if other == row["candidate_seat"] else "puct"
-                for other in range(4)
+                for other in range(manifest["players"])
             ]
+            row.update(
+                candidate_puct_config_id=candidate_id, baseline_puct_config_id=baseline_id,
+                puct_config_id=candidate_id, focus_puct_config_id=candidate_id if candidate else baseline_id,
+                puct_simulations_config=32, puct_tree_depth=2, puct_c=1.5,
+                puct_prior_temperature=3, puct_value_temperature=8, puct_leaf="terminal",
+                puct_root_limit=0, puct_final_prior_weight=0,
+                baseline_puct_simulations=32, baseline_puct_tree_depth=2, baseline_puct_c=1.5,
+                baseline_puct_prior_temperature=6, baseline_puct_value_temperature=8,
+                baseline_puct_leaf="terminal", baseline_puct_root_limit=0,
+                baseline_puct_final_prior=0,
+            )
         report = validate_and_report(manifest, rows)
         self.assertEqual(report["comparison_design"]["comparison_kind"], "game_policy")
         self.assertEqual(
             report["comparison_design"]["changed_factors"], ["puct_config"]
         )
+
+        del manifest["compute_budget"]["baseline_puct_config_id"]
+        validate_and_report(manifest, rows)
+
+        missing = copy.deepcopy(manifest)
+        del missing["arms"]["baseline"]["puct_config_id"]
+        with self.assertRaisesRegex(RunError, "invalid manifest baseline PUCT config ID"):
+            validate_and_report(missing, rows)
+
+        rows[0]["puct_prior_temperature"] = 9
+        with self.assertRaisesRegex(RunError, "puct_prior_temperature"):
+            validate_and_report(manifest, rows)
+
+    def test_puct_config_and_draft_differences_form_a_full_stack_comparison(self):
+        manifest, _ = make_run(draft=True, candidate_policy="puct", opponent="puct")
+        manifest["arms"]["baseline"]["policy"] = "puct"
+        manifest["arms"]["candidate"]["puct_config_id"] = "pt3"
+        manifest["arms"]["baseline"]["puct_config_id"] = "pt6"
+        self.assertEqual(comparison_signature(manifest), ("full_stack", ["draft_policy", "puct_config"]))
 
     def test_recorded_comparison_kind_must_match_the_arms(self):
         manifest, rows = make_run()

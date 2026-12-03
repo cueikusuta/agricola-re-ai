@@ -25,6 +25,11 @@ import random
 import statistics
 import sys
 
+if __package__:
+    from .paired_eval_stats import PUCT_CONFIG_ID_RE, PUCT_ID_SEGMENT_KEYS
+else:
+    from paired_eval_stats import PUCT_CONFIG_ID_RE, PUCT_ID_SEGMENT_KEYS
+
 SCHEMA_VERSION = 2
 REPORT_SCHEMA_VERSION = 1
 BOOTSTRAP_ITERATIONS = 10_000
@@ -97,10 +102,8 @@ def layer1_category(point: float, lower: float, upper: float) -> str:
         return "adopted_target_met"
     if lower > 0 and point < REQUIRED_BLOCKS_TARGET:
         return "improvement_below_target"
-    if point <= 0:
+    if upper < 0:
         return "rejected"
-    if lower <= 0 <= upper:
-        return "hold"
     return "hold"
 
 
@@ -115,14 +118,29 @@ def load_run(root: Path) -> tuple[dict, list[dict]]:
     if not isinstance(manifest, dict):
         raise RunError("run-manifest.json must be an object")
     pre_sha = manifest.get("preregistration_sha256")
-    if pre_sha is not None:
-        _require(is_hash(pre_sha), "manifest.preregistration_sha256 must be sha256")
-        pre_path = root / "run-manifest.pre.json"
-        _require(pre_path.is_file(), "manifest binds a pre-registration but the file is missing")
-        actual = hashlib.sha256(pre_path.read_bytes()).hexdigest()
+    _require(is_hash(pre_sha), "manifest.preregistration_sha256 must be sha256")
+    pre_path = root / "run-manifest.pre.json"
+    _require(pre_path.is_file(), "manifest binds a pre-registration but the file is missing")
+    pre_bytes = pre_path.read_bytes()
+    actual = hashlib.sha256(pre_bytes).hexdigest()
+    _require(
+        actual == pre_sha,
+        "run-manifest.pre.json does not match the manifest's preregistration_sha256",
+    )
+    try:
+        pre = json.loads(pre_bytes)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise RunError(f"invalid run-manifest.pre.json: {error}") from error
+    _require(isinstance(pre, dict), "run-manifest.pre.json must be an object")
+    for field in ("preregistration", "comparison_design", "arms", "compute_budget"):
+        _require(pre.get(field) == manifest.get(field), f"pre-manifest {field} mismatch")
+    for field in ("preregistration", "comparison_design"):
+        comparison = manifest.get(field)
         _require(
-            actual == pre_sha,
-            "run-manifest.pre.json does not match the manifest's preregistration_sha256",
+            isinstance(comparison, dict)
+            and "comparison_kind" in comparison
+            and "changed_factors" in comparison,
+            f"manifest.{field} must declare comparison_kind and changed_factors",
         )
     paths = sorted(root.glob("shard-*/matches.jsonl"))
     if not paths:
@@ -163,12 +181,17 @@ def _manifest_shape(manifest: dict) -> None:
     _require(is_hash(manifest.get("card_set_hash")), "manifest.card_set_hash must be sha256")
     _require(type(manifest.get("card_set_count")) is int, "manifest.card_set_count must be int")
     _require(
-        manifest.get("run_mode") in ("smoke", "unregistered", "full"),
-        "manifest.run_mode must be smoke, unregistered or full",
+        manifest.get("run_mode") in ("smoke", "unregistered"),
+        "manifest.run_mode must be smoke or unregistered",
     )
     _require(
         manifest.get("strength_claim_allowed") is False,
         "unregistered runs must not allow strength claims (design §3.3)",
+    )
+    preregistration = manifest.get("preregistration")
+    _require(
+        isinstance(preregistration, dict) and preregistration.get("registered") is False,
+        "registered evaluation is not supported by the current harness",
     )
     seeds = manifest.get("seeds")
     _require(isinstance(seeds, dict), "manifest.seeds is missing")
@@ -204,6 +227,44 @@ def _manifest_shape(manifest: dict) -> None:
     _require(
         compute.get("search_mode") in ("simulation-capped", "time-budgeted"),
         "unsupported search mode",
+    )
+
+
+def _validate_puct_configs(row: dict, manifest: dict, arm: str, label: str) -> None:
+    arms = manifest["arms"]
+    compute = manifest["compute_budget"]
+    for side, field, scalar_column in (
+        ("candidate", "puct_config_id", 1),
+        ("baseline", "baseline_puct_config_id", 2),
+    ):
+        arm_id = arms[side].get("puct_config_id")
+        config_id = compute.get(field, arm_id)
+        if config_id is None and arm_id is None and arms[side]["policy"] != "puct":
+            continue
+        match = PUCT_CONFIG_ID_RE.fullmatch(config_id) if isinstance(config_id, str) else None
+        _require(match is not None, f"{label}: invalid manifest {side} PUCT config ID")
+        _require(
+            row.get(f"{side}_puct_config_id") == config_id,
+            f"{label}: {side} PUCT config ID mismatch",
+        )
+        if side == "candidate":
+            _require(row.get(field) == config_id, f"{label}: PUCT config alias mismatch")
+        if arms[side]["policy"] == "puct":
+            _require(arm_id == config_id, f"{label}: {side} arm PUCT config ID mismatch")
+        for segment, keys in zip(match.groups(), PUCT_ID_SEGMENT_KEYS):
+            key = keys[scalar_column]
+            value = row.get(key)
+            try:
+                expected = segment if keys[0] == "leaf" else float(segment)
+            except ValueError as error:
+                raise RunError(f"{label}: invalid numeric PUCT config segment") from error
+            _require(
+                value == expected and (keys[0] == "leaf" or finite_number(value)),
+                f"{label}: {key} disagrees with the manifest PUCT config ID",
+            )
+    _require(
+        row.get("focus_puct_config_id") == arms[arm].get("puct_config_id"),
+        f"{label}: focus PUCT config ID mismatch",
     )
 
 
@@ -253,6 +314,7 @@ def _validate_row(
         row.get("opponent_policy") == arms["opponent"]["policy"],
         f"{label}: opponent policy mismatch",
     )
+    _validate_puct_configs(row, manifest, arm, label)
     _require(row.get("finished") is True, f"{label}: game did not finish")
     _require(row.get("rounds_completed") == 14, f"{label}: not a 14-round game")
     _require(row.get("replay_verified") is True, f"{label}: replay was not verified")
@@ -537,6 +599,10 @@ def comparison_signature(manifest: dict) -> tuple[str, list[str]]:
     factors: list[str] = []
     if candidate.get("policy") != baseline.get("policy"):
         factors.append("game_policy")
+    candidate_draft = candidate.get("draft_policy_id")
+    baseline_draft = baseline.get("draft_policy_id")
+    if candidate_draft is not None and candidate_draft != baseline_draft:
+        factors.append("draft_policy")
     candidate_puct = candidate.get("puct_config_id")
     baseline_puct = baseline.get("puct_config_id")
     if (
@@ -545,14 +611,10 @@ def comparison_signature(manifest: dict) -> tuple[str, list[str]]:
         and candidate_puct != baseline_puct
     ):
         factors.append("puct_config")
-    candidate_draft = candidate.get("draft_policy_id")
-    baseline_draft = baseline.get("draft_policy_id")
-    if candidate_draft is not None and candidate_draft != baseline_draft:
-        factors.append("draft_policy")
     head_to_head = manifest_head_to_head(manifest)
     if not head_to_head:
         kind = "common_opponent"
-    elif "game_policy" in factors and "draft_policy" in factors:
+    elif len(factors) > 1:
         kind = "full_stack"
     elif "draft_policy" in factors and not (
         "game_policy" in factors or "puct_config" in factors
@@ -572,6 +634,14 @@ def comparison_signature(manifest: dict) -> tuple[str, list[str]]:
                 design["changed_factors"] == factors,
                 "manifest.comparison_design.changed_factors disagrees with the arms",
             )
+    preregistration = manifest.get("preregistration")
+    if isinstance(preregistration, dict):
+        for field, expected in (("comparison_kind", kind), ("changed_factors", factors)):
+            if field in preregistration:
+                _require(
+                    preregistration[field] == expected,
+                    f"manifest.preregistration.{field} disagrees with the arms",
+                )
     return kind, factors
 
 
@@ -813,8 +883,8 @@ def validate_and_report(
             "target_pp": 5.0,
             "adopted": "point >= +5 pp and CI lower > 0",
             "improvement_below_target": "CI lower > 0 and point < +5 pp",
-            "hold": "CI crosses 0 with a positive point estimate",
-            "rejected": "point <= 0 (CI upper < 0 is a clear degradation)",
+            "hold": "95% CI includes zero",
+            "rejected": "95% CI upper bound is below zero",
         },
         "layer1_evidence": {
             "point_pp": credit_point * 100,
