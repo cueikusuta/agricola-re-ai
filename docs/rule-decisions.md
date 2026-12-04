@@ -59,6 +59,116 @@
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
 
+
+## 2026-12-04 プロジェクト方針（人間の決定）：出典間の食い違いは BGA を優先
+
+- **決定事項**：カード仕様の照合において出典同士が食い違う場合は、**BGA（Board Game Arena / BGA アグリコラカード情報 wiki）のものを優先する**。
+- **適用範囲**：今回の未確定5件（`A036`・`B005`・`B168`・`C083`・`D057`）だけでなく、**今後のすべてのカード仕様照合・再照合にもこの方針を適用する**。
+- **運用上の注意**：新しい一次証拠で覆ったわけではなくプロジェクト方針（人間の決定）としてBGA優先を採用した箇所は、一次出典による確定と区別して記録する。
+
+## 2026-12-04 BGA wiki と Unofficial Compendium v4.1 の食い違い9件の出典検証・確定記録
+
+対象9件（`A036`・`B005`・`B117`・`B120`・`B168`・`C006`・`C034`・`C083`・`D057`）について、一次出典の優先順で検証し、一次出典のみで確定できなかった5件については上記の人間の決定（2026-12-04、出典が食い違う場合は BGA 優先）に基づき確定とした（全9件確定：一次出典で確定4件・人間の決定で確定5件）。
+
+**仕様JSONの扱い（進行中PRとの重複チェック結果）**：対象9件はいずれもオープン中のPRが `data/bga-card-specs/{ID}.json` を変更しているため（`A036`: #395/#618、`B005`: #617、`B117`: #652、`B120`: #395、`B168`: #652、`C006`: #406、`C034`: #651、`C083`: #613、`D057`: #648）、本PRでは仕様JSON・テストJSONには触れず、本ファイルへの記録のみを行う。進行中PRが片付いた後、各項目の「進行中PR解消後の仕様JSON反映内容」に従って仕様JSONへ反映し、`needs_resolution` となっているカードは `bga_checked` に戻す。
+
+### 一次出典で確定できたもの（4件）
+
+1. **B117 情報屋（Informant）— 確定：プレイ時に即時の木材1あり**
+   - **確定した読み**：プレイ時に即座に木材1を得て、さらに各労働フェイズ終了後にストックの石材がレンガより多ければ木材1を得る（BGA wiki 側が正）。
+   - **根拠**：PlayAgricola カードDB（`id=8900`）に `"When you play this card, you immediately get 1 wood. After each work phase, if you have more stone than clay in your supply, you get 1 wood."` と登録されており、2018-11-04 の更新ログに `UPDATE added "When you play this card, you immediately get 1 wood."` と明記されている。BGA フォーラムでもプレイ時即時1木の実機挙動が言及されており、BGA wiki および日本語解説とも一致する。Unofficial Compendium v4.1 は 2018-11-04 更新前の旧文面を残している。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#652）**：`effects[0]` のプレイ時即時木材1を維持し、`review.status` を `needs_resolution` → `bga_checked`、`review.unresolved_fields` を `[]` に戻す。
+   - **出典**：
+     - PlayAgricola (`id=8900`): http://playagricola.com/Agricola/Cards/index.php?id=8900
+     - BGA Forum (`t=31973`): https://hu.boardgamearena.com/forum/viewtopic.php?t=31973
+     - BGA Help (`Gamehelpagricola`): https://en.doc.boardgamearena.com/Gamehelpagricola
+     - BGA wiki (`?p=3140`): https://agricola.cloudfree.jp/?p=3140
+     - note.com 解説: https://note.com/gamecafe_level/n/n897504036772
+
+2. **B120 掃除屋（Sweep）— 確定：印刷カード原文は「最新のラウンドカードの左隣」（BGA版のみ盤面適合で「上隣」に独自改変）**
+   - **確定した読み**：印刷カード（物理版）の原文は **「一番新しくラウンドスペースに置かれたカードの左隣（left of the card that has been most recently placed on a round space）」**（Compendium v4.1 側が印刷原文として正。物理ボード上ではラウンド1〜6または8〜12のアクションスペースが対象）。
+   - **根拠**：Compendium v4.1 および BGA フォーラム（`t=46225`）が物理版原文として `"Each time before you use the action space card left of the card that has been most recently placed on a round space, you get 2 clay."` を引用している。BGA ではボード配置が物理版と異なるため、BGA 開発者が意図的に `"above the most recent round 1-14 action space"` へ文面を改変したことが BGA フォーラム（`t=46225`・`t=49896`）で確認できる。BGA wiki（`?p=3137`）の「上にあるアクションスペース」および寸評の「BGA仕様となり、上に隣接するアクションスペースで発動する」はこの BGA 独自改変（`above`＝上隣）の反映であり、印刷カード原文とは異なる。
+   - **出典**：
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - BGA Forum (`t=46225`, 開発者説明): https://lv.boardgamearena.com/forum/viewtopic.php?t=46225
+     - BGA Forum (`t=49896`, 物理版とBGA版の差異): https://forum.boardgamearena.com/viewtopic.php?t=49896
+     - BGA wiki (`?p=3137`): https://agricola.cloudfree.jp/?p=3137
+
+3. **C006 石取り作業（Stone Clearing）— 確定：前提条件なし**
+   - **確定した読み**：コストは食料1、**前提条件なし**（Compendium v4.1 側が正）。なお収穫時の処理文言には公式エラッタ（`"Harvest the fields with stone normally."`）があるが、前提条件に関するエラッタはない。
+   - **根拠**：PlayAgricola カードDB（`id=6869`）に `Cost=1F, Vps=0, Prereq=none.` と登録されており、2015-01-05 のコメント（`"I don't think the prerequisite is necessary."`）から初期プレイテスト案の前提が製品化前に削除された経緯が確認できる。Compendium v4.1 も `Stone Clearing (Cost 1F.) C006`（前提なし）で一致し、BGA フォーラムのエラッタ一覧（`p=157878`）でも C006 の修正は収穫文言のみ。BGA wiki（`?p=3083`）の「職業1」は一次出典と一致しない。
+   - **出典**：
+     - PlayAgricola (`id=6869`): http://playagricola.com/Agricola/Cards/index.php?id=6869
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - BGA Forum (`p=157878`, エラッタ一覧): https://de.boardgamearena.com/forum/viewtopic.php?p=157878
+     - BGA wiki (`?p=3083`): https://agricola.cloudfree.jp/?p=3083
+
+4. **C034 ナピアグラス培養機（Elephantgrass Plant）— 確定：前提条件は「職業2」**
+   - **確定した読み**：コストはレンガ2・石材1、**前提条件は「職業2」**（Compendium v4.1 側が正）。
+   - **根拠**：PlayAgricola カードDB（`id=9377`）に `Cost=2C,1S, Vps=0, Prereq=2 Occupations.` と登録されており、Compendium v4.1（`Req 2 Occs. Cost 2C 1S.`）および BGA フォーラム（`t=39894`）の引用とも一致する。Lookout 公式付録およびホビージャパン公式コルバリウスデッキ正誤表にも前提条件削除のエラッタはない。なお印刷カード実物スキャンは未取得のため、将来実物カード画像または BGA 実機 UI で前提削除が確認された場合は再改定する。
+   - **出典**：
+     - PlayAgricola (`id=9377`): http://playagricola.com/Agricola/Cards/index.php?id=9377
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - BGA Forum (`t=39894&start=30`): https://hu.boardgamearena.com/forum/viewtopic.php?t=39894&start=30
+     - Hobby Japan コルバリウスデッキ正誤表: https://hobbyjapan.co.jp/game/?p=19628
+     - BGA wiki (`?p=3055`): https://agricola.cloudfree.jp/?p=3055
+
+### 人間の決定（BGA優先）により確定したもの（5件）
+
+以下の5件は一次出典（印刷カード実物画像・公式エラッタ・BGA実機挙動ログ等）では確定できなかったが、**2026-12-04 の人間の決定（出典が食い違う場合は BGA 優先）**に基づき BGA wiki 側の読みで確定とした（新しい一次証拠の追加による確定ではない）。
+
+1. **A036 ファサード彫刻（Facades Carving）— 確定（人間の決定・BGA優先）：コストは粘土2（葦1なし）**
+   - **確定した読み**：コストは **粘土2（`clay: 2`、葦1なし）**（BGA wiki 側の読み）。
+   - **根拠**：**2026-12-04 人間の決定（出典が食い違う場合は BGA 優先）**。
+     - 照合時の両論：Compendium v4.1 は `Cost 2C 1R`（粘土2・葦1）、BGA wiki（`?p=3389`、寸評に「謎の1葦が修正されて2レンガになった」）および荒川アグリ倶楽部（`cosen.se/agriclub`）は `粘土2`。Lookout 公式付録・ホビージャパン正誤表には記載がなく、印刷カード実物スキャン・BGA実機UIの直接確認は未取得のまま人間の決定で確定した。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#395・#618）**：`data/bga-card-specs/A036.json` の `play.cost` を `[{"good": "clay", "amount": 2}]`（粘土2・葦1なし）とし、`review.status` が `needs_resolution` の場合は `bga_checked` へ戻す（`review.unresolved_fields` を `[]` にする）。
+   - **参照した出典**：
+     - BGA wiki (`?p=3389`): https://agricola.cloudfree.jp/?p=3389
+     - 荒川アグリ倶楽部: https://cosen.se/agriclub/C030_%E6%9C%A8%E9%AA%A8%E3%81%AE%E9%83%A8%E5%B1%8B
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - BGA Forum (`t=39894&start=30`): https://hu.boardgamearena.com/forum/viewtopic.php?t=39894&start=30
+     - Lookout Appendix EN: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+
+2. **B005 経験の蓄積（Store of Experience）— 確定（人間の決定・BGA優先）：手札の職業枚数区分は 0〜4枚／5枚／6枚／7枚**
+   - **確定した読み**：手札に残っている職業カードが **0〜4枚／5枚／6枚／7枚** のとき、それぞれ **石材1／葦1／レンガ1／木材1** を得る（BGA wiki 側の読み）。
+   - **根拠**：**2026-12-04 人間の決定（出典が食い違う場合は BGA 優先）**。
+     - 照合時の両論：Compendium v4.1 は `0-3/4/5/6-7`、BGA wiki（`?p=3252`）は `0-4/5/6/7`。Lookout 公式資料・BGA バグ報告 `#134755` では閾値が確認できず、印刷カード実物スキャン・BGA実機閾値の直接確認は未取得のまま人間の決定で確定した。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#617）**：`data/bga-card-specs/B005.json` の `effects[0]` の手札職業枚数テーブルを `{"0-4": "stone", "5": "reed", "6": "clay", "7": "wood"}` とし、`review.status` が `needs_resolution` の場合は `bga_checked` へ戻す（`review.unresolved_fields` を `[]` にする）。
+   - **参照した出典**：
+     - BGA wiki (`?p=3252`): https://agricola.cloudfree.jp/?p=3252
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - BGA Bug `#134755`: https://en.boardgamearena.com/bug?id=134755
+
+3. **B168 牧畜の達人（Pasture Master）— 確定（人間の決定・BGA優先）：改築するたびに食料2を得る効果あり**
+   - **確定した読み**：改築するたびに **食料2を得る**。さらに、厩のある牧場1つにつき、そこで飼っている家畜を1頭ずつ追加で得る（BGA wiki 側の読み）。
+   - **根拠**：**2026-12-04 人間の決定（出典が食い違う場合は BGA 優先）**。
+     - 照合時の両論：Compendium v4.1 は食料2の記載なし（家畜増加のみ）、BGA wiki（`?p=3089`）は改築時の食料2あり（寸評に「2飯」の実戦目撃談あり）。Lookout『泥沼からの出発』改訂版ルールブック・BGA バグ報告 `#116988` では食料2の有無が確認できず、印刷カード実物スキャン・PlayAgricola 登録・BGA実機ログの直接確認は未取得のまま人間の決定で確定した。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#652）**：`data/bga-card-specs/B168.json` の `effects[0]` に改築時の食料2獲得（`gain_resource`: `food: 2`）を含めた形を確定仕様とし、`review.status` を `needs_resolution` から `bga_checked` へ戻す（`review.unresolved_fields` を `[]` にする）。
+   - **参照した出典**：
+     - BGA wiki (`?p=3089`): https://agricola.cloudfree.jp/?p=3089
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - Lookout Farmers of the Moor RE Rules EN: https://www.lookout-spiele.de/upload/en_agricolare_farmers_re.html_Rules_Agricola-RE-Farmers_EN.pdf
+     - BGA Bug `#116988`: https://br.boardgamearena.com/bug?id=116988
+
+4. **C083 若牛（Early Cattle）— 確定（人間の決定・BGA優先）：前提条件なし**
+   - **確定した読み**：**前提条件なし**（コストなし、印刷得点 `-3`、プレイ時に牛2を得る。BGA wiki 側の読み）。
+   - **根拠**：**2026-12-04 人間の決定（出典が食い違う場合は BGA 優先）**。
+     - 照合時の両論：Compendium v4.1 は `Req 1 Pasture.`（前提：牧場1）、BGA wiki（`?p=3006`）および現行台帳は前提条件なし。印刷カード実物スキャン・PlayAgricola 登録・BGA実機での牧場0時プレイ可否確認は未取得のまま人間の決定で確定した。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#613）**：`data/bga-card-specs/C083.json` の `play.prerequisites` を `[]`（前提なし）とし、`review.status` が `needs_resolution` の場合は `bga_checked` へ戻す（`review.unresolved_fields` を `[]` にする）。
+   - **参照した出典**：
+     - BGA wiki (`?p=3006`): https://agricola.cloudfree.jp/?p=3006
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+     - コルバリウスデッキ誤訳一覧（note.com）: https://note.com/mar_3104/n/n3aee4d2d0c64
+
+5. **D057 卸売市場（Wholesale Market）— 確定（人間の決定・BGA優先）：コストは木1・野菜2**
+   - **確定した読み**：コストは **木1・野菜2（`wood: 1`, `vegetable: 2`）**（印刷得点3、残りのラウンドスペースに食料1ずつ置く。BGA wiki 側の読み）。
+   - **根拠**：**2026-12-04 人間の決定（出典が食い違う場合は BGA 優先）**。
+     - 照合時の両論：Compendium v4.1 は `Cost 2W 2V`（木2・野菜2）、BGA wiki（`?p=2864`）は `1 木, 2 野菜`。公式エラッタの言及はなく、印刷カード実物スキャン・PlayAgricola 登録・BGA実機UIのコスト確認は未取得のまま人間の決定で確定した。
+   - **進行中PR解消後の仕様JSON反映内容（重複：#648）**：`data/bga-card-specs/D057.json` の `play.cost` を `[{"good": "wood", "amount": 1}, {"good": "vegetable", "amount": 2}]`（木1・野菜2）とし、`review.status` を `needs_resolution` から `bga_checked` へ戻す（`review.unresolved_fields` を `[]` にする）。
+   - **参照した出典**：
+     - BGA wiki (`?p=2864`): https://agricola.cloudfree.jp/?p=2864
+     - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+
 ## 2026-12-04 A151・A152・A157 の発動タイミング・条件解釈（帰宅フェイズ）
 
 読み取り専用の `bga_checked` 再照合で、以下の3枚について現行仕様JSONの記録誤りを確認した。3枚とも進行中 PR #618 と重複しているため、仕様JSONの修正は PR #618 のマージまたはクローズ後に実施し、先行して確定解釈のみをここに記録する。
