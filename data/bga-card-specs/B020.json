@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B020 entry: At the start of that round, you can plow the field (optional)."
       }
     ]
   },
@@ -87,12 +93,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_round",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -106,7 +112,7 @@
       "B020-round"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "in_progress",
     "notes": "Place 1 field tile on rounds +7/+8/+9; plow it at each marked round's start."
   }
