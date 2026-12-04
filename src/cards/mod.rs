@@ -1043,6 +1043,19 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// D167 純血種の育成者 (Pure Breeder): at the end of each round WITHOUT a
+    /// harvest (the end-of-work-phase site — `engine::next_worker_or_round`
+    /// dispatches `EventKind::WorkPhaseEnd` right before the harvest would
+    /// start, and on non-harvest rounds it is the homecoming/round-end
+    /// boundary), breed exactly ONE species: the owner keeps 2+ of it AND a
+    /// destination can hold the newborn. The birth resolves through the shared
+    /// special-breed helper `crate::breeding::breed_one_species_of_pair` and is
+    /// NOT a breeding phase — it never fires breeding-phase triggers, and the
+    /// harvest's own breeding plan is untouched. A084/C084 will share the same
+    /// helper once their own play-side effects land (parent task instruction).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterWorkPhaseBreedOneAnimal,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1361,6 +1374,7 @@ impl CardEffect {
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
             }
+            CardEffect::AfterWorkPhaseBreedOneAnimal => "after_work_phase_breed_one_animal",
         }
     }
 }
@@ -1976,6 +1990,11 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // D167 births an animal instead of granting goods; the
+                        // resource-amount sanity check has nothing to measure,
+                        // so it reports the neutral unit like the other
+                        // non-resource effects.
+                        CardEffect::AfterWorkPhaseBreedOneAnimal => 1,
                     };
                     amount == 0 || amount > 30
                 })

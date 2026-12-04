@@ -708,6 +708,14 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRound { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
+                // D167 純血種の育成者: conditional per-round birth (needs a
+                // kept pair AND room). The helper's fixed selection order
+                // heads with sheep, so sheep's newborn value is the cheapest
+                // bound; discount like the other farm-history-conditioned
+                // gains (A052/A140 pattern).
+                CardEffect::AfterWorkPhaseBreedOneAnimal => {
+                    card_animal_value(Animal::Sheep) * horizon / 2
+                }
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

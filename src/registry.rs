@@ -505,7 +505,11 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+                // D167 純血種の育成者: the printed 「収穫のないラウンドの終わり」
+                // homecoming boundary is the end-of-work-phase site; the
+                // no-harvest gate lives in the condition scan and the handler.
+                | crate::cards::CardEffect::AfterWorkPhaseBreedOneAnimal => {
                     EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
@@ -697,6 +701,11 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // D167 births an animal instead of granting goods; the
+                        // resource-amount sanity check has nothing to measure,
+                        // so it reports the neutral unit like the other
+                        // non-resource effects.
+                        crate::cards::CardEffect::AfterWorkPhaseBreedOneAnimal => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

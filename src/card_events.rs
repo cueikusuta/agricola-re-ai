@@ -195,6 +195,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        // D167 純血種の育成者: the end-of-non-harvest-round birth fires from
+        // the same WorkPhaseEnd site.
+        | CardEffect::AfterWorkPhaseBreedOneAnimal
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
     }
 }
@@ -1441,6 +1444,9 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkPhaseBreedOneAnimal => {
+                    handle_after_work_phase_breed_one_animal(ctx)?
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2053,6 +2059,16 @@ fn effect_condition_holds(
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
+        }
+        // D167 純血種の育成者: at the end of each round WITHOUT a harvest.
+        // `engine::next_worker_or_round` dispatches `EventKind::WorkPhaseEnd`
+        // BEFORE the harvest starts, so the current round number alone
+        // separates non-harvest homecoming boundaries (R1,2,3,5,6,8,10,12)
+        // from harvest rounds; judged here so the handler stays
+        // unconditional (B117 strict-inequality pattern).
+        CardEffect::AfterWorkPhaseBreedOneAnimal => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
@@ -2875,6 +2891,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::AfterWorkPhaseBreedOneAnimal => {
+                handle_after_work_phase_breed_one_animal(ctx)?
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5683,6 +5702,27 @@ fn handle_end_of_work_phase_gain_if_spaces_occupied(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D167 純血種の育成者 (Pure Breeder): the end-of-non-harvest-round birth. The
+// condition scan already enforced the WorkPhaseEnd site and the no-harvest
+// round; re-checked here for defense in depth (chosen-order executor parity).
+// The birth resolves through the shared special-breed helper
+// (`crate::breeding::breed_one_species_of_pair`) — NOT a breeding phase, so no
+// breeding-phase machinery runs and the harvest's own breeding plan is
+// untouched. A newborn is still an animal acquisition: the A153/B154
+// after-animal-acquisition bonus re-evaluates after the birth, the same
+// contract the harvest's breeding births follow (harvest.rs).
+fn handle_after_work_phase_breed_one_animal(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    if crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    if crate::breeding::breed_one_species_of_pair(ctx.player) {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 
