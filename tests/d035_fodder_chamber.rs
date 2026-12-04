@@ -10,8 +10,14 @@ use agricola_re_ai::cards::{end_game_bonus, verified_band_d_cards, CardSet};
 use agricola_re_ai::model::{Animal, Pasture, Player};
 
 fn d035_set(players: usize) -> CardSet {
+    // D167 純血種の育成者 is 4-player-only, so a band-D pool holding it
+    // cannot project at 2-3 players (PR #368 fail-closed); the D035 fixtures
+    // exclude it (its own behaviour lives in tests/d167_pure_breeder.rs).
     CardSet {
-        definitions: verified_band_d_cards(),
+        definitions: verified_band_d_cards()
+            .into_iter()
+            .filter(|card| card.id != "D167")
+            .collect(),
     }
     .projected_for_players(players)
     .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))

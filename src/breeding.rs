@@ -34,6 +34,79 @@ pub struct BreedingPlan {
     pub before_birth: Option<AnimalRearrangement>,
 }
 
+/// Destination search shared by [`BreedingPlan::simple`] and the special-breed
+/// helper [`breed_one_species_of_pair`]: a same-species pasture with room,
+/// else an empty pasture with room, else an empty unfenced stable, else the
+/// house pet slot. `None` means the newborn has nowhere legal to go —
+/// `BreedingPlan::simple` falls back to `BirthDestination::Discard` for its
+/// every-species contract, while the special-breed helper declines to breed.
+fn birth_destination_for(player: &Player, species: Animal) -> Option<BirthDestination> {
+    player
+        .pastures
+        .iter()
+        .find(|pasture| {
+            pasture.animal == Some(species) && pasture.quantity < player.pasture_capacity(pasture)
+        })
+        .or_else(|| {
+            player.pastures.iter().find(|pasture| {
+                pasture.animal.is_none() && pasture.quantity < player.pasture_capacity(pasture)
+            })
+        })
+        .map(|pasture| BirthDestination::Pasture(pasture.id))
+        .or_else(|| {
+            player
+                .farm
+                .iter()
+                .position(|cell| {
+                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+                })
+                .map(BirthDestination::Stable)
+        })
+        .or_else(|| {
+            if player.pet.is_none() {
+                Some(BirthDestination::Pet)
+            } else {
+                None
+            }
+        })
+}
+
+/// Shared special-breed helper for the non-harvest breeding cards
+/// (A084 子羊の贈り物 / C084 ライ麦飼料 / D167 純血種の育成者, BGA vocabulary
+/// `operation: other` kind `breed_animal` with `exact_types_count: 1` and
+/// `counts_as_breeding_phase: false`).
+///
+/// Breeds exactly ONE species under the normal breeding conditions — the
+/// owner keeps 2+ animals of the species AND a destination (same-species
+/// pasture with room, empty pasture with room, empty unfenced stable, or the
+/// house pet slot) can hold the newborn. Species selection follows the fixed
+/// order Sheep -> Boar -> Cattle (the same deterministic order
+/// [`BreedingPlan::simple`] uses): the headless engine has no player-decision
+/// channel at the end-of-round sites, so "choose one species" resolves to the
+/// first qualifying one. Returns whether a birth was applied.
+///
+/// This is NOT a breeding phase: callers resolve it outside `Game::harvest`
+/// and must never fire breeding-phase triggers for the birth. A newborn is
+/// still an animal acquisition, so callers re-run
+/// `card_events::award_animal_acquisition_bonuses` after a successful birth —
+/// the same contract the harvest's breeding births follow.
+pub fn breed_one_species_of_pair(player: &mut Player) -> bool {
+    for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
+        if player.animal_count(species) < 2 {
+            continue;
+        }
+        if let Some(destination) = birth_destination_for(player, species) {
+            let choice = BirthChoice {
+                species,
+                destination,
+            };
+            apply_one(player, &choice).expect("pre-checked birth destination must apply");
+            return true;
+        }
+    }
+    false
+}
+
 impl BreedingPlan {
     pub fn simple(player: &Player) -> Self {
         let mut preview = player.clone();
@@ -42,38 +115,11 @@ impl BreedingPlan {
             if preview.animal_count(species) < 2 {
                 continue;
             }
-            let location = preview
-                .pastures
-                .iter()
-                .find(|pasture| {
-                    pasture.animal == Some(species)
-                        && pasture.quantity < preview.pasture_capacity(pasture)
-                })
-                .or_else(|| {
-                    preview.pastures.iter().find(|pasture| {
-                        pasture.animal.is_none()
-                            && pasture.quantity < preview.pasture_capacity(pasture)
-                    })
-                })
-                .map(|pasture| BirthDestination::Pasture(pasture.id))
-                .or_else(|| {
-                    preview
-                        .farm
-                        .iter()
-                        .position(|cell| {
-                            cell.stable
-                                && matches!(cell.tile, Tile::Empty)
-                                && cell.stable_animal.is_none()
-                        })
-                        .map(BirthDestination::Stable)
-                })
-                .unwrap_or_else(|| {
-                    if preview.pet.is_none() {
-                        BirthDestination::Pet
-                    } else {
-                        BirthDestination::Discard
-                    }
-                });
+            // `simple` must produce one birth per qualifying species even when
+            // nothing can hold the newborn, so the no-destination case falls
+            // back to `Discard` (the newborn returns to supply).
+            let location =
+                birth_destination_for(&preview, species).unwrap_or(BirthDestination::Discard);
             let choice = BirthChoice {
                 species,
                 destination: location,
@@ -150,6 +196,99 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod special_breed_helper_tests {
+    use super::*;
+    use crate::model::{Pasture, Player, Tile};
+
+    /// A player with a `cells.len()`-cell pasture (capacity `2 *
+    /// cells.len()`) holding `n` of `species`.
+    fn herd(species: Animal, n: u32, cells: Vec<usize>, pasture_id: u8) -> Player {
+        let mut p = Player::new(0, 0);
+        for &cell in &cells {
+            p.farm[cell].tile = Tile::Pasture { id: pasture_id };
+        }
+        p.pastures.push(Pasture {
+            id: pasture_id,
+            cells,
+            animal: Some(species),
+            quantity: n,
+        });
+        p
+    }
+
+    #[test]
+    fn breeds_exactly_one_newborn_for_a_qualifying_species() {
+        let mut p = herd(Animal::Sheep, 2, vec![2, 3], 0);
+        assert!(breed_one_species_of_pair(&mut p));
+        assert_eq!(p.animal_count(Animal::Sheep), 3);
+        assert_eq!(p.pastures[0].quantity, 3);
+    }
+
+    #[test]
+    fn breeds_exactly_one_species_even_when_two_qualify() {
+        // Both sheep and boar keep pairs with room: the fixed order heads
+        // with sheep, and only ONE species breeds per call.
+        let mut p = herd(Animal::Sheep, 2, vec![2, 3], 0);
+        for &cell in &[6, 7] {
+            p.farm[cell].tile = Tile::Pasture { id: 1 };
+        }
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![6, 7],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+        assert!(breed_one_species_of_pair(&mut p));
+        assert_eq!(p.animal_count(Animal::Sheep), 3);
+        assert_eq!(p.animal_count(Animal::Boar), 2, "boar must not also breed");
+    }
+
+    #[test]
+    fn declines_below_a_pair() {
+        let mut p = herd(Animal::Sheep, 1, vec![2, 3], 0);
+        assert!(!breed_one_species_of_pair(&mut p));
+        assert_eq!(p.animal_count(Animal::Sheep), 1);
+    }
+
+    #[test]
+    fn declines_when_nothing_can_hold_the_newborn() {
+        // Full pasture, no stable, house slot occupied by a boar (so the
+        // sheep head count stays pasture-only): no room, no birth.
+        let mut p = herd(Animal::Sheep, 4, vec![2, 3], 0);
+        p.pet = Some(Animal::Boar);
+        assert!(!breed_one_species_of_pair(&mut p));
+        assert_eq!(p.animal_count(Animal::Sheep), 4);
+        assert_eq!(p.pet, Some(Animal::Boar));
+    }
+
+    #[test]
+    fn home_slot_is_a_legal_destination() {
+        // Full pasture with a free house slot: the newborn goes home.
+        let mut p = herd(Animal::Sheep, 4, vec![2, 3], 0);
+        assert!(breed_one_species_of_pair(&mut p));
+        assert_eq!(p.animal_count(Animal::Sheep), 5);
+        assert_eq!(p.pet, Some(Animal::Sheep));
+    }
+
+    #[test]
+    fn prefers_the_same_species_pasture_over_an_empty_one() {
+        // A full same-species pasture plus an empty pasture with room: the
+        // helper finds the empty pasture (the simple order's second leg).
+        let mut p = herd(Animal::Sheep, 4, vec![2, 3], 0);
+        p.farm[8].tile = Tile::Pasture { id: 1 };
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![8],
+            animal: None,
+            quantity: 0,
+        });
+        assert!(breed_one_species_of_pair(&mut p));
+        assert_eq!(p.pastures[1].animal, Some(Animal::Sheep));
+        assert_eq!(p.pastures[1].quantity, 1);
+    }
 }
 
 #[cfg(test)]
