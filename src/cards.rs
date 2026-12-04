@@ -156,6 +156,34 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
+    /// Returning-home "special breeding" family (A084 穀物飼料 Silage,
+    /// C084 ライ麦飼料 Perennial Rye, D167 純血種の育成者 Pure Breeder): in
+    /// each returning-home phase of a round WITHOUT a harvest, pay
+    /// `grain_cost` grain — optionally straight from an own field
+    /// (`allow_from_field`, A084's 「畑に植えてある小麦を支払いにあててもよい」)
+    /// — to breed `animal_types` animal type(s).
+    ///
+    /// The breeding itself goes through the shared
+    /// [`crate::breeding::special_breed_one`] helper, which applies the
+    /// NORMAL breeding conditions (same species >= 2 + free accommodation)
+    /// to exactly one species. This is deliberately NOT a breeding phase:
+    /// the effect is dispatched at the returning-home event
+    /// (`EventKind::ReturningHome`), never through the harvest's breeding
+    /// phase, so breeding-phase-only triggers never fire for it.
+    ///
+    /// The printed cards leave the species, the payment source and the
+    /// newborn's destination to the player; the engine resolves them
+    /// deterministically (fixed species order, supply-before-field payment,
+    /// `BreedingPlan::simple` destination preference) so replays stay
+    /// reproducible. The spec's `optional: true` is represented the same
+    /// way every other engine card effect is: the effect fires exactly when
+    /// its conditions hold (payment possible AND an eligible species), and
+    /// the conditions are checked before any budget/use is consumed.
+    ReturningHomeBreed {
+        grain_cost: u32,
+        allow_from_field: bool,
+        animal_types: u32,
+    },
 }
 
 impl CardEffect {
@@ -196,6 +224,7 @@ impl CardEffect {
             CardEffect::OnPlayGainPerCount { .. } => "on_play_gain_per_count",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::ReturningHomeBreed { .. } => "returning_home_breed",
         }
     }
 }
@@ -420,6 +449,15 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        // Returning-home special breeding: frame the bigger of
+                        // the two counts (grain cost and animal types), so a
+                        // zero grain cost (a no-payment sibling such as D167)
+                        // stays legal while an absurd cost is rejected.
+                        CardEffect::ReturningHomeBreed {
+                            grain_cost,
+                            animal_types,
+                            ..
+                        } => (*grain_cost).max(*animal_types),
                     };
                     amount == 0 || amount > 30
                 })
@@ -3273,6 +3311,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::AfterSowGain {
                     good: Good::Grain,
                     amount: 1,
+                },
+            ],
+        },
+        // A084 穀物飼料 (Silage): no cost, 0 points; prerequisite 畑2
+        // (`data/bga-card-specs/A084.json`, bga_checked; card wiki
+        // https://agricola.cloudfree.jp/?p=3341). In each returning-home phase
+        // of a harvest-free round, pay exactly 1 grain — which may be taken
+        // straight from an own field — to breed exactly one animal type under
+        // the normal breeding conditions. Dispatched by
+        // `card_events::dispatch_returning_home` at the round-end
+        // (returning-home) event; not a breeding phase.
+        CardDefinition {
+            use_limit: None,
+            id: "A084".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::ReturningHomeBreed {
+                    grain_cost: 1,
+                    allow_from_field: true,
+                    animal_types: 1,
                 },
             ],
         },

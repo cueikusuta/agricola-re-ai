@@ -140,6 +140,12 @@ pub enum EventKind {
     ClayConstruction,
     /// Baking
     Bake,
+    /// Returning-home phase: all workers have come home at a round's end,
+    /// before a harvest round's field/feeding/breeding phases. Cards with
+    /// the `returning_home_phase` trigger (A084 穀物飼料) fire here; their
+    /// own `round_has_no_harvest` condition keeps them silent on harvest
+    /// rounds.
+    ReturningHome,
 }
 
 impl EventKind {
@@ -151,6 +157,7 @@ impl EventKind {
             EventKind::Harvest,
             EventKind::ClayConstruction,
             EventKind::Bake,
+            EventKind::ReturningHome,
         ]
     }
 }
@@ -305,6 +312,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::ReturningHomeBreed { .. } => EventKind::ReturningHome,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. } => continue,
@@ -409,6 +417,18 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                             *amount
                         }
+                        // A084-style special breeding: `animal_types` (>=1) is
+                        // the framed count; `grain_cost` is framed through the
+                        // same max so a zero cost (a no-payment sibling such as
+                        // D167) stays legal while an absurd cost is rejected.
+                        // This arm is deliberately separate from the `|` chain
+                        // above: its bindings (`grain_cost`, `animal_types`)
+                        // differ, and an or-pattern must bind the same names.
+                        crate::cards::CardEffect::ReturningHomeBreed {
+                            grain_cost,
+                            animal_types,
+                            ..
+                        } => (*grain_cost).max(*animal_types),
                     };
                     amount == 0 || amount > 30
                 })

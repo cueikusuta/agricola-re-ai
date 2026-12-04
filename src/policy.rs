@@ -585,6 +585,14 @@ fn card_priority(
                 CardEffect::Passive { .. } => horizon * 5,
                 CardEffect::EndGameBonus { .. } => 12,
                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
+                // A084 穀物飼料's special breeding fires once per harvest-free
+                // round for at most `animal_types` newborns; a newborn is
+                // worth roughly a market animal, so score one per remaining
+                // round (the same optimistic upper-bound style as the other
+                // recurring effects above).
+                CardEffect::ReturningHomeBreed { animal_types, .. } => {
+                    i64::from(*animal_types) * horizon * 2
+                }
             };
     }
     Some(value)

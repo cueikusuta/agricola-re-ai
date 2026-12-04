@@ -1497,6 +1497,34 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
+        // Returning-home phase: the workers come home at the end of EVERY
+        // round, before a harvest round's field/feeding/breeding phases
+        // (2016 Lookout round structure; vocabulary `returning_home_phase`).
+        // The round-end budget reset mirrors `start_round`: a round boundary
+        // is not part of one action's effect chain.
+        //
+        // The dispatched effects (A084 穀物飼料 and its special-breeding
+        // siblings) carry their own `round_has_no_harvest` condition, so on a
+        // harvest round they are triggerable for no one and the dispatch
+        // spends no budget or card use. The caller ignores the returned
+        // `Transition` exactly as the round-start dispatch does: the
+        // returning-home effects implemented today never pause.
+        if self.card_set.enabled() {
+            self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            crate::card_events::dispatch_returning_home(
+                &self.card_set,
+                &mut self.public.players,
+                &mut self.cards,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+            )?;
+        }
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,

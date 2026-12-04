@@ -87,6 +87,10 @@ fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
         // The after-worker scan only resolves After/Interrupt, so it can no
         // longer fire this variant late.
         CardEffect::AfterSowGain { .. } => TriggerPhase::Before,
+        // Returning-home special breeding (A084 穀物飼料) — After phase, fired
+        // by the dedicated round-end dispatcher (`dispatch_returning_home`,
+        // called from `next_worker_or_round` once every worker is home).
+        CardEffect::ReturningHomeBreed { .. } => TriggerPhase::After,
         // E050 (spec trigger `after_sow`): counts the crops actually sown, so
         // it stays in the after-worker scan.
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
@@ -566,6 +570,17 @@ fn resolve_phase_scan(
                 CardEffect::HarvestFieldGain { rule, good, amount } => {
                     handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
                 }
+                CardEffect::ReturningHomeBreed {
+                    grain_cost,
+                    allow_from_field,
+                    animal_types,
+                } => handle_returning_home_breed(
+                    ctx,
+                    player,
+                    *grain_cost,
+                    *allow_from_field,
+                    *animal_types,
+                )?,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -798,6 +813,25 @@ fn effect_condition_holds(
                 && is_sow_space(trigger.space)
                 && count_distinct_sown_crops(trigger.sow_detail.as_ref()) > 0
         }
+        // A084 穀物飼料 (Silage): the returning-home phase of a round WITHOUT
+        // a harvest (`round_has_no_harvest`), AND the effect can actually
+        // complete: the grain payment is possible (supply, or an own field
+        // when the card allows it) AND at least one species meets the normal
+        // breeding conditions. Feasibility is part of the condition so a
+        // card that cannot fire spends no event budget and no card use (the
+        // E050/PR #383 precedent), which is what makes the boundary case
+        // A084-boundary (no grain anywhere) a silent no-op.
+        CardEffect::ReturningHomeBreed {
+            grain_cost,
+            allow_from_field,
+            animal_types,
+        } => {
+            trigger.event_kind == EventKind::ReturningHome
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && can_pay_grain(player, *grain_cost, *allow_from_field)
+                && crate::breeding::special_breed_available(player)
+                && *animal_types >= 1
+        }
         CardEffect::OnPlayGain { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
@@ -973,6 +1007,17 @@ pub fn execute_chosen_triggers(
             CardEffect::HarvestFieldGain { rule, good, amount } => {
                 handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
             }
+            CardEffect::ReturningHomeBreed {
+                grain_cost,
+                allow_from_field,
+                animal_types,
+            } => handle_returning_home_breed(
+                ctx,
+                player,
+                *grain_cost,
+                *allow_from_field,
+                *animal_types,
+            )?,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -1573,6 +1618,101 @@ fn handle_gain_if_no_minor_played(
     Ok(EffectResult::Resolved)
 }
 
+/// Grain still growing on the player's own fields (A084 may take its payment
+/// grain from there, 「畑に植えてある小麦を支払いにあててもよい」).
+fn field_grain(player: &Player) -> u32 {
+    player
+        .total_crop(Crop::Grain)
+        .saturating_sub(player.supply.grain)
+}
+
+/// Read-only feasibility for the returning-home grain payment: the supply
+/// holds `cost` grain, or (when the card allows it) an own field does.
+/// Shares its logic with [`pay_grain_allow_field`], so the scan can never
+/// report a payment the handler cannot make.
+fn can_pay_grain(player: &Player, cost: u32, allow_from_field: bool) -> bool {
+    player.supply.grain >= cost || (allow_from_field && field_grain(player) >= cost)
+}
+
+/// Pay `cost` grain for a returning-home breeding effect: from the supply
+/// first, otherwise — when the card allows it — from grain still planted on
+/// an own field (A084 穀物飼料). Paying from a field takes one planted
+/// grain off the tile; a field emptied this way becomes an unsown field,
+/// exactly as harvesting its last grain would.
+///
+/// Returns `Ok(true)` when the grain was paid and `Ok(false)` when it could
+/// not be (which [`can_pay_grain`] already excluded for the trigger
+/// condition, so the handler treats a `false` here as a silent no-op rather
+/// than a rules error).
+fn pay_grain_allow_field(
+    player: &mut Player,
+    cost: u32,
+    allow_from_field: bool,
+) -> Result<bool, String> {
+    if player.supply.pay(Good::Grain, cost).is_ok() {
+        return Ok(true);
+    }
+    if !allow_from_field {
+        return Ok(false);
+    }
+    let mut remaining = cost;
+    for cell in &mut player.farm {
+        if remaining == 0 {
+            break;
+        }
+        if let crate::model::Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: planted,
+        } = &mut cell.tile
+        {
+            let take = remaining.min(u32::from(*planted));
+            *planted -= take as u8;
+            remaining -= take;
+            if *planted == 0 {
+                cell.tile = crate::model::Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+    }
+    Ok(remaining == 0)
+}
+
+/// A084 穀物飼料 (Silage) and the shared special-breeding family: pay the
+/// grain (supply first, then an own field when the card allows it) and breed
+/// through [`crate::breeding::special_breed_one`], which adds one newborn of
+/// one eligible species under the normal breeding conditions (>= 2 of the
+/// species + free accommodation).
+///
+/// Both feasibility checks (payment possible, eligible species) already ran
+/// in `effect_condition_holds`, so on the production path the payment and
+/// the birth always succeed. If they ever do not (a tampered state, a new
+/// caller), the payment is rolled back by the caller's transactional clone
+/// and the effect fails loudly with an `Err` instead of charging grain for
+/// nothing.
+fn handle_returning_home_breed(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    grain_cost: u32,
+    allow_from_field: bool,
+    animal_types: u32,
+) -> Result<EffectResult, String> {
+    let paid = pay_grain_allow_field(ctx.player, grain_cost, allow_from_field)?;
+    if !paid {
+        return Ok(EffectResult::Resolved);
+    }
+    for index in 0..animal_types {
+        if !crate::breeding::special_breed_one(ctx.player) {
+            return Err(format!(
+                "returning-home breed #{index} found no eligible species for card owner {}",
+                ctx.card_owner
+            ));
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // --- Public Dispatcher Entry Points ---
 /// Dispatch all phases for a card play action.
 ///
@@ -1970,6 +2110,100 @@ pub fn dispatch_start_round(
             &trigger,
             &all_players,
             false, // start-round: not post-work chain
+        )? {
+            return Ok(Transition::Paused(p));
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch the returning-home phase (帰宅フェイズ) for all players at a
+/// round's end.
+///
+/// The returning-home phase happens once every round, when the last worker
+/// is placed and every worker comes home — BEFORE a harvest round's
+/// field/feeding/breeding phases (2016 Lookout round structure; vocabulary
+/// `returning_home_phase`, "収穫のないラウンドも含め、人物を帰宅させる
+/// フェイズ"). It is fired from [`crate::engine`]'s `next_worker_or_round`,
+/// the same round-boundary point the round-start dispatcher uses, so a
+/// paused action's resume reaches it too.
+///
+/// Cards whose trigger is this phase (A084 穀物飼料) resolve here; their own
+/// `round_has_no_harvest` condition keeps them silent on harvest rounds, so
+/// the dispatch costs nothing there (conditions run before any budget or
+/// card use is consumed).
+///
+/// No pause can occur: the returning-home effects implemented today
+/// (`ReturningHomeBreed`) resolve deterministically, and
+/// `ChooseTriggerOrder` pauses exist only inside the post-work chain, so —
+/// exactly like `dispatch_start_round` / `dispatch_harvest_field` — this
+/// dispatcher passes `allow_choose_trigger_order_pause = false`. An
+/// Interrupt-phase pause would require a test-only probe in a production
+/// pool, which cannot happen; the caller ignores the returned
+/// `Transition` just as the round-start path does.
+#[allow(clippy::too_many_arguments)] // threads the same storages as dispatch_start_round
+pub fn dispatch_returning_home(
+    card_set: &CardSet,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    // Clone players for all_players parameter to avoid borrow checker issues
+    let all_players = players.to_vec();
+    // Each player's own cards resolve with that player as actor/owner
+    // (the returning-home phase has no single acting player).
+    for (player, p_ref) in players.iter_mut().enumerate() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: p_ref,
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+        };
+
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: used_spaces.clone(),
+            event_kind: EventKind::ReturningHome,
+            sow_detail: None,
+        };
+
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // returning-home: not post-work chain
+        )?;
+        // Then the interrupt phase for this player; see the doc comment for
+        // why a pause cannot occur on the production path.
+        if let Transition::Paused(p) = resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::Interrupt,
+            &trigger,
+            &all_players,
+            false, // returning-home: not post-work chain
         )? {
             return Ok(Transition::Paused(p));
         }
@@ -7266,5 +7500,328 @@ mod tests {
             c.players[0].supply.wood, 0,
             "E117 must not fire on after_harvest_bake"
         );
+    }
+}
+
+/// Dispatcher-level tests for the returning-home phase (A084 穀物飼料).
+///
+/// These drive `dispatch_returning_home` directly so each contract case can
+/// be pinned at the exact round number (a harvest round is round 4) without
+/// playing three rounds first. The end-to-end round-end wiring (engine
+/// `next_worker_or_round`) is covered by tests/a084_silage.rs.
+#[cfg(test)]
+mod returning_home_tests {
+    use super::*;
+    use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardRequirement, CardSet};
+    use crate::engine::Action;
+    use crate::model::{Animal, Config, Game, Tile};
+
+    /// Band A padded to the 14-per-kind minimum, with A084 kept in seat 0's
+    /// hand so it can move to the played zone zone-consistently.
+    fn band_set() -> CardSet {
+        let mut definitions = verified_band_a_cards();
+        definitions.retain(|c| {
+            !c.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(min),
+                    } if *min > 2
+                )
+            })
+        });
+        let count = |defs: &[CardDefinition], kind| defs.iter().filter(|c| c.kind == kind).count();
+        let mut i = 0;
+        while count(&definitions, CardKind::Occupation) < 14
+            || count(&definitions, CardKind::MinorImprovement) < 14
+        {
+            let kind = if count(&definitions, CardKind::Occupation) < 14 {
+                CardKind::Occupation
+            } else {
+                CardKind::MinorImprovement
+            };
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("RHFILLER_{i}"),
+                kind,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+            });
+            i += 1;
+        }
+        CardSet { definitions }
+    }
+
+    /// Two-player game in `round` with A084 played by seat 0, a two-cell
+    /// sheep pasture with room, and the given grain supply/field grain.
+    fn game_in_round(round: u8, grain: u32, field_grain: u32) -> Game {
+        let set = band_set();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "A084")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut hand0: Vec<String> = occs.iter().take(7).cloned().collect();
+        hand0.push("A084".into());
+        hand0.extend(minors.iter().take(6).cloned());
+        let mut hand1: Vec<String> = occs.iter().skip(7).take(7).cloned().collect();
+        hand1.extend(minors.iter().skip(6).take(7).cloned());
+        assert_eq!(hand0.len(), 14);
+        assert_eq!(hand1.len(), 14);
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 5,
+                players: 2,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+        )
+        .expect("game creation");
+        game.public.active_player = 0;
+        {
+            let p = &mut game.public.players[0];
+            p.played_cards.push("A084".into());
+            p.supply.grain = grain;
+            // A stabled sheep pair plus one empty stable (the newborn's free
+            // accommodation): no fences to keep the farm valid.
+            p.farm[12].stable = true;
+            p.farm[13].stable = true;
+            p.farm[13].stable_animal = Some(Animal::Sheep);
+            p.farm[14].stable = true;
+            p.farm[14].stable_animal = Some(Animal::Sheep);
+            if field_grain > 0 {
+                p.farm[1].tile = Tile::Field {
+                    crop: Some(crate::model::Crop::Grain),
+                    remaining: field_grain as u8,
+                };
+            }
+        }
+        // Move A084 out of the hand into the played zone consistently.
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|c| c != "A084");
+        }
+        // Advance to the requested round by ending rounds through the
+        // production API.
+        while game.public.round < round {
+            let current = game.public.round;
+            while game.public.round == current {
+                // Index by the round's total placements so the two players
+                // never collide on an already-used space.
+                let spaces = [
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::ReedBank,
+                    Space::Fishing,
+                ];
+                let index = game.public.used.len();
+                game.apply(Action {
+                    space: spaces[index % spaces.len()],
+                    detail: Detail::None,
+                })
+                .expect("placement");
+            }
+        }
+        assert_eq!(game.public.revealed.len(), game.public.round as usize);
+        assert_eq!(game.public.round, round);
+        // The requested grain applies AFTER the advancing rounds' own fires:
+        // the round-end transition already resolved A084 at the end of each
+        // harvest-free round on the way here.
+        game.public.players[0].supply.grain = grain;
+        game
+    }
+
+    fn run_dispatch(game: &mut Game) -> Transition {
+        dispatch_returning_home(
+            &game.card_set,
+            &mut game.public.players,
+            &mut game.cards,
+            &mut game.public.improvement_market,
+            &mut game.delayed_well,
+            game.public.round,
+            &game.public.used,
+            &mut game.event_budget,
+            &mut game.public.card_uses,
+            &game.card_use_limits,
+            &mut game.pending,
+        )
+        .expect("returning-home dispatch")
+    }
+
+    /// A084-normal: the effect fires in a harvest-free round, pays the grain
+    /// and adds one newborn; the event budget and the use ledger are spent.
+    #[test]
+    fn returning_home_breeds_and_pays_in_a_harvest_free_round() {
+        let mut game = game_in_round(1, 1, 0);
+        let budget_before = game.event_budget;
+        let transition = run_dispatch(&mut game);
+        assert_eq!(transition, Transition::Completed);
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, 0, "1 grain paid");
+        assert_eq!(p.animal_count(Animal::Sheep), 3, "one newborn");
+        assert_eq!(game.public.card_uses.get("A084").copied(), Some(1));
+        assert!(
+            game.event_budget < budget_before,
+            "the resolution consumed event budget"
+        );
+    }
+
+    /// A084-from-field: with an empty supply, the payment grain comes off
+    /// the field and the field becomes unsown.
+    #[test]
+    fn returning_home_pays_the_grain_from_an_own_field() {
+        let mut game = game_in_round(1, 0, 1);
+        let transition = run_dispatch(&mut game);
+        assert_eq!(transition, Transition::Completed);
+        let p = &game.public.players[0];
+        assert_eq!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            },
+            "the planted grain was taken as payment"
+        );
+        assert_eq!(p.animal_count(Animal::Sheep), 3);
+    }
+
+    /// A084-not-triggered: a harvest round (round 4) never fires the effect,
+    /// and the dispatch spends neither budget nor use count.
+    #[test]
+    fn returning_home_is_silent_in_a_harvest_round() {
+        let mut game = game_in_round(4, 1, 0);
+        // The advancing rounds already bred (sheep 2 -> 4: stable, pet) and
+        // charged nothing more once accommodation ran out; the requested
+        // grain is available again at round 4.
+        let animals_before = game.public.players[0].animal_count(Animal::Sheep);
+        assert!(animals_before >= 2);
+        let budget_before = game.event_budget;
+        let transition = run_dispatch(&mut game);
+        assert_eq!(transition, Transition::Completed);
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, 1, "nothing was paid");
+        assert_eq!(
+            p.animal_count(Animal::Sheep),
+            animals_before,
+            "nothing bred"
+        );
+        assert!(game.public.card_uses.is_empty(), "no use count consumed");
+        assert_eq!(game.event_budget, budget_before, "no budget consumed");
+    }
+
+    /// A084-boundary: no grain in supply or fields — the effect is not
+    /// triggerable at all, so nothing is paid, bred, or charged.
+    #[test]
+    fn returning_home_without_grain_anywhere_spends_nothing() {
+        let mut game = game_in_round(1, 0, 0);
+        let budget_before = game.event_budget;
+        let transition = run_dispatch(&mut game);
+        assert_eq!(transition, Transition::Completed);
+        let p = &game.public.players[0];
+        assert_eq!(p.animal_count(Animal::Sheep), 2);
+        assert!(game.public.card_uses.is_empty());
+        assert_eq!(game.event_budget, budget_before);
+    }
+
+    /// The returning-home event is NOT a harvest/breeding-phase event: a
+    /// harvest-field trigger on another played card stays silent here, while
+    /// the very same harvest dispatcher (same round, same player) fires it.
+    #[test]
+    fn returning_home_does_not_fire_harvest_phase_triggers() {
+        let mut game = game_in_round(1, 1, 0);
+        // Add a harvest-field trigger occupation to seat 0's played zone.
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: game
+                .card_set
+                .definitions
+                .iter()
+                .cloned()
+                .chain(std::iter::once(CardDefinition {
+                    use_limit: None,
+                    id: "RHTESTHARVEST".to_owned(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![CardEffect::HarvestFieldGain {
+                        rule: crate::cards::HarvestFieldRule::Animals {
+                            sheep_per: 1,
+                            cattle_per: 1,
+                        },
+                        good: Good::Food,
+                        amount: 5,
+                    }],
+                }))
+                .collect(),
+        });
+        game.public.players[0]
+            .played_cards
+            .push("RHTESTHARVEST".into());
+        let food_before = game.public.players[0].supply.food;
+
+        run_dispatch(&mut game);
+        assert_eq!(
+            game.public.players[0].supply.food, food_before,
+            "a harvest-phase trigger must not fire at the returning-home event"
+        );
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
+
+        // The same harvest dispatcher does fire it (so the silence above is
+        // evidence about the EVENT, not about a broken card).
+        dispatch_harvest_field(
+            &game.card_set,
+            0,
+            &mut game.cards,
+            &mut game.public.players,
+            &mut game.public.improvement_market,
+            &mut game.delayed_well,
+            game.public.round,
+            &game.public.used,
+            &mut game.event_budget,
+            &mut game.public.card_uses,
+            &game.card_use_limits,
+            &mut game.pending,
+        )
+        .expect("harvest dispatch");
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food_before + 15,
+            "3 sheep (2 + the A084 newborn) x 5 food at the harvest field phase"
+        );
+    }
+
+    /// The engine wires the dispatcher at the round-end transition: in a
+    /// real game the last placement of round 1 (a harvest-free round) fires
+    /// the effect exactly once, before round 2 opens.
+    #[test]
+    fn dispatched_through_the_production_round_end_transition() {
+        let mut game = game_in_round(1, 1, 0);
+        // Fill round 1's quota (two players x two workers) through the
+        // production API; the last placement runs the round-end transition.
+        let spaces = [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+        ];
+        while game.public.round == 1 {
+            let index = game.public.used.len();
+            game.apply(Action {
+                space: spaces[index % spaces.len()],
+                detail: Detail::None,
+            })
+            .expect("round 1 placement");
+        }
+        assert_eq!(game.public.round, 2, "round 1 ended");
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.animal_count(Animal::Sheep), 3);
     }
 }
