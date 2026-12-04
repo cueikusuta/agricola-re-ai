@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "occupies_accumulation_space",
@@ -74,7 +74,7 @@
       "notes": "At end of work phase, if you occupy Clay Pit and Reed Bank is unoccupied, gain 1 vegetable."
     },
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "occupies_accumulation_space",

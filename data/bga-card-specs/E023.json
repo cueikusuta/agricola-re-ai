@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "no",
-      "3": "no",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -46,7 +46,7 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [],
       "steps": [
         {
