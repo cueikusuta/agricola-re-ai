@@ -39,6 +39,26 @@
         "owner_reed_delta": 0,
         "owner_stone_delta": 0
       }
+    },
+    {
+      "id": "A125-wrong-house",
+      "scope": "legal_play",
+      "setup": {
+        "house": "wood",
+        "rooms": 2,
+        "hand": [
+          "A125"
+        ]
+      },
+      "action": {
+        "play_occupation": "A125"
+      },
+      "expected": {
+        "owner_clay_delta": 0,
+        "owner_reed_delta": 0,
+        "owner_stone_delta": 0
+      },
+      "notes": "Condition requires a clay house; a 2-room wooden house does not trigger."
     }
   ]
 }

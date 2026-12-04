@@ -42,6 +42,25 @@
         "reason": "insufficient sheep to pay cost"
       },
       "notes": "Cannot pay the 2-sheep cost when no sheep are held"
+    },
+    {
+      "id": "D009-one-sheep",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 1
+      },
+      "action": {
+        "play": "D009",
+        "pay": {
+          "good": "sheep",
+          "amount": 2
+        }
+      },
+      "expected": {
+        "play_rejected": true,
+        "reason": "insufficient sheep to pay cost"
+      },
+      "notes": "Boundary: 1 sheep is still insufficient to pay the 2-sheep cost."
     }
   ]
 }

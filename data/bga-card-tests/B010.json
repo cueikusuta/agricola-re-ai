@@ -17,6 +17,20 @@
         "extra_housing": 1,
         "rooms": 2
       }
+    },
+    {
+      "id": "B010-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": false
+      },
+      "action": {
+        "build_room": false
+      },
+      "expected": {
+        "extra_housing": 0,
+        "rooms": 2
+      }
     }
   ]
 }
