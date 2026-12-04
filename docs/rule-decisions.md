@@ -439,3 +439,16 @@ C帯で `review.status: needs_resolution` となっていたカード（PR #641 
   - E162は個人ストックからカード上へ食料移動。E164は耕作（plow）による畑獲得限定。E166は小劇場と漁（使用前に食料1以上必要）。E168は空き部屋の材質に応じて木=羊1／レンガ=猪1／石=牛1。
 - **E123–E125 / E127–E136**: E123は下から石・レンガ・石・葦・木・レンガのスタック最上位使用。E124は木・石の任意破棄不可（支払いは可）、終了時個人ストックの木・石1個につき-1点。E125は全プレイヤーの配置終了後にストックから1人配置。E127は柵内厩を独立カテゴリ扱いとして最大4点カテゴリ3つ以上で無料部屋。E128は大進歩建設ごとに任意食料1→畑1耕作。E129は日雇い配置中にR1–9の既占有非累積スペース使用可。E130は家族を増やす使用時に任意資材1軽減で大小進歩。E131は自分の最後の人物で小劇場（3人戦推奨エラッタは資材市場）使用時に食料1で職業。E132は収穫時1小麦+1野菜→6食料＋終了時非累積1/2/3組→2/4/6点（傍証: https://en.boardgamearena.com/bug?id=98497 ）。E133は繁殖フェイズで農場に配置された新生家畜2頭→1点・3頭以上→2点（分数や種類数ではない）。E134は各収穫で作物または新生家畜1個を保管しゲーム中1回限り異種2/3/4/5種で3/5/7/9点。E135/E136は単一段階木材＋終了時最多タイ全員2点（Official Rules p.11）。
 - **E138–E140 / E142–E152**: 全14枚の未構造化職業効果を Compendium v4.1（および E144 傍証: https://en.boardgamearena.com/bug?id=110323 ）に基づき確定。いずれも動的倍増・任意未来ラウンド予約・翌ラウンド限定効果・カード能力タグ参照・スペース上トークン配置・他プレイヤー柵取得等の基盤不足により `needs_resolution` 維持。
+
+## 2026-12-04 D帯 `bga_checked` 仕様の再照合（対象9枚、進行中PR重複33枚除外）
+
+D帯の `review.status: bga_checked` 42枚のうち、進行中PRが触っていない9枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した。
+
+### 転記誤りの修正（4枚）
+- **D108 石工（Stone Carver）**：`trigger` を `harvest_field_phase` → `harvest_feeding`、`frequency` を `once_per_game` → `once_per_harvest`、`duration` を `instant` → `permanent` に修正（テスト `D108.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=2813`)。
+- **D112 若い農夫（Young Farmer）**：`duration` を `instant` → `permanent` に修正し、強制の小麦1獲得（`optional: false`）と任意の種まきアクション（`optional: true`、不要な `without_room: true` を削除）の2効果に分離。出典：Compendium v4.1 / BGA wiki (`?p=2809`)。
+- **D118 唐変木（Bonehead）**：`duration` を `instant` → `permanent` に修正し、`after_improvement`（`via_major_or_minor_action: true` 削除）と `after_occupation`（`include_this_card: true`）の双方で手札からのカードプレイを拾う形に修正（テスト `D118-on-play-stack` も自身プレイ分の1木即時獲得を反映）。出典：Compendium v4.1 / BGA wiki (`?p=2803`)。
+- **D120 粘土配達人（Clay Deliveryman）**：資材名の非標準表記 `brick` を標準語彙 `clay` に修正（テスト `D120.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=2801`)。
+
+### 出典食い違いの確認・確定（1枚）
+- **D057 卸売市場（Wholesale Market）**：コストについて BGA wiki（`?p=2864`：`1 木, 2 野菜`）と Compendium v4.1（`Cost 2W 2V`＝木2・野菜2）が食い違い一時 `needs_resolution` に戻したが、PR #654 および 2026-12-04 の人間の決定（出典が食い違う場合は BGA 優先）に基づきコスト「木1・野菜2」で確定し `bga_checked` に戻した。あわせてテスト `D057.json` の残りラウンド数計算誤り（R9→5、R14→0）を修正（`scripts/build_bga_card_specs.py` 同期済み）。
