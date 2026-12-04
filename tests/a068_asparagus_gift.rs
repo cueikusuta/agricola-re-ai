@@ -88,6 +88,9 @@ fn dispatch(
         false,
         &mut well_mirror,
         previous,
+        &[],                                // revealed round cards: not needed by the probe cards
+        &std::collections::BTreeMap::new(), // last_used_space
+        &std::collections::BTreeMap::new(), // worker_space_history
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players

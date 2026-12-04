@@ -1,0 +1,754 @@
+   Compiling agricola-re-ai v0.1.0 (C:\Users\cue\codex_private_project\agricola-re-ai\.worktrees\t_12eca6cd)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.58s
+     Running unittests src\lib.rs (target\debug\deps\agricola_re_ai-b238fc351943b7f4.exe)
+
+running 667 tests
+test breeding::animal_relocation_before_birth::old_breeding_plan_json_defaults_to_no_pre_birth_rearrangement ... ok
+test breeding::tests::birth_locations_are_policy_choices_not_fixed_priority ... ok
+test breeding::animal_relocation_before_birth::illegal_parent_rearrangement_is_atomic ... ok
+test breeding::tests::illegal_birth_choices_are_atomic ... ok
+test breeding::animal_relocation_before_birth::can_move_a_parent_to_make_room_for_a_newborn ... ok
+test card_events::a052_throwing_axe_tests::a002_engine_path_plows_one_field ... ok
+test card_events::a052_throwing_axe_tests::a002_engine_path_fails_when_no_empty_cell ... ok
+test benchmark::tests::invalid_or_empty_benchmark_is_rejected ... ok
+test card_events::a052_throwing_axe_tests::a052_definition_matches_spec ... ok
+test card_events::a052_throwing_axe_tests::a052_copse_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_forest_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_grove_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_non_wood_space_with_boars_grants_nothing ... ok
+test card_events::a052_throwing_axe_tests::a052_only_card_owner_benefits ... ok
+test card_events::a052_throwing_axe_tests::a052_wood_space_without_boars_grants_nothing ... ok
+test card_events::a052_throwing_axe_tests::b068_engine_path_creates_vegetable_only_field ... ok
+test api::tests::legal_and_available_actions_require_the_active_player ... ok
+test card_events::a052_throwing_axe_tests::c017_engine_path_plows_one_field_without_adjacency ... ok
+test card_events::a052_throwing_axe_tests::plow_field_effect_fires_once_per_card_via_dispatcher ... ok
+test card_events::a052_throwing_axe_tests::plow_field_no_double_execution_with_multiple_triggerable ... ok
+test api::tests::reset_is_deterministic_and_observation_hides_private_state ... ok
+test card_events::tests::a025_a026_a085_a087_passive_flags_match_across_three_paths ... ok
+test card_events::tests::a078_canoe_e2e_via_verified_registry_pool ... ok
+test card_events::tests::a106_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::a118_harvest_field_fixed_wood_fires_and_no_pending ... ok
+test card_events::tests::a118_harvest_field_with_food_no_pending ... ok
+test card_events::tests::a145_no_fire_in_non_harvest_round ... ok
+test card_events::tests::a145_reed_fires_at_harvest_tail_not_field ... ok
+test api::tests::verified_card_episode_exposes_only_the_viewers_hand ... ok
+test api::tests::wrong_player_step_is_rejected_without_changing_state ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b050_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b057_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::b058_harvest_field_food_per_taken_vegetable_via_dispatcher ... ok
+test card_events::tests::b058_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b058_harvest_field_zero_gain_when_no_vegetable_taken ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b061_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::b107_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b118_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::c066_grain_five_capped ... ok
+test card_events::tests::c066_grain_three_food_if_opt_in ... ok
+test card_events::tests::c066_grain_three_grain_instead_default ... ok
+test card_events::tests::c066_grain_two_food_one ... ok
+test card_events::tests::c066_grain_zero_one_no_gain ... ok
+test card_events::tests::c106_harvest_field_food_per_growing_vegetable_field ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::c106_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::c111_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::c111_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::c111_round_start_food_threshold_uses_current_round ... ok
+test card_events::tests::c111_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::c111_start_round_gain_if_food_at_least_round_does_not_fire_on_after_worker ... ok
+test card_events::tests::c116_counts_only_the_occupation_cost_when_both_payments_are_made ... ok
+test card_events::tests::c116_lesson_fee_alone_grants_wood_per_fee_food ... ok
+test card_events::tests::c116_occupation_play_grants_wood_per_food_cost ... ok
+test card_events::tests::c116_printed_individual_cost_alone_grants_no_wood ... ok
+test card_events::tests::conditional_effect_if_used_not_consumed_when_required_space_unused ... ok
+test card_events::tests::conditional_effect_not_consumed_when_condition_unmet_real_path ... ok
+test card_events::tests::conditional_effect_start_round_not_consumed_when_house_mismatch ... ok
+test card_events::tests::declared_per_card_use_limit_is_enforced ... ok
+test card_events::tests::dispatch_after_worker_triggers_gain ... ok
+test card_events::tests::dispatch_play_a106_harvest_field_last_crop ... ok
+test card_events::tests::dispatch_play_a117_wood_per_improvement_in_front ... ok
+test card_events::tests::dispatch_start_round_triggers_gain ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::e107_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e111_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e111_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e111_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e111_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e111_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::e111_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e111_start_round_gain_if_no_minor_played_does_not_fire_on_after_worker ... ok
+test card_events::tests::e111_use_count_per_event_kind ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::e117_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e2e_interrupt_save_restore_resolve_replay ... ok
+test card_events::tests::endgamebonus_excluded_from_running_scan_no_pause ... ok
+test card_events::tests::equivalence_a117_three_paths_match ... ok
+test card_events::tests::a078_two_fishing_effects_apply_after_engine_pause_resume ... ok
+test card_events::tests::equivalence_after_clay_construction_matches_legacy_path ... ok
+test card_events::tests::equivalence_after_worker_chain_matches_legacy_path ... ok
+test card_events::b062_b121_condition_boundary_tests::b062_other_players_farmland_worker_gives_food3 ... ok
+test card_events::tests::equivalence_bake_bonus_round_gate_matches_legacy ... ok
+test card_events::tests::equivalence_clay_construction_without_an_improvement_purchase ... ok
+test card_events::tests::equivalence_harvest_and_bake_matches_legacy_path ... ok
+test card_events::b062_b121_condition_boundary_tests::b062_unoccupied_farmland_pays_nothing ... ok
+test card_events::tests::equivalence_play_path_matches_legacy_cards_play ... ok
+test card_events::tests::equivalence_harvest_field_multipliers_match_legacy ... ok
+test card_events::b062_b121_condition_boundary_tests::b062_own_farmland_worker_gives_food3 ... ok
+test card_events::tests::equivalence_start_round_matches_legacy_path ... ok
+test card_events::tests::equivalence_start_round_exhaustively_matches_legacy ... ok
+test card_events::tests::choose_trigger_order_e2e_engine_path_pause_resume ... ok
+test card_events::tests::interrupt_phase_pauses_the_chain_with_a_pending_decision ... ok
+test card_events::tests::equivalence_worker_triggers_exhaustively_match_legacy ... ok
+test card_events::tests::post_work_chain_grants_each_effect_once_per_event_kind ... ok
+test card_pool::tests::cards_missing_from_the_registry_are_excluded ... ok
+test card_pool::tests::default_registry_is_fail_closed_and_empty_pool ... ok
+test card_pool::tests::duplicate_definitions_do_not_inflate_g1_g2_gate_counts ... ok
+test card_events::tests::event_budget_exhausted ... ok
+test card_pool::tests::duplicate_registry_entries_are_fail_closed ... ok
+test card_events::tests::sow_choose_trigger_order_pause_survives_serialization_round_trip ... ok
+test card_pool::tests::ledger_spellings_round_trip ... ok
+test card_events::b062_b121_condition_boundary_tests::b062_other_players_grain_seeds_placement_pays_owner_nothing ... ok
+test card_pool::tests::only_verified_and_eligible_cards_enter_the_pool ... ok
+test card_events::b062_b121_condition_boundary_tests::b121_forest_always_pays_and_claypit_does_not_at_two_players ... ok
+test card_pool::tests::player_counts_are_kept_separate ... ok
+test card_pool::tests::unsupported_player_counts_are_never_eligible ... ok
+test card_zones::tests::deal_initial_hands_moves_from_undealt ... ok
+test card_zones::tests::hand_to_played_cross_player_is_rejected ... ok
+test card_zones::tests::hand_to_played_is_the_single_hand_to_played_implementation ... ok
+test card_pool::tests::g1_and_g2_gates_are_independent ... ok
+test card_zones::tests::hand_to_played_rejects_a_card_not_in_hand_and_a_duplicate ... ok
+test card_zones::tests::handle_post_play_destination_no_pass_left_for_non_pass_left_card ... ok
+test card_zones::tests::handle_post_play_destination_one_player_no_move ... ok
+test card_zones::tests::handle_post_play_destination_pass_left_three_players ... ok
+test card_zones::tests::move_card_additional_acquisition_from_undealt ... ok
+test card_zones::tests::move_card_failure_leaves_location_completely_unchanged ... ok
+test card_zones::tests::move_card_hand_to_played ... ok
+test card_zones::tests::move_card_rejects_duplicate_in_played ... ok
+test card_zones::tests::move_card_rejects_duplicate_in_played_state_unchanged ... ok
+test card_zones::tests::move_card_transfer_between_players_preserves_partition ... ok
+test card_zones::tests::validate_card_partition_detects_duplicate ... ok
+test card_zones::tests::validate_card_partition_detects_missing ... ok
+test cards::a063_baking_tests::after_harvest_bread_action_only_and_exact_three_food ... ok
+test cards::a063_baking_tests::correct_improvement_cost_and_card_points ... ok
+test cards::band_a::verified_band_a_tests::a002_adjacent_enforced_no_isolated_field ... ok
+test cards::band_a::verified_band_a_tests::a002_fails_when_no_empty_adjacent_cell ... ok
+test cards::band_a::verified_band_a_tests::a002_plows_one_field_adjacent_required ... ok
+test cards::band_a::verified_band_a_tests::a008_grain_vegetable_fixed_with_prereqs ... ok
+test cards::band_a::verified_band_a_tests::a065_fires_on_each_unconditional_sow_action ... ok
+test cards::band_a::verified_band_a_tests::a065_grain_per_unconditional_sow ... ok
+test cards::band_a::verified_band_a_tests::a099_two_points_per_large_pasture ... ok
+test cards::band_a::verified_band_a_tests::a101_one_point_per_cooking_improvement ... ok
+test cards::band_a::verified_band_a_tests::a065_not_triggered_by_sow_with_bake ... ok
+test cards::band_a::verified_band_a_tests::a106_food_per_last_crop_harvested ... ok
+test cards::band_a::verified_band_a_tests::a117_wood_per_improvement_in_front ... ok
+test cards::band_a::verified_band_a_tests::a155_gains_wood_and_grain_on_traveling_players ... ok
+test cards::band_a::verified_band_a_tests::a155_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_cost_and_points ... ok
+test cards::band_a::verified_band_a_tests::a155_requires_four_players ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_declined_when_insufficient_wood ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::afterworker_simple_cards_absent_from_two_player_preset ... ok
+test cards::band_a::verified_band_a_tests::band_a_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_declined_when_paying_is_possible ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_paying_wood_returns_it_to_the_accumulation_space ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_plows_field_on_copse_when_paying_wood ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_plows_field_on_forest_when_paying_wood ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b047_cost_and_points ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b017_plows_field_on_grove_when_paying_wood ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b047_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b047_schedules_food_on_next_three_rounds ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b047_twice_accumulates ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_cost_and_points ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_gains_food_per_boar_on_clay_pit ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_round_prerequisite_enforced ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_too_early_cannot_play ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b051_zero_when_no_boars ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_cost_and_points ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_declined_when_insufficient_grain ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_declined_when_paying_is_possible ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_late_round_schedules_only_up_to_14 ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b063_cost_and_points ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b060_schedules_food_on_next_six_rounds_when_paying_grain ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b063_declined_when_exchange_is_possible ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b063_declined_when_no_grain ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b047_schedule_writes_both_well_maps_and_grants_food ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b063_exchanges_grain_for_food_on_lessons ... ok
+test cards::band_b::verified_band_b_tests::b058_harvest_grants_one_food_per_taken_vegetable ... ok
+test cards::band_b::verified_b_afterworker_simple_tests::b063_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b058_harvest_grants_zero_without_taken_vegetables ... ok
+test cards::band_b::verified_band_b_tests::b058_is_minor_improvement_costing_wood_one_with_no_prerequisite ... ok
+test cards::band_b::verified_band_b_tests::b058_play_grants_one_food_and_pays_wood_one ... ok
+test cards::band_b::verified_band_b_tests::b068_allows_vegetable_on_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b068_creates_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b068_rejects_grain_on_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b122_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b122_playable_at_all_player_counts ... ok
+test cards::band_b::verified_band_b_tests::b122_stone_from_clay_spaces_clay_from_stone_spaces ... ok
+test cards::band_b::verified_band_b_tests::b142_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b068_save_resume_preserves_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b142_requires_three_players ... ok
+test cards::band_b::verified_band_b_tests::b142_vegetable_from_grain_seeds_only ... ok
+test cards::band_b::verified_band_b_tests::b144_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b144_requires_three_players ... ok
+test cards::band_b::verified_band_b_tests::b144_wood_from_clay_spaces_reed_from_clay_pit ... ok
+test cards::band_b::verified_band_b_tests::b153_doubles_only_one_of_the_tied_lowest_scores ... ok
+test cards::band_b::verified_band_b_tests::b153_doubles_the_lowest_score_and_pays_the_top_threshold ... ok
+test cards::band_b::verified_band_b_tests::b153_is_four_player_occupation_with_doubled_lowest_bonus ... ok
+test cards::band_b::verified_band_b_tests::b153_thresholds_five_seven_nine_eleven ... ok
+test cards::band_b::verified_band_b_tests::band_b_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_c::verified_band_c_tests::band_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_c::verified_band_c_tests::c006_costs_one_food_and_has_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c006_places_stone_on_each_empty_field ... ok
+test cards::band_c::verified_band_c_tests::c006_production_path_harvests_stones_at_field_phase ... FAILED
+test cards::band_c::verified_band_c_tests::c006_prerequisite_enforced_on_production_path ... FAILED
+test cards::band_c::verified_band_c_tests::c006_production_path_places_stones_and_passes_left ... FAILED
+test cards::band_c::verified_band_c_tests::c006_requires_one_occupation_and_one_food ... ok
+test cards::band_c::verified_band_c_tests::c006_stones_harvested_at_next_field_phase ... ok
+test cards::band_c::verified_band_c_tests::c006_zero_empty_fields_places_no_stones ... ok
+test cards::band_c::verified_band_c_tests::c006_zero_empty_fields_production_path_still_playable ... FAILED
+test cards::band_c::verified_band_c_tests::c007_choice_gain_flat_three_food ... ok
+test cards::band_c::verified_band_c_tests::c007_choice_gain_per_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_choice_gain_zero_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_costs_one_wood_and_has_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c007_production_path_choice_flat_and_per_sheep ... FAILED
+test cards::band_c::verified_band_c_tests::c007_requires_one_pasture ... ok
+test cards::band_c::verified_band_c_tests::c007_production_path_per_sheep_and_zero_sheep ... FAILED
+test cards::band_c::verified_band_c_tests::c017_fails_with_more_than_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c017_fails_with_less_than_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c017_plows_non_adjacent_field_when_exactly_three ... ok
+test cards::band_c::verified_band_c_tests::c017_requires_exactly_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c076_gains_two_wood_on_each_wood_accumulation_space ... ok
+test cards::band_c::verified_band_c_tests::c076_requires_three_occupations_and_costs_three_wood ... ok
+test cards::band_c::verified_band_c_tests::c083_has_negative_three_points_and_no_cost ... ok
+test cards::band_c::verified_band_c_tests::c106_food_per_vegetable_harvested_in_field_phase ... ok
+test cards::band_c::verified_band_c_tests::c106_gains_three_food_on_play_and_no_cost ... ok
+test cards::band_c::verified_band_c_tests::c111_has_no_cost_and_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c116_on_play_gains_one_wood_and_is_playable_without_cost ... ok
+test cards::band_c::verified_band_c_tests::c147_has_zero_points_and_no_cost ... ok
+test cards::band_d::verified_band_d_tests::d007_definition_matches_the_bga_spec ... ok
+test cards::band_d::verified_band_d_tests::band_d_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_d::verified_band_d_tests::d007_does_not_refire_on_subsequent_actions ... FAILED
+test cards::band_d::verified_band_d_tests::d007_grants_nothing_outside_the_table_rounds ... FAILED
+test cards::band_d::verified_band_d_tests::d007_passes_left_3p_non_wrap ... FAILED
+test cards::band_d::verified_band_d_tests::d007_passes_left_3p_wrap ... FAILED
+test cards::band_d::verified_band_d_tests::d007_passes_left_once_and_leaves_no_played_trace ... FAILED
+test cards::band_d::verified_band_d_tests::d007_round_table_grants_the_printed_food ... FAILED
+test api::tests::clone_is_independent_and_search_policies_can_drive_the_api ... ok
+test cards::band_d::verified_band_d_tests::d030_cost_stone_one_three_occupations_and_printed_points_one ... ok
+test cards::band_d::verified_band_d_tests::d030_bonus_counts_only_bottom_row_majors ... ok
+test cards::band_d::verified_band_d_tests::d030_less_than_three_bottom_row_majors_no_bonus ... ok
+test cards::band_d::verified_band_d_tests::d030_thresholds_two_five_eight_for_three_four_five_bottom_row_majors ... ok
+test cards::band_d::verified_band_d_tests::d030_printed_points_and_end_game_bonus_are_separate ... ok
+test cards::band_d::verified_band_d_tests::d032_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_d::verified_band_d_tests::d032_two_points_when_field_goods_snapshot_reaches_threshold ... ok
+test cards::band_d::verified_band_d_tests::d032_snapshot_captured_before_final_harvest_decrement ... ok
+test cards::band_d::verified_band_d_tests::d034_cost_is_wood_and_clay ... ok
+test cards::band_d::verified_band_d_tests::d034_four_points_only_when_stone_rooms_exceed_family ... ok
+test cards::band_d::verified_band_d_tests::d065_cost_and_effect_params_match_the_spec ... ok
+test cards::band_d::verified_band_d_tests::d065_grants_extra_grain_only_when_two_fields_are_sown_with_grain ... ok
+test cards::band_d::verified_band_d_tests::d100_bonus_point_per_category_at_max_four ... ok
+test cards::band_d::verified_band_d_tests::d065_legacy_harvest_field_rewards_match_the_dispatcher ... ok
+test cards::band_d::verified_band_d_tests::d105_food_per_clay_and_grain_per_stone_accumulations ... ok
+test cards::band_d::verified_band_d_tests::d100_three_point_categories_do_not_count ... ok
+test cards::band_d::verified_band_d_tests::d109_wood_on_play_and_food_per_sow_space ... ok
+test cards::band_e::verified_band_e_tests::e032_all_five_columns_with_room_scores_five ... ok
+test cards::band_e::verified_band_e_tests::e032_fields_pastures_stables_do_not_count_as_rooms ... ok
+test cards::band_e::verified_band_e_tests::e032_cost_and_points_and_absent_from_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e032_multiple_rooms_same_column_scores_once ... ok
+test cards::band_e::verified_band_e_tests::e032_normal_three_columns_with_room_scores_three ... ok
+test cards::band_e::verified_band_e_tests::e032_zero_default_rooms_only_scores_one ... ok
+test cards::band_e::verified_band_e_tests::e034_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e034_stable_on_empty_counts_as_used ... ok
+test cards::band_e::verified_band_e_tests::e034_two_points_only_when_every_farmyard_cell_is_used ... ok
+test cards::band_e::verified_band_e_tests::e035_table_pays_two_three_five_for_exactly_four_three_two ... ok
+test cards::band_e::verified_band_e_tests::e035_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_4p_non_wrap ... ok
+test cards::band_e::verified_band_e_tests::e050_not_triggered_by_non_sow_action ... ok
+test cards::band_e::verified_band_e_tests::e050_food_per_distinct_crop_sown ... ok
+test cards::band_e::verified_band_e_tests::e050_two_plantings_of_same_crop_give_one_food ... ok
+test cards::band_e::verified_band_e_tests::e050_two_distinct_crops_in_one_action_give_two_food ... ok
+test cards::band_e::verified_band_e_tests::e107_food_by_field_count_thresholds ... ok
+test cards::band_e::verified_band_e_tests::e111_gains_only_while_no_minor_improvement_is_played ... ok
+test cards::band_e::verified_band_e_tests::e113_vegetable_per_family_growth_space ... ok
+test cards::band_e::verified_band_e_tests::e117_wood_per_harvest_with_wheat_field ... ok
+test cards::band_e::verified_band_e_tests::e117_has_no_cost_and_is_absent_from_the_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e118_wood_per_food_gaining_action_space ... ok
+test cards::card_prerequisite_tests::c006_stone_fields_count_as_cultivated_until_harvest ... ok
+test cards::card_prerequisite_tests::crop_field_prerequisite_counts_only_planted_type ... ok
+test cards::card_prerequisite_tests::five_sheep_required_for_a038 ... ok
+test cards::card_prerequisite_tests::minimum_crop_fields_counts_stone_fields_as_cultivated ... ok
+test cards::card_prerequisite_tests::occupations_minimum_and_maximum_are_exact ... ok
+test cards::card_prerequisite_tests::player_count_requirement_rejected_by_card_set ... ok
+test cards::card_set_content_hash_tests::empty_and_populated_sets_have_distinct_hashes ... ok
+test cards::card_set_content_hash_tests::hash_ignores_definition_order_but_tracks_every_field ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_4p_wrap ... ok
+test card_pool::tests::official_pool_card_ids_subset_of_experimental ... ok
+test cards::card_set_content_hash_tests::verified_two_player_pool_hashes_stably ... ok
+test cards::band_d::verified_band_d_tests::d007_reachable_through_the_default_registry ... ok
+test cards::p1_2_repro_tests::debug_four_player_minor_improvements ... ok
+test cards::presets::m6_extra_passive_tests::a143_only_three_plus_and_reduces_stone ... ok
+test cards::presets::m6_extra_passive_tests::b010_adds_housing_without_extra_tile ... ok
+test card_pool::tests::new_api_pool_gate_report_matches_legacy ... ok
+test cards::presets::passive_cards_tests::a025_bassinet_allows_first_occupied_non_accumulating ... ok
+test cards::presets::passive_cards_tests::a012_pasture_extra_two_including_stable ... ok
+test cards::presets::passive_cards_tests::a026_sleeping_corner_requires_two_grain_fields ... ok
+test cards::presets::passive_cards_tests::a075_minor_wood_cost_discount ... ok
+test cards::presets::passive_cards_tests::a085_homekeeper_sets_flag ... ok
+test cards::presets::passive_cards_tests::a087_conservator_sets_flag ... ok
+test cards::presets::passive_cards_tests::a088_fence_discount_three ... ok
+test cards::presets::passive_cards_tests::b013_wooden_room_two_wood ... ok
+test cards::presets::passive_cards_tests::b050_limits_occupation_count ... ok
+test cards::presets::passive_cards_tests::b126_room_cost_three ... ok
+test cards::presets::passive_cards_tests::b095_major_stone_discount ... ok
+test cards::presets::round_and_harvest_card_tests::a050_gains_food_when_any_player_uses_cattle_market ... ok
+test cards::presets::round_and_harvest_card_tests::a049_gains_food_when_the_reed_bank_refill_lands_on_a_non_empty_bank ... ok
+test cards::presets::round_and_harvest_card_tests::a157_gains_food_when_lessons_holds_an_occupant ... ok
+test cards::presets::round_and_harvest_card_tests::b050_counts_sheep_in_threes_and_cattle_in_pairs ... ok
+test cards::presets::round_and_harvest_card_tests::b057_works_only_in_wooden_house ... ok
+test cards::presets::round_and_harvest_card_tests::b061_requires_three_different_field_states ... ok
+test cards::presets::round_and_harvest_card_tests::b062_checks_other_space_occupied_in_same_round ... ok
+test cards::presets::round_and_harvest_card_tests::b114_gains_food_at_round_start_with_two_family_and_three_rooms ... ok
+test cards::presets::round_and_harvest_card_tests::b118_requires_exactly_two_physical_rooms ... ok
+test cards::presets::round_and_harvest_card_tests::c067_gains_grain_in_non_harvest_rounds_with_one_sheep ... ok
+test cards::presets::round_and_harvest_card_tests::c141_gains_grain_when_any_player_uses_sheep_market ... ok
+test cards::presets::round_and_harvest_card_tests::d061_gains_food_at_harvest_with_three_grain_fields ... ok
+test cards::presets::round_and_harvest_card_tests::d061_ignores_vegetable_fields ... ok
+test cards::presets::simple_occupation_tests::a110_triggers_once_for_clay_room_or_stone_renovation ... ok
+test cards::presets::round_and_harvest_card_tests::startround_conditional_definitions_match_spec_json ... ok
+test cards::presets::simple_occupation_tests::b102_gains_three_clay_only_in_two_player_subset ... ok
+test cards::presets::simple_occupation_tests::b107_starts_payments_only_once_in_stone_house ... ok
+test cards::presets::simple_occupation_tests::only_implemented_cards_are_in_two_player_preset ... ok
+test cards::presets::verified_exchange_card_tests::a036_cannot_play_without_clay ... ok
+test card_pool::tests::builtin_pool_is_honestly_empty_and_gates_unmet ... ok
+test cards::presets::verified_exchange_card_tests::a036_legacy_projection_exchanges_one_food_for_one_point ... ok
+test cards::presets::verified_exchange_card_tests::d009_cannot_play_without_sheep ... ok
+test cards::presets::verified_exchange_card_tests::d009_exchanges_sheep_for_boar_and_cattle ... ok
+test cards::presets::verified_exchange_card_tests::exchange_cards_are_absent_from_the_two_player_preset ... ok
+test cards::presets::verified_immediate_resource_tests::a005_clay_bonus_tracks_two_clay_per_reward ... ok
+test cards::presets::verified_immediate_resource_tests::a077_cannot_play_without_wood ... ok
+test cards::presets::verified_immediate_resource_tests::a077_on_play_gains_one_clay ... ok
+test cards::presets::verified_immediate_resource_tests::a125_three_goods_only_in_two_room_clay_home ... ok
+test cards::presets::verified_immediate_resource_tests::d004_cannot_play_without_food ... ok
+test cards::presets::verified_immediate_resource_tests::d004_on_play_gains_wood_per_stone ... ok
+test cards::presets::verified_immediate_resource_tests::e007_cannot_play_without_grain ... ok
+test cards::presets::verified_immediate_resource_tests::e007_on_play_gains_four_food ... ok
+test cards::presets::verified_immediate_resource_tests::e008_cannot_play_without_food ... ok
+test cards::presets::verified_immediate_resource_tests::e008_on_play_gains_one_vegetable ... ok
+test cards::presets::verified_minor_worker_tests::a042_cost_requires_two_clay ... ok
+test cards::presets::verified_minor_worker_tests::a042_fishing_grants_wood ... ok
+test cards::presets::verified_minor_worker_tests::a042_only_triggers_on_listed_spaces ... ok
+test cards::presets::verified_minor_worker_tests::a042_wood_spaces_grant_food ... ok
+test cards::presets::verified_minor_worker_tests::a051_cost_requires_wood_and_reed ... ok
+test cards::presets::verified_minor_worker_tests::a051_fishing_grants_food_two ... ok
+test cards::presets::verified_minor_worker_tests::a051_only_triggers_on_fishing ... ok
+test cards::presets::verified_minor_worker_tests::a067_bonus_grain_is_limited_to_seeds_action ... ok
+test cards::presets::verified_minor_worker_tests::a078_fishing_provides_two_types_of_bonus ... ok
+test cards::presets::verified_minor_worker_tests::a080_only_stone_accumulation_actions_trigger ... ok
+test cards::presets::verified_minor_worker_tests::a121_after_worker_extralessons_grants_clay ... ok
+test cards::presets::verified_minor_worker_tests::a121_after_worker_lessons_and_clay_pit_grant_clay ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_bonus_goes_to_the_owner_only ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_fires_only_after_the_card_is_played ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_matches_lessons_grant_amount ... ok
+test cards::presets::verified_minor_worker_tests::a121_on_play_gains_one_clay ... ok
+test cards::presets::verified_minor_worker_tests::a121_not_triggered_by_other_spaces ... ok
+test cards::presets::verified_minor_worker_tests::b077_requires_three_occupations_and_grants_clay ... ok
+test cards::presets::verified_minor_worker_tests::b121_uses_third_space_only_at_three_or_more_players ... ok
+test cards::presets::verified_scoring_card_tests::a038_bonus_respects_house_material ... ok
+test cards::presets::verified_scoring_card_tests::a032_pasture_area_thresholds ... ok
+test cards::presets::verified_scoring_card_tests::a098_only_unfenced_stables ... ok
+test cards::presets::verified_scoring_card_tests::a133_rewards_major_and_minor_improvements ... ok
+test cards::presets::verified_scoring_card_tests::b098_claimed_boundaries_zero_animal_no_spare_and_spare_occupied ... ok
+test cards::presets::verified_scoring_card_tests::b098_only_sufficiently_spare_and_occupied_pastures ... ok
+test cards::presets::verified_scoring_card_tests::b099_counts_own_later_occupations_only ... ok
+test cards::presets::verified_scoring_card_tests::borrowed_definitions_give_the_same_end_game_bonus_as_the_card_set ... ok
+test cards::presets::verified_worker_bonus_tests::a116_wood_from_wood_accumulations_only ... ok
+test cards::presets::verified_worker_bonus_tests::a119_wood_from_four_crop_related_actions_only ... ok
+test cards::presets::verified_worker_bonus_tests::a122_clay_and_wood_from_grain_utilization_only ... ok
+test cards::presets::verified_worker_bonus_tests::a122_not_triggered_by_other_spaces ... ok
+test cards::presets::verified_worker_bonus_tests::a122_occupation_has_no_cost_and_is_playable ... ok
+test cards::presets::verified_worker_bonus_tests::b064_food_from_grain_utilization_only_when_fishing_used ... ok
+test cards::presets::verified_worker_bonus_tests::b064_is_minor_improvement_costing_wood_two_with_one_point ... ok
+test cards::presets::verified_worker_bonus_tests::base_deck_player_counts_exclude_multiplayer_only_cards ... ok
+test decision_budget::tests::a_zero_budget_has_no_reserve_and_no_search_window ... ok
+test decision_budget::tests::an_empty_sample_is_never_reported_as_compliant ... ok
+test decision_budget::tests::an_explicit_reserve_is_clamped_to_half_the_budget ... ok
+test decision_budget::tests::overshoot_is_measured_not_hidden ... ok
+test decision_budget::tests::reserve_is_a_fraction_of_the_budget_and_never_eats_half ... ok
+test decision_budget::tests::the_tolerance_separates_guard_noise_from_a_real_overrun ... ok
+test engine::advanced_fencing_and_baking_tests::baking_allocations_reject_duplicate_or_over_cap_ovens ... ok
+test engine::advanced_fencing_and_baking_tests::fence_split_adds_internal_segment_without_removing_outer_fences ... ok
+test engine::advanced_fencing_and_baking_tests::occupied_pasture_split_requires_explicit_conserving_allocation ... ok
+test engine::advanced_fencing_and_baking_tests::removing_old_fence_during_pasture_extension_is_illegal ... ok
+test card_events::b062_b121_condition_boundary_tests::b121_claypit_pays_clay1_at_three_players ... ok
+test engine::audit_p2_1_exhaustive_tests::detail_variants_invariants ... ok
+test cards::p1_2_repro_tests::repro_builtin_vs_registry_count ... ok
+test engine::b013_b126_room_cost_replacement_tests::b013_clay_rooms_are_out_of_scope ... ok
+test engine::b013_b126_room_cost_replacement_tests::b013_fires_from_play_onward_and_persists ... ok
+test engine::b013_b126_room_cost_replacement_tests::b013_wooden_room_is_fixed_replacement_at_base_three_wood ... ok
+test engine::b013_b126_room_cost_replacement_tests::b013_wooden_room_is_fixed_replacement_at_base_two_wood ... ok
+test engine::b013_b126_room_cost_replacement_tests::b126_room_is_fixed_three_material_and_two_reed_per_house_type ... ok
+test engine::b013_b126_room_cost_replacement_tests::b126_stone_discount_composes_after_the_replacement ... ok
+test engine::audit_p2_1_exhaustive_tests::per_space_discrimination_after_worker ... ok
+test engine::b095_major_stone_discount_boundary_tests::b095_purchase_pays_discounted_stone_from_owner_supply ... ok
+test engine::b095_major_stone_discount_boundary_tests::b095_built_room_boundaries_0_1_3 ... ok
+test engine::b095_major_stone_discount_boundary_tests::b095_room_discount_does_not_apply_to_renovation ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_chronological_first_used_space ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_accumulating_space_never_target ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_farmland_contract_shared_or_crowded ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_enters_first_single_occupied_space_once_per_round ... ok
+test card_events::tests::p0_3_repro_save_load_replay_after_choose_trigger_order ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_engine_occupied_farmland_stays_closed ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_self_share_rejected ... ok
+test engine::audit_p2_1_exhaustive_tests::m2_on_play_handlers_produce_observable_gains_via_production_path ... ok
+test engine::audit_p2_1_exhaustive_tests::m6_passive_branches_produce_observable_effects_via_production_path ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_self_share_rejected ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_engine_wish_for_children_only ... ok
+test engine::grow_with_minor_regression_tests::a085_homekeeper_engine_extra_capacity ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_without_card_stone_move_stays_illegal ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_three_room_stone_cost_boundary ... ok
+test engine::grow_with_minor_regression_tests::detail_none_still_works ... ok
+test engine::grow_with_minor_regression_tests::family_growth_no_room_unaffected ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_b010_order_card_played_same_action_no_room ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_card_set_disabled ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_wood_to_stone_renovation ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_b010_order_preplayed_allows_growth ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_family_five ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_no_room ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_validate_action_matches ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_unknown_card ... ok
+test engine::m6_bake_detection_tests::detects_only_real_bake_bread_choices ... ok
+test engine::m6_extra_passive_engine_tests::a143_discount_on_major_and_renovation ... ok
+test engine::m6_extra_passive_engine_tests::b010_enables_family_growth_without_physical_room ... ok
+test engine::grow_with_minor_regression_tests::modest_family_growth_round_gate_still_works ... ok
+test engine::m6_passive_engine_tests::a012_capacity_with_stable ... ok
+test engine::m6_passive_engine_tests::a075_discount_wood_in_major_cost ... ok
+test engine::m6_passive_engine_tests::b013_wooden_rooms_only ... ok
+test engine::m6_passive_engine_tests::a088_fence_discount_per_action ... ok
+test engine::m6_passive_engine_tests::b095_stone_cost_tracks_new_rooms ... ok
+test engine::m6_passive_engine_tests::b126_clay_room_cost_three ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_family_grows_and_card_plays ... ok
+test engine::grow_with_minor_regression_tests::modest_family_growth_round_5_works ... ok
+test engine::p1_tests::p1_2_atomicity_extended_error_paths ... ok
+test engine::p1_tests::p1_2_post_resolution_inner_failure_atomicity ... ok
+test engine::p1_tests::p1_2_resolve_pending_and_resume_atomicity_violation ... ok
+test engine::p1_tests::p1_1_resolve_pending_rejects_postwork_and_events_record_the_source_api ... ok
+test cards::p1_2_repro_tests::repro_b121_effects_per_player_count ... ok
+test engine::renovation_followup_tests::a037_remains_unimplemented_and_does_not_alter_anything ... ok
+test cards::p1_2_repro_tests::repro_b102_per_player_count ... ok
+test engine::p1_tests::p1_3_bake_pause_completion_previous_player_is_pre_action ... ok
+test engine::p1_tests::p1_3_clay_pause_completion_previous_player_is_pre_action ... ok
+test engine::renovation_followup_tests::b016_decline_leaves_the_farm_unchanged ... ok
+test engine::renovation_followup_tests::b016_plays_and_pauses_for_the_optional_stable ... ok
+test engine::renovation_followup_tests::b016_with_full_stable_capacity_resolves_without_a_decision ... ok
+test engine::renovation_followup_tests::d081_discount_applies_to_clay_to_stone_upgrade_too ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::build_stable_with_wood_charges_the_given_amount ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::can_renovate_honours_the_discount ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::renovation_reed_cost_saturates_at_zero ... ok
+test engine::stable_building_rule_tests::existing_stable_does_not_count_as_empty_room_or_field_site ... ok
+test engine::stable_building_rule_tests::farm_expansion_can_build_stable_in_existing_pasture ... ok
+test engine::stable_building_rule_tests::pasture_stable_is_legal_through_action_validation_and_hints ... ok
+test engine::stable_building_rule_tests::previously_built_unfenced_stable_can_later_be_fenced ... ok
+test engine::stable_building_rule_tests::stable_site_rejects_room_field_and_out_of_bounds ... ok
+test engine::stable_building_rule_tests::two_pasture_stables_double_capacity_twice_and_survive_split ... ok
+test evaluation::projection_tests::card_end_game_bonus_affects_occupation_action_value ... ok
+test engine::renovation_followup_tests::d081_plays_and_renovates_with_zero_reed_gaining_stone ... ok
+test engine::renovation_followup_tests::d081_and_b016_together_choose_order_then_no_second_pause ... ok
+test evaluation::projection_tests::card_room_discount_matches_wooden_build_cost ... ok
+test evaluation::projection_tests::baking_uses_each_improvements_actual_food_rate ... ok
+test evaluation::projection_tests::fencing_projection_applies_free_wood_per_action ... ok
+test evaluation::projection_tests::conditional_vegetable_variant_depends_on_the_state ... ok
+test evaluation::projection_tests::food_safety_includes_edible_grain_and_next_field_harvest ... ok
+test evaluation::projection_tests::growth_room_variant_values_rooms_and_family_higher ... ok
+test evaluation::projection_tests::food_buffer_variant_lowers_food_safety_under_shortage ... ok
+test evaluation::projection_tests::hearth_exchange_removes_fireplace_without_spending_clay ... ok
+test evaluation::projection_tests::internal_fence_split_tracks_new_segment_and_preserves_animals ... ok
+test evaluation::projection_tests::cooking_animals_uses_species_specific_rates ... ok
+test evaluation::projection_tests::projecting_a_known_occupation_uses_only_own_hand ... ok
+test evaluation::projection_tests::projection_matches_conditional_worker_card_trigger_timing ... ok
+test evaluation::projection_tests::well_future_food_diminishes_by_last_round ... ok
+test harvest::craft_option_tests::craft_processing_is_optional_even_after_all_meals_paid ... ok
+test harvest::craft_option_tests::each_owned_craft_workshop_may_process_once_per_harvest ... ok
+test evaluation::projection_tests::vegetable_first_variant_flips_the_seed_priority ... ok
+test harvest::craft_option_tests::invalid_workshop_reuse_and_unowned_conversion_are_rejected ... ok
+test harvest::craft_option_tests::old_feeding_plan_json_defaults_extra_crafting_to_no_processing ... ok
+test harvest::harvest_feeding_tests::a062_declines_when_zero ... ok
+test harvest::harvest_feeding_tests::a062_exchanges_grain_for_food_and_points ... ok
+test harvest::harvest_feeding_tests::a062_fails_when_not_enough_grain ... ok
+test harvest::harvest_feeding_tests::a062_fails_when_not_owned ... ok
+test harvest::harvest_feeding_tests::c055_converts_wood_clay_stone_to_food ... ok
+test harvest::harvest_feeding_tests::c055_fails_when_not_enough_resource ... ok
+test harvest::harvest_feeding_tests::c059_cooks_vegetable_to_food ... ok
+test harvest::harvest_feeding_tests::c059_fails_when_no_vegetable ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_restores_field_grain_when_supply_missing ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_restores_emptied_field_grain_when_supply_missing ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_succeeds_with_both_grains ... ok
+test harvest::harvest_feeding_tests::d012_automatic_food_gain ... ok
+test harvest::harvest_feeding_tests::d062_exchanges_grain_for_food ... ok
+test harvest::harvest_feeding_tests::d062_fails_when_not_enough_grain ... ok
+test engine::renovation_followup_tests::d081_stays_dormant_on_room_addition_and_first_wooden_house ... ok
+test harvest::harvest_feeding_tests::d084_converts_vegetable_to_owned_animal ... ok
+test harvest::harvest_feeding_tests::d084_fails_when_animal_type_not_owned ... ok
+test harvest::harvest_feeding_tests::d084_fails_when_no_pasture_room ... ok
+test harvest::tests::edible_breeding_pair_must_be_used_to_feed ... ok
+test harvest::tests::newborn_costs_one_food_and_is_reset_after_harvest ... ok
+test harvest::tests::plan_rejects_missing_and_repeated_sources ... ok
+test harvest::tests::priorities_can_preserve_grain_when_food_is_sufficient ... ok
+test mcts::tests::an_already_spent_budget_returns_a_legal_fallback ... ok
+test mcts::tests::elapsed_budget_falls_back_to_a_legal_move ... ok
+test evaluation::projection_tests::the_hoisted_baseline_keeps_the_per_action_ranking ... ok
+test cards::p1_2_repro_tests::repro_all_cards_per_player_count_parity ... ok
+test mcts::tests::rollout_stops_when_the_deadline_has_passed ... ok
+test mcts::tests::sample_game_reconstructs_card_use_limits ... ok
+test mcts::tests::sample_game_reconstructs_well_reservations ... ok
+test api::tests::a_full_episode_replays_byte_for_byte_and_reports_first_credit ... ok
+test mcts::tests::sample_game_distribution_digest_is_stable ... ok
+test engine::p1_tests::p1_1_replay_poststate_hash_matches_after_save_load ... ok
+test mcts::tests::sample_game_restores_a_hand_larger_than_the_standard_deal ... ok
+test mcts::tests::sampler_keeps_own_hand_and_never_reads_real_opponent_hand ... ok
+test mcts::tests::sampler_obeys_public_state_and_stage_boundaries ... ok
+test mcts::tests::score_margin_only_breaks_nearly_equal_win_rates ... ok
+test mcts::tests::sampler_survives_a_publicly_played_card ... ok
+test mcts::tests::search_mode_round_trips_and_rejects_unknown_names ... ok
+test mcts::tests::start_round_drops_an_orphan_well_schedule_entry ... ok
+test mcts::tests::start_round_preserves_well_and_card_limits ... ok
+test mcts::tests::sample_game_reconstructs_observation_roundtrip ... ok
+test mcts::tests::win_rate_tolerance_is_order_independent_and_anchored_to_best ... ok
+test mcts_puct::tests::an_already_spent_budget_returns_before_any_prior_work ... ok
+test mcts_puct::tests::elapsed_deadline_falls_back_to_a_legal_move ... ok
+test mcts::tests::sampled_card_game_can_finish_a_real_rollout ... ok
+test mcts_puct::tests::heuristic_credit_sums_to_one_and_favours_the_leader ... ok
+test cards::p1_2_repro_tests::repro_card_set_for_game_validate ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_first_space_and_once_survive_save_load ... ok
+test mcts_puct::tests::shipped_default_is_the_adopted_pt6_configuration ... ok
+test card_events::tests::b017_optional_decision_e2e_engine_path_pause_resume ... ok
+test mcts_puct::tests::softmax_prior_falls_back_to_uniform ... ok
+test mcts_puct::tests::softmax_prior_is_a_distribution ... ok
+test mcts_puct::tests::terminal_credit_sums_to_one ... ok
+test pending::tests::a_failed_multi_good_payment_leaves_no_partial_deduction ... ok
+test mcts::tests::simulation_capped_searches_a_fixed_amount_and_is_reproducible ... ok
+test pending::tests::a_legacy_save_without_a_stamp_still_loads ... ok
+test pending::tests::a_real_card_use_limit_is_enforced_through_the_engine ... ok
+test pending::tests::a_resolution_of_the_wrong_kind_keeps_the_decision_pending ... ok
+test card_events::tests::double_pause_after_clay_then_after_worker ... ok
+test pending::tests::an_invalid_selection_leaves_the_decision_and_the_state_unchanged ... ok
+test pending::tests::a_tampered_pending_decision_is_rejected_on_load ... ok
+test pending::tests::card_use_limit_and_event_budget_are_enforced ... ok
+test pending::tests::choose_trigger_order_legacy_without_site_deserializes ... ok
+test pending::tests::apply_rejects_a_card_interrupt_without_changing_state ... ok
+test pending::tests::cards_without_a_declared_limit_are_unlimited ... ok
+test pending::tests::payment_option_equality ... ok
+test pending::tests::pending_decision_rejects_a_changed_state_and_stays_pending ... ok
+test pending::tests::pending_decision_serialize_roundtrip ... ok
+test pending::tests::pending_decision_validate_resolution ... ok
+test pending::tests::phase_trigger_data_legacy_event_kind_deserializes ... ok
+test pending::tests::phase_trigger_data_missing_site_fields_default_to_worker_placed ... ok
+test pending::tests::phase_trigger_data_new_site_field_takes_precedence ... ok
+test pending::tests::phase_trigger_data_site_present_wins_over_event_kind ... ok
+test pending::tests::resolving_without_a_pending_decision_is_an_error ... ok
+test pending::tests::pending_decision_survives_save_restore_and_resumes ... ok
+test pending::tests::resume_rejects_a_space_that_is_not_available_at_resume_time ... ok
+test pending::tests::resume_rejects_another_player_s_used_space ... ok
+test pending::tests::the_event_budget_is_replenished_per_action ... ok
+test policy::card_choice_tests::card_choice_does_not_count_unmet_conditional_gains ... ok
+test policy::card_choice_tests::card_choice_uses_best_affordable_known_card_not_first ... ok
+test policy::card_choice_tests::no_hand_means_no_occupation_and_meeting_place_fallback ... ok
+test mcts::tests::time_budgeted_search_consumes_the_budget_instead_of_stopping_at_the_cap ... ok
+test policy::card_choice_tests::simple_details_can_choose_existing_pasture_if_no_open_stable_site ... ok
+test registry::tests::canonical_external_ids_length ... ok
+test registry::tests::card_id_assignment_deterministic ... ok
+test registry::tests::card_id_invalid_is_zero ... ok
+test registry::tests::card_id_raw_roundtrip ... ok
+test registry::tests::card_id_roundtrip_all_known_ids ... ok
+test pending::tests::e2e_real_card_event_pause_save_restore_resolve_resume_replay ... ok
+test registry::tests::card_set_compat_adapters ... ok
+test registry::tests::future_card_addition_preserves_existing_ids ... ok
+test registry::tests::event_index_populated ... ok
+test registry::tests::pool_digest_deterministic ... ok
+test registry::tests::pool_official_vs_experimental ... ok
+test registry::tests::registry_builder_basic ... ok
+test registry::tests::registry_digest_changes_on_mutation ... ok
+test registry::tests::registry_digest_deterministic ... ok
+test registry::tests::registry_rejects_duplicate_external_id ... ok
+test registry::tests::registry_rejects_unknown_external_id ... ok
+test registry::tests::use_limit_preserved_through_registry_to_card_set_round_trip ... ok
+test validation::tests::additional_space_copse_disabled_not_pass ... ok
+test registry::tests::default_registry_builds ... ok
+test mcts_puct::tests::heuristic_and_terminal_modes_both_stay_legal ... ok
+test validation::tests::duplicate_played_card_zero_point_declines_incremental ... ok
+test validation::tests::full_validation_wraps_engine_validate ... ok
+test validation::tests::improvement_market_and_cards_decline_to_full ... ok
+test validation::tests::duplicate_played_card_nonzero_point_declines_incremental ... ok
+test validation::tests::full_layer_contract_is_the_complete_arbiter ... ok
+test validation::tests::duplicate_played_card_declines_free_action ... ok
+test validation::tests::missing_used_space_is_rejected ... ok
+test validation::tests::legal_card_play_passes_incremental ... ok
+test validation::tests::non_actor_supply_drift_declines ... ok
+test validation::tests::removed_major_improvement_is_never_pass ... ok
+test validation::tests::regular_forest_space_still_passes ... ok
+test validation::tests::removed_used_space_is_a_definite_fail ... ok
+test cards::band_d::verified_band_d_tests::d007_full_game_with_pass_left_replays_identically ... ok
+test validation::tests::round_transitions_decline_to_full ... ok
+test validation::tests::mid_round_moves_pass_incremental_and_match_full ... ok
+test validation::tests::search_clone_is_lightweight_and_independent ... ok
+test validation::tests::tampered_active_player_out_of_range_fails ... ok
+test mcts_puct::tests::root_candidate_limit_keeps_the_choice_legal ... ok
+test validation::tests::tampered_actor_farm_is_never_accepted ... ok
+test validation::tests::tampered_active_player_regression_fails ... ok
+test mcts_puct::tests::simulation_capped_puct_is_seed_reproducible ... ok
+test mcts::tests::sample_game_survives_many_played_cards_and_the_policy_simulates ... ok
+test validation::tests::tampered_actor_card_points_cardless_declines ... ok
+test validation::tests::tampered_actor_card_points_declines_and_full_rejects ... ok
+test validation::tests::tampered_card_accumulations_decline_incremental ... ok
+test validation::tests::tampered_card_accumulations_decline_free_action ... ok
+test validation::tests::tampered_card_set_swap_declines ... ok
+test validation::tests::tampered_free_action_actor_card_points_declines ... ok
+test validation::tests::tampered_delayed_well_declines ... ok
+test mcts::tests::mcts_can_select_a_legal_move_with_private_cards ... ok
+test verification::tests::completion_check_rejects_an_unfinished_game ... ok
+test validation::tests::replay_layer_contract_round_trip_consistency ... ok
+test validation::tests::tampered_free_action_hand_removal_declines ... ok
+test verification::tests::seed_range_rejects_overflow_and_zero ... ok
+test verification::tests::privacy_check_rejects_a_leaked_card_in_a_card_mode_fixture ... ok
+test validation::tests::tampered_non_actor_id_declines_and_full_rejects ... ok
+test validation::tests::tampered_non_actor_pet_declines ... ok
+test validation::tests::unrevealed_round_card_space_western_quarry_not_pass ... ok
+test web::tests::a_completed_draft_game_must_not_save_without_its_observation_history ... ok
+test validation::tests::incremental_layer_contract_holds_over_real_games ... ok
+test web::tests::a_save_is_refused_while_a_draft_is_in_progress ... ok
+test web::tests::a_save_name_is_a_safe_file_name ... ok
+test validation::tests::untampered_mid_round_still_passes ... ok
+test web::tests::a_corrupted_save_is_rejected_without_touching_the_session ... ok
+test web::tests::a_save_is_refused_while_a_harvest_decision_is_pending ... ok
+test web::tests::draft_endpoints_fix_clockwise_direction_and_require_explicit_phase_order ... ok
+test web::tests::draft_web_auto_plays_cpu_choice_mode ... ok
+test web::tests::a_save_posted_verbatim_keeps_the_64_bit_seeds ... ok
+test web::tests::draft_web_exposes_selectable_baselines_and_rejects_unknown_ai ... ok
+test web::tests::draft_web_rejected_pick_does_not_advance_cpu_or_state ... ok
+test web::tests::draft_web_plays_full_simultaneous_and_redacts_private_data ... ok
+test web::tests::draft_web_rejects_incomplete_start_without_touching_the_game ... ok
+test web::tests::draft_web_separates_fixture_and_verified_pools ... ok
+test web::tests::a_tampered_save_is_rejected_by_the_engine_validation ... ok
+test web::tests::draft_web_starts_a_game_from_the_drafted_hand_and_keeps_history ... ok
+test web::tests::a_saved_match_restores_into_a_fresh_session ... ok
+test web::tests::draft_web_verified_pool_seeds_a_playable_card_game ... ok
+test web::tests::human_and_cpu_can_take_turns ... ok
+test web::tests::human_path_accepts_a_legal_non_default_detail_and_rejects_illegal ... ok
+test web::tests::local_api_rejects_cross_site_and_simple_form_posts ... ok
+test web::tests::manual_free_action_is_logged_and_replays ... ok
+test web::tests::manual_details_required_and_preview_does_not_commit ... ok
+test web::tests::rejects_invalid_configuration_and_move ... ok
+test web::tests::save_upload_limit_is_specific_to_the_load_endpoint ... ok
+test web::tests::harvest_decisions_require_human_and_replay ... ok
+test mcts::tests::a_longer_budget_completes_at_least_as_many_simulations ... ok
+test verification::tests::replay_check_rejects_a_tampered_event ... ok
+test benchmark::tests::card_matches_are_seat_balanced_seeded_and_keep_margin_separate ... ok
+test verification::tests::observation_serialisation_has_no_hidden_keys ... ok
+test mcts::tests::returns_legal_and_seed_reproducible_choice ... ok
+test policy::card_choice_tests::decision_observer_does_not_change_the_game ... ok
+test mcts_puct::tests::returns_a_legal_and_reproducible_move ... ok
+test web::tests::a_restored_match_finishes_and_replays ... ok
+test web::tests::four_player_endgame_save_fits_the_bounded_load_limit ... ok
+test web::tests::complete_four_player_human_vs_cpu_match ... ok
+test web::tests::complete_two_player_verified_cards_through_manual_requests ... ok
+test engine::audit_p2_1_exhaustive_tests::all_registry_cards_driven_through_production_paths ... ok
+test benchmark::tests::card_mcts_finishes_a_seat_swapped_benchmark ... ok
+
+failures:
+
+---- cards::band_c::verified_band_c_tests::c006_production_path_harvests_stones_at_field_phase stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c006_production_path_harvests_stones_at_field_phase' (44320) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+
+---- cards::band_c::verified_band_c_tests::c006_prerequisite_enforced_on_production_path stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c006_prerequisite_enforced_on_production_path' (48708) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- cards::band_c::verified_band_c_tests::c006_production_path_places_stones_and_passes_left stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c006_production_path_places_stones_and_passes_left' (29960) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+
+---- cards::band_c::verified_band_c_tests::c006_zero_empty_fields_production_path_still_playable stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c006_zero_empty_fields_production_path_still_playable' (37996) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+
+---- cards::band_c::verified_band_c_tests::c007_production_path_choice_flat_and_per_sheep stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c007_production_path_choice_flat_and_per_sheep' (43564) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+
+---- cards::band_c::verified_band_c_tests::c007_production_path_per_sheep_and_zero_sheep stdout ----
+
+thread 'cards::band_c::verified_band_c_tests::c007_production_path_per_sheep_and_zero_sheep' (43428) panicked at src\cards\band_c.rs:1168:22:
+dummy minor pool must top seat 0 up to seven
+
+---- cards::band_d::verified_band_d_tests::d007_does_not_refire_on_subsequent_actions stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_does_not_refire_on_subsequent_actions' (36888) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card D150 has no active effects at 2 players"
+
+---- cards::band_d::verified_band_d_tests::d007_grants_nothing_outside_the_table_rounds stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_grants_nothing_outside_the_table_rounds' (51008) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card D150 has no active effects at 2 players"
+
+---- cards::band_d::verified_band_d_tests::d007_passes_left_3p_non_wrap stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_passes_left_3p_non_wrap' (12432) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card C150 has no active effects at 3 players"
+
+---- cards::band_d::verified_band_d_tests::d007_passes_left_3p_wrap stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_passes_left_3p_wrap' (46400) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card C150 has no active effects at 3 players"
+
+---- cards::band_d::verified_band_d_tests::d007_passes_left_once_and_leaves_no_played_trace stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_passes_left_once_and_leaves_no_played_trace' (42276) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card D150 has no active effects at 2 players"
+
+---- cards::band_d::verified_band_d_tests::d007_round_table_grants_the_printed_food stdout ----
+
+thread 'cards::band_d::verified_band_d_tests::d007_round_table_grants_the_printed_food' (43780) panicked at src\cards\band_d.rs:965:14:
+card set projects for the player count: "card D150 has no active effects at 2 players"
+
+
+failures:
+    cards::band_c::verified_band_c_tests::c006_prerequisite_enforced_on_production_path
+    cards::band_c::verified_band_c_tests::c006_production_path_harvests_stones_at_field_phase
+    cards::band_c::verified_band_c_tests::c006_production_path_places_stones_and_passes_left
+    cards::band_c::verified_band_c_tests::c006_zero_empty_fields_production_path_still_playable
+    cards::band_c::verified_band_c_tests::c007_production_path_choice_flat_and_per_sheep
+    cards::band_c::verified_band_c_tests::c007_production_path_per_sheep_and_zero_sheep
+    cards::band_d::verified_band_d_tests::d007_does_not_refire_on_subsequent_actions
+    cards::band_d::verified_band_d_tests::d007_grants_nothing_outside_the_table_rounds
+    cards::band_d::verified_band_d_tests::d007_passes_left_3p_non_wrap
+    cards::band_d::verified_band_d_tests::d007_passes_left_3p_wrap
+    cards::band_d::verified_band_d_tests::d007_passes_left_once_and_leaves_no_played_trace
+    cards::band_d::verified_band_d_tests::d007_round_table_grants_the_printed_food
+
+test result: FAILED. 655 passed; 12 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.53s
+
+error: test failed, to rerun pass `--lib`

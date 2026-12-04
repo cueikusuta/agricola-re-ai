@@ -485,8 +485,25 @@ impl CardRegistryBuilder {
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
-                    EventKind::WorkPhaseEnd
-                }
+                                    EventKind::WorkPhaseEnd
+                                }
+                                // Worker-movement chapter (束32): A129/B130/B150 and C023 fire
+                                // on the owner's own worker placement.
+                                | crate::cards::CardEffect::AfterWorkerMoveSameWorkerUseOther { .. }
+                                | crate::cards::CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. } => {
+                                    EventKind::WorkerPlaced
+                                }
+                                // Worker-movement chapter (束32): B152/C022/C150/D093/D094/D103/D150/E010
+                                crate::cards::CardEffect::AfterWorkerMoveToChoiceOfSpaces { .. }
+                                | crate::cards::CardEffect::OnPlayRecallFirstPlacedPerson { .. }
+                                | crate::cards::CardEffect::YourTurnReuseNeighborSpace { .. }
+                                | crate::cards::CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. }
+                                | crate::cards::CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. }
+                                | crate::cards::CardEffect::AfterWorkerPlacePersonOnCardForResources { .. }
+                                | crate::cards::CardEffect::OnActionFamilyGrowthReturnFirst { .. }
+                                | crate::cards::CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => {
+                                    EventKind::WorkerPlaced
+                                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
@@ -706,10 +723,28 @@ impl CardRegistryBuilder {
                             ..
                         }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
-                            amount, ..
-                        } => {
-                            *amount
-                        }
+                                                    amount, ..
+                                                } => {
+                                                    *amount
+                                                }
+                                                // Worker-movement chapter (束32): the move cost (0 for
+                                                // the free moves A129/C023, 1 food for B130/B150) or
+                                                // the neutral unit — the effects grant a space USE,
+                                                // not goods.
+                                                | crate::cards::CardEffect::AfterWorkerMoveSameWorkerUseOther {
+                                                    pay_amount,
+                                                    ..
+                                                } => (*pay_amount).max(1),
+                                                | crate::cards::CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. } => 1,
+                                                // Worker-movement chapter (束32): B152/C022/C150/D093/D094/D103/D150/E010
+                                                | crate::cards::CardEffect::AfterWorkerMoveToChoiceOfSpaces { pay_amount, .. } => *pay_amount,
+                                                | crate::cards::CardEffect::OnPlayRecallFirstPlacedPerson { .. } => 1,
+                                                | crate::cards::CardEffect::YourTurnReuseNeighborSpace { pay_amount, .. } => *pay_amount,
+                                                | crate::cards::CardEffect::AfterWorkPhaseReturnPlacedPersonHome { cost_food, .. } => *cost_food,
+                                                | crate::cards::CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerPlacePersonOnCardForResources { pay_amount, .. } => *pay_amount,
+                                                | crate::cards::CardEffect::OnActionFamilyGrowthReturnFirst { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()

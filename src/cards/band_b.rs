@@ -823,6 +823,81 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // Worker-movement chapter (束32) — B130 汎農 (Full Peasant): after
+        // the owner uses Grain Utilization or Fencing, if the other is
+        // EMPTY they may pay 1 food to move the SAME person there and use
+        // it (spec: use_other_space_with_same_person, even_occupied: false,
+        // max_per_turn: 1; the per-turn limit is inherent because the
+        // granted action never re-enters the after-worker chain).
+        // Eligible at 3-4 players per data/bga-card-specs/B130.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerMoveSameWorkerUseOther {
+                    spaces: vec![Space::GrainUtilization, Space::Fencing],
+                    pay_good: Some(Good::Food),
+                    pay_amount: 1,
+                    other_must_be_unoccupied: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // Worker-movement chapter (束32) — B150 大規模農家 (Large-Scale
+        // Farmer): after the owner uses Farm Expansion or Major
+        // Improvement, if the other is EMPTY they may pay 1 food to move
+        // the SAME person there and use it — once per round, declared
+        // through the card's round-scoped `use_limit` (spec frequency:
+        // once_per_round). data/bga-card-specs/B150.json.
+        CardDefinition {
+            use_limit: Some(1),
+            id: "B150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerMoveSameWorkerUseOther {
+                    spaces: vec![Space::FarmExpansion, Space::MajorImprovement],
+                    pay_good: Some(Good::Food),
+                    pay_amount: 1,
+                    other_must_be_unoccupied: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // Worker-movement chapter (束32) — B152 駆け出し画家 (Junior Artist):
+        // after the owner uses Day Laborer, they may pay 1 food to move the
+        // SAME person to an EMPTY Small Theater or Lessons space and use it.
+        // Uses the new AfterWorkerMoveToChoiceOfSpaces variant. Eligible at
+        // 4 players per data/bga-card-specs/B152.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerMoveToChoiceOfSpaces {
+                    source: Space::DayLaborer,
+                    destinations: vec![Space::TravelingPlayers, Space::Lessons],
+                    pay_good: Some(Good::Food),
+                    pay_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -281,6 +281,11 @@ pub struct Player {
     pub extra_housing: u8,
     #[serde(default)]
     pub bassinet_first_occupied_used: bool,
+    /// A130 ママっ子 (Mummy's Boy): whether this player has already reused
+    /// their 2nd person's space this round (once per round). Reset at round
+    /// start. `serde(default)` keeps pre-A130 saves loading.
+    #[serde(default)]
+    pub second_person_space_reuse_used: bool,
     #[serde(default)]
     pub has_sleeping_corner: bool,
     #[serde(default)]
@@ -354,6 +359,7 @@ impl Player {
             stone_cost_discount: 0,
             extra_housing: 0,
             bassinet_first_occupied_used: false,
+            second_person_space_reuse_used: false,
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
@@ -795,6 +801,40 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Worker-movement chapter (束32): the chronological spaces each player's
+    /// workers were PLACED on this round, in placement order. Entry 0 is the
+    /// 1st person's space, entry 1 the 2nd person's (A130 ママっ子 reuses it,
+    /// C022 籠椅子 recalls entry 0). A same-turn relocation
+    /// (`Game::relocate_worker_placement`, A129/B130/B150) rewrites the moved
+    /// worker's entry to its new space so "the space where the k-th person is"
+    /// stays truthful. Cleared at round start; `serde(default)` keeps pre-
+    /// movement saves loading and `skip_serializing_if` keeps their bytes
+    /// identical (PR #327 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub worker_space_history: BTreeMap<usize, Vec<Space>>,
+    /// Worker-movement chapter (束32): spaces occupied by a person who ALSO
+    /// occupies another space this round (C023 雇用契約: one person uses Day
+    /// Laborer AND Lessons). The person is ONE placement, so the placement
+    /// invariant subtracts these from the occupant sum. Cleared at round
+    /// start; same save-compatibility pattern as `worker_space_history`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub same_person_co_occupied: BTreeSet<Space>,
+    /// Worker-movement chapter (束32): the last action space each player used.
+    /// Used by C150 オウムブリーダー to find the right neighbor's last used
+    /// space. Persists across rounds (not cleared at round start) so the
+    /// start player can reference the last player's action from the previous
+    /// round. `serde(default)` keeps pre-movement saves loading and
+    /// `skip_serializing_if` keeps their bytes identical (PR #327 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub last_used_space: BTreeMap<usize, Space>,
+    /// Worker-movement chapter (束32): persons standing ON a minor-improvement
+    /// card instead of a board space, keyed by card id (D103 運河の船頭:
+    /// "put another person on this card"). The person is recalled when the
+    /// work phase (return phase) ends, so the ledger is cleared at round
+    /// start together with `worker_space_history`. `serde(default)` keeps
+    /// pre-movement saves loading (same pattern as `worker_space_history`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub persons_on_cards: BTreeMap<String, u32>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1214,6 +1254,10 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            worker_space_history: BTreeMap::new(),
+            same_person_co_occupied: BTreeSet::new(),
+            last_used_space: BTreeMap::new(),
+            persons_on_cards: BTreeMap::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1565,11 +1609,22 @@ impl Game {
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
+            // A130 ママっ子: the once-per-round 2nd-person-space reuse.
+            p.second_person_space_reuse_used = false;
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        // Worker-movement chapter (束32): the round-scoped placement history
+        // (A130/C022 predicates) and the one-person-two-spaces ledger (C023)
+        // start empty in the new round.
+        self.public.worker_space_history.clear();
+        self.public.same_person_co_occupied.clear();
+        // Worker-movement chapter (束32): D103 運河の船頭's person stands on
+        // the card only for this work phase — the return phase (round end)
+        // brings them home, so the ledger is cleared with the round.
+        self.public.persons_on_cards.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -1745,10 +1800,16 @@ impl Game {
         // none, so the strict count stands for them.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
+        // Worker-movement chapter (束32): the occupant sum can exceed the
+        // placement count by the co-occupied spaces (C023: one person on two
+        // spaces), and a used space may hold nobody after a same-turn
+        // relocation vacated it (A129/B130/B150). Subtracting the co-occupied
+        // ledger restores the one-occupant-per-placement identity; a vacated
+        // space simply stays in `used` with no occupant entry.
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed
         } else {
-            occupants == placed && p.used.len() <= placed
+            occupants.saturating_sub(p.same_person_co_occupied.len()) == placed
         };
         if !placements_ok {
             return Err("worker placements do not match used spaces".into());
@@ -2065,7 +2126,16 @@ impl Game {
             // paused-then-resumed placement cannot skip the Bassinet
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
+            next.consume_second_person_reuse(player, completion.action.space);
             next.commit_worker_placement(player, completion.action.space);
+            // Worker-movement chapter (束32): a granted move-and-use (A129/
+            // B130/B150) resolved while the first placement was still
+            // uncommitted, so the relocation bookkeeping runs HERE, after the
+            // origin's placement commit: the origin is vacated and the
+            // destination occupies the same person (no second placement).
+            if let Some((from, to)) = completion.relocation {
+                next.relocate_worker_placement(player, from, to);
+            }
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -2155,6 +2225,8 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            last_used_space: BTreeMap::new(),
+                            worker_space_history: BTreeMap::new(),
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2302,6 +2374,8 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        last_used_space: BTreeMap::new(),
+                        worker_space_history: BTreeMap::new(),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2441,6 +2515,8 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        last_used_space: BTreeMap::new(),
+                        worker_space_history: BTreeMap::new(),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2808,7 +2884,12 @@ impl Game {
                 )?;
                 Ok(())
             }
-            (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+            (
+                PendingKind::Custom { .. },
+                PendingResolution::Custom {
+                    payload: resolution_payload,
+                },
+            ) => {
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
                 // grain+vegetable bundle; other players' grain rides on the
                 // same decision. Declined => nothing at all. The state-hash
@@ -2817,7 +2898,7 @@ impl Game {
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("after_worker_optional_bundle_gain")
                 {
-                    let confirmed = payload
+                    let confirmed = resolution_payload
                         .get("confirmed")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
@@ -2866,7 +2947,7 @@ impl Game {
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("harvest_field_optional_exchange")
                 {
-                    let confirmed = payload
+                    let confirmed = resolution_payload
                         .get("confirmed")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
@@ -2908,8 +2989,8 @@ impl Game {
                     Ok(())
                 } else if matches!(
                     &pending.kind,
-                    crate::pending::PendingKind::Custom { payload, .. }
-                        if payload.get("type").and_then(|v| v.as_str())
+                    crate::pending::PendingKind::Custom { payload: kind_payload, .. }
+                        if kind_payload.get("type").and_then(|v| v.as_str())
                             == Some("after_worker_optional")
                 ) {
                     // B017/B060/B063 optional after-worker effects: the
@@ -2918,7 +2999,7 @@ impl Game {
                     // B060-decline, B063-decline). The shared resolver in
                     // card_events applies payment + effect on confirmation;
                     // a decline changes nothing.
-                    let confirmed = payload
+                    let confirmed = resolution_payload
                         .get("confirmed")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
@@ -2932,6 +3013,395 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
+                } else if let crate::pending::PendingKind::Custom {
+                    payload: kind_payload,
+                    ..
+                } = &pending.kind
+                {
+                    // Worker-movement chapter (束32): handle the new custom actions
+                    match kind_payload.get("action").and_then(|v| v.as_str()) {
+                        // C022 籠椅子: recall first placed person
+                        Some("recall_first_placed_person") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            // Find the first person placed this round (history entry 0)
+                            if let Some(history) = self.public.worker_space_history.get(&card_owner)
+                            {
+                                if let Some(&first_space) = history.first() {
+                                    // Vacate the space (remove occupant)
+                                    if let Some(count) =
+                                        self.public.space_occupants.get_mut(&first_space)
+                                    {
+                                        *count = count.saturating_sub(1);
+                                        if *count == 0 {
+                                            self.public.space_occupants.remove(&first_space);
+                                            self.public.space_occupant_owner.remove(&first_space);
+                                        }
+                                    }
+                                    // Remove the first entry from history (the recalled person is now "unplaced")
+                                    if let Some(history) =
+                                        self.public.worker_space_history.get_mut(&card_owner)
+                                    {
+                                        if !history.is_empty() {
+                                            history.remove(0);
+                                        }
+                                    }
+                                    // The recalled person is available for
+                                    // re-placement in the SAME round (card:
+                                    // "その後すぐに他の人物を配置できる"), so the
+                                    // placement quota is restored too.
+                                    self.public.workers_placed[card_owner] =
+                                        self.public.workers_placed[card_owner].saturating_sub(1);
+                                }
+                            }
+                            Ok(())
+                        }
+                        // C150 オウムブリーダー: reuse neighbor space
+                        Some("reuse_neighbor_space") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            let pay_good = kind_payload
+                                .get("pay_good")
+                                .and_then(|v| serde_json::from_value::<Good>(v.clone()).ok());
+                            let pay_amount = kind_payload
+                                .get("pay_amount")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+                            let _allow_occupied = kind_payload
+                                .get("allow_occupied")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(true);
+                            let target_space = kind_payload
+                                .get("target_space")
+                                .and_then(|v| serde_json::from_value::<Space>(v.clone()).ok())
+                                .ok_or("missing target_space in C150 payload")?;
+
+                            // Pay the cost (1 grain to general supply)
+                            if let Some(good) = pay_good {
+                                let player = &mut self.public.players[card_owner];
+                                player.supply.pay(good, pay_amount)?;
+                            }
+
+                            // The player must choose an action on the target space.
+                            // The resolution payload should contain the chosen action.
+                            // We expect the resolution to provide the action detail.
+                            let action_detail = resolution_payload
+                                .get("chosen_action")
+                                .cloned()
+                                .ok_or("C150 resolution missing chosen_action")?;
+
+                            let action = crate::engine::Action {
+                                space: target_space,
+                                detail: serde_json::from_value(action_detail)
+                                    .map_err(|e| format!("invalid C150 action detail: {e}"))?,
+                            };
+
+                            // Execute the action on a probe
+                            let mut probe = self.clone();
+                            probe
+                                .execute_work(card_owner, &action)
+                                .map_err(|e| format!("C150 granted action failed: {e}"))?;
+                            *self = probe;
+                            Ok(())
+                        }
+                        // D093 羊調査員: return placed person home
+                        Some("return_placed_person_home") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            let cost_sheep = kind_payload
+                                .get("cost_sheep")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+                            let cost_food = kind_payload
+                                .get("cost_food")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+
+                            // Pay the cost
+                            let player = &mut self.public.players[card_owner];
+                            // Remove sheep
+                            player.remove_animals(Animal::Sheep, cost_sheep)?;
+                            // Pay food
+                            player.supply.pay(Good::Food, cost_food)?;
+
+                            // The resolution should contain the chosen person's space to return home
+                            let chosen_space = resolution_payload
+                                .get("chosen_space")
+                                .and_then(|v| serde_json::from_value::<Space>(v.clone()).ok())
+                                .ok_or("D093 resolution missing chosen_space")?;
+
+                            // Vacate the chosen space
+                            if let Some(count) = self.public.space_occupants.get_mut(&chosen_space)
+                            {
+                                *count = count.saturating_sub(1);
+                                if *count == 0 {
+                                    self.public.space_occupants.remove(&chosen_space);
+                                    self.public.space_occupant_owner.remove(&chosen_space);
+                                }
+                            }
+                            // Remove the chosen space from history
+                            if let Some(history) =
+                                self.public.worker_space_history.get_mut(&card_owner)
+                            {
+                                if let Some(pos) = history.iter().position(|&s| s == chosen_space) {
+                                    history.remove(pos);
+                                }
+                            }
+                            // The returned person is available for re-placement
+                            // in the same round (card: "すでに配置している他の人物を
+                            // 家に戻す" + 再配置保障), so restore the placement quota.
+                            self.public.workers_placed[card_owner] =
+                                self.public.workers_placed[card_owner].saturating_sub(1);
+                            Ok(())
+                        }
+                        // D094 恐妻家: return first person from meeting place
+                        Some("return_first_person_from_meeting_place") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            let _exempt_space = kind_payload
+                                .get("exempt_space")
+                                .and_then(|v| serde_json::from_value::<Space>(v.clone()).ok())
+                                .unwrap_or(Space::MeetingPlace);
+
+                            // Find the first person placed this round (history entry 0)
+                            if let Some(history) = self.public.worker_space_history.get(&card_owner)
+                            {
+                                if let Some(&first_space) = history.first() {
+                                    // Check if the first person is NOT on the exempt space
+                                    if first_space != _exempt_space {
+                                        // Vacate the space
+                                        if let Some(count) =
+                                            self.public.space_occupants.get_mut(&first_space)
+                                        {
+                                            *count = count.saturating_sub(1);
+                                            if *count == 0 {
+                                                self.public.space_occupants.remove(&first_space);
+                                                self.public
+                                                    .space_occupant_owner
+                                                    .remove(&first_space);
+                                            }
+                                        }
+                                        // Remove the first entry from history
+                                        if let Some(history) =
+                                            self.public.worker_space_history.get_mut(&card_owner)
+                                        {
+                                            if !history.is_empty() {
+                                                history.remove(0);
+                                            }
+                                        }
+                                        // The returned person is available for
+                                        // re-placement in the same round.
+                                        self.public.workers_placed[card_owner] = self.public
+                                            .workers_placed[card_owner]
+                                            .saturating_sub(1);
+                                    }
+                                }
+                            }
+                            Ok(())
+                        }
+                        // D103 運河の船頭: place person on card for resources
+                        Some("place_person_on_card_for_resources") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            let pay_good = kind_payload
+                                .get("pay_good")
+                                .and_then(|v| serde_json::from_value::<Good>(v.clone()).ok())
+                                .unwrap_or(Good::Food);
+                            let pay_amount = kind_payload
+                                .get("pay_amount")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+
+                            // Pay the cost
+                            let player = &mut self.public.players[card_owner];
+                            player.supply.pay(pay_good, pay_amount)?;
+
+                            // The resolution should contain the chosen gain option index
+                            let chosen_index = resolution_payload
+                                .get("chosen_index")
+                                .and_then(|v| v.as_u64())
+                                .ok_or("D103 resolution missing chosen_index")?
+                                as usize;
+
+                            // Get the gain options from the kind payload
+                            let gain_options = kind_payload
+                                .get("gain_options")
+                                .and_then(|v| v.as_array())
+                                .ok_or("D103 missing gain_options in kind payload")?;
+
+                            if chosen_index >= gain_options.len() {
+                                return Err("D103 chosen_index out of bounds".into());
+                            }
+
+                            let chosen_option = &gain_options[chosen_index];
+                            let resources = chosen_option
+                                .get("resources")
+                                .and_then(|v| v.as_array())
+                                .ok_or("D103 chosen option missing resources")?;
+
+                            // Grant the chosen resources
+                            for resource in resources {
+                                let good = resource[0]
+                                    .as_str()
+                                    .and_then(|s| {
+                                        serde_json::from_value::<Good>(serde_json::Value::String(
+                                            s.to_string(),
+                                        ))
+                                        .ok()
+                                    })
+                                    .ok_or("D103 invalid good in resources")?;
+                                let amount = resource[1].as_u64().unwrap_or(0) as u32;
+                                player.supply.gain(good, amount);
+                            }
+
+                            // Track the person on the card (for return at work phase end):
+                            // the person stands on the CARD (not on a board space) for the
+                            // rest of this work phase and is recalled when the round ends
+                            // (`start_round` clears `persons_on_cards`).
+                            let card_id = kind_payload
+                                .get("card")
+                                .and_then(|v| v.as_str())
+                                .ok_or("D103 missing card id in kind payload")?
+                                .to_string();
+                            *self.public.persons_on_cards.entry(card_id).or_default() += 1;
+
+                            Ok(())
+                        }
+                        // D150 信仰深い配偶者: return first person on family growth
+                        Some("return_first_person_on_family_growth") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+
+                            // Find the first person placed this round (history entry 0)
+                            if let Some(history) = self.public.worker_space_history.get(&card_owner)
+                            {
+                                if let Some(&first_space) = history.first() {
+                                    // Vacate the space
+                                    if let Some(count) =
+                                        self.public.space_occupants.get_mut(&first_space)
+                                    {
+                                        *count = count.saturating_sub(1);
+                                        if *count == 0 {
+                                            self.public.space_occupants.remove(&first_space);
+                                            self.public.space_occupant_owner.remove(&first_space);
+                                        }
+                                    }
+                                    // Remove the first entry from history
+                                    if let Some(history) =
+                                        self.public.worker_space_history.get_mut(&card_owner)
+                                    {
+                                        if !history.is_empty() {
+                                            history.remove(0);
+                                        }
+                                    }
+                                    // The returned person is available for
+                                    // re-placement in the same round.
+                                    self.public.workers_placed[card_owner] =
+                                        self.public.workers_placed[card_owner].saturating_sub(1);
+                                }
+                            }
+                            Ok(())
+                        }
+                        // E010 麦わら帽子: move from farmland or gain food
+                        Some("move_from_farmland_or_gain_food") => {
+                            let card_owner = kind_payload
+                                .get("card_owner")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(pending.player as u64)
+                                as usize;
+                            let or_gain_food = kind_payload
+                                .get("or_gain_food")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+
+                            // The resolution should contain the choice: either "move" with target_space and action_detail,
+                            // or "gain_food" to just gain the food.
+                            let choice_type = resolution_payload
+                                .get("choice")
+                                .and_then(|v| v.as_str())
+                                .ok_or("E010 resolution missing choice")?;
+
+                            match choice_type {
+                                "gain_food" => {
+                                    let player = &mut self.public.players[card_owner];
+                                    player.supply.gain(Good::Food, or_gain_food);
+                                }
+                                "move" => {
+                                    let target_space = resolution_payload
+                                        .get("target_space")
+                                        .and_then(|v| {
+                                            serde_json::from_value::<Space>(v.clone()).ok()
+                                        })
+                                        .ok_or("E010 resolution missing target_space for move")?;
+                                    let action_detail = resolution_payload
+                                        .get("action_detail")
+                                        .cloned()
+                                        .ok_or("E010 resolution missing action_detail for move")?;
+
+                                    // Find and vacate the Farmland space
+                                    if let Some(history) =
+                                        self.public.worker_space_history.get_mut(&card_owner)
+                                    {
+                                        if let Some(pos) =
+                                            history.iter().position(|&s| s == Space::Farmland)
+                                        {
+                                            history.remove(pos);
+                                        }
+                                    }
+                                    if let Some(count) =
+                                        self.public.space_occupants.get_mut(&Space::Farmland)
+                                    {
+                                        *count = count.saturating_sub(1);
+                                        if *count == 0 {
+                                            self.public.space_occupants.remove(&Space::Farmland);
+                                            self.public
+                                                .space_occupant_owner
+                                                .remove(&Space::Farmland);
+                                        }
+                                    }
+
+                                    // Execute the chosen action on the target space
+                                    let action = crate::engine::Action {
+                                        space: target_space,
+                                        detail: serde_json::from_value(action_detail).map_err(
+                                            |e| format!("invalid E010 action detail: {e}"),
+                                        )?,
+                                    };
+
+                                    // Execute the action on a probe
+                                    let mut probe = self.clone();
+                                    probe
+                                        .execute_work(card_owner, &action)
+                                        .map_err(|e| format!("E010 granted action failed: {e}"))?;
+                                    *self = probe;
+                                }
+                                _ => return Err("E010 resolution invalid choice".into()),
+                            }
+                            Ok(())
+                        }
+                        _ => {
+                            // Extensible: other custom effects handle their own payload
+                            Ok(())
+                        }
+                    }
                 } else {
                     // Extensible: other custom effects handle their own payload
                     Ok(())
@@ -3064,6 +3534,93 @@ impl Game {
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
+            }
+            // Worker-movement chapter (束32) — A129 放浪者 / B130 汎農 /
+            // B150 大規模農家: the same person moves to the offered space and
+            // uses it. The move cost is paid first (a payment failure leaves
+            // the decision intact — the match below re-puts it), then the
+            // destination action runs on a probe clone so an illegal detail is
+            // rejected atomically. The occupancy relocation itself is applied
+            // by `resume_post_work` (`WorkCompletion::relocation`), AFTER the
+            // paused origin placement commits.
+            (
+                PendingKind::MoveWorkerUseOtherSpace {
+                    to,
+                    pay_good,
+                    pay_amount,
+                    ..
+                },
+                PendingResolution::MoveWorkerUseOtherSpace { action },
+            ) => {
+                let Some(action) = action else {
+                    // Optional effect declined: nothing moves, nothing is paid.
+                    return Ok(());
+                };
+                if action.space != *to {
+                    return Err("chosen action space is not the offered destination".into());
+                }
+                // The destination must be a real space of this round: either
+                // still available, or already used (A129 allows entering an
+                // occupied space). A stale decision can never smuggle a
+                // non-revealed round-card space into the board.
+                let on_board = self.public.used.contains(to)
+                    || self.available_spaces_for_resume().contains(to);
+                if !on_board {
+                    return Err("offered destination is not on this round's board".into());
+                }
+                // Pay the printed move cost BEFORE the target action.
+                if let (Some(good), amount) = (pay_good, pay_amount) {
+                    if *amount > 0 {
+                        let player = &mut self.public.players[pending.player];
+                        player
+                            .supply
+                            .pay(*good, *amount)
+                            .map_err(|e| format!("move cost payment failed: {e}"))?;
+                    }
+                }
+                // Execute the destination action on a probe: `execute_work`
+                // fails closed on an illegal detail, and the probe keeps a
+                // partial failure from corrupting the committed state.
+                let mut probe = self.clone();
+                probe
+                    .execute_work(pending.player, action)
+                    .map_err(|e| format!("granted destination action failed: {e}"))?;
+                *self = probe;
+                Ok(())
+            }
+            // Worker-movement chapter (束32) — C023 雇用契約: one person uses
+            // the granted second space (Lessons) right after the first. The
+            // occupation is played through the engine's canonical Lessons
+            // path on a probe clone (atomic), then the space is marked
+            // occupied by the SAME person (`commit_co_occupied_space`): one
+            // placement, two spaces.
+            (
+                PendingKind::UseTwoSpacesOnePerson {
+                    second,
+                    playable_occupations,
+                    ..
+                },
+                PendingResolution::UseTwoSpacesOnePerson { card_id },
+            ) => {
+                let Some(card_id) = card_id else {
+                    return Ok(());
+                };
+                if !playable_occupations.contains(card_id) {
+                    return Err("chosen occupation is not playable at the granted space".into());
+                }
+                let play = crate::engine::Action {
+                    space: *second,
+                    detail: crate::engine::Detail::PlayOccupation {
+                        card_id: card_id.clone(),
+                    },
+                };
+                let mut probe = self.clone();
+                probe
+                    .execute_work(pending.player, &play)
+                    .map_err(|e| format!("granted second-space action failed: {e}"))?;
+                probe.commit_co_occupied_space(pending.player, *second);
+                *self = probe;
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -3218,7 +3775,10 @@ pub fn validate_search_public(
     let placements_ok = if public.space_occupants.is_empty() {
         public.used.len() == placed
     } else {
-        occupants == placed && public.used.len() <= placed
+        // Worker-movement chapter (束32): co-occupied spaces (C023, one person
+        // on two spaces) add an occupant without a placement, and a vacated
+        // space (A129/B130/B150 relocation) stays in `used` with no occupant.
+        occupants.saturating_sub(public.same_person_co_occupied.len()) == placed
     };
     if !placements_ok {
         return Err("worker placements do not match used spaces".into());

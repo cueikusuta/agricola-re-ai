@@ -26,6 +26,9 @@ fn card_accumulations_field_exists_and_serializes() {
         // New field - will cause compile error until added
         first_non_accum_space_used: None,
         space_occupant_owner: std::collections::BTreeMap::new(),
+        worker_space_history: std::collections::BTreeMap::new(),
+        same_person_co_occupied: std::collections::BTreeSet::new(),
+        last_used_space: std::collections::BTreeMap::new(),
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],

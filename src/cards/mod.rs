@@ -22,6 +22,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod presets;
+mod worker_movement_tests;
 
 pub use after_worker_space::*;
 pub use band_a::*;
@@ -882,6 +883,145 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Worker-movement chapter (束32) — A129 放浪者 / B130 汎農 / B150 大規模農家:
+    /// after the owner uses any space in `spaces`, they MAY pay the printed
+    /// cost and move the SAME person to the pair's other member and use it.
+    /// `other_must_be_unoccupied` distinguishes B130/B150 ("if the other is
+    /// empty") from A129 ("even if occupied"). Per-turn limits are inherent
+    /// (one space per turn, and the granted action never re-enters the
+    /// after-worker chain); a per-round limit is declared through
+    /// `CardDefinition::use_limit` (B150). Fires in the After phase of
+    /// `EventKind::WorkerPlaced`; the destination action is chosen through
+    /// `PendingKind::MoveWorkerUseOtherSpace`. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    AfterWorkerMoveSameWorkerUseOther {
+        /// The trigger pair: the effect fires on either member and offers
+        /// the other.
+        spaces: Vec<Space>,
+        /// Printed move cost (None for A129, food 1 for B130/B150).
+        pay_good: Option<Good>,
+        pay_amount: u32,
+        /// The destination must be unoccupied (B130/B150) or may be occupied
+        /// (A129).
+        other_must_be_unoccupied: bool,
+    },
+    /// Worker-movement chapter (束32) — C023 雇用契約: with `first` and
+    /// `second` both unoccupied, one person may use both spaces in the
+    /// listed order; both then count as occupied. Fires in the After phase
+    /// of `EventKind::WorkerPlaced` and grants the second space to the SAME
+    /// person through `PendingKind::UseTwoSpacesOnePerson`. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerUseTwoSpacesOnePerson {
+        first: Space,
+        second: Space,
+    },
+    /// Worker-movement chapter (束32) — B152 駆け出し画家: after using
+    /// `source`, the owner MAY pay `pay_good`/`pay_amount` and move the SAME
+    /// person to ONE of `destinations` (if unoccupied) and use it. Fires in
+    /// the After phase of `EventKind::WorkerPlaced`; the destination action
+    /// is chosen through `PendingKind::MoveWorkerUseOtherSpace` with the
+    /// chosen destination as `to`. Appended at the enum tail.
+    AfterWorkerMoveToChoiceOfSpaces {
+        /// Source space that triggers the effect (e.g., Day Laborer).
+        source: Space,
+        /// Candidate destination spaces (e.g., Small Theater, Lessons).
+        /// The owner chooses one that is currently unoccupied.
+        destinations: Vec<Space>,
+        /// Printed move cost (food 1 for B152).
+        pay_good: Option<Good>,
+        pay_amount: u32,
+    },
+    /// C022 籠椅子: when played during the work phase, move the first person
+    /// the owner placed this phase onto this card (vacating that space), then
+    /// immediately place another person. The recalled person is available for
+    /// re-placement. Fires on play (`EventKind::CardPlayed`) during the work
+    /// phase only. Appended at the enum tail.
+    OnPlayRecallFirstPlacedPerson {
+        /// Whether the card is being played during the work phase (checked at runtime).
+        during_work_phase: bool,
+    },
+    /// C150 オウムブリーダー: on the owner's turn during the work phase, pay
+    /// 1 grain to the general supply to reuse the action space the right
+    /// neighbor used on their immediately preceding turn. The neighbor's
+    /// last-used space is tracked in `PublicState`. Fires on `EventKind::WorkerPlaced`
+    /// when it's the owner's turn and the right neighbor has a recorded space.
+    /// Appended at the enum tail.
+    YourTurnReuseNeighborSpace {
+        /// Which neighbor (right = clockwise).
+        neighbor: NeighborDirection,
+        /// Cost to reuse the space (grain 1).
+        pay_good: Good,
+        pay_amount: u32,
+        /// Whether the destination may be occupied.
+        allow_occupied: bool,
+    },
+    /// D093 羊調査員: once per work phase, the owner may pay 1 sheep and 2 food
+    /// to return one of their already-placed workers home (making that worker
+    /// available for re-placement this round). Fires at `EventKind::WorkPhaseEnd`.
+    /// Appended at the enum tail.
+    AfterWorkPhaseReturnPlacedPersonHome {
+        cost_sheep: u32,
+        cost_food: u32,
+    },
+    /// D094 恐妻家: when the owner's 2nd person this round performs a room
+    /// construction (Build Rooms action on FarmExpansion), return the owner's
+    /// 1st person this round home (unless that person is on Meeting Place).
+    /// The 1st/2nd person tracking uses `PublicState::worker_space_history`.
+    /// Fires on `EventKind::ClayConstruction` (room construction). Appended at the enum tail.
+    AfterRoomConstructionReturnFirstFromMeetingPlace {
+        /// The space that exempts the 1st person from being returned.
+        exempt_space: Space,
+    },
+    /// D103 運河の船頭: each time the owner uses Fishing or Reed Bank, they MAY
+    /// pay 1 food to place an additional person ON THIS CARD (not on a board
+    /// space) and gain either 3 stone OR 1 grain + 1 vegetable. The person on
+    /// the card is returned home at the end of the work phase (return phase).
+    /// Fires on `EventKind::WorkerPlaced` for Fishing/Reed Bank. Appended at the enum tail.
+    AfterWorkerPlacePersonOnCardForResources {
+        /// Source spaces that trigger the effect.
+        trigger_spaces: Vec<Space>,
+        /// Cost to place a person on the card (food 1).
+        pay_good: Good,
+        pay_amount: u32,
+        /// Resource options to choose from.
+        gain_options: Vec<ResourceGainOption>,
+    },
+    /// D150 信仰深い配偶者: when the owner uses Family Growth with their 2nd
+    /// person this round, return their 1st person this round home. Once per
+    /// round. Fires on `EventKind::WorkerPlaced` for Family Growth spaces.
+    /// Appended at the enum tail.
+    OnActionFamilyGrowthReturnFirst {
+        /// Family Growth action spaces that trigger this.
+        trigger_spaces: Vec<Space>,
+        /// Once per round limit.
+        once_per_round: bool,
+    },
+    /// E010 麦わら帽子: at the end of the work phases of rounds 3 and 6, if
+    /// the owner has a person on Farmland, they MAY move that person to an
+    /// unoccupied action space and take that action, OR gain 1 food instead.
+    /// Fires at `EventKind::WorkPhaseEnd` for specific rounds. Appended at the enum tail.
+    AfterWorkPhaseMoveFromFarmland {
+        /// Rounds when this triggers (3 and 6).
+        trigger_rounds: Vec<u8>,
+        /// Alternative: gain 1 food instead of moving.
+        or_gain_food: u32,
+    },
+}
+
+/// Neighbor direction for C150 (right = clockwise).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NeighborDirection {
+    Right,
+    Left,
+}
+
+/// Resource gain option for D103 (choose one).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceGainOption {
+    pub resources: Vec<(Good, u32)>,
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1069,6 +1209,35 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
+            // Worker-movement chapter (束32) tags.
+            CardEffect::AfterWorkerMoveSameWorkerUseOther { .. } => {
+                "after_worker_move_same_worker_use_other"
+            }
+            CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. } => {
+                "after_worker_use_two_spaces_one_person"
+            }
+            CardEffect::AfterWorkerMoveToChoiceOfSpaces { .. } => {
+                "after_worker_move_to_choice_of_spaces"
+            }
+            CardEffect::OnPlayRecallFirstPlacedPerson { .. } => {
+                "on_play_recall_first_placed_person"
+            }
+            CardEffect::YourTurnReuseNeighborSpace { .. } => "your_turn_reuse_neighbor_space",
+            CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. } => {
+                "after_work_phase_return_placed_person_home"
+            }
+            CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. } => {
+                "after_room_construction_return_first_from_meeting_place"
+            }
+            CardEffect::AfterWorkerPlacePersonOnCardForResources { .. } => {
+                "after_worker_place_person_on_card_for_resources"
+            }
+            CardEffect::OnActionFamilyGrowthReturnFirst { .. } => {
+                "on_action_family_growth_return_first"
+            }
+            CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => {
+                "after_work_phase_move_from_farmland"
+            }
         }
     }
 }
@@ -1170,6 +1339,15 @@ pub enum PassiveRule {
     /// (`engine::passive_shared_space_allowed`). Appended at the enum tail
     /// so existing serde variants and saved-game bytes are unchanged.
     IgnoreOccupationExceptMeetingPlace,
+    /// A130 ママっ子 (Mummy's Boy): once per round, the owner may place a
+    /// 3rd-or-later person on the space their 2nd person occupies and reuse
+    /// it (the printed "mark the 2nd person's placement"). Unlike the
+    /// A025/A026/A026 shared entries this is an entry into the OWNER's own
+    /// already-used space, gated live from the round-scoped placement
+    /// history (`Game::card_reuse_second_person_allowed`) with the
+    /// once-per-round flag on the player. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    ReuseSecondPersonSpace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1544,6 +1722,30 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // Worker-movement chapter (束32): A129/B130/B150 and
+                        // C023 grant an extra space USE, not goods; the
+                        // sanity check reports the printed move amount where
+                        // one exists (B130/B150: 1 food) and the neutral unit
+                        // otherwise (A129's free move, C023's free reuse).
+                        CardEffect::AfterWorkerMoveSameWorkerUseOther { pay_amount, .. } => {
+                            (*pay_amount).max(1)
+                        }
+                        CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. } => 1,
+                        // Worker-movement chapter (束32): B152/C022/C150/D093/D094/D103/D150/E010
+                        CardEffect::AfterWorkerMoveToChoiceOfSpaces { pay_amount, .. } => {
+                            *pay_amount
+                        }
+                        CardEffect::OnPlayRecallFirstPlacedPerson { .. } => 1,
+                        CardEffect::YourTurnReuseNeighborSpace { pay_amount, .. } => *pay_amount,
+                        CardEffect::AfterWorkPhaseReturnPlacedPersonHome { cost_food, .. } => {
+                            *cost_food
+                        }
+                        CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. } => 1,
+                        CardEffect::AfterWorkerPlacePersonOnCardForResources {
+                            pay_amount, ..
+                        } => *pay_amount,
+                        CardEffect::OnActionFamilyGrowthReturnFirst { .. } => 1,
+                        CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -2539,6 +2741,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // (`engine::passive_shared_space_allowed`), so the play-time
                 // projection has nothing to accumulate.
                 PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                // A130 ママっ子: continuous rule read live from the
+                // round-scoped placement history by the engine's availability
+                // gates (`engine::card_reuse_second_person_allowed`); the
+                // play-time projection has nothing to accumulate.
+                PassiveRule::ReuseSecondPersonSpace => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }

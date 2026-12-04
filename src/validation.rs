@@ -203,7 +203,47 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
-    let used_added_ok = if added.len() == expect.used_added {
+    // Worker-movement chapter (束32): a granted same-person relocation
+    // (A129/B130/B150) adds TWO used spaces for ONE placement — the
+    // action's space plus the destination the same worker moved to. The
+    // proof: exactly one of the two newly used spaces carries the placed
+    // worker (occupant count 0 -> 1) while the other carries NO occupant
+    // (the vacated origin, which `relocate_worker_placement` removes at
+    // zero). A co-occupied second space (C023) was already marked used at
+    // decision-resolution time, so it is not "added" here and needs no
+    // branch.
+    let mut relocated_held: Option<crate::model::Space> = None;
+    let relocated_destination =
+        added.len() == expect.used_added + 1 && expect.worker_delta == 1 && {
+            let mut held = None;
+            let mut vacated = None;
+            for space in added.iter().copied() {
+                let pre_count = pre.public.space_occupants.get(space).copied().unwrap_or(0);
+                let post_count = post.public.space_occupants.get(space).copied().unwrap_or(0);
+                if pre_count == 0 && post_count == 1 {
+                    if held.is_some() {
+                        held = None;
+                        break;
+                    }
+                    held = Some(space);
+                } else if post_count == 0 {
+                    if vacated.is_some() {
+                        vacated = None;
+                        break;
+                    }
+                    vacated = Some(space);
+                }
+            }
+            let proven = held.is_some() && vacated.is_some();
+            // The destination the worker moved to must be a real space of
+            // this round — checked with the ordinary 6b rules below.
+            relocated_held = held.filter(|_| proven).copied();
+            proven
+        };
+    let used_added_ok = if added.len() == expect.used_added || relocated_destination {
+        // A relocated destination adds exactly one `used` entry of its own:
+        // the origin space leaves `used` only when the moved person was its
+        // sole occupant (束32 worker-movement chapter).
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
         // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
@@ -230,10 +270,20 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             "a resumed completion must not add a used space".into()
         });
     }
-    if expect.used_added == 1 && added.len() == 1 {
-        let added_space = added[0];
-        // 6b. The added space must be available (same logic as full validation).
-        // Pre is assumed valid, so we only need to check the newly added space.
+    // 6b. The newly used spaces must be available (same logic as full
+    // validation). Plainly: the single added space of an ordinary move.
+    // Worker-movement chapter (\u675f32): a granted relocation adds a second
+    // space, and the one carrying the moved worker goes through the same
+    // rules; the vacated origin's availability was already proven by the
+    // original apply that used it.
+    let relocated_extra = relocated_held.filter(|_| relocated_destination);
+    let added_to_check: Vec<crate::model::Space> =
+        if added.len() == expect.used_added && expect.used_added == 1 {
+            vec![*added[0]]
+        } else {
+            relocated_extra.into_iter().collect()
+        };
+    for added_space in added_to_check {
         let players = pre.config.players;
         let additional_enabled = pre.public.additional_action_space_enabled;
         let card_set_enabled = pre.card_set.enabled();
@@ -256,7 +306,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         let available = pre
             .public
             .available_spaces(players, additional_enabled, card_set_enabled);
-        if !available.contains(added_space) {
+        if !available.contains(&added_space) {
             return Verdict::Fail("a non-revealed action space was used".into());
         }
     }

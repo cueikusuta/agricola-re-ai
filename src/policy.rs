@@ -939,11 +939,28 @@ fn card_priority(
                                                                                                     ..
                                                                                                 }
                                                                                                 | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
-                                                                                                    good: gain,
-                                                                                                    amount,
-                                                                                                    ..
-                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
-                                                                                            };
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                                                                // Worker-movement chapter (束32): A129/B130/B150
+                                                                                                                                // and C023 grant an extra space USE, not goods;
+                                                                                                                                // the heuristic has no action-value model for a
+                                                                                                                                // granted use, so these effects contribute 0.
+                                                                                                                                CardEffect::AfterWorkerMoveSameWorkerUseOther { .. }
+                                                                                                                                | CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. }
+                                                                                                                                // B152/C022/C150/D093/D094/D103/D150/E010:
+                                                                                                                                // worker movement/recall/reuse effects with no
+                                                                                                                                // direct resource gain in the heuristic model.
+                                                                                                                                | CardEffect::AfterWorkerMoveToChoiceOfSpaces { .. }
+                                                                                                                                | CardEffect::OnPlayRecallFirstPlacedPerson { .. }
+                                                                                                                                | CardEffect::YourTurnReuseNeighborSpace { .. }
+                                                                                                                                | CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. }
+                                                                                                                                | CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. }
+                                                                                                                                | CardEffect::AfterWorkerPlacePersonOnCardForResources { .. }
+                                                                                                                                | CardEffect::OnActionFamilyGrowthReturnFirst { .. }
+                                                                                                                                | CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => 0,
+                                                                                                                                };
     }
     Some(value)
 }

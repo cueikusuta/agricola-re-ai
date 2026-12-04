@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
-    ScoreBonusRule,
+    PassiveRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -474,6 +474,54 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 adjacent: true,
                 vegetable_only: false,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // Worker-movement chapter (束32) — A129 放浪者 (Swagman): after
+        // the owner uses Farm Expansion or Grain Seeds, they may move the
+        // SAME person to the pair's other member and use it, even if that
+        // space is occupied (spec: use_other_space_with_same_person,
+        // even_occupied: true, every_use / 各手番1回). Eligible at 3-4
+        // players per data/bga-card-specs/A129.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerMoveSameWorkerUseOther {
+                    spaces: vec![Space::FarmExpansion, Space::GrainSeeds],
+                    pay_good: None,
+                    pay_amount: 0,
+                    other_must_be_unoccupied: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // Worker-movement chapter (束32) — A130 ママっ子 (Mummy's Boy):
+        // once per round, when placing the 3rd-or-later person, the owner
+        // may reuse the space their 2nd person occupies (spec:
+        // reuse_second_person_space, once_per_round). The engine reads the
+        // rule live from the round-scoped placement history
+        // (`PublicState::worker_space_history`). Eligible at 3-4 players
+        // per data/bga-card-specs/A130.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ReuseSecondPersonSpace,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
