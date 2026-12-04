@@ -33,7 +33,13 @@
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
         "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B117 entry cross-checked; returned to needs_resolution."
+        "note": "Unofficial Compendium v4.1 B117 entry predates 2018-11-04 update; immediate 1 wood on play confirmed per PR #654 (PlayAgricola id=8900, BGA wiki)."
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=8900",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "PlayAgricola card DB (id=8900, 2018-11-04 update): confirms immediate 1 wood when played (PR #654)."
       }
     ]
   },
@@ -97,10 +103,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0]: 出典間の食い違い。BGA wiki（https://agricola.cloudfree.jp/?p=3140）および台帳 TEXT にはプレイ時即時「木材1を得る」効果があるが、Unofficial Compendium v4.1 にはプレイ時即時獲得の記載がなく「各労働フェイズ終了時に石材>レンガなら木材1」のみ。BGA版調整を採用するか印刷原文に合わせるかの確定が必要。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B117-normal",
       "B117-work-phase",

@@ -1090,6 +1090,21 @@ CARDS = {
     },
     "B117": {
         "post": "played_area",
+        "checked_on": "2026-12-04",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "Unofficial Compendium v4.1 B117 entry predates 2018-11-04 update; immediate 1 wood on play confirmed per PR #654 (PlayAgricola id=8900, BGA wiki).",
+            },
+            {
+                "url": "http://playagricola.com/Agricola/Cards/index.php?id=8900",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "PlayAgricola card DB (id=8900, 2018-11-04 update): confirms immediate 1 wood when played (PR #654).",
+            },
+        ],
         "effects": [
             effect("on_play", [gain("wood", 1)]),
             effect("after_work_phase", [gain("wood", 1)],
@@ -4374,11 +4389,20 @@ CARDS = {
     },
     "B020": {
         "post": "played_area",
+        "checked_on": "2026-12-04",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-04",
+                "note": "Unofficial Compendium v4.1 B020 entry: At the start of that round, you can plow the field (optional).",
+            },
+        ],
         "effects": [
             effect("on_play", [special("place_on_round_spaces", marker_kind="field_tile", offsets=[7, 8, 9])]),
             effect("round_start", [plow(1)],
                    cond=[cond("round_space_has_marker", kind="field_tile")],
-                   freq="every_round", dur="permanent", order=1),
+                   optional=True, freq="every_round", dur="permanent", order=1, decision="owner"),
         ],
         "notes": "Place 1 field tile on rounds +7/+8/+9; plow it at each marked round's start.",
         "implementation_status": "in_progress",
@@ -4575,7 +4599,7 @@ def build_spec(row: dict) -> dict:
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
