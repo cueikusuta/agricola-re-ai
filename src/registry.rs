@@ -308,6 +308,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. } => continue,
+                // Card-field effects are dispatched on play / inside the harvest
+                // phase, not through the event index.
+                crate::cards::CardEffect::AddCardField { .. }
+                | crate::cards::CardEffect::SowOnCardField { .. }
+                | crate::cards::CardEffect::PlowField { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -378,6 +383,9 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. } => 1,
+                        crate::cards::CardEffect::AddCardField { .. }
+                        | crate::cards::CardEffect::SowOnCardField { .. }
+                        | crate::cards::CardEffect::PlowField { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
@@ -787,15 +795,33 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
     // D-deck band 070-120 typed effects (kept out of the A/B two-player
     // preset; see verified_band_d_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_d_cards(), &mut seen)?;
+    // Special field cards (D025, D075): card-field platform batch t_85a3bee7.
+    builder = add_cards_inner(
+        builder,
+        crate::cards::special_field_band_d_cards(),
+        &mut seen,
+    )?;
     // E-deck band 070-120 typed effects (kept out of the A/B two-player
     // preset; see verified_band_e_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_e_cards(), &mut seen)?;
+    // Special field cards (E068, E069, E070, E072, E080): card-field platform batch t_85a3bee7.
+    builder = add_cards_inner(
+        builder,
+        crate::cards::special_field_band_e_cards(),
+        &mut seen,
+    )?;
     // A-deck band 070-120 typed effects (kept out of the A/B two-player
     // preset; see verified_band_a_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_a_cards(), &mut seen)?;
     // B-deck band cards with typed effects (kept out of the A/B two-player
     // preset; see verified_band_b_cards).
     builder = add_cards_inner(builder, crate::cards::verified_band_b_cards(), &mut seen)?;
+    // Special field cards (B072, B113, B141): card-field platform batch t_85a3bee7.
+    builder = add_cards_inner(
+        builder,
+        crate::cards::special_field_band_b_cards(),
+        &mut seen,
+    )?;
 
     builder.freeze()
 }

@@ -90,6 +90,11 @@ fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
         // E050 (spec trigger `after_sow`): counts the crops actually sown, so
         // it stays in the after-worker scan.
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
+        // Card field creation — Before phase (on play)
+        CardEffect::AddCardField { .. } => TriggerPhase::Before,
+        // Sow on card field / plow field — After phase (triggered during harvest)
+        CardEffect::SowOnCardField { .. } => TriggerPhase::After,
+        CardEffect::PlowField { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
     }
@@ -570,6 +575,14 @@ fn resolve_phase_scan(
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
                 }
+                CardEffect::AddCardField { .. } => {
+                    handle_add_card_field(ctx, player, card_id, effect)?
+                }
+                CardEffect::SowOnCardField {
+                    card_field_name,
+                    good,
+                } => handle_sow_on_card_field(ctx, player, card_field_name, *good)?,
+                CardEffect::PlowField { fields } => handle_plow_field(ctx, player, *fields)?,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -810,6 +823,12 @@ fn effect_condition_holds(
         CardEffect::EndGameBonus { .. } => true,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
+        // AddCardField is an on-play (Before-phase) effect: it must dispatch
+        // from the play scan like the other OnPlay* effects. SowOnCardField /
+        // PlowField run from their dedicated sites (harvest.rs hooks), never
+        // from the generic event scan.
+        CardEffect::AddCardField { .. } => true,
+        CardEffect::SowOnCardField { .. } | CardEffect::PlowField { .. } => false,
     }
 }
 
@@ -977,6 +996,14 @@ pub fn execute_chosen_triggers(
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
             }
+            CardEffect::AddCardField { .. } => {
+                handle_add_card_field(ctx, player, &trigger.card_id, effect)?
+            }
+            CardEffect::SowOnCardField {
+                card_field_name,
+                good,
+            } => handle_sow_on_card_field(ctx, player, card_field_name, *good)?,
+            CardEffect::PlowField { fields } => handle_plow_field(ctx, player, *fields)?,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -1569,6 +1596,90 @@ fn handle_gain_if_no_minor_played(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Handle AddCardField: create a card field on play. The field is keyed by
+/// the ACTUALLY PLAYED card id (`source_card_id`), so playing the same card
+/// again hard-errors instead of silently duplicating the field.
+fn handle_add_card_field(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    source_card_id: &str,
+    effect: &CardEffect,
+) -> Result<EffectResult, String> {
+    let CardEffect::AddCardField {
+        name,
+        allowed_goods,
+        multiplier,
+        counts_as_field,
+        on_last_harvest,
+        on_any_harvest,
+    } = effect
+    else {
+        return Err("handle_add_card_field called with a non-AddCardField effect".into());
+    };
+    let p = &mut ctx.player;
+    if p.card_fields
+        .iter()
+        .any(|f| f.source_card_id == source_card_id)
+    {
+        return Err(format!("card field for '{source_card_id}' already exists"));
+    }
+    let mut card_field = crate::model::CardField::new(name, source_card_id)
+        .with_allowed_goods(allowed_goods.clone())
+        .with_multiplier(*multiplier)
+        .with_counts_as_field(*counts_as_field);
+    if let Some(hook) = on_last_harvest {
+        card_field = card_field.with_on_last_harvest(*hook);
+    }
+    if let Some(hook) = on_any_harvest {
+        card_field = card_field.with_on_any_harvest(*hook);
+    }
+    p.card_fields.push(card_field);
+    Ok(EffectResult::Resolved)
+}
+
+/// Handle SowOnCardField: sow a good on a card field (for E070 crop rotation).
+fn handle_sow_on_card_field(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_field_name: &str,
+    good: crate::model::SowableGood,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let card_field = p
+        .card_fields
+        .iter_mut()
+        .find(|f| f.name == card_field_name)
+        .ok_or_else(|| format!("Card field '{}' not found", card_field_name))?;
+    card_field.sow(good)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Handle PlowField: plow a regular field (for E069).
+fn handle_plow_field(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    fields: u8,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let mut plowed = 0u8;
+    for cell in &mut p.farm {
+        if plowed >= fields {
+            break;
+        }
+        if matches!(cell.tile, crate::model::Tile::Empty) {
+            cell.tile = crate::model::Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+            plowed += 1;
+        }
+    }
+    if plowed < fields {
+        return Err(format!("Not enough empty spaces to plow {} fields", fields));
     }
     Ok(EffectResult::Resolved)
 }

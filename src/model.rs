@@ -87,6 +87,48 @@ pub enum Crop {
     Vegetable,
 }
 
+/// Goods that can be sown on fields (extends Crop with wood/stone for special card fields).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SowableGood {
+    Grain,
+    Vegetable,
+    Wood,
+    Stone,
+}
+
+impl SowableGood {
+    /// Initial stack size when sown (like grain=3, vegetable=2).
+    pub fn initial_stack(self) -> u8 {
+        match self {
+            SowableGood::Grain => 3,
+            SowableGood::Vegetable => 2,
+            SowableGood::Wood => 3,  // sown like grain
+            SowableGood::Stone => 2, // sown like vegetable
+        }
+    }
+    /// Harvest yield per harvest phase.
+    pub fn harvest_yield(self) -> u8 {
+        1 // All sowable goods yield 1 per harvest
+    }
+    /// Convert to Good for supply tracking.
+    pub fn to_good(self) -> Good {
+        match self {
+            SowableGood::Grain => Good::Grain,
+            SowableGood::Vegetable => Good::Vegetable,
+            SowableGood::Wood => Good::Wood,
+            SowableGood::Stone => Good::Stone,
+        }
+    }
+    /// Convert from Crop (for regular fields).
+    pub fn from_crop(crop: Crop) -> Self {
+        match crop {
+            Crop::Grain => SowableGood::Grain,
+            Crop::Vegetable => SowableGood::Vegetable,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Supply {
     pub wood: u32,
@@ -202,7 +244,145 @@ pub struct Player {
     #[serde(default)]
     pub extra_housing: u8,
     pub begging: u32,
+    #[serde(default)]
+    pub card_fields: Vec<CardField>,
 }
+
+/// A field that exists on a played card (not on the farm grid).
+/// Supports sowing wood, stone, grain, vegetable with configurable capacity multipliers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardField {
+    /// Unique name identifying this card field (e.g., "Cherry Orchard", "Wood Field").
+    pub name: String,
+    /// The card ID that created this field (for tracking).
+    pub source_card_id: String,
+    /// Goods that can be sown on this field.
+    pub allowed_goods: Vec<SowableGood>,
+    /// Current sown good (None if empty/fallow).
+    pub sown: Option<SowableGood>,
+    /// Remaining harvests (0 if empty/fallow).
+    pub remaining: u8,
+    /// Multiplier for initial capacity (e.g., 2 for D075 Wood Field = 6 wood, 3 for E080 Rock Garden = 6 stone).
+    pub multiplier: u8,
+    /// Whether this field counts as a regular field for scoring.
+    pub counts_as_field: bool,
+    /// For B072 農業愛: the grid pasture id this card field is sown on.
+    /// `None` for ordinary card fields (B113, B141, D025, D075, E0xx ...).
+    #[serde(default)]
+    pub pasture_id: Option<u8>,
+    /// Hook: called when the last item is harvested (for E068, E069, E070).
+    #[serde(skip)]
+    pub on_last_harvest: Option<CardFieldHook>,
+    /// Hook: called when any goods are harvested (for E072).
+    #[serde(skip)]
+    pub on_any_harvest: Option<CardFieldHook>,
+}
+
+/// Hook type for card field events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardFieldHook {
+    /// E068: Gain 1 vegetable when last wood harvested.
+    GainVegetableOnLastWood,
+    /// E069: Plow 1 field when last vegetable harvested.
+    PlowFieldOnLastVegetable,
+    /// E070: Gain 1 vegetable and sow it when last grain harvested; gain 1 grain and sow it when last vegetable harvested.
+    RotateCropOnLastHarvest,
+    /// E072: Gain 1 food when any goods harvested.
+    GainFoodOnAnyHarvest,
+}
+
+impl CardField {
+    /// Create a new card field with default settings.
+    pub fn new(name: impl Into<String>, source_card_id: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            source_card_id: source_card_id.into(),
+            allowed_goods: vec![],
+            sown: None,
+            remaining: 0,
+            multiplier: 1,
+            counts_as_field: true,
+            pasture_id: None,
+            on_last_harvest: None,
+            on_any_harvest: None,
+        }
+    }
+
+    /// Attach this card field to the grid pasture with `id` (B072 農業愛).
+    pub fn with_pasture_id(mut self, id: u8) -> Self {
+        self.pasture_id = Some(id);
+        self
+    }
+
+    /// Set allowed goods for this field.
+    pub fn with_allowed_goods(mut self, goods: Vec<SowableGood>) -> Self {
+        self.allowed_goods = goods;
+        self
+    }
+
+    /// Set capacity multiplier.
+    pub fn with_multiplier(mut self, multiplier: u8) -> Self {
+        self.multiplier = multiplier;
+        self
+    }
+
+    /// Set whether this field counts for field scoring.
+    pub fn with_counts_as_field(mut self, counts: bool) -> Self {
+        self.counts_as_field = counts;
+        self
+    }
+
+    /// Set hook for last harvest.
+    pub fn with_on_last_harvest(mut self, hook: CardFieldHook) -> Self {
+        self.on_last_harvest = Some(hook);
+        self
+    }
+
+    /// Set hook for any harvest.
+    pub fn with_on_any_harvest(mut self, hook: CardFieldHook) -> Self {
+        self.on_any_harvest = Some(hook);
+        self
+    }
+
+    /// Check if a good can be sown on this field.
+    pub fn can_sow(&self, good: SowableGood) -> bool {
+        self.allowed_goods.contains(&good)
+    }
+
+    /// Sow a good on this field. Returns the amount sown (initial stack * multiplier).
+    pub fn sow(&mut self, good: SowableGood) -> Result<u8, String> {
+        if !self.can_sow(good) {
+            return Err(format!("{:?} cannot be sown on {}", good, self.name));
+        }
+        if self.sown.is_some() {
+            return Err(format!("{} already has a crop", self.name));
+        }
+        self.sown = Some(good);
+        self.remaining = good.initial_stack().saturating_mul(self.multiplier);
+        Ok(self.remaining)
+    }
+
+    /// Harvest one unit from this field. Returns (harvested_good, was_last_harvest).
+    pub fn harvest(&mut self) -> Option<(SowableGood, bool)> {
+        let sown = self.sown?;
+        if self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        let was_last = self.remaining == 0;
+        if was_last {
+            self.sown = None;
+        }
+        Some((sown, was_last))
+    }
+
+    /// Get the good type for supply tracking.
+    pub fn good_type(&self) -> Option<Good> {
+        self.sown.map(|s| s.to_good())
+    }
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -233,6 +413,7 @@ impl Player {
             stone_cost_discount: 0,
             extra_housing: 0,
             begging: 0,
+            card_fields: vec![],
         }
     }
     pub fn rooms(&self) -> usize {
@@ -241,11 +422,26 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
+    /// Grid-only field count. Field-adjacency rules (plowing) use this, never
+    /// the scoring aggregate `fields()`: card fields and B072 sown pastures
+    /// are not on the grid and provide no adjacency.
+    pub fn grid_fields(&self) -> usize {
+        self.farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { .. }))
+            .count()
+    }
+    /// Count fields for scoring (includes card fields that count_as_field).
     pub fn fields(&self) -> usize {
         self.farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count()
+            + self
+                .card_fields
+                .iter()
+                .filter(|f| f.counts_as_field)
+                .count()
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
@@ -267,27 +463,50 @@ impl Player {
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
-        (2 * p.cells.len() as u32)
+        let base = (2 * p.cells.len() as u32)
             .saturating_mul(1u32 << stables)
-            .saturating_add(self.pasture_capacity_bonus)
+            .saturating_add(self.pasture_capacity_bonus);
+        // B072 農業愛: a sown pasture also counts as a field and houses one
+        // animal fewer per farm space (1-space −1, 2-space −2). Validation,
+        // breeding and B098 scoring all read this single value.
+        let sown_here = self
+            .card_fields
+            .iter()
+            .any(|f| f.pasture_id == Some(p.id) && f.sown.is_some());
+        if sown_here {
+            base.saturating_sub(p.cells.len() as u32)
+        } else {
+            base
+        }
     }
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
             Crop::Grain => self.supply.grain,
             Crop::Vegetable => self.supply.vegetable,
         };
-        in_supply
-            + self
-                .farm
-                .iter()
-                .map(|c| match c.tile {
-                    Tile::Field {
-                        crop: Some(x),
-                        remaining,
-                    } if x == kind => remaining as u32,
-                    _ => 0,
-                })
-                .sum::<u32>()
+        let on_farm = self
+            .farm
+            .iter()
+            .map(|c| match c.tile {
+                Tile::Field {
+                    crop: Some(x),
+                    remaining,
+                } if x == kind => remaining as u32,
+                _ => 0,
+            })
+            .sum::<u32>();
+        let on_cards = self
+            .card_fields
+            .iter()
+            .filter_map(|f| {
+                if f.sown == Some(SowableGood::from_crop(kind)) {
+                    Some(f.remaining as u32)
+                } else {
+                    None
+                }
+            })
+            .sum::<u32>();
+        in_supply + on_farm + on_cards
     }
 }
 
@@ -1111,6 +1330,32 @@ impl Game {
         stamped.log.integrity_hash = Some(self.integrity_hash());
         serde_json::to_string_pretty(&stamped).map_err(|e| e.to_string())
     }
+    /// Rebuild the `#[serde(skip)]` CardField hooks from the card
+    /// definitions after a direct deserialization. Card fields are keyed by
+    /// their source card id, so each field simply copies the hooks declared
+    /// by its source card's `AddCardField` effect (B072 pasture fields have
+    /// no typed effect and stay hook-free).
+    pub(crate) fn rebuild_card_field_hooks(&mut self) {
+        for player in &mut self.public.players {
+            for field in &mut player.card_fields {
+                let Some(definition) = self.card_set.definition(&field.source_card_id) else {
+                    continue;
+                };
+                for effect in &definition.effects {
+                    if let crate::cards::CardEffect::AddCardField {
+                        on_last_harvest,
+                        on_any_harvest,
+                        ..
+                    } = effect
+                    {
+                        field.on_last_harvest = *on_last_harvest;
+                        field.on_any_harvest = *on_any_harvest;
+                    }
+                }
+            }
+        }
+    }
+
     pub fn load_json(text: &str) -> Result<Self, String> {
         // Two-step deserialization to handle old format (top-level well_food_schedule/card_uses)
         // and new format (inside public).
@@ -1136,7 +1381,12 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        // CardField hooks are `#[serde(skip)]` runtime state: a loaded game
+        // would silently lose the E068/E069/E070/E072 behavior unless the
+        // hooks are rebuilt from the card definitions. Rebuilding only
+        // touches skipped fields, so the state hash is unaffected.
+        result.rebuild_card_field_hooks();
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION

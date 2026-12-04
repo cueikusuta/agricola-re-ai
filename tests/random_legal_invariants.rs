@@ -31,6 +31,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
     match detail {
         Detail::None => "None",
         Detail::MarketChoice(_) => "MarketChoice",
+        Detail::SowCardField { .. } => "SowCardField",
         Detail::PlayOccupation { .. } => "PlayOccupation",
         Detail::PlayMinor { .. } => "PlayMinor",
         Detail::GrowWithMinor { .. } => "GrowWithMinor",

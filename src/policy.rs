@@ -585,6 +585,10 @@ fn card_priority(
                 CardEffect::Passive { .. } => horizon * 5,
                 CardEffect::EndGameBonus { .. } => 12,
                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
+                // Card-field infrastructure: no direct resource priority signal.
+                CardEffect::AddCardField { .. } => 0,
+                CardEffect::SowOnCardField { .. } => 0,
+                CardEffect::PlowField { fields: _ } => 0,
             };
     }
     Some(value)

@@ -147,6 +147,59 @@ impl Game {
                     }
                 }
             }
+            // Harvest card fields (processed after the grid fields): exactly
+            // 1 unit per card field per field phase. Wood/stone return as
+            // Good::Wood/Good::Stone and never enter crop scoring; grain and
+            // vegetable card fields stay inside Player::total_crop.
+            for index in 0..p.card_fields.len() {
+                let Some((sown, was_last)) = p.card_fields[index].harvest() else {
+                    continue;
+                };
+                p.supply.gain(sown.to_good(), 1);
+                // E072 アーティチョーク畑: +1 food for a field phase in which at
+                // least 1 good was harvested from this card field. Each card
+                // field harvests exactly 1 per field phase, so at most 1 food;
+                // a fallow field harvests nothing and grants 0.
+                if p.card_fields[index].on_any_harvest == Some(CardFieldHook::GainFoodOnAnyHarvest)
+                {
+                    p.supply.gain(Good::Food, 1);
+                }
+                if !was_last {
+                    continue;
+                }
+                // Last-unit hooks fire only when THIS harvest emptied the field.
+                match p.card_fields[index].on_last_harvest {
+                    Some(CardFieldHook::GainVegetableOnLastWood) => {
+                        // E068: gain 1 vegetable when the last wood is harvested.
+                        p.supply.gain(Good::Vegetable, 1);
+                    }
+                    Some(CardFieldHook::PlowFieldOnLastVegetable) => {
+                        // E069: the player MAY plow 1 field. Legality matches
+                        // the engine `plow` action exactly (empty tile, not a
+                        // stable, adjacency when the grid already has fields).
+                        // Optional decision: with no legal cell the player
+                        // declines and nothing happens (never a hard error).
+                        if let Some(i) = crate::engine::first_legal_plow_cell(p) {
+                            crate::engine::plow(p, i)?;
+                        }
+                    }
+                    Some(CardFieldHook::RotateCropOnLastHarvest) => {
+                        // E070 輪作畑: when the last grain/vegetable is removed,
+                        // the opposite crop is acquired and immediately sown on
+                        // this same card field. The rotate sow never re-fires
+                        // the hook: sowing is not a harvest.
+                        let rotate_to = match sown {
+                            SowableGood::Grain => SowableGood::Vegetable,
+                            SowableGood::Vegetable => SowableGood::Grain,
+                            other => other,
+                        };
+                        if let Some(field) = p.card_fields.get_mut(index) {
+                            let _ = field.sow(rotate_to);
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }
@@ -484,5 +537,434 @@ mod craft_option_tests {
         value.as_object_mut().unwrap().remove("extra_crafting");
         let recovered: FeedingPlan = serde_json::from_value(value).unwrap();
         assert!(recovered.extra_crafting.is_empty());
+    }
+}
+
+// --- Phase 3 engine tests (compose batch t_85a3bee7, special field cards) ---
+#[cfg(test)]
+mod special_fields_engine_tests {
+    use crate::card_events::dispatch_play;
+    use crate::cards::special_field_band_b_cards;
+    use crate::cards::{special_field_band_d_cards, special_field_band_e_cards};
+    use crate::cards::{CardRequirement, CardSet};
+    use crate::engine::{apply_sow_card_field, first_legal_plow_cell, sow, Plant};
+    use crate::model::*;
+    use crate::registry::{build_default_registry, card_set_from_registry};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// Games are built from the full default registry (the special-field cards
+    /// are registered there); `with_cards` must be able to deal real hands.
+    fn default_set() -> CardSet {
+        card_set_from_registry(&build_default_registry().unwrap())
+    }
+
+    fn full_set() -> CardSet {
+        let mut defs = special_field_band_b_cards();
+        defs.extend(special_field_band_d_cards());
+        defs.extend(special_field_band_e_cards());
+        CardSet { definitions: defs }
+    }
+
+    fn play_card(players: &mut [Player], id: &str) {
+        let set = full_set();
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut pending = None;
+        let mut cards = crate::cards::CardState::default();
+        dispatch_play(
+            &set,
+            0,
+            id,
+            0,
+            &mut cards,
+            players,
+            &mut market,
+            &mut well,
+            1,
+            &BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+        )
+        .unwrap_or_else(|e| panic!("play {id}: {e}"));
+    }
+
+    fn game_with_fields(fields: Vec<CardField>) -> Game {
+        // 3 players: the default registry contains 3+-only cards (e.g. A133),
+        // so a 2-player config cannot build a game from the full set.
+        let config = Config {
+            players: 4,
+            ..Config::default()
+        };
+        let mut game = Game::with_cards(config, default_set()).unwrap();
+        game.public.players[0].card_fields = fields;
+        game
+    }
+
+    fn card_field(id: &str, sown: Option<SowableGood>, remaining: u8) -> CardField {
+        let mut f = CardField::new("test field", id);
+        // Real card fields carry the definition's allowed goods; the rotate
+        // hook re-sows through CardField::sow, which enforces that list.
+        f.allowed_goods = vec![
+            SowableGood::Grain,
+            SowableGood::Vegetable,
+            SowableGood::Wood,
+            SowableGood::Stone,
+        ];
+        f.sown = sown;
+        f.remaining = remaining;
+        f
+    }
+
+    // -- D075 樹木畑: sow 3×2=6 wood, wood never enters crop scoring. --
+    #[test]
+    fn d075_play_sows_six_wood_counts_as_field() {
+        // D075 requires 職業1: B113 is an occupation and gives the +1.
+        let mut players = vec![Player::new(0, 10)];
+        players[0].played_cards.push("B113".into());
+        players[0].supply.wood = 5;
+        play_card(&mut players, "D075");
+        assert_eq!(players[0].card_fields.len(), 1);
+        assert_eq!(players[0].card_fields[0].source_card_id, "D075");
+        assert_eq!(players[0].fields(), 1, "card field counts as +1 field");
+        apply_sow_card_field(&mut players[0], 0, SowableGood::Wood).unwrap();
+        assert_eq!(
+            players[0].card_fields[0].remaining, 6,
+            "3 initial × 2 multiplier"
+        );
+        assert_eq!(players[0].supply.wood, 4, "sowing pays 1 wood");
+        assert_eq!(
+            players[0].total_crop(Crop::Grain) + players[0].total_crop(Crop::Vegetable),
+            0,
+            "wood never enters crop scoring"
+        );
+        assert!(
+            apply_sow_card_field(&mut players[0], 0, SowableGood::Grain).is_err(),
+            "D075 rejects grain"
+        );
+    }
+
+    // -- E080 石の庭: sow 2×3=6 stone. --
+    #[test]
+    fn e080_play_sows_six_stone() {
+        let mut players = vec![Player::new(0, 10)];
+        players[0].supply.stone = 5;
+        play_card(&mut players, "E080");
+        apply_sow_card_field(&mut players[0], 0, SowableGood::Stone).unwrap();
+        assert_eq!(
+            players[0].card_fields[0].remaining, 6,
+            "2 initial × 3 multiplier"
+        );
+        assert_eq!(players[0].fields(), 1);
+        assert_eq!(
+            players[0].total_crop(Crop::Grain),
+            0,
+            "stone not in crop scoring"
+        );
+    }
+
+    // -- E068: 3×1=3 wood; last harvest gains 1 vegetable, only when emptied. --
+    #[test]
+    fn e068_last_wood_harvest_gains_vegetable_only_when_emptied() {
+        let mut game = game_with_fields(vec![{
+            let mut f = card_field("E068", Some(SowableGood::Wood), 3);
+            f.on_last_harvest = Some(CardFieldHook::GainVegetableOnLastWood);
+            f
+        }]);
+        game.public.players[0].supply.vegetable = 0;
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].supply.vegetable, 0,
+            "not the last yet"
+        );
+        assert_eq!(game.public.players[0].card_fields[0].remaining, 2);
+        game.harvest_fields().unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].supply.vegetable, 1,
+            "last wood grants 1 vegetable"
+        );
+        assert_eq!(
+            game.public.players[0].supply.wood, 3,
+            "wood returns as Good::Wood"
+        );
+    }
+
+    // -- E069: last vegetable plows with engine plow legality; decline on none. --
+    #[test]
+    fn e069_last_vegetable_plows_legally_or_declines() {
+        // Case 1: a legal adjacent cell exists (grid has 1 field at cell 0).
+        let mut game = game_with_fields(vec![{
+            let mut f = card_field("E069", Some(SowableGood::Vegetable), 1);
+            f.on_last_harvest = Some(CardFieldHook::PlowFieldOnLastVegetable);
+            f
+        }]);
+        game.public.players[0].farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(
+            first_legal_plow_cell(&game.public.players[0]).is_some(),
+            "test setup must leave a legal cell"
+        );
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].grid_fields(),
+            2,
+            "hook plowed with engine plow legality"
+        );
+        // Case 2: no legal cell (all empties stabled) -> decline, no error.
+        let mut game = game_with_fields(vec![{
+            let mut f = card_field("E069", Some(SowableGood::Vegetable), 1);
+            f.on_last_harvest = Some(CardFieldHook::PlowFieldOnLastVegetable);
+            f
+        }]);
+        game.public.players[0].farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        for cell in game.public.players[0].farm.iter_mut() {
+            if matches!(cell.tile, Tile::Empty) {
+                cell.stable = true;
+            }
+        }
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].grid_fields(),
+            1,
+            "no legal cell: decline is a no-op, never an error"
+        );
+    }
+
+    // -- E070: rotate to the opposite crop on the last harvest. --
+    #[test]
+    fn e070_rotates_grain_to_vegetable_and_back() {
+        let mut game = game_with_fields(vec![{
+            let mut f = card_field("E070", Some(SowableGood::Grain), 1);
+            f.on_last_harvest = Some(CardFieldHook::RotateCropOnLastHarvest);
+            f
+        }]);
+        game.harvest_fields().unwrap();
+        let f = &game.public.players[0].card_fields[0];
+        assert_eq!(f.sown, Some(SowableGood::Vegetable));
+        assert_eq!(f.remaining, 2, "rotated vegetable stack is 2");
+        game.harvest_fields().unwrap();
+        let f = &game.public.players[0].card_fields[0];
+        assert_eq!(f.remaining, 1, "rotate sow must not re-fire the hook");
+        game.harvest_fields().unwrap();
+        let f = &game.public.players[0].card_fields[0];
+        assert_eq!(f.sown, Some(SowableGood::Grain));
+        assert_eq!(f.remaining, 3, "rotated grain stack is 3");
+    }
+
+    // -- E072: +1 food per harvest with ≥1 good; fallow grants 0. --
+    #[test]
+    fn e072_gains_food_only_when_harvesting() {
+        let mut game = game_with_fields(vec![{
+            let mut f = card_field("E072", Some(SowableGood::Vegetable), 2);
+            f.on_any_harvest = Some(CardFieldHook::GainFoodOnAnyHarvest);
+            f
+        }]);
+        let food0 = game.public.players[0].supply.food;
+        game.harvest_fields().unwrap();
+        assert_eq!(game.public.players[0].supply.food, food0 + 1);
+        game.harvest_fields().unwrap();
+        assert_eq!(game.public.players[0].supply.food, food0 + 2);
+        // Fallow: remaining 0 -> no harvest -> no food.
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food0 + 2,
+            "fallow field grants 0 food (max once per field per harvest)"
+        );
+    }
+
+    // -- B072: sow on 1-2 space pastures, capacity drop, 3+ denied, harvest. --
+    #[test]
+    fn b072_pasture_sow_capacity_and_harvest() {
+        let config = Config {
+            players: 4,
+            ..Config::default()
+        };
+        let mut game = Game::with_cards(config, default_set()).unwrap();
+        {
+            let p = &mut game.public.players[0];
+            p.played_cards.push("B072".into());
+            p.supply.grain = 5;
+            p.supply.vegetable = 5;
+            p.farm[0].tile = Tile::Pasture { id: 0 };
+            p.farm[3].tile = Tile::Pasture { id: 1 };
+            p.farm[4].tile = Tile::Pasture { id: 1 };
+            p.farm[6].tile = Tile::Pasture { id: 2 };
+            p.farm[7].tile = Tile::Pasture { id: 2 };
+            p.farm[8].tile = Tile::Pasture { id: 2 };
+            p.pastures = vec![
+                Pasture {
+                    id: 0,
+                    cells: vec![0],
+                    animal: Some(Animal::Sheep),
+                    quantity: 2,
+                },
+                Pasture {
+                    id: 1,
+                    cells: vec![3, 4],
+                    animal: None,
+                    quantity: 0,
+                },
+                Pasture {
+                    id: 2,
+                    cells: vec![6, 7, 8],
+                    animal: None,
+                    quantity: 0,
+                },
+            ];
+        }
+        let p = &mut game.public.players[0];
+        sow(
+            p,
+            &[Plant {
+                cell: 0,
+                crop: Crop::Grain,
+            }],
+        )
+        .unwrap();
+        assert_eq!(p.card_fields.len(), 1);
+        assert_eq!(p.card_fields[0].pasture_id, Some(0));
+        assert_eq!(p.card_fields[0].remaining, 3);
+        assert_eq!(p.fields(), 1, "sown pasture counts as +1 field");
+        assert_eq!(
+            p.pasture_capacity(&p.pastures[0]),
+            1,
+            "1-space: 2 - 1 after sow"
+        );
+        assert!(
+            p.pastures[0].quantity > p.pasture_capacity(&p.pastures[0]),
+            "over-capacity detected by the single capacity value"
+        );
+        sow(
+            p,
+            &[Plant {
+                cell: 3,
+                crop: Crop::Vegetable,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            p.pasture_capacity(&p.pastures[1]),
+            2,
+            "2-space: 4 - 2 after sow"
+        );
+        assert!(
+            sow(
+                p,
+                &[Plant {
+                    cell: 6,
+                    crop: Crop::Grain
+                }]
+            )
+            .is_err(),
+            "3-space pasture is denied"
+        );
+        assert!(
+            sow(
+                p,
+                &[Plant {
+                    cell: 0,
+                    crop: Crop::Grain
+                }]
+            )
+            .is_err(),
+            "a pasture can carry at most one sown crop"
+        );
+        // Field phase decrements the sown pasture crop.
+        game.harvest_fields().unwrap();
+        assert_eq!(
+            game.public.players[0].card_fields[0].remaining, 2,
+            "-1 per harvest"
+        );
+        // Without B072 played, sowing onto a pasture is rejected.
+        let p1 = &mut game.public.players[1];
+        assert!(sow(
+            p1,
+            &[Plant {
+                cell: 0,
+                crop: Crop::Grain
+            }]
+        )
+        .is_err());
+    }
+
+    // -- B113/B141: playing creates the card field (+1 field); B141 is 3+. --
+    #[test]
+    fn b113_b141_play_counts_as_field() {
+        let mut players = vec![Player::new(0, 10), Player::new(1, 10), Player::new(2, 10)];
+        play_card(&mut players, "B113");
+        assert_eq!(players[0].card_fields.len(), 1);
+        assert_eq!(players[0].card_fields[0].source_card_id, "B113");
+        assert_eq!(players[0].fields(), 1);
+        let mut players = vec![Player::new(0, 10), Player::new(1, 10), Player::new(2, 10)];
+        play_card(&mut players, "B141");
+        assert_eq!(players[0].fields(), 1);
+        let b141 = full_set().definition("B141").unwrap().clone();
+        assert!(
+            b141.effects.iter().any(|e| matches!(
+                e,
+                crate::cards::CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                }
+            )),
+            "B141 must require 3+ players (base ledger eligible_2=no)"
+        );
+    }
+
+    // -- D025: counts as field via card field; no housing passive remains. --
+    #[test]
+    fn d025_play_creates_field_and_counts_occupation() {
+        let mut players = vec![Player::new(0, 10)];
+        play_card(&mut players, "D025");
+        assert_eq!(players[0].card_fields.len(), 1);
+        assert_eq!(players[0].fields(), 1);
+        // dispatch_play only runs the effects; the play action itself moves
+        // the card into played area, mirrored here for the count check.
+        players[0].played_cards.push("D025".into());
+        // D025 counts +1 occupation although it is played as a minor.
+        assert_eq!(crate::cards::occupation_count(&full_set(), &players[0]), 1);
+        let d025 = full_set().definition("D025").unwrap().clone();
+        assert!(
+            !d025
+                .effects
+                .iter()
+                .any(|e| matches!(e, crate::cards::CardEffect::Passive { .. })),
+            "D025 grants no housing (placeholder removed)"
+        );
+    }
+
+    // -- Save/load: hooks are rebuilt from card definitions. --
+    #[test]
+    fn load_json_rebuilds_card_field_hooks() {
+        let config = Config {
+            players: 4,
+            ..Config::default()
+        };
+        let mut game = Game::with_cards(config, default_set()).unwrap();
+        // Hooks are #[serde(skip)]: after a save/deserialization cycle they
+        // come back as None. load_json runs rebuild_card_field_hooks before
+        // hashing/validation; exercise that rebuild directly.
+        let mut f = card_field("E068", Some(SowableGood::Wood), 3);
+        f.on_last_harvest = None;
+        f.on_any_harvest = None;
+        game.public.players[0].card_fields = vec![f];
+        game.rebuild_card_field_hooks();
+        let f = &game.public.players[0].card_fields[0];
+        assert_eq!(
+            f.on_last_harvest,
+            Some(CardFieldHook::GainVegetableOnLastWood),
+            "rebuild must restore hooks from the E068 definition"
+        );
     }
 }
