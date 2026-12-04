@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "cultivated_fields_at_least",
@@ -61,7 +61,9 @@
             "kind": "discard_field_goods_plow_one",
             "requires_cultivated_fields": 3,
             "fields_to_clear": 1,
-            "plow_amount": 1
+            "plow_amount": 1,
+            "window": "anytime",
+            "frequency": "unlimited"
           }
         }
       ],
@@ -70,26 +72,23 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "At any time (wiki: いつでも) with at least 3 cultivated fields: discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition."
+      "decision_owner": "owner",
+      "notes": "At any time while no PendingDecision is open (B5 V10 FreeAction::CardEffect), with at least 3 cultivated fields, discard all goods on one cultivated field and plow 1 field."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: 'anytime' (いつでも) trigger not in vocabulary; free-action API for hand-boundary, consecutive execution, cancellation, replay hash undefined"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C018-normal",
-      "C018-boundary",
-      "C018-timing-pending"
+      "C018-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Cost: 2 wood. Passive effect (wiki: いつでも - any time): with 3+ cultivated fields, discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。"
+    "implementation_status": "tested",
+    "notes": "Cost: 2 wood. Printed points: 0. Anytime free action (B5 V10 ActionWindow::Anytime, FreeActionFrequency::Unlimited): with 3+ cultivated fields, discard all goods on one field and plow 1 field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071) and implemented in src/cards/v05_v10_turn_flow.rs."
   }
 }

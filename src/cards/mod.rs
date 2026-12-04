@@ -23,6 +23,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod presets;
+mod v05_v10_turn_flow;
 
 pub use after_worker_space::*;
 pub use band_a::*;
@@ -31,6 +32,7 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use presets::*;
+pub use v05_v10_turn_flow::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1078,6 +1080,45 @@ pub enum CardEffect {
         wood: u32,
         vegetable: u32,
     },
+    /// V10 anytime / windowed free action dispatched via `FreeAction::CardEffect`.
+    AnytimeFreeAction {
+        window: crate::turn_flow::ActionWindow,
+        frequency: crate::turn_flow::FreeActionFrequency,
+        kind: crate::turn_flow::CardFreeActionKind,
+    },
+    /// V05 consecutive family-member placements (e.g., B024 Lasso).
+    ConsecutivePlacement {
+        count: u8,
+        constraint: crate::turn_flow::ConsecutivePlacementConstraint,
+    },
+    /// V05 action substitution (e.g., C140 Packaging Artist: MinorImprovement -> BakeBread).
+    ReplaceAction {
+        from: crate::turn_flow::ActionKind,
+        to: crate::turn_flow::ActionKind,
+    },
+    /// V05 grant an additional action after using a matching worker space (e.g., E115 Seed Servant).
+    GrantActionAfterSpace {
+        spaces: Vec<Space>,
+        action: crate::turn_flow::GrantedActionKind,
+        optional: bool,
+    },
+    /// V05 skip a game phase when played (e.g., C108 Layabout skips next harvest).
+    OnPlaySkipPhase {
+        phase: crate::turn_flow::SkippablePhase,
+    },
+    /// V05 forbid an action category while active in play.
+    ForbidAction {
+        action: crate::turn_flow::ForbiddenActionKind,
+    },
+    /// Optional on-play resource exchange resolved via `PlayMinorChoice`
+    /// (`option: 0` declines, `option: 1` performs the exchange) or declined on
+    /// plain `PlayMinor` (e.g., C057 Crudite: pay 3 food for 1 vegetable).
+    OnPlayOptionalExchange {
+        give_good: Good,
+        give_amount: u32,
+        receive_good: Good,
+        receive_amount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1398,6 +1439,13 @@ impl CardEffect {
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::AnytimeFreeAction { .. } => "anytime_free_action",
+            CardEffect::ConsecutivePlacement { .. } => "consecutive_placement",
+            CardEffect::ReplaceAction { .. } => "replace_action",
+            CardEffect::GrantActionAfterSpace { .. } => "grant_action_after_space",
+            CardEffect::OnPlaySkipPhase { .. } => "on_play_skip_phase",
+            CardEffect::ForbidAction { .. } => "forbid_action",
+            CardEffect::OnPlayOptionalExchange { .. } => "on_play_optional_exchange",
         }
     }
 }
@@ -2013,7 +2061,14 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AnytimeFreeAction { .. }
+                        | CardEffect::ConsecutivePlacement { .. }
+                        | CardEffect::ReplaceAction { .. }
+                        | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::OnPlaySkipPhase { .. }
+                        | CardEffect::ForbidAction { .. }
+                        | CardEffect::OnPlayOptionalExchange { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -4383,6 +4438,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            insert_cards(players, &v05_v10_turn_flow_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 14] = [
             verified_immediate_resource_cards(),

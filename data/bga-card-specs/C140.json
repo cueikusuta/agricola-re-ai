@@ -74,28 +74,26 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time you take the Minor Improvement action, you may take a Bake Bread action instead (substitution mechanic flagged in unresolved)."
+      "notes": "Whenever you may take a Minor Improvement action, you may take a Bake Bread action instead (B5 V05 ReplaceAction / Detail::SubstituteBakeBread)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C140-on-play",
-      "C140-substitution-pending"
+      "C140-substitute-bake-bread"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; each time you get a Minor Improvement action, you can take a Bake Bread action instead."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "3+ player occupation. Printed points: 0. Gain 1 grain on play; may take a Bake Bread action instead of a Minor Improvement action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949) and implemented in src/cards/v05_v10_turn_flow.rs."
   }
 }

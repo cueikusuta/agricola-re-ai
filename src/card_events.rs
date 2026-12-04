@@ -204,6 +204,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
         CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
+        // B5 turn-flow & anytime free-action foundation (V05/V10)
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::ForbidAction { .. } => TriggerPhase::Replace,
+        CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => TriggerPhase::Before,
+        CardEffect::GrantActionAfterSpace { .. } => TriggerPhase::After,
     }
 }
 
@@ -980,6 +988,26 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                     handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
                 }
+                // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+                CardEffect::GrantActionAfterSpace {
+                    spaces,
+                    action,
+                    optional,
+                } => handle_grant_action_after_space(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *action,
+                    *optional,
+                    trigger_data,
+                )?,
+                // B5 declarative effects handled by engine play/free/work paths directly
+                CardEffect::AnytimeFreeAction { .. }
+                | CardEffect::ConsecutivePlacement { .. }
+                | CardEffect::ReplaceAction { .. }
+                | CardEffect::OnPlaySkipPhase { .. }
+                | CardEffect::ForbidAction { .. }
+                | CardEffect::OnPlayOptionalExchange { .. } => EffectResult::Resolved,
                 // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
                 CardEffect::AfterWorkerGainIfOwnsAnimal {
                     space,
@@ -1998,6 +2026,18 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+        CardEffect::GrantActionAfterSpace { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B5 declarative effects handled by engine play/free/work paths directly
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::ForbidAction { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => false,
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -2451,6 +2491,25 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                 handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
             }
+            // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+            CardEffect::GrantActionAfterSpace {
+                spaces,
+                action,
+                optional,
+            } => handle_grant_action_after_space(
+                ctx,
+                &trigger.card_id,
+                spaces,
+                *action,
+                *optional,
+                trigger_data,
+            )?,
+            CardEffect::AnytimeFreeAction { .. }
+            | CardEffect::ConsecutivePlacement { .. }
+            | CardEffect::ReplaceAction { .. }
+            | CardEffect::OnPlaySkipPhase { .. }
+            | CardEffect::ForbidAction { .. }
+            | CardEffect::OnPlayOptionalExchange { .. } => EffectResult::Resolved,
             // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
             CardEffect::AfterWorkerGainIfOwnsAnimal {
                 space,
@@ -5016,6 +5075,70 @@ fn handle_after_worker_space_bake_bread(
         kind,
         String::new(),
         serde_json::json!({ "card": "A024", "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): after using one of
+/// `spaces`, offer a `PendingKind::GrantedAction` for `action` when the player
+/// can legally perform it.
+fn handle_grant_action_after_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    action: crate::turn_flow::GrantedActionKind,
+    optional: bool,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger_data.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let can_perform = match action {
+        crate::turn_flow::GrantedActionKind::BakeBread => {
+            let has_baking = ctx.player.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Fireplace2
+                        | crate::model::Improvement::Fireplace3
+                        | crate::model::Improvement::Hearth4
+                        | crate::model::Improvement::Hearth5
+                        | crate::model::Improvement::ClayOven
+                        | crate::model::Improvement::StoneOven
+                )
+            });
+            has_baking && ctx.player.supply.grain > 0
+        }
+        crate::turn_flow::GrantedActionKind::Sow => {
+            let has_empty_field = ctx.player.farm.iter().any(|cell| {
+                matches!(
+                    cell.tile,
+                    crate::model::Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            });
+            has_empty_field && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0)
+        }
+    };
+    if !can_perform {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: card_id.to_string(),
+        action,
+        trigger_space: space,
+        optional,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "action": action }),
     );
     Ok(EffectResult::Pending(decision))
 }

@@ -385,8 +385,17 @@ impl CardRegistryBuilder {
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
-                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                                | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                                | crate::cards::CardEffect::OnPlayOptionalExchange { .. }
+                                | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                                | crate::cards::CardEffect::ReplaceAction { .. }
+                                | crate::cards::CardEffect::ForbidAction { .. } => {
                                     EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                                    EventKind::WorkerPlaced
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
@@ -829,7 +838,14 @@ impl CardRegistryBuilder {
                                 .max()
                                 .unwrap_or(1)
                         }
-                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace
+                        | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                        | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                        | crate::cards::CardEffect::ReplaceAction { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                        | crate::cards::CardEffect::ForbidAction { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalExchange { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
@@ -1199,6 +1215,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::v05_v10_turn_flow_cards(players),
         );
     }
 
