@@ -67,16 +67,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "operation 'skip_field_and_breeding_for_food' needs formal engine definition - skipping entire phases is a major game state change",
-      "effect says '各収穫の開始時に' - at start of each harvest"
+      "operation 'skip_field_and_breeding_for_food' needs formal engine definition - skipping entire phases is a major game state change"
     ],
     "test_case_ids": [
       "E058-skip",
       "E058-normal"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V01 resolved: harvest_start]"
   }
 }

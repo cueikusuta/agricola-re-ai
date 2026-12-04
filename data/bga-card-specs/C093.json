@@ -89,7 +89,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params: setting a stone from the general supply onto the other accumulation space has no established encoding (E166 provisional sibling models an inter-space good move with exchange source/move params); 'other_of_used_space_pair' targeting needs a definition",
       "effects[0].steps[1].params: placing 'another person' immediately depends on the unplaced-person availability and placement-window contract (same gap flagged for C003)"
     ],
     "test_case_ids": [
@@ -99,8 +98,8 @@
       "C093-no-unplaced-person"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: after each use of the Forest or Clay Pit accumulation space, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another person. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P9 two-space linkage plus extra placement (TR-SITE, STACK, DEC). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: after each use of the Forest or Clay Pit accumulation space, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another person. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P9 two-space linkage plus extra placement (TR-SITE, STACK, DEC). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification. [B1 V03 resolved: add_good_to_accumulation + other_of_pair]"
   }
 }

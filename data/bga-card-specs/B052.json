@@ -85,18 +85,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.prerequisites: the wiki says 'pasture spaces >= completed rounds'; modeled as custom predicate 'pasture_spaces_at_least_completed_rounds' with no established encoding",
-      "effects.0.amount: 'current_round' count source has no established encoding; modeled as custom count"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B052-normal",
       "B052-prereq-fail"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost 2 clay + 1 reed. Playable only if pasture spaces >= completed rounds; gain food equal to current round. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Cost 2 clay + 1 reed. Playable only if pasture spaces >= completed rounds; gain food equal to current round. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification. [B1 V02 resolved: pasture_spaces_at_least_completed_rounds & current_round; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

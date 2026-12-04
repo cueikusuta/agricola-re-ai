@@ -193,6 +193,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        CardEffect::EventRule(rule) => match rule.timing {
+            crate::event_foundation::EventTiming::OnPlay
+            | crate::event_foundation::EventTiming::BeforeWorkerPlacement
+            | crate::event_foundation::EventTiming::BeforeRenovation
+            | crate::event_foundation::EventTiming::BeforeImprovement
+            | crate::event_foundation::EventTiming::BeforePayOccupationCost
+            | crate::event_foundation::EventTiming::BeforeFinalHarvest => TriggerPhase::Before,
+            _ => TriggerPhase::After,
+        },
     }
 }
 
@@ -1424,6 +1433,7 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::EventRule(_) => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2028,6 +2038,8 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
         }
+        // EventRule effects are dispatched by `crate::event_foundation::dispatch_event_rules`.
+        CardEffect::EventRule(_) => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2837,6 +2849,7 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::EventRule(_) => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -2951,6 +2964,16 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::AnimalCountLess { animal, number } => {
             p.animal_count(*animal) < *number
         }
+        crate::cards::CardRequirement::MaximumRound(max) => ctx.round <= *max,
+        crate::cards::CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+            let pasture_spaces = p
+                .farm
+                .iter()
+                .filter(|cell| matches!(cell.tile, crate::model::Tile::Pasture { .. }))
+                .count();
+            pasture_spaces >= usize::from(ctx.round.saturating_sub(1))
+        }
+        crate::cards::CardRequirement::Condition(_) => true,
         crate::cards::CardRequirement::MinimumCropFields { crop, number } => {
             p.farm
                 .iter()

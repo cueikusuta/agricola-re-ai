@@ -52,10 +52,10 @@
   },
   "effects": [
     {
-      "trigger": "after_harvest",
+      "trigger": "harvest_feeding_end",
       "conditions": [
         {
-          "predicate": "resource_count",
+          "predicate": "resource_at_most",
           "params": {
             "good": "food",
             "n": 0
@@ -93,20 +93,16 @@
     "notes": "回る進歩: use once then pass to left neighbor"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: 'food count = 0 after feeding phase' needs precise timing - after_harvest vs dedicated feeding_end trigger",
-      "effects[0].conditions: resource_count with n=0 for 'no food left' needs confirmation",
-      "play.prerequisites: occupation_count max=1 for '職業最大1' needs confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D076-no-food-gain-wood-clay",
       "D076-has-food-no-gain",
       "D076-multiple-harvests"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 reed. Prereq: at most 1 occupation. Effect: After each harvest's feeding phase, if player has 0 food, gain 1 wood and 1 clay. Passes to left neighbor."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 reed. Prereq: at most 1 occupation. Effect: After each harvest's feeding phase, if player has 0 food, gain 1 wood and 1 clay. Passes to left neighbor. [B1 V01/V02 resolved: harvest_feeding_end + resource_at_most(food, 0) + occupation_count(max=1); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

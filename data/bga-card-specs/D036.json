@@ -36,9 +36,11 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "raw_text",
+        "predicate": "animal_count",
         "params": {
-          "text": "羊なし: プレイヤーが羊を0頭持っていること（出し条件）"
+          "animal": "sheep",
+          "op": "eq",
+          "n": 0
         }
       }
     ],
@@ -55,16 +57,15 @@
     "unresolved_fields": [
       "effects: \"繁殖フェイズで得たものを除いて羊を2頭までしか得ておらず\" - sheep-acquisition limit excluding breeding needs tracking across the whole game",
       "effects: \"ゲーム中羊を食料に換えていなければ\" - no-sheep-eaten constraint needs game-history tracking",
-      "effects[0].steps: gain_points 3 with two negative constraints needs formalization",
-      "play.prerequisites: predicate uses raw_text; no-sheep condition not in vocabulary"
+      "effects[0].steps: gain_points 3 with two negative constraints needs formalization"
     ],
     "test_case_ids": [
       "D036-zero-sheep",
       "D036-two-sheep"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost none. Prereq: no sheep. Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Whole-game tracking needs resolution."
+    "notes": "Cost none. Prereq: no sheep. Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Whole-game tracking needs resolution. [B1 V02 resolved: no-sheep prerequisite]"
   }
 }

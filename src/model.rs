@@ -1043,6 +1043,27 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-work-phase card use counts for `once_per_work_phase` triggers (V01).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_uses_work_phase: BTreeMap<String, u32>,
+    /// Per-harvest card use counts for `once_per_harvest` triggers (V01).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_uses_harvest: BTreeMap<String, u32>,
+    /// Per-turn card use counts for `once_per_turn` triggers (V01).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_uses_turn: BTreeMap<String, u32>,
+    /// Round number in which `(player_id, card_id)` entered play (V02, e.g. C100).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_played_round: BTreeMap<usize, BTreeMap<String, u8>>,
+    /// All player IDs who placed workers on each action space this round (V02/V03, e.g. B004/C145/D142).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_occupant_players: BTreeMap<Space, Vec<usize>>,
+    /// Count of goods newly placed onto each player's farmyard during the current work phase (V02, B140).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub farmyard_goods_placed_this_phase: Vec<u32>,
+    /// Extra goods placed on action spaces outside their native accumulation ledger (V03, e.g. D101).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1441,6 +1462,13 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            card_uses_work_phase: BTreeMap::new(),
+            card_uses_harvest: BTreeMap::new(),
+            card_uses_turn: BTreeMap::new(),
+            card_played_round: BTreeMap::new(),
+            space_occupant_players: BTreeMap::new(),
+            farmyard_goods_placed_this_phase: vec![0; config.players],
+            space_extra_goods: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1861,6 +1889,10 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.space_occupant_players.clear();
+        self.public.card_uses_work_phase.clear();
+        self.public.card_uses_turn.clear();
+        self.public.farmyard_goods_placed_this_phase = vec![0; self.public.players.len()];
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;

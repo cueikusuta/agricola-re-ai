@@ -42,7 +42,7 @@
       "trigger": "on_play",
       "conditions": [
         {
-          "predicate": "current_round_lte",
+          "predicate": "round_lte",
           "params": {
             "n": 4
           }
@@ -56,8 +56,14 @@
             "action": "place_on_round_space",
             "round": 9,
             "resources": [
-              { "good": "wood", "amount": 4 },
-              { "good": "clay", "amount": 4 }
+              {
+                "good": "wood",
+                "amount": 4
+              },
+              {
+                "good": "clay",
+                "amount": 4
+              }
             ]
           }
         }
@@ -77,12 +83,6 @@
           "predicate": "round_is",
           "params": {
             "n": 9
-          }
-        },
-        {
-          "predicate": "round_space_has_placed_good",
-          "params": {
-            "good": "wood"
           }
         }
       ],
@@ -112,12 +112,6 @@
           "params": {
             "n": 9
           }
-        },
-        {
-          "predicate": "round_space_has_placed_good",
-          "params": {
-            "good": "clay"
-          }
         }
       ],
       "steps": [
@@ -145,9 +139,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: predicate 'current_round_lte' is custom; engine must evaluate round number at play time",
       "effects[0].steps[0].operation: 'other' with 'place_on_round_space' action is custom; engine must support placing resources on future round spaces",
-      "effects[1-2].conditions: predicate 'round_is' is custom; exact vocabulary for round-number equality TBD (round_space_has_placed_good is already in the vocabulary)",
       "effects[0].trigger: if played in round 5+, no resources are placed and round 9 triggers do nothing"
     ],
     "test_case_ids": [
@@ -156,8 +148,8 @@
       "E119-round-9-collection"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round 9 space; at start of round 9, gain them. If played round 5+, no effect. Classified as Stage 4 (P7) in classification doc."
+    "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round 9 space; at start of round 9, gain them. If played round 5+, no effect. Classified as Stage 4 (P7) in classification doc. [B1 V02 resolved: round_lte + round_is]"
   }
 }

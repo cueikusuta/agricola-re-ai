@@ -49,9 +49,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: a per-round returning-home placement of exactly 1 wood is not represented by any existing spec combination (stack_goods_on_card needs a fixed goods list)",
-      "effects[1].trigger: 'before building a fireplace / cooking hearth / oven' has no trigger; after_improvement carries no built-improvement-kind param",
-      "effects[1].steps: moving up to 4 wood from the card to the supply has no capped partial-move operation"
+      "effects[0].steps: per-round card-storage placement of 1 wood requires V07 add_to_card_storage",
+      "effects[1].steps: moving up to 4 wood from the card to the supply requires V07 take_from_card_storage"
     ],
     "test_case_ids": [
       "C075-normal"

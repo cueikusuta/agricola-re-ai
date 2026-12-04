@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_feeding",
+      "trigger": "after_field_phase",
       "conditions": [],
       "steps": [
         {
@@ -81,9 +81,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary",
-      "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-      "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1"
+      "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary (V08)",
+      "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1 (V04)"
     ],
     "test_case_ids": [
       "C054-normal",

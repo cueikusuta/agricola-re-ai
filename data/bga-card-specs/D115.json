@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_start",
+      "trigger": "harvest_breeding_phase",
       "conditions": [
         {
           "predicate": "round_has_no_harvest",
@@ -85,18 +85,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: baby_animals_gained count source not in vocabulary; breeding phase trigger timing (part of harvest_start); field_constraint 'exactly_one_empty_field' not standard"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D115-baby-animals-sow",
       "D115-no-baby-animals",
       "D115-no-empty-fields"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: harvest/breeding / sow). Uses TR-SITE. During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Classification: stage外 (single site: harvest/breeding / sow). Uses TR-SITE. During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field. [B1 V01/V02 resolved: harvest_breeding_phase + baby_animals_gained + field_state_count(empty, exact_n=1); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

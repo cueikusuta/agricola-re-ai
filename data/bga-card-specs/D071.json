@@ -103,7 +103,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: predicate for 'field with exactly 1 good after harvest' not in vocabulary",
       "effects[0].steps[0].params.options[0].effect: compound operation (discard remaining good then sow) needs formalization",
       "effects[0].trigger: after_harvest timing for individual field resolution needs clarification"
     ],
@@ -113,8 +112,8 @@
       "D071-no-fields-with-one-good"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: After harvest, if any field has exactly 1 good remaining, may discard that good and sow 1 crop in that field (counts as sow action). Passes to left neighbor. Complex compound effect needs vocabulary for 'single good field after harvest' and the discard-then-sow sequence."
+    "notes": "Cost: none. Prereq: none. Effect: After harvest, if any field has exactly 1 good remaining, may discard that good and sow 1 crop in that field (counts as sow action). Passes to left neighbor. Complex compound effect needs vocabulary for 'single good field after harvest' and the discard-then-sow sequence. [B1 V02 resolved: field_state_count(exact_goods, exact_n=1)]"
   }
 }

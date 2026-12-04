@@ -23,6 +23,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod presets;
+mod v01_v02_v03;
 
 pub use after_worker_space::*;
 pub use band_a::*;
@@ -31,6 +32,7 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use presets::*;
+pub use v01_v02_v03::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1023,6 +1025,9 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// Unified V01 + V02 + V03 declarative event rule. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    EventRule(Box<crate::event_foundation::EventRuleSpec>),
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1338,6 +1343,7 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::EventRule(_) => "event_rule",
         }
     }
 }
@@ -1588,6 +1594,12 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// Maximum round in which the card may be played (V02).
+    MaximumRound(u8),
+    /// B052 成育農場: pasture spaces >= completed rounds (V02).
+    PastureSpacesAtLeastCompletedRounds,
+    /// Generic V02 condition prerequisite.
+    Condition(Box<crate::event_foundation::ConditionExpr>),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1859,6 +1871,7 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::EventRule(_) => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -2495,6 +2508,16 @@ pub fn can_play(
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
             }
+            CardRequirement::MaximumRound(max) => round <= *max,
+            CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+                let pasture_spaces = player
+                    .farm
+                    .iter()
+                    .filter(|cell| matches!(cell.tile, Tile::Pasture { .. }))
+                    .count();
+                pasture_spaces >= usize::from(round.saturating_sub(1))
+            }
+            CardRequirement::Condition(_) => true,
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -4312,7 +4335,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 14] = [
+        let count_independent: [Vec<CardDefinition>; 15] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -4324,6 +4347,7 @@ mod p1_2_repro_tests {
             verified_band_c_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
+            verified_v01_v02_v03_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
             // independent_cards collection (not in the verified 2p preset).

@@ -34,7 +34,15 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_unplaced_person",
+        "params": {
+          "scope": "owner",
+          "min": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -68,8 +76,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: unplaced-person requirement (未配置の人物1) not expressible in current vocabulary",
-      "effects[0].params.requires_unplaced_person: not in vocabulary"
+      "effects[0].params.requires_unplaced_person: immediate placement of another unplaced person (V05 turn flow) not yet implemented"
     ],
     "test_case_ids": [
       "C003-normal",
