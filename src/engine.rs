@@ -399,6 +399,12 @@ pub enum Detail {
         card_id: String,
         rounds: Vec<u8>,
     },
+    /// Play an occupation that offers an on-play rate-table exchange
+    /// (`OnPlayRateTableExchange`, e.g. E106 急ぎの売り手), with `(rate_index, count)` selections.
+    PlayOccupationExchange {
+        card_id: String,
+        selections: Vec<(usize, u32)>,
+    },
     PlayMinor {
         card_id: String,
     },
@@ -634,9 +640,12 @@ fn can_renovate(p: &Player) -> bool {
         0
     });
     cost = cost.saturating_sub(extra_discount);
-    // D081 屋根梯子: the reed due on one renovation is discounted by the
-    // accumulated `renovation_reed_discount` (saturates at 0).
-    p.supply.reed >= renovation_reed_cost(p) && p.supply.get(g) >= cost
+    // D081 屋根梯子 + V04 CostModifier (e.g. D088 石臼職人).
+    crate::cost_exchange::can_pay_good_pairs_with_modifiers(
+        p,
+        &[(g, cost), (Good::Reed, renovation_reed_cost(p))],
+        crate::cost_exchange::CostScope::Renovation,
+    )
 }
 /// Reed due on one house renovation. The base payment is exactly 1 reed;
 /// D081 屋根梯子 (Roof Ladder) makes each renovation cost 1 reed less, so the
@@ -725,10 +734,18 @@ pub(crate) fn free_stable_site_candidates(
         .collect()
 }
 fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
-        && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
-        || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
+    (available_room(p)
+        && crate::cost_exchange::can_pay_good_pairs_with_modifiers(
+            p,
+            &[(room_material(p), room_build_cost(p)), (Good::Reed, 2)],
+            crate::cost_exchange::CostScope::Room,
+        ))
+        || ((0..FARM_CELLS).any(|i| stable_site_available(p, i))
+            && crate::cost_exchange::can_pay_good_pairs_with_modifiers(
+                p,
+                &[(Good::Wood, 2)],
+                crate::cost_exchange::CostScope::Stable,
+            ))
 }
 fn can_fence(p: &Player) -> bool {
     single_cell_pasture(p).is_some()
@@ -1276,6 +1293,17 @@ impl Game {
             return true;
         }
         let me = &self.public.players[player];
+        // E021 羊皮の絨毯 (Sheepskin Rug): all Wish for Children action spaces
+        // are available to the owner even when occupied by another player.
+        if me.ignore_wish_for_children_occupation
+            && matches!(
+                space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            )
+            && self.public.space_occupant_owner.get(&space).copied() != Some(player)
+        {
+            return true;
+        }
         let occupied = self
             .public
             .space_occupants
@@ -2728,7 +2756,7 @@ impl Game {
                                     matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
                                 })
                                 .count();
-                            if choice_effects > 0 {
+                            if choice_effects > 0 || card.has_cost_choice() {
                                 return Err(
                                     "card requires a choice: use PlayMinorChoice with the chosen option"
                                         .into(),
@@ -2736,7 +2764,7 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        crate::cards::play_validate_pay(
+                        crate::cards::play_validate_pay_with_option(
                             &self.card_set,
                             &mut self.cards.hands[id],
                             &mut self.public.players[id],
@@ -2744,6 +2772,8 @@ impl Game {
                             crate::cards::CardKind::MinorImprovement,
                             self.public.round,
                             0,
+                            None,
+                            Some(&mut self.public.improvement_market),
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -2791,11 +2821,8 @@ impl Game {
                         }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
-                        // Same chain as the MajorImprovement arm: option
-                        // index is action data (validated against the card's
-                        // OnPlayChoiceGain option list), applied after the
-                        // dispatcher's Before scan.
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        let has_cost_choice = card.has_cost_choice();
                         let choice_options: Vec<crate::cards::ChoiceGainOption> = card
                             .effects
                             .iter()
@@ -2806,13 +2833,13 @@ impl Game {
                                 _ => None,
                             })
                             .unwrap_or_default();
-                        if choice_options.is_empty() {
+                        if !has_cost_choice && choice_options.is_empty() {
                             return Err("card does not offer an on-play choice".into());
                         }
-                        if *option >= choice_options.len() {
+                        if !has_cost_choice && *option >= choice_options.len() {
                             return Err("on-play choice index out of range".into());
                         }
-                        crate::cards::play_validate_pay(
+                        crate::cards::play_validate_pay_with_option(
                             &self.card_set,
                             &mut self.cards.hands[id],
                             &mut self.public.players[id],
@@ -2820,6 +2847,8 @@ impl Game {
                             crate::cards::CardKind::MinorImprovement,
                             self.public.round,
                             0,
+                            if has_cost_choice { Some(*option) } else { None },
+                            Some(&mut self.public.improvement_market),
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -2842,10 +2871,16 @@ impl Game {
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            false,
+                            true,
                         )?;
-                        // Points were applied centrally by dispatch_play; do not
-                        // apply them a second time on this choice-play path.
+                        if has_cost_choice {
+                            crate::cards::apply_cost_option_effects(
+                                &self.card_set,
+                                &mut self.public.players[id],
+                                card_id,
+                                *option,
+                            )?;
+                        }
                         {
                             let num_players = self.public.players.len();
                             let mut ctx = CardMoveCtx {
@@ -2862,11 +2897,13 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
+                        if !choice_options.is_empty() {
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                &choice_options,
+                                *option,
+                            )?;
+                        }
                     }
                     Detail::Buy {
                         improvement,
@@ -2912,8 +2949,13 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, exchange_selections) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, None),
+                    Detail::PlayOccupationExchange {
+                        card_id,
+                        selections,
+                    } => (card_id, Some(selections.as_slice())),
+                    _ => return Err("occupation selection required".into()),
                 };
                 let count = self.public.players[id]
                     .played_cards
@@ -2966,6 +3008,31 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                if let Some(selections) = exchange_selections {
+                    let rate_table = self
+                        .card_set
+                        .definition(card_id)
+                        .and_then(|c| {
+                            c.effects.iter().find_map(|e| match e {
+                                crate::cards::CardEffect::OnPlayRateTableExchange { table } => {
+                                    Some(table.clone())
+                                }
+                                _ => None,
+                            })
+                        })
+                        .ok_or("card does not offer an on-play rate-table exchange")?;
+                    let eval_ctx = crate::cost_exchange::CostEvalContext::from_player_and_round(
+                        &self.public.players[id],
+                        self.public.round,
+                    );
+                    crate::cost_exchange::execute_rate_table(
+                        &mut self.public.players[id],
+                        &rate_table,
+                        selections,
+                        &eval_ctx,
+                        false,
+                    )?;
+                }
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -3168,7 +3235,7 @@ impl Game {
                                 matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
                             })
                             .count();
-                        if choice_effects > 0 {
+                        if choice_effects > 0 || card.has_cost_choice() {
                             return Err(
                                 "card requires a choice: use PlayMinorChoice with the chosen option"
                                     .into(),
@@ -3176,7 +3243,7 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    crate::cards::play_validate_pay(
+                    crate::cards::play_validate_pay_with_option(
                         &self.card_set,
                         &mut self.cards.hands[id],
                         &mut self.public.players[id],
@@ -3184,6 +3251,8 @@ impl Game {
                         crate::cards::CardKind::MinorImprovement,
                         self.public.round,
                         0,
+                        None,
+                        Some(&mut self.public.improvement_market),
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -3231,12 +3300,8 @@ impl Game {
                     }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
-                    // Choice-requiring cards (C007 刈り鋏): validate the option
-                    // index against the card's OnPlayChoiceGain options first,
-                    // then run the same play chain; the chosen option is
-                    // applied after the dispatcher's Before scan (which is a
-                    // no-op for OnPlayChoiceGain).
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                    let has_cost_choice = card.has_cost_choice();
                     let choice_options: Vec<crate::cards::ChoiceGainOption> = card
                         .effects
                         .iter()
@@ -3247,14 +3312,14 @@ impl Game {
                             _ => None,
                         })
                         .unwrap_or_default();
-                    if choice_options.is_empty() {
+                    if !has_cost_choice && choice_options.is_empty() {
                         return Err("card does not offer an on-play choice".into());
                     }
-                    if *option >= choice_options.len() {
+                    if !has_cost_choice && *option >= choice_options.len() {
                         return Err("on-play choice index out of range".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay(
+                    crate::cards::play_validate_pay_with_option(
                         &self.card_set,
                         &mut self.cards.hands[id],
                         &mut self.public.players[id],
@@ -3262,6 +3327,8 @@ impl Game {
                         crate::cards::CardKind::MinorImprovement,
                         self.public.round,
                         0,
+                        if has_cost_choice { Some(*option) } else { None },
+                        Some(&mut self.public.improvement_market),
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -3286,14 +3353,24 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        false,
+                        true,
                     )?;
+                    if has_cost_choice {
+                        crate::cards::apply_cost_option_effects(
+                            &self.card_set,
+                            &mut self.public.players[id],
+                            card_id,
+                            *option,
+                        )?;
+                    }
                     // Apply the chosen on-play gain option (C007).
-                    crate::cards::apply_choice_gain(
-                        &mut self.public.players[id],
-                        &choice_options,
-                        *option,
-                    )?;
+                    if !choice_options.is_empty() {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            &choice_options,
+                            *option,
+                        )?;
+                    }
                     // Post-play pass (C006/C007 `PostPlayPassLeft`).
                     {
                         let num_players = self.public.players.len();
@@ -3696,8 +3773,11 @@ fn build_room(p: &mut Player, i: usize) -> Result<()> {
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
-    p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
+    crate::cost_exchange::pay_good_pairs_with_modifiers(
+        p,
+        &[(material, room_cost), (Good::Reed, 2)],
+        crate::cost_exchange::CostScope::Room,
+    )?;
     p.farm[i].tile = Tile::Room;
     Ok(())
 }
@@ -3711,7 +3791,11 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     if !stable_site_available(p, i) {
         return Err("stable location illegal".into());
     }
-    p.supply.pay(Good::Wood, wood)?;
+    crate::cost_exchange::pay_good_pairs_with_modifiers(
+        p,
+        &[(Good::Wood, wood)],
+        crate::cost_exchange::CostScope::Stable,
+    )?;
     p.farm[i].stable = true;
     Ok(())
 }
@@ -3735,10 +3819,12 @@ fn renovate(p: &mut Player) -> Result<()> {
         0
     });
     cost = cost.saturating_sub(extra_discount);
-    p.supply.pay(g, cost)?;
-    // D081 屋根梯子's printed discount is consumed here, so the legality gate
-    // (`can_renovate`) and the payment can never disagree about the reed due.
-    p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    // D081 屋根梯子 + V04 CostModifier (e.g. D088 石臼職人).
+    crate::cost_exchange::pay_good_pairs_with_modifiers(
+        p,
+        &[(g, cost), (Good::Reed, renovation_reed_cost(p))],
+        crate::cost_exchange::CostScope::Renovation,
+    )?;
     p.house = new;
     Ok(())
 }
@@ -4102,8 +4188,12 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         }
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
-        extra <= (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-            && p.fences.len() + extra <= 15
+        let net = (extra as u32).saturating_sub(p.free_fence_wood);
+        crate::cost_exchange::can_pay_good_pairs_with_modifiers(
+            p,
+            &[(Good::Wood, net)],
+            crate::cost_exchange::CostScope::Fence,
+        ) && p.fences.len() + extra <= 15
     })
 }
 fn connected(cells: &[usize]) -> bool {
@@ -4253,8 +4343,12 @@ fn build_pastures(
     if edges.len() > 15 {
         return Err("fence limit 15".into());
     }
-    p.supply
-        .pay(Good::Wood, (cost as u32).saturating_sub(p.free_fence_wood))?;
+    let net_fence_wood = (cost as u32).saturating_sub(p.free_fence_wood);
+    crate::cost_exchange::pay_good_pairs_with_modifiers(
+        p,
+        &[(Good::Wood, net_fence_wood)],
+        crate::cost_exchange::CostScope::Fence,
+    )?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();
@@ -4555,28 +4649,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
 }
 
 fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
-    if p.improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 3,
-            Animal::Cattle => 4,
-        })
-    } else if p
-        .improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 2,
-            Animal::Cattle => 3,
-        })
-    } else {
-        None
-    }
+    crate::cost_exchange::effective_animal_cook_value(p, animal)
 }
 fn take_animals(
     p: &mut Player,

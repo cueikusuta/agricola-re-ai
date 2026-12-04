@@ -23,6 +23,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod presets;
+mod v04_v08_cards;
 
 pub use after_worker_space::*;
 pub use band_a::*;
@@ -31,6 +32,7 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use presets::*;
+pub use v04_v08_cards::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1023,6 +1025,43 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// V08 unified play cost expression (OR costs, dynamic costs, non-resource payments).
+    PlayCost(crate::cost_exchange::CostExpr),
+    /// V08 effect whose reward branches on the chosen OR cost option index (e.g. C040 Canvas Sack).
+    OnPlayByCostOption {
+        options: Vec<Vec<crate::cost_exchange::GainItem>>,
+    },
+    /// A004 Baseboards: gain `per_room` of `good` per room, plus `excess_bonus` if rooms > family.
+    OnPlayGainPerRoomWithExcessBonus {
+        good: Good,
+        per_room: u32,
+        excess_bonus: u32,
+    },
+    /// E002 Renovation Materials: immediately renovate to `to` without paying building resources.
+    OnPlayRenovateFree {
+        to: House,
+    },
+    /// E047 Syrup Tap: whenever wood is gained from an action space, schedule `amount` food on round + 1.
+    AfterWoodGainScheduleFoodNextRound {
+        amount: u32,
+    },
+    /// E048 Town Hall: during harvest feeding, gain `clay_food` in a clay house or `stone_food` in a stone house.
+    HarvestFeedingHouseBonus {
+        clay_food: u32,
+        stone_food: u32,
+    },
+    /// V04 unified cost modifier (discount, substitution, or cost override).
+    CostModifier(crate::cost_exchange::CostModifier),
+    /// V04 unified cooking / bread-baking modifier (C062 double cooking, A060/D059/E063/E064 overrides).
+    CookingBakingModifier(crate::cost_exchange::CookingBakingModifier),
+    /// V04 on-play multi-rate / variable-rate exchange (e.g. E106 Emergency Seller).
+    OnPlayRateTableExchange {
+        table: crate::cost_exchange::RateTable,
+    },
+    /// V04 harvest field-phase variable-rate exchange (e.g. D113 Food Merchant).
+    HarvestFieldRateTableExchange {
+        table: crate::cost_exchange::RateTable,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1338,6 +1377,20 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::PlayCost(_) => "play_cost",
+            CardEffect::OnPlayByCostOption { .. } => "on_play_by_cost_option",
+            CardEffect::OnPlayGainPerRoomWithExcessBonus { .. } => {
+                "on_play_gain_per_room_with_excess_bonus"
+            }
+            CardEffect::OnPlayRenovateFree { .. } => "on_play_renovate_free",
+            CardEffect::AfterWoodGainScheduleFoodNextRound { .. } => {
+                "after_wood_gain_schedule_food_next_round"
+            }
+            CardEffect::HarvestFeedingHouseBonus { .. } => "harvest_feeding_house_bonus",
+            CardEffect::CostModifier(_) => "cost_modifier",
+            CardEffect::CookingBakingModifier(_) => "cooking_baking_modifier",
+            CardEffect::OnPlayRateTableExchange { .. } => "on_play_rate_table_exchange",
+            CardEffect::HarvestFieldRateTableExchange { .. } => "harvest_field_rate_table_exchange",
         }
     }
 }
@@ -1475,6 +1528,10 @@ pub enum PassiveRule {
     /// (`engine::passive_shared_space_allowed`). Appended at the enum tail
     /// so existing serde variants and saved-game bytes are unchanged.
     IgnoreOccupationExceptMeetingPlace,
+    /// E030 Child's Toy: override food required per newborn during harvest feeding (e.g. 2 instead of 1).
+    NewbornFoodCost(u32),
+    /// E021 Sheep Rug: all Wish for Children spaces can be used even when occupied by another player.
+    IgnoreWishForChildrenOccupation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1588,6 +1645,10 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// E002 Renovation Materials: owner's house must be the specified material.
+    HouseIs(House),
+    /// E030 Child's Toy: owner must have exactly `n` family members and zero newborns.
+    FamilyExactAdultsOnly(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1707,6 +1768,34 @@ pub struct CardDefinition {
     /// actually declared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_limit: Option<u32>,
+}
+
+impl CardDefinition {
+    /// Return the unified [`crate::cost_exchange::CostExpr`] for playing this card.
+    /// Uses `CardEffect::PlayCost` when declared, falling back to the legacy `cost` list.
+    pub fn effective_cost_expr(&self) -> crate::cost_exchange::CostExpr {
+        for effect in &self.effects {
+            if let CardEffect::PlayCost(expr) = effect {
+                return expr.clone();
+            }
+        }
+        crate::cost_exchange::CostExpr::from_legacy_goods(&self.cost)
+    }
+
+    /// True if this card's play cost expands into multiple payment choices (OR cost).
+    pub fn has_cost_choice(&self) -> bool {
+        self.effective_cost_expr().has_choice()
+    }
+
+    /// Resolve concrete payment options for this card at `(player, round)`.
+    pub fn resolved_cost_options(
+        &self,
+        player: &Player,
+        round: u8,
+    ) -> Vec<crate::cost_exchange::ResolvedCostOption> {
+        let ctx = crate::cost_exchange::CostEvalContext::from_player_and_round(player, round);
+        self.effective_cost_expr().resolve_options(&ctx)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1937,6 +2026,19 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        CardEffect::PlayCost(_)
+                        | CardEffect::OnPlayByCostOption { .. }
+                        | CardEffect::OnPlayRenovateFree { .. }
+                        | CardEffect::CostModifier(_)
+                        | CardEffect::CookingBakingModifier(_)
+                        | CardEffect::OnPlayRateTableExchange { .. }
+                        | CardEffect::HarvestFieldRateTableExchange { .. } => 1,
+                        CardEffect::OnPlayGainPerRoomWithExcessBonus { per_room, .. } => *per_room,
+                        CardEffect::AfterWoodGainScheduleFoodNextRound { amount } => *amount,
+                        CardEffect::HarvestFeedingHouseBonus {
+                            clay_food,
+                            stone_food,
+                        } => (*clay_food).max(*stone_food).max(1),
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2387,10 +2489,24 @@ pub(crate) fn card_costs(
     *amounts.entry(Good::Food).or_default() += extra_food;
     amounts
 }
-pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
-    card_costs(card, player, extra_food)
+pub fn affordable_for_round(
+    card: &CardDefinition,
+    player: &Player,
+    round: u8,
+    extra_food: u32,
+) -> bool {
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::cost_exchange::CostScope::MinorImprovement,
+        CardKind::Occupation => crate::cost_exchange::CostScope::OccupationCost,
+    };
+    let options = card.resolved_cost_options(player, round);
+    options
         .iter()
-        .all(|(&good, &amount)| player.supply.get(good) >= amount)
+        .any(|opt| crate::cost_exchange::can_pay_resolved_option(player, opt, scope, extra_food))
+}
+
+pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
+    affordable_for_round(card, player, 1, extra_food)
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -2467,7 +2583,7 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    if !affordable(card, player, extra_food) {
+    if !affordable_for_round(card, player, round, extra_food) {
         return false;
     }
     let occupations = occupation_count(set, player);
@@ -2517,6 +2633,10 @@ pub fn can_play(
                     .count()
                     >= usize::from(*min)
             }
+            CardRequirement::HouseIs(house) => player.house == *house,
+            CardRequirement::FamilyExactAdultsOnly(n) => {
+                player.family == *n && player.newborns == 0
+            }
         }
     })
 }
@@ -2551,9 +2671,16 @@ pub fn play(
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, extra_food) {
-        player.supply.pay(good, amount)?;
-    }
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::cost_exchange::CostScope::MinorImprovement,
+        CardKind::Occupation => crate::cost_exchange::CostScope::OccupationCost,
+    };
+    let options = card.resolved_cost_options(player, round);
+    let chosen = options
+        .iter()
+        .find(|opt| crate::cost_exchange::can_pay_resolved_option(player, opt, scope, extra_food))
+        .ok_or("cannot pay card costs")?;
+    crate::cost_exchange::pay_resolved_option(player, chosen, scope, extra_food, None)?;
     // Apply on-play (Before phase) effects
     apply_on_play_effects(set, player, id)?;
     // Move card from hand to played via the single canonical implementation
@@ -2578,6 +2705,24 @@ pub(crate) fn play_validate_pay(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
+    play_validate_pay_with_option(set, hand, player, id, kind, round, extra_food, None, None)
+        .map(|_| ())
+}
+
+/// Validate and pay a card's play cost via the unified [`crate::cost_exchange::CostExpr`] engine.
+/// Returns the resolved `option_index` that was paid (for cards like C040 that branch on it).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn play_validate_pay_with_option(
+    set: &CardSet,
+    hand: &mut [String],
+    player: &mut Player,
+    id: &str,
+    kind: CardKind,
+    round: u8,
+    extra_food: u32,
+    cost_option: Option<usize>,
+    market: Option<&mut Vec<Improvement>>,
+) -> Result<usize, String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
@@ -2585,8 +2730,64 @@ pub(crate) fn play_validate_pay(
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, extra_food) {
-        player.supply.pay(good, amount)?;
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::cost_exchange::CostScope::MinorImprovement,
+        CardKind::Occupation => crate::cost_exchange::CostScope::OccupationCost,
+    };
+    let options = card.resolved_cost_options(player, round);
+    let chosen = if let Some(idx) = cost_option {
+        let opt = options.get(idx).ok_or("cost option index out of range")?;
+        if !crate::cost_exchange::can_pay_resolved_option(player, opt, scope, extra_food) {
+            return Err("cannot pay selected cost option".into());
+        }
+        opt.clone()
+    } else {
+        let payable: Vec<_> = options
+            .iter()
+            .filter(|opt| {
+                crate::cost_exchange::can_pay_resolved_option(player, opt, scope, extra_food)
+            })
+            .collect();
+        if payable.is_empty() {
+            return Err("cannot pay card costs".into());
+        }
+        if card.has_cost_choice() && payable.len() > 1 {
+            return Err(
+                "card has multiple payable OR cost options: use PlayMinorChoice with the chosen option"
+                    .into(),
+            );
+        }
+        payable[0].clone()
+    };
+    crate::cost_exchange::pay_resolved_option(player, &chosen, scope, extra_food, market)?;
+    Ok(chosen.option_index)
+}
+
+/// Apply `CardEffect::OnPlayByCostOption` rewards for `option_index` (e.g. C040 Canvas Sack).
+pub(crate) fn apply_cost_option_effects(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    option_index: usize,
+) -> Result<(), String> {
+    let card = set.definition(id).ok_or("unknown card")?;
+    for effect in &card.effects {
+        if let CardEffect::OnPlayByCostOption { options } = effect {
+            let gains = options
+                .get(option_index)
+                .ok_or("cost option reward index out of range")?;
+            for gain in gains {
+                match *gain {
+                    crate::cost_exchange::GainItem::Good { good, amount } => {
+                        safe_gain(player, good, amount)?;
+                    }
+                    crate::cost_exchange::GainItem::Points(pts) => {
+                        player.bonus_points += pts;
+                    }
+                    crate::cost_exchange::GainItem::Animal { .. } => {}
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -2599,6 +2800,31 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
         match effect {
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
+            }
+            CardEffect::OnPlayGainPerRoomWithExcessBonus {
+                good,
+                per_room,
+                excess_bonus,
+            } => {
+                let rooms = player.rooms() as u32;
+                let mut total = rooms
+                    .checked_mul(*per_room)
+                    .ok_or("on-play room bonus overflow")?;
+                if rooms > u32::from(player.family) {
+                    total = total
+                        .checked_add(*excess_bonus)
+                        .ok_or("on-play room excess bonus overflow")?;
+                }
+                safe_gain(player, *good, total)?;
+            }
+            CardEffect::OnPlayRenovateFree { to } => {
+                player.house = *to;
+            }
+            CardEffect::CostModifier(modifier) => {
+                player.cost_modifiers.push(modifier.clone());
+            }
+            CardEffect::CookingBakingModifier(modifier) => {
+                player.cooking_baking_modifiers.push(modifier.clone());
             }
             CardEffect::OnPlayGainPerStored {
                 stored,
@@ -2871,6 +3097,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // (`engine::passive_shared_space_allowed`), so the play-time
                 // projection has nothing to accumulate.
                 PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                PassiveRule::NewbornFoodCost(n) => {
+                    player.newborn_food_override = Some(*n);
+                }
+                PassiveRule::IgnoreWishForChildrenOccupation => {
+                    player.ignore_wish_for_children_occupation = true;
+                }
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
@@ -4312,7 +4544,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 14] = [
+        let count_independent: [Vec<CardDefinition>; 15] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -4324,6 +4556,7 @@ mod p1_2_repro_tests {
             verified_band_c_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
+            verified_v04_v08_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
             // independent_cards collection (not in the verified 2p preset).

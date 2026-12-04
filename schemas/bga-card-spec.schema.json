@@ -218,6 +218,14 @@
             "string",
             "null"
           ]
+        },
+        "cost_expr": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Structured V08 cost expression (one_of, all_of, by_round, dynamic quantity, non-resource payment).",
+          "additionalProperties": true
         }
       }
     },

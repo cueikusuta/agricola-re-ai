@@ -257,7 +257,7 @@ def run() -> int:
             if not cases.issubset(test_cases.get(card_id, set())):
                 raise ValueError("test case references are not present")
             if status == "bga_checked":
-                if any(play[key] is None for key in ("cost", "prerequisites", "printed_points")):
+                if (play["cost"] is None and play.get("cost_expr") is None) or any(play[key] is None for key in ("prerequisites", "printed_points")):
                     raise ValueError("BGA checked card has unresolved play fields")
                 if item["effects"] is None or item["post_play"]["destination"] == "unknown":
                     raise ValueError("BGA checked card has unresolved effect/destination")

@@ -89,13 +89,8 @@
     "notes": "職業: stays in play area with ongoing substitution effect"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1].steps[0].params.scope: 'fence_stable_room_renovation' not in vocabulary - needs formal definition",
-      "effects[1].steps[0].params.max_substitutions: '2つまで' (up to 2 materials) per build action needs vocabulary",
-      "effects[1].steps[0].params.material_to: 'grain' as substitute for building resources needs confirmation",
-      "effects: two separate effects (on_play gain grain + passive substitute) - order field used"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D088-on-play-gain-grain",
       "D088-substitute-fence-1-grain",
@@ -105,7 +100,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stage 4: P3 on_play + constant (construction cost substitute). Stays in play area."
+    "implementation_status": "tested",
+    "notes": "Resolved via unified cost/exchange engine (V08/V04); implemented in src/cards/v04_v08_cards.rs and verified by tests/v04_v08_cost_exchange_cards.rs."
   }
 }
