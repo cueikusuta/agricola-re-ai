@@ -204,8 +204,8 @@ fn a020_plows_fewer_fields_when_the_farm_cannot_take_two() {
     advance_to(&mut game, 3);
     game.public.players[0].supply.grain = 1;
     // Fourteen fields leave exactly one legal cell (cell 14, adjacent to 13).
-    for i in 0..14 {
-        game.public.players[0].farm[i].tile = Tile::Field {
+    for cell in game.public.players[0].farm.iter_mut().take(14) {
+        cell.tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
