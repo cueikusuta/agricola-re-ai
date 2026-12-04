@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -51,21 +45,50 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "round_has_no_harvest",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "bake_bread"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the end of each round without harvest (R1,2,3,5,6,8,10,12) the owner may take one Bake Bread action. The granted action keeps the standard conversion rate (1 grain -> 2 food); this card does not modify the rate."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 非収穫ラウンド終了時トリガー（end_of_non_harvest_round）でのパン焼きアクション付与およびいつでも1小麦→2食料のパン焼きレート定義が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D064-cost-prereq"
+      "D064-cost-prereq",
+      "D064-granted-no-harvest",
+      "D064-bake-rate",
+      "D064-not-triggered-harvest",
+      "D064-declined",
+      "D064-no-grain"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 収穫のないラウンド（R1〜3,5,6,8,10,12）の終了時に「パンを焼く」アクションを行える。またパン焼き能力（小麦1→食料2）を持つ。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action. The granted action uses the standard rate 1 grain -> 2 food; the card itself does not change the rate."
   }
 }
