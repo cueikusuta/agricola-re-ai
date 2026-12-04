@@ -1004,6 +1004,10 @@ pub enum CardEffect {
         /// Goods are taken from the owner's stock when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         from_supply: bool,
+        /// When true, `payloads` cycles (`payloads[index % payloads.len()]`) across
+        /// all resolved target rounds (alternating deliveries such as E120/D040/D041).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat_payloads: bool,
     },
     /// Round-start half of [`CardEffect::OnPlayPlaceOnRoundSpaces`]: at each
     /// round start, collect everything THIS card placed on the current
@@ -1023,6 +1027,18 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// After renovating, schedule deliveries on future round spaces using the
+    /// same [`RoundSpaceTargets`] and [`RoundSpacePayload`] mechanism as
+    /// [`CardEffect::OnPlayPlaceOnRoundSpaces`] (e.g. D111 内装業者). Paired
+    /// with [`CardEffect::StartRoundCollectOwnRoundSpace`] for collection.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    AfterRenovationPlaceOnRoundSpaces {
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat_payloads: bool,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1049,6 +1065,20 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
+    /// The next `count` consecutive future rounds (`current + 1..=current + count`),
+    /// dropping any round past 14 (C118 木材集め / D111 内装業者 / E120 くず回収者).
+    NextRounds(u8),
+    /// Every remaining future round (`current + 1..=14`) (D040 汚水溜め / D041 馬力船).
+    AllRemaining,
+    /// Up to `count` remaining future rounds taken in order from a fixed candidate
+    /// set (D067 刈り取りフック: next 3 among [4, 7, 9, 11, 13, 14]).
+    NextFromSet { rounds: Vec<u8>, count: u8 },
+    /// Next N consecutive future rounds where N is the owner's stock of `good`
+    /// at placement time, capped at round 14 (D044 森の井戸).
+    PerGoodInStock(Good),
+    /// Next N consecutive future rounds where N is the owner's count of `animal`
+    /// at placement time, capped at round 14 (D045 羊の井戸).
+    PerAnimalOwned(Animal),
 }
 
 impl RoundSpaceTargets {
@@ -1088,6 +1118,31 @@ impl RoundSpaceTargets {
                 .take(usize::from(*count))
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::NextRounds(count) => (1..=*count)
+                .map(|offset| future(u32::from(current) + u32::from(offset)))
+                .collect(),
+            Self::AllRemaining => ((u32::from(current) + 1)..=14)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::NextFromSet { rounds, count } => rounds
+                .iter()
+                .copied()
+                .filter(|round| *round > current && *round <= 14)
+                .take(usize::from(*count))
+                .map(Some)
+                .collect(),
+            Self::PerGoodInStock(good) => {
+                let n = player.supply.get(*good).min(14);
+                (1..=n)
+                    .map(|offset| future(u32::from(current) + offset))
+                    .collect()
+            }
+            Self::PerAnimalOwned(animal) => {
+                let n = player.animal_count(*animal).min(14);
+                (1..=n)
+                    .map(|offset| future(u32::from(current) + offset))
+                    .collect()
+            }
             // These must first be resolved by the play detail supplied by the
             // owner. The dispatcher rejects unresolved choices.
             Self::ChooseOffsets { .. }
@@ -1338,6 +1393,9 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                "after_renovation_place_on_round_spaces"
+            }
         }
     }
 }
@@ -1925,17 +1983,21 @@ impl CardSet {
                         // amount bounds the sanity check; a field-tile
                         // placement pays no good and reports the neutral
                         // unit. The collection variant grants nothing new.
-                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
-                            .iter()
-                            .map(|payload| match payload {
-                                RoundSpacePayload::Good { amount, .. } => *amount,
-                                RoundSpacePayload::FieldTile
-                                | RoundSpacePayload::Stable
-                                | RoundSpacePayload::Room
-                                | RoundSpacePayload::Marker => 1,
-                            })
-                            .max()
-                            .unwrap_or(1),
+                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpaces { payloads, .. } => {
+                            payloads
+                                .iter()
+                                .map(|payload| match payload {
+                                    RoundSpacePayload::Good { amount, .. }
+                                    | RoundSpacePayload::Animal { amount, .. } => *amount,
+                                    RoundSpacePayload::FieldTile
+                                    | RoundSpacePayload::Stable
+                                    | RoundSpacePayload::Room
+                                    | RoundSpacePayload::Marker => 1,
+                                })
+                                .max()
+                                .unwrap_or(1)
+                        }
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)

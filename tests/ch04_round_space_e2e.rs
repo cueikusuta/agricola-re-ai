@@ -91,6 +91,7 @@ fn fixture_round_space_decision_survives_save_resume_and_replay() {
             payloads: vec![RoundSpacePayload::FieldTile],
             action: Some(RoundSpaceAction::Plow { food_cost: 0 }),
             from_supply: false,
+            repeat_payloads: false,
         }];
     });
     apply0(&mut game, Space::MeetingPlace, play_minor("A019"));
@@ -168,6 +169,7 @@ fn fixture_a089_owner_selects_stables_and_replay_recreates_selection() {
             payloads: vec![RoundSpacePayload::Stable],
             action: Some(RoundSpaceAction::BuildStable),
             from_supply: true,
+            repeat_payloads: false,
         }];
     });
     let before = game.state_hash();
@@ -261,6 +263,7 @@ fn fixture_round_space_granted_card(occupation: bool) {
                 }],
             }),
             from_supply: false,
+            repeat_payloads: false,
         }];
     });
     let kind = if occupation {
@@ -369,6 +372,7 @@ fn fixture_e028_can_play_an_occupation_with_its_own_round_choice() {
                 payloads: vec![RoundSpacePayload::Stable],
                 action: Some(RoundSpaceAction::BuildStable),
                 from_supply: true,
+                repeat_payloads: false,
             }];
         }
         let source = defs.iter_mut().find(|c| c.id == "A019").unwrap();
@@ -380,6 +384,7 @@ fn fixture_e028_can_play_an_occupation_with_its_own_round_choice() {
                 options: vec![RoundSpaceGrantedAction::FreeOccupation],
             }),
             from_supply: false,
+            repeat_payloads: false,
         }];
     });
     let occupation = hands[0]
@@ -445,6 +450,7 @@ fn fixture_a089_policy_produces_a_legal_round_selection() {
                 payloads: vec![RoundSpacePayload::Stable],
                 action: Some(RoundSpaceAction::BuildStable),
                 from_supply: true,
+                repeat_payloads: false,
             }];
         }
     });
@@ -477,6 +483,7 @@ fn fixture_b093_consecutive_food_reservations_recover_independently() {
                 options: vec![RoundSpaceGrantedAction::Sow, RoundSpaceGrantedAction::Fence],
             }),
             from_supply: true,
+            repeat_payloads: false,
         }];
     });
     let start_food = game.public.players[0].supply.food;
@@ -536,6 +543,7 @@ fn fixture_b096_places_on_next_two_odd_rounds_at_play() {
                 options: vec![RoundSpaceGrantedAction::MinorImprovement],
             }),
             from_supply: false,
+            repeat_payloads: false,
         }];
     });
     game.apply_with_decisions(Action {

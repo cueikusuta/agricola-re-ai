@@ -78,6 +78,22 @@
         }
       },
       "notes": "Round 11: +4=15, +7=18, +10=21 -> capped at round 14 per MQ-08"
+    },
+    {
+      "id": "D091-overflow",
+      "scope": "effect_only",
+      "setup": {
+        "current_round": 8
+      },
+      "action": {
+        "play": "D091"
+      },
+      "expected": {
+        "markers_placed": {
+          "round_12": 1
+        }
+      },
+      "notes": "Played in round 8: +4=12 is placed; +7=15 and +10=18 exceed round 14 and are discarded."
     }
   ]
 }

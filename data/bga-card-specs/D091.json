@@ -48,13 +48,16 @@
           "target": "board",
           "params": {
             "kind": "place_on_round_spaces",
-            "good": "field_tile",
-            "amounts": {
-              "round_plus_4": 1,
-              "round_plus_7": 1,
-              "round_plus_10": 1
-            },
-            "marker_kind": "plow_reservation"
+            "marker_kind": "field_tile",
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                4,
+                7,
+                10
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -71,7 +74,7 @@
         {
           "predicate": "round_space_has_marker",
           "params": {
-            "kind": "plow_reservation"
+            "kind": "field_tile"
           }
         }
       ],
@@ -87,8 +90,16 @@
                 "effect": {
                   "operation": "exchange",
                   "params": {
-                    "give": { "good": "food", "amount": 1 },
-                    "receive": { "operation": "plow_field", "params": { "amount": 1 } }
+                    "give": {
+                      "good": "food",
+                      "amount": 1
+                    },
+                    "receive": {
+                      "operation": "plow_field",
+                      "params": {
+                        "amount": 1
+                      }
+                    }
                   }
                 }
               },
@@ -96,15 +107,8 @@
                 "action": "decline",
                 "effect": null
               }
-            ]
-          }
-        },
-        {
-          "operation": "other",
-          "target": "board",
-          "params": {
-            "kind": "move_all_goods_on_card_to_supply",
-            "source_marker": "plow_reservation"
+            ],
+            "consume_marker": true
           }
         }
       ],
@@ -121,23 +125,18 @@
     "notes": "職業: stays in play area with round reservations"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.amounts: round_plus_4/7/10 for '現在ラウンドに4・7・10を足したスペース' needs dynamic round calculation formula",
-      "effects[0].steps[0].params.good: 'field_tile' as marker type for round spaces needs vocabulary",
-      "effects[1].conditions: round_space_has_marker with custom 'plow_reservation' kind needs vocabulary",
-      "effects[1].steps[1].params: move_all_goods_on_card_to_supply for consuming the reservation marker needs vocabulary",
-      "effects: two effects (on_play place markers + round_start plow) - Stage 4 P7 round reservation + start"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D091-on-play-place-markers",
       "D091-round-start-plow-pay-food",
       "D091-round-start-decline",
-      "D091-round-14-overflow"
+      "D091-round-14-overflow",
+      "D091-overflow"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: On play, place field tiles on round spaces (current round +4, +7, +10). At each such round start, may pay 1 food to plow 1 field using that tile. Stage 4: P7 round reservation + start plowing. Stays in play area. MQ-08: round 14 overflow handling."
+    "implementation_status": "implemented",
+    "notes": "On play, place field tiles on round spaces current+4/+7/+10 (rounds past 14 discarded). At each marked round start, may pay 1 food to plow 1 field using that tile or decline."
   }
 }

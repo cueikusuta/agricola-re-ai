@@ -48,6 +48,11 @@
           "target": "owner",
           "params": {
             "kind": "place_on_round_spaces",
+            "schedule": {
+              "mode": "next_n",
+              "n": 5,
+              "overflow": "discard"
+            },
             "amounts": [
               {
                 "good": "food",

@@ -352,6 +352,9 @@ pub enum RoundSpacePayload {
     Room,
     /// A marker with no material value.
     Marker,
+    /// Animals the owner receives when that round starts (C166 牛使い /
+    /// D040 汚水溜め / D041 馬力船 / D147 罠づくり).
+    Animal { animal: Animal, amount: u32 },
 }
 
 /// The action offered after a reserved piece reaches its round. Definitions
@@ -454,10 +457,11 @@ impl Player {
         if round == 0 || round > 14 {
             return;
         }
-        if let RoundSpacePayload::Good { amount, .. } = payload {
-            if amount == 0 {
-                return;
-            }
+        if matches!(
+            payload,
+            RoundSpacePayload::Good { amount: 0, .. } | RoundSpacePayload::Animal { amount: 0, .. }
+        ) {
+            return;
         }
         if payload == RoundSpacePayload::Stable && self.stables_committed() >= 4 {
             return;
@@ -492,6 +496,9 @@ impl Player {
                     return Err("zero-sized reservation".into());
                 }
                 self.supply.pay(good, amount)?;
+            }
+            RoundSpacePayload::Animal { amount: 0, .. } => {
+                return Err("zero-sized reservation".into());
             }
             RoundSpacePayload::Stable if self.stables_committed() >= 4 => {
                 return Err("no stable in supply".into());
@@ -534,7 +541,11 @@ impl Player {
         if round <= current_round
             || round > 14
             || card_id.is_empty()
-            || matches!(payload, RoundSpacePayload::Good { amount: 0, .. })
+            || matches!(
+                payload,
+                RoundSpacePayload::Good { amount: 0, .. }
+                    | RoundSpacePayload::Animal { amount: 0, .. }
+            )
             || matches!(payload, RoundSpacePayload::Stable)
         {
             return Err("invalid bank-supplied round-space grant".into());
@@ -558,7 +569,9 @@ impl Player {
                 | (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
                 | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
                 | (
-                    RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
+                    RoundSpacePayload::Good { .. }
+                        | RoundSpacePayload::Animal { .. }
+                        | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
                 )
         );
@@ -3661,7 +3674,11 @@ pub fn validate_player_state(
         }
         for entry in entries {
             if entry.card_id.is_empty()
-                || matches!(entry.payload, RoundSpacePayload::Good { amount: 0, .. })
+                || matches!(
+                    entry.payload,
+                    RoundSpacePayload::Good { amount: 0, .. }
+                        | RoundSpacePayload::Animal { amount: 0, .. }
+                )
             {
                 return Err("invalid round-space delivery".into());
             }

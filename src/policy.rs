@@ -1110,11 +1110,17 @@ fn card_priority(
                                 // `OnPlayPlowField` is worth, and the
                                 // collection half of the pair grants nothing
                                 // new (it is what pays the schedule).
-                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                                | CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                                    payloads, ..
+                                } => payloads
                                     .iter()
                                     .map(|payload| match payload {
                                         crate::model::RoundSpacePayload::Good { good, amount } => {
                                             card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                        }
+                                        crate::model::RoundSpacePayload::Animal { amount, .. } => {
+                                            card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                         }
                                         crate::model::RoundSpacePayload::FieldTile => {
                                             card_good_value(Good::Food) * horizon / 2
@@ -1742,6 +1748,7 @@ mod card_choice_tests {
             payloads: vec![RoundSpacePayload::Stable],
             action: Some(RoundSpaceAction::BuildStable),
             from_supply: true,
+            repeat_payloads: false,
         });
         obs.card_definitions[0] = card.clone();
         assert!(

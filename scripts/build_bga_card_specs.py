@@ -1458,15 +1458,23 @@ CARDS = {
     },
     "C078": {
         "post": "played_area",
-        "effects": None,
-        "notes": "On play: place 1 reed on the round spaces 5, 7, 9, 11 and 13 rounds ahead of the current round; at the start of those rounds you take the reed.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps.rounds: place_on_round_spaces accepts a fixed count, remaining/remaining_even/remaining_odd or a threshold table; offsets from the current round (current+5/7/9/11/13) are not expressible",
+        "implementation_status": "implemented",
+        "effects": [
+            effect("on_play",
+                   [special("place_on_round_spaces", good="reed", amount=1,
+                            schedule={"mode": "offsets", "offsets": [5, 7, 9, 11, 13], "overflow": "discard"})]),
+            effect("round_start", [gain("reed", 1)],
+                   cond=[cond("round_space_has_placed_good", good="reed")],
+                   freq="every_round", dur="permanent", order=1),
         ],
+        "notes": "On play: place 1 reed on the round spaces 5, 7, 9, 11 and 13 rounds ahead of the current round (rounds past 14 discarded); at the start of those rounds you take the reed.",
         "tests": [
-            case("C078-normal", {}, {"play": "C078"},
-                 {"review_status": "needs_resolution"}),
+            case("C078-normal", {"current_round": 1, "food": 1}, {"play": "C078"},
+                 {"food_delta": -1, "reed_on_round_spaces": {"6": 1, "8": 1, "10": 1, "12": 1, "14": 1}}),
+            case("C078-round-start", {"current_round": 6, "placed_reed": True},
+                 {"start_round": 6}, {"reed_delta": 1}),
+            case("C078-overflow", {"current_round": 6, "food": 1}, {"play": "C078"},
+                 {"food_delta": -1, "reed_on_round_spaces": {"11": 1, "13": 1}}),
         ],
     },
     "C079": {

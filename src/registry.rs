@@ -446,7 +446,8 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
-                | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
+                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
@@ -788,19 +789,22 @@ impl CardRegistryBuilder {
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
-                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
-                            payloads
-                                .iter()
-                                .map(|payload| match payload {
-                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
-                                    crate::model::RoundSpacePayload::FieldTile
-                                    | crate::model::RoundSpacePayload::Stable
-                                    | crate::model::RoundSpacePayload::Room
-                                    | crate::model::RoundSpacePayload::Marker => 1,
-                                })
-                                .max()
-                                .unwrap_or(1)
-                        }
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                            payloads,
+                            ..
+                        } => payloads
+                            .iter()
+                            .map(|payload| match payload {
+                                crate::model::RoundSpacePayload::Good { amount, .. }
+                                | crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
+                                crate::model::RoundSpacePayload::FieldTile
+                                | crate::model::RoundSpacePayload::Stable
+                                | crate::model::RoundSpacePayload::Room
+                                | crate::model::RoundSpacePayload::Marker => 1,
+                            })
+                            .max()
+                            .unwrap_or(1),
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

@@ -571,6 +571,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![5]),
                     action: None,
                     from_supply: false,
+                    repeat_payloads: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
@@ -594,6 +595,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
                     action: None,
                     from_supply: false,
+                    repeat_payloads: false,
                     payloads: vec![crate::model::RoundSpacePayload::Good {
                         good: Good::Food,
                         amount: 1,
@@ -619,6 +621,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     targets: crate::cards::RoundSpaceTargets::PerFenceBuilt,
                     action: None,
                     from_supply: false,
+                    repeat_payloads: false,
                     payloads: vec![crate::model::RoundSpacePayload::Good {
                         good: Good::Food,
                         amount: 1,
