@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -71,7 +77,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.action: classification MQ-06 — JA wiki says the wood is discarded from supply, EN wiki says the wood is placed on the card irretrievably, JA does not mention card capacity. Open: discard vs place-on-card, and whether capacity is 2x the discarded wood or a fixed number."
+      "effects: 語彙・基盤不足 — カード上への木材不可逆配置（card_wood_storage）および配置木材数×2頭の混在可能家畜収容枠（dynamic_mixed_animal_capacity = 2 * wood_on_card）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E086-normal",
@@ -80,6 +86,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Anytime, discard 1 wood from supply; card can hold 2x that many animals of any type. Japanese/English discrepancy on wood destination and capacity calculation (MQ-06). Stays in played area."
+    "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。残課題は動的混在収容基盤不足のみ。"
   }
 }
