@@ -1,4 +1,7 @@
 //! Public model types and private game state. No card text is bundled.
+use crate::card_state::{
+    CardActionSpace, CardSpaceId, CardStorage, StoredItem, VirtualField, VirtualFieldCrop,
+};
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
@@ -334,6 +337,16 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Per-card item storage (V07): resources, animals, tiles, rooms, people,
+    /// fences, or stables held directly on a played card. Skipped when empty so
+    /// legacy saves and LOG_VERSION=5 `state_hash` remain byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_storage: BTreeMap<String, CardStorage>,
+    /// Virtual fields provided by played cards (V14, e.g. C070/D075/E070/E072/E080).
+    /// Addressed in `engine::sow` / `DetailHints::sow_fields` as `cell = FARM_CELLS + idx`.
+    /// Skipped when empty so legacy saves and LOG_VERSION=5 `state_hash` stay identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub virtual_fields: Vec<VirtualField>,
 }
 
 /// What a card places on a future round space.
@@ -438,6 +451,8 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            card_storage: BTreeMap::new(),
+            virtual_fields: Vec::new(),
         }
     }
 
@@ -594,17 +609,104 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
-    pub fn fields(&self) -> usize {
+    /// Count only physical fields on the 15-cell farmyard grid (used for plowing adjacency).
+    pub fn farm_fields(&self) -> usize {
         self.farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count()
     }
+    /// Count all fields including virtual card fields that count as fields (V14).
+    pub fn fields(&self) -> usize {
+        self.farm_fields()
+            + self
+                .virtual_fields
+                .iter()
+                .filter(|vf| vf.counts_as_field)
+                .count()
+    }
+    pub fn card_storage_count(&self, card_id: &str, item: StoredItem) -> u32 {
+        self.card_storage
+            .get(card_id)
+            .map(|s| s.count(item))
+            .unwrap_or(0)
+    }
+    pub fn add_to_card_storage(
+        &mut self,
+        card_id: &str,
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+        capacity: Option<u32>,
+    ) -> Result<(), String> {
+        let entry = self
+            .card_storage
+            .entry(card_id.to_string())
+            .or_insert_with(|| CardStorage::new(irretrievable, capacity));
+        if irretrievable {
+            entry.irretrievable = true;
+        }
+        if capacity.is_some() && entry.capacity.is_none() {
+            entry.capacity = capacity;
+        }
+        entry.add(item, amount)
+    }
+    pub fn take_from_card_storage(
+        &mut self,
+        card_id: &str,
+        item: StoredItem,
+        amount: u32,
+    ) -> Result<u32, String> {
+        let Some(storage) = self.card_storage.get_mut(card_id) else {
+            return Ok(0);
+        };
+        let taken = storage.take_up_to(item, amount)?;
+        if storage.is_empty() && !storage.irretrievable && storage.capacity.is_none() {
+            self.card_storage.remove(card_id);
+        }
+        Ok(taken)
+    }
+    pub fn refill_card_storage(
+        &mut self,
+        card_id: &str,
+        item: StoredItem,
+        target: u32,
+    ) -> Result<u32, String> {
+        let entry = self
+            .card_storage
+            .entry(card_id.to_string())
+            .or_insert_with(|| CardStorage::new(false, Some(target)));
+        entry.refill_to(item, target)
+    }
+    pub fn clear_card_storage_item(&mut self, card_id: &str, item: StoredItem) -> u32 {
+        let Some(storage) = self.card_storage.get_mut(card_id) else {
+            return 0;
+        };
+        let cleared = storage.clear_item(item);
+        if storage.is_empty() && !storage.irretrievable && storage.capacity.is_none() {
+            self.card_storage.remove(card_id);
+        }
+        cleared
+    }
+    /// Register `sow_slots` virtual field slots for `card_id`, where the first
+    /// `counts_as_fields` slots count toward `Player::fields()`.
+    pub fn register_virtual_fields(
+        &mut self,
+        card_id: &str,
+        allowed: VirtualFieldCrop,
+        sow_slots: u8,
+        counts_as_fields: u8,
+    ) {
+        for i in 0..sow_slots {
+            self.virtual_fields
+                .push(VirtualField::new(card_id, allowed, i < counts_as_fields));
+        }
+    }
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
-        // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
-        let has_fields = self.fields() > 0;
+        // Find first empty tile that can be a field (adjacent to existing farm field or any if none)
+        let has_fields = self.farm_fields() > 0;
         for i in 0..FARM_CELLS {
             if matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
@@ -680,6 +782,16 @@ impl Player {
                         crop: Some(x),
                         remaining,
                     } if x == kind => remaining as u32,
+                    _ => 0,
+                })
+                .sum::<u32>()
+            + self
+                .virtual_fields
+                .iter()
+                .map(|vf| match (vf.planted_good, kind) {
+                    (Some(Good::Grain), Crop::Grain) | (Some(Good::Vegetable), Crop::Vegetable) => {
+                        vf.remaining as u32
+                    }
                     _ => 0,
                 })
                 .sum::<u32>()
@@ -831,8 +943,7 @@ impl RoundCard {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Space {
     Forest,
     ClayPit,
@@ -866,6 +977,120 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    /// Action space provided by a played card (V13). Kept `Copy` via `CardSpaceId`.
+    Card(CardSpaceId),
+}
+
+impl Space {
+    fn as_static_str(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Forest => "forest",
+            Self::ClayPit => "clay_pit",
+            Self::ReedBank => "reed_bank",
+            Self::Fishing => "fishing",
+            Self::DayLaborer => "day_laborer",
+            Self::GrainSeeds => "grain_seeds",
+            Self::Farmland => "farmland",
+            Self::FarmExpansion => "farm_expansion",
+            Self::MeetingPlace => "meeting_place",
+            Self::Lessons => "lessons",
+            Self::ExtraLessons => "extra_lessons",
+            Self::MajorImprovement => "major_improvement",
+            Self::Fencing => "fencing",
+            Self::GrainUtilization => "grain_utilization",
+            Self::SheepMarket => "sheep_market",
+            Self::FamilyGrowthWithRoom => "family_growth_with_room",
+            Self::HouseRedevelopment => "house_redevelopment",
+            Self::WesternQuarry => "western_quarry",
+            Self::VegetableSeeds => "vegetable_seeds",
+            Self::PigMarket => "pig_market",
+            Self::CattleMarket => "cattle_market",
+            Self::EasternQuarry => "eastern_quarry",
+            Self::FamilyGrowthNoRoom => "family_growth_no_room",
+            Self::Cultivation => "cultivation",
+            Self::FarmRedevelopment => "farm_redevelopment",
+            Self::Copse => "copse",
+            Self::ResourceMarket => "resource_market",
+            Self::AnimalMarket => "animal_market",
+            Self::ModestFamilyGrowth => "modest_family_growth",
+            Self::Grove => "grove",
+            Self::Hollow => "hollow",
+            Self::TravelingPlayers => "traveling_players",
+            Self::Card(_) => return None,
+        })
+    }
+
+    fn from_str_token(s: &str) -> Result<Self, String> {
+        Ok(match s {
+            "forest" => Self::Forest,
+            "clay_pit" => Self::ClayPit,
+            "reed_bank" => Self::ReedBank,
+            "fishing" => Self::Fishing,
+            "day_laborer" => Self::DayLaborer,
+            "grain_seeds" => Self::GrainSeeds,
+            "farmland" => Self::Farmland,
+            "farm_expansion" => Self::FarmExpansion,
+            "meeting_place" => Self::MeetingPlace,
+            "lessons" => Self::Lessons,
+            "extra_lessons" => Self::ExtraLessons,
+            "major_improvement" => Self::MajorImprovement,
+            "fencing" => Self::Fencing,
+            "grain_utilization" => Self::GrainUtilization,
+            "sheep_market" => Self::SheepMarket,
+            "family_growth_with_room" => Self::FamilyGrowthWithRoom,
+            "house_redevelopment" => Self::HouseRedevelopment,
+            "western_quarry" => Self::WesternQuarry,
+            "vegetable_seeds" => Self::VegetableSeeds,
+            "pig_market" => Self::PigMarket,
+            "cattle_market" => Self::CattleMarket,
+            "eastern_quarry" => Self::EasternQuarry,
+            "family_growth_no_room" => Self::FamilyGrowthNoRoom,
+            "cultivation" => Self::Cultivation,
+            "farm_redevelopment" => Self::FarmRedevelopment,
+            "copse" => Self::Copse,
+            "resource_market" => Self::ResourceMarket,
+            "animal_market" => Self::AnimalMarket,
+            "modest_family_growth" => Self::ModestFamilyGrowth,
+            "grove" => Self::Grove,
+            "hollow" => Self::Hollow,
+            "traveling_players" => Self::TravelingPlayers,
+            _ => {
+                if let Some(rest) = s.strip_prefix("card_space_") {
+                    let id = rest
+                        .parse::<u16>()
+                        .map_err(|_| format!("invalid card space id: {s}"))?;
+                    Self::Card(CardSpaceId(id))
+                } else {
+                    return Err(format!("unknown space: {s}"));
+                }
+            }
+        })
+    }
+}
+
+impl Serialize for Space {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        if let Some(name) = self.as_static_str() {
+            serializer.serialize_str(name)
+        } else if let Self::Card(id) = self {
+            serializer.serialize_str(&format!("card_space_{}", id.0))
+        } else {
+            unreachable!()
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Space {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        Self::from_str_token(&s).map_err(serde::de::Error::custom)
+    }
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -1043,6 +1268,48 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Action spaces registered by played cards (V13, e.g. D116 Tree Inspector,
+    /// E161 Elder Baker). Skipped when empty so legacy saves and LOG_VERSION=5
+    /// `state_hash` remain byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_action_spaces: BTreeMap<CardSpaceId, CardActionSpace>,
+}
+
+impl PublicState {
+    /// Allocate the next monotonic `CardSpaceId`.
+    pub fn next_card_space_id(&self) -> CardSpaceId {
+        self.card_action_spaces
+            .keys()
+            .next_back()
+            .map(|id| CardSpaceId(id.0 + 1))
+            .unwrap_or(CardSpaceId(0))
+    }
+
+    /// Register a new card action space and return its assigned `CardSpaceId`.
+    pub fn register_card_action_space(
+        &mut self,
+        card_id: impl Into<String>,
+        owner: usize,
+        owner_only: bool,
+        effect: crate::card_state::CardSpaceEffect,
+        accumulation: Option<(Good, u32)>,
+        reset_on_reveal: Option<crate::card_state::CardSpaceResetTrigger>,
+    ) -> CardSpaceId {
+        let id = self.next_card_space_id();
+        self.card_action_spaces.insert(
+            id,
+            CardActionSpace {
+                id,
+                card_id: card_id.into(),
+                owner,
+                owner_only,
+                effect,
+                accumulation,
+                reset_on_reveal,
+            },
+        );
+        id
+    }
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1190,6 +1457,7 @@ impl PublicState {
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
+        available.extend(self.card_action_spaces.keys().copied().map(Space::Card));
         available
     }
 }
@@ -1441,6 +1709,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            card_action_spaces: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1608,7 +1877,43 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        format!("{:x}", Sha256::digest(&data))
+        let base_hash = format!("{:x}", Sha256::digest(&data));
+        if !self.has_card_state_or_virtual_zones() {
+            return base_hash;
+        }
+        let extended = serde_json::to_vec(&(
+            &base_hash,
+            &self.card_storage_material(),
+            &self.virtual_fields_material(),
+            &self.public.card_action_spaces,
+        ))
+        .expect("extended integrity serialization");
+        format!("{:x}", Sha256::digest(&extended))
+    }
+
+    fn has_card_state_or_virtual_zones(&self) -> bool {
+        !self.public.card_action_spaces.is_empty()
+            || self
+                .public
+                .players
+                .iter()
+                .any(|p| !p.card_storage.is_empty() || !p.virtual_fields.is_empty())
+    }
+
+    fn card_storage_material(&self) -> Vec<&BTreeMap<String, CardStorage>> {
+        self.public
+            .players
+            .iter()
+            .map(|p| &p.card_storage)
+            .collect()
+    }
+
+    fn virtual_fields_material(&self) -> Vec<&Vec<VirtualField>> {
+        self.public
+            .players
+            .iter()
+            .map(|p| &p.virtual_fields)
+            .collect()
     }
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
@@ -1852,6 +2157,16 @@ impl Game {
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         self.public.revealed.push(card);
+        // V13 reveal reset (e.g. D116 Tree Inspector: discard all wood on card
+        // when Western/Eastern Quarry is newly revealed, before replenishment).
+        for def in self.public.card_action_spaces.values() {
+            if def
+                .reset_on_reveal
+                .is_some_and(|trigger| trigger.matches_round_card(card))
+            {
+                self.public.accumulations.remove(&Space::Card(def.id));
+            }
+        }
         self.public.used.clear();
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
@@ -1892,6 +2207,16 @@ impl Game {
             }
             if let Some((_, n)) = space.accumulation_for(players) {
                 *self.public.accumulations.entry(space).or_default() += n
+            }
+        }
+        // V13: replenish accumulating card action spaces (e.g. D116 Wood 1).
+        for def in self.public.card_action_spaces.values() {
+            if let Some((_, n)) = def.accumulation {
+                *self
+                    .public
+                    .accumulations
+                    .entry(Space::Card(def.id))
+                    .or_default() += n;
             }
         }
         for space in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
@@ -2124,6 +2449,45 @@ impl Game {
                                         ));
                     }
                 }
+            }
+        }
+        // Validate V07 card_storage and V14 virtual_fields per player.
+        for (player_idx, player) in p.players.iter().enumerate() {
+            for card_id in player.card_storage.keys() {
+                if !player.played_cards.contains(card_id) {
+                    return Err(format!(
+                        "card_storage: player {player_idx} has storage on unplayed card {card_id}"
+                    ));
+                }
+            }
+            for vf in &player.virtual_fields {
+                if !player.played_cards.contains(&vf.card_id) {
+                    return Err(format!(
+                        "virtual_fields: player {player_idx} has virtual field for unplayed card {}",
+                        vf.card_id
+                    ));
+                }
+            }
+        }
+        // Validate V13 card_action_spaces.
+        for (&id, def) in &p.card_action_spaces {
+            if def.id != id {
+                return Err(format!(
+                    "card_action_spaces: key {:?} mismatches entry id {:?}",
+                    id, def.id
+                ));
+            }
+            if def.owner >= p.players.len() {
+                return Err(format!(
+                    "card_action_spaces: invalid owner {} for card {}",
+                    def.owner, def.card_id
+                ));
+            }
+            if !p.players[def.owner].played_cards.contains(&def.card_id) {
+                return Err(format!(
+                    "card_action_spaces: owner {} has not played card {}",
+                    def.owner, def.card_id
+                ));
             }
         }
         Ok(())
@@ -3564,6 +3928,7 @@ pub fn validate_search_public(
     if additional {
         available.extend(Space::extra_for(players));
     }
+    available.extend(public.card_action_spaces.keys().copied().map(Space::Card));
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
     }

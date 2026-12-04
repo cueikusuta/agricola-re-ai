@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_state::{CardSpaceEffect, CardSpaceResetTrigger, StoredItem, VirtualFieldCrop};
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1078,6 +1079,54 @@ pub enum CardEffect {
         wood: u32,
         vegetable: u32,
     },
+    /// V07: On play, store `amount` of `item` on this card (e.g. B055 Maintenance Premium: 3 food).
+    OnPlayStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+        capacity: Option<u32>,
+    },
+    /// V07: After placing a worker on one of `spaces`, take up to `amount` of `item`
+    /// from this card's storage into the owner's supply (e.g. B055 wood spaces -> 1 food).
+    AfterWorkerTakeStored {
+        spaces: Vec<Space>,
+        item: StoredItem,
+        amount: u32,
+    },
+    /// V07: After each renovation, refill this card's stored `item` up to `refill_to`
+    /// (e.g. B055 Maintenance Premium refills food to 3).
+    AfterRenovationRefillStored {
+        item: StoredItem,
+        refill_to: u32,
+    },
+    /// V14: On play, register `sow_slots` virtual field slots on this card,
+    /// of which `counts_as_fields` count toward `Player::fields()`.
+    OnPlayRegisterVirtualField {
+        allowed: VirtualFieldCrop,
+        sow_slots: u8,
+        counts_as_fields: u8,
+    },
+    /// V13: On play, register this card as a public or owner-only action space.
+    OnPlayRegisterCardActionSpace {
+        owner_only: bool,
+        effect: CardSpaceEffect,
+        accumulation: Option<(Good, u32)>,
+        reset_on_reveal: Option<CardSpaceResetTrigger>,
+    },
+    /// V07: At harvest start, owner may place `amount` of `item` from supply onto this card
+    /// (e.g. E110 Dentist: 1 wood, irretrievable). Executed via `FeedingPlan` in `harvest.rs`.
+    HarvestStartStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+    },
+    /// V07: During harvest feeding phase, gain `gain_per_item` of `gain_good` per stored `item`
+    /// on this card (e.g. E110 Dentist: 1 food per wood on card). Executed in `harvest.rs`.
+    HarvestFeedingGainPerStoredItem {
+        item: StoredItem,
+        gain_good: Good,
+        gain_per_item: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1398,6 +1447,17 @@ impl CardEffect {
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::OnPlayStoreItem { .. } => "on_play_store_item",
+            CardEffect::AfterWorkerTakeStored { .. } => "after_worker_take_stored",
+            CardEffect::AfterRenovationRefillStored { .. } => "after_renovation_refill_stored",
+            CardEffect::OnPlayRegisterVirtualField { .. } => "on_play_register_virtual_field",
+            CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                "on_play_register_card_action_space"
+            }
+            CardEffect::HarvestStartStoreItem { .. } => "harvest_start_store_item",
+            CardEffect::HarvestFeedingGainPerStoredItem { .. } => {
+                "harvest_feeding_gain_per_stored_item"
+            }
         }
     }
 }
@@ -1511,6 +1571,9 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    /// E161 パン職人の長老 (Elder Baker): allows building Stone Oven when taking
+    /// a Minor Improvement action (MeetingPlace).
+    AllowStoneOvenViaMinor,
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.
@@ -2008,6 +2071,17 @@ impl CardSet {
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
+                        }
+                        CardEffect::OnPlayStoreItem { amount, .. } => *amount,
+                        CardEffect::AfterWorkerTakeStored { amount, .. } => *amount,
+                        CardEffect::AfterRenovationRefillStored { refill_to, .. } => *refill_to,
+                        CardEffect::OnPlayRegisterVirtualField { sow_slots, .. } => {
+                            u32::from(*sow_slots)
+                        }
+                        CardEffect::OnPlayRegisterCardActionSpace { .. } => 1,
+                        CardEffect::HarvestStartStoreItem { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainPerStoredItem { gain_per_item, .. } => {
+                            *gain_per_item
                         }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
@@ -2913,7 +2987,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::AllowMajorViaMinor { .. } => {}
+                PassiveRule::AllowMajorViaMinor { .. } | PassiveRule::AllowStoneOvenViaMinor => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

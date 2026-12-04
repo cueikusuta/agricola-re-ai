@@ -140,6 +140,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::Lessons | Space::ExtraLessons => 16,
+        Space::Card(_) => 18,
     }
 }
 impl SpacePolicy for GreedyPolicy {
@@ -181,7 +182,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
     (0..FARM_CELLS).find(|&i| {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
-            && (p.fields() == 0
+            && (p.farm_fields() == 0
                 || neighbors(i)
                     .iter()
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -638,6 +639,7 @@ impl DetailPolicy for SimpleDetails {
                 Detail::Animals(animal_plan(p, species, count))
             }
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
+            Space::Card(_) => Detail::None,
         };
         Some(Action { space, detail })
     }
@@ -1153,6 +1155,27 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
+                                CardEffect::OnPlayStoreItem { amount, .. } => {
+                                    i64::from(*amount) * 2
+                                }
+                                CardEffect::AfterWorkerTakeStored { amount, .. } => {
+                                    i64::from(*amount) * horizon / 2
+                                }
+                                CardEffect::AfterRenovationRefillStored { refill_to, .. } => {
+                                    i64::from(*refill_to) * 2
+                                }
+                                CardEffect::OnPlayRegisterVirtualField { sow_slots, .. } => {
+                                    i64::from(*sow_slots) * 6
+                                }
+                                CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                                    4 * horizon
+                                }
+                                CardEffect::HarvestStartStoreItem { .. } => 0,
+                                CardEffect::HarvestFeedingGainPerStoredItem {
+                                    gain_good,
+                                    gain_per_item,
+                                    ..
+                                } => card_good_value(*gain_good) * i64::from(*gain_per_item) * 2,
                             };
     }
     Some(value)

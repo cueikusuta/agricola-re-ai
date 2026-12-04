@@ -204,6 +204,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
         CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayStoreItem { .. }
+        | CardEffect::OnPlayRegisterVirtualField { .. }
+        | CardEffect::OnPlayRegisterCardActionSpace { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerTakeStored { .. }
+        | CardEffect::AfterRenovationRefillStored { .. }
+        | CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => TriggerPhase::After,
     }
 }
 
@@ -1224,6 +1231,60 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
+                CardEffect::OnPlayStoreItem {
+                    item,
+                    amount,
+                    irretrievable,
+                    capacity,
+                } => {
+                    ctx.player.add_to_card_storage(
+                        card_id,
+                        *item,
+                        *amount,
+                        *irretrievable,
+                        *capacity,
+                    )?;
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterWorkerTakeStored {
+                    spaces,
+                    item,
+                    amount,
+                } => {
+                    if trigger_data.site == EventKind::WorkerPlaced
+                        && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+                    {
+                        let taken = ctx.player.take_from_card_storage(card_id, *item, *amount)?;
+                        if taken > 0 {
+                            if let crate::card_state::StoredItem::Good(good) = *item {
+                                ctx.player.supply.gain(good, taken);
+                            }
+                        }
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterRenovationRefillStored { item, refill_to } => {
+                    if renovation_qualifies(ctx.player, trigger_data) {
+                        let _ = ctx.player.refill_card_storage(card_id, *item, *refill_to)?;
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed,
+                    sow_slots,
+                    counts_as_fields,
+                } => {
+                    ctx.player.register_virtual_fields(
+                        card_id,
+                        *allowed,
+                        *sow_slots,
+                        *counts_as_fields,
+                    );
+                    EffectResult::Resolved
+                }
+                CardEffect::OnPlayRegisterCardActionSpace { .. }
+                | CardEffect::HarvestStartStoreItem { .. }
+                | CardEffect::HarvestFeedingGainPerStoredItem { .. } => EffectResult::Resolved,
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
@@ -1825,6 +1886,16 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::OnPlayStoreItem { .. }
+        | CardEffect::OnPlayRegisterVirtualField { .. }
+        | CardEffect::OnPlayRegisterCardActionSpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterWorkerTakeStored { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterRenovationRefillStored { .. } => renovation_qualifies(player, trigger),
+        CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => false,
         // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
         // in the pre-action snapshot and gone now, with a cooking hearth
         // (Hearth4/Hearth5) present now and absent before — the exact
@@ -2675,6 +2746,64 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::OnPlayStoreItem {
+                item,
+                amount,
+                irretrievable,
+                capacity,
+            } => {
+                ctx.player.add_to_card_storage(
+                    &trigger.card_id,
+                    *item,
+                    *amount,
+                    *irretrievable,
+                    *capacity,
+                )?;
+                EffectResult::Resolved
+            }
+            CardEffect::AfterWorkerTakeStored {
+                spaces,
+                item,
+                amount,
+            } => {
+                if trigger_data.site == EventKind::WorkerPlaced
+                    && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+                {
+                    let taken =
+                        ctx.player
+                            .take_from_card_storage(&trigger.card_id, *item, *amount)?;
+                    if taken > 0 {
+                        if let crate::card_state::StoredItem::Good(good) = *item {
+                            ctx.player.supply.gain(good, taken);
+                        }
+                    }
+                }
+                EffectResult::Resolved
+            }
+            CardEffect::AfterRenovationRefillStored { item, refill_to } => {
+                if renovation_qualifies(ctx.player, trigger_data) {
+                    let _ = ctx
+                        .player
+                        .refill_card_storage(&trigger.card_id, *item, *refill_to)?;
+                }
+                EffectResult::Resolved
+            }
+            CardEffect::OnPlayRegisterVirtualField {
+                allowed,
+                sow_slots,
+                counts_as_fields,
+            } => {
+                ctx.player.register_virtual_fields(
+                    &trigger.card_id,
+                    *allowed,
+                    *sow_slots,
+                    *counts_as_fields,
+                );
+                EffectResult::Resolved
+            }
+            CardEffect::OnPlayRegisterCardActionSpace { .. }
+            | CardEffect::HarvestStartStoreItem { .. }
+            | CardEffect::HarvestFeedingGainPerStoredItem { .. } => EffectResult::Resolved,
             CardEffect::AfterRenovationPlaceOnRoundSpaces {
                 good,
                 amount,
@@ -3486,7 +3615,8 @@ fn handle_passive(
                 }),
             };
         }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+        | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
@@ -8061,7 +8191,8 @@ pub mod legacy {
                             }),
                         };
                     }
-                    crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                    crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                    | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
