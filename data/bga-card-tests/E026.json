@@ -6,27 +6,145 @@
       "id": "E026-round7",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
         "round": 7
       },
       "action": {
-        "end_work_phase": true
+        "end_work_phase": true,
+        "sow": {"fields": 1},
+        "with_worker_placement": false
       },
       "expected": {
-        "sow_granted": true
-      }
+        "sow_granted": true,
+        "no_worker_placement": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "decline_state_change": false
+      },
+      "notes": "ラウンド7の労働フェイズの終わりに、人物を配置せずに「種をまく」アクションを行うことができる（may・キャンセル可）。種まきは通常コストで実行する通常アクション。"
     },
     {
       "id": "E026-round8",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
         "round": 8
       },
       "action": {
         "end_work_phase": true
       },
       "expected": {
-        "sow_granted": false
-      }
+        "sow_granted": false,
+        "grant": null,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "ラウンド8では不発（ゲートは round∈{7,9} のみ）。"
+    },
+    {
+      "id": "E026-round9",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
+        "round": 9
+      },
+      "action": {
+        "end_work_phase": true,
+        "sow": {"fields": 1},
+        "with_worker_placement": false
+      },
+      "expected": {
+        "sow_granted": true,
+        "no_worker_placement": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "ラウンド9でも独立に発火。"
+    },
+    {
+      "id": "E026-sow-before-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
+        "round": 7,
+        "is_harvest_round": true
+      },
+      "action": {
+        "end_work_phase": true,
+        "sow": {"fields": 1}
+      },
+      "expected": {
+        "sow_granted": true,
+        "lands_before_harvest": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "ラウンド7/9は収穫ラウンド: 労働フェイズ終了ディスパッチは self.harvest より前に走り、追加の種まきはその後の収穫フェイズに先着する。"
+    },
+    {
+      "id": "E026-decline-state-unchanged",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
+        "round": 7
+      },
+      "action": {
+        "end_work_phase": true,
+        "decline": true
+      },
+      "expected": {
+        "sow_granted": false,
+        "decline_state_change": false,
+        "headless_default_resolution": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "decline では状態が一切変わらない。headless apply は default_resolution 付き PendingKind で収束する（PR #392 契約）。"
+    },
+    {
+      "id": "E026-multi-player-seat-order",
+      "scope": "integration",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "rounds_7_9",
+        "min_players": 4,
+        "owner_scope": "none",
+        "round": 7,
+        "owners": [0, 2]
+      },
+      "action": {
+        "event": "end_of_work_phase",
+        "resolve_for": "all_owners"
+      },
+      "expected": {
+        "resolution_order": "seat_order",
+        "per_owner_once": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "headless_default_resolution": true
+      },
+      "notes": "ラウンド7に複数所有者が日時計を持つ場合、seat 順で順に解決され、各所有者が独立にキャンセルできる。"
     }
   ]
 }

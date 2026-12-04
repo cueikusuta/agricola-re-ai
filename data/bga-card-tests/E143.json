@@ -6,7 +6,8 @@
       "id": "E143-play",
       "scope": "legal_play",
       "setup": {
-        "card_in_hand": true
+        "card_in_hand": true,
+        "min_players": 4
       },
       "action": {
         "play_occupation": {}
@@ -16,7 +17,99 @@
         "cost_paid": [],
         "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "職業は前提条件なし・コストなしでプレイ可。"
+    },
+    {
+      "id": "E143-round3-all-empty",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "round_at_least_3",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "round": 3,
+        "clay_accumulation_spaces": ["clay_pit", "hollow"],
+        "clay_accumulation_remaining": {"clay_pit": 0, "hollow": 0}
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "goods_delta": {"stone": 1, "food": 1},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "ラウンド3以降で、全ての粘土の累積スペース（ClayPit+Hollow、参照wiki用語の「レンガ」=粘土）が空いていれば石1と食料1。無条件ゲイン系（B117/B160 同型）のため pending を作らない。量は盤面状態から判定するため DispatchContext.accumulations の Some スレッド化が前提（統合契約）。"
+    },
+    {
+      "id": "E143-round2-empty-not-yet",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "round_at_least_3",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "round": 2,
+        "clay_accumulation_spaces": ["clay_pit", "hollow"],
+        "clay_accumulation_remaining": {"clay_pit": 0, "hollow": 0}
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "goods_delta": {},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "ラウンド2では不発（ゲートは round>=3）。"
+    },
+    {
+      "id": "E143-clay-remaining",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "round_at_least_3",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "round": 3,
+        "clay_accumulation_spaces": ["clay_pit", "hollow"],
+        "clay_accumulation_remaining": {"clay_pit": 2, "hollow": 0}
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "goods_delta": {},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "粘土が残っている累積スペースがある -> 不発。"
+    },
+    {
+      "id": "E143-one-empty-one-occupied",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "round_at_least_3",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "round": 4,
+        "clay_accumulation_spaces": ["clay_pit", "hollow"],
+        "clay_accumulation_remaining": {"clay_pit": 0, "hollow": 1}
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "goods_delta": {},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "片方が空でも片方に粘土が残っていれば不発（「全ての」レンガの累積スペースが空いていることが条件）。"
     }
   ]
 }
