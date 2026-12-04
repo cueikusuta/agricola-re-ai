@@ -73,8 +73,14 @@
                 "effect": {
                   "operation": "exchange",
                   "params": {
-                    "give": { "good": "food", "amount": 1 },
-                    "receive": { "good": "grain", "amount": 1 }
+                    "give": {
+                      "good": "food",
+                      "amount": 1
+                    },
+                    "receive": {
+                      "good": "grain",
+                      "amount": 1
+                    }
                   }
                 }
               },
@@ -83,8 +89,14 @@
                 "effect": {
                   "operation": "exchange",
                   "params": {
-                    "give": { "good": "food", "amount": 3 },
-                    "receive": { "good": "vegetable", "amount": 1 }
+                    "give": {
+                      "good": "food",
+                      "amount": 3
+                    },
+                    "receive": {
+                      "good": "vegetable",
+                      "amount": 1
+                    }
                   }
                 }
               },
@@ -119,7 +131,10 @@
       "D073-fishing-buy-grain",
       "D073-fishing-buy-vegetable",
       "D073-fishing-decline",
-      "D073-insufficient-food"
+      "D073-insufficient-food",
+      "D073-not-triggered-other-space",
+      "D073-exclusive-one-purchase",
+      "D073-prereq-occupation"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",

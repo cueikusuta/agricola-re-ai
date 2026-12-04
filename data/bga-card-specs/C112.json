@@ -88,7 +88,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C112-normal",
-      "C112-edge"
+      "C112-edge",
+      "C112-declined",
+      "C112-insufficient-food",
+      "C112-farmland-space",
+      "C112-cultivation-space",
+      "C112-bought-grain-sow-integration"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",

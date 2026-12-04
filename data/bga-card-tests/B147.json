@@ -9,7 +9,7 @@
       "action": {
         "play": "B147",
         "event": "use_cumulative_space",
-        "space": "wood_cumulative",
+        "space": "forest",
         "pay_grain": true
       },
       "expected": {
@@ -25,7 +25,7 @@
       "action": {
         "play": "B147",
         "event": "use_cumulative_space",
-        "space": "wood_cumulative",
+        "space": "forest",
         "pay_grain": false
       },
       "expected": {
@@ -33,6 +33,63 @@
         "boar_gained": 0
       },
       "notes": "Without paying grain, no boar is gained."
+    },
+    {
+      "id": "B147-insufficient-grain",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 0
+      },
+      "action": {
+        "play": "B147",
+        "event": "use_cumulative_space",
+        "space": "forest",
+        "pay_grain": true
+      },
+      "expected": {
+        "grain_spent": 0,
+        "boar_gained": 0
+      },
+      "notes": "Cannot pay 1 grain: complete no-op (the normal wood accumulation still resolves)."
+    },
+    {
+      "id": "B147-non-wood-space",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "play": "B147",
+        "event": "use_cumulative_space",
+        "space": "clay_pit",
+        "pay_grain": true
+      },
+      "expected": {
+        "grain_spent": 0,
+        "boar_gained": 0
+      },
+      "notes": "Only wood accumulation spaces trigger; clay pit never offers the boar."
+    },
+    {
+      "id": "B147-animal-overflow",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "boar_capacity": 0,
+        "pet_occupied": true
+      },
+      "action": {
+        "play": "B147",
+        "event": "use_cumulative_space",
+        "space": "forest",
+        "pay_grain": true
+      },
+      "expected": {
+        "grain_spent": 1,
+        "boar_gained": 1,
+        "overflow_discarded": 1
+      },
+      "notes": "No pasture/stable/pet room: the gained boar is discarded via the animal placement path."
     }
   ]
 }

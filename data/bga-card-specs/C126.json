@@ -121,7 +121,10 @@
     "test_case_ids": [
       "C126-normal",
       "C126-day-laborer",
-      "C126-day-laborer-with-stone"
+      "C126-day-laborer-with-stone",
+      "C126-declined-stone",
+      "C126-insufficient-food",
+      "C126-not-triggered-other-space"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

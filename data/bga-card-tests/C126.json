@@ -54,6 +54,69 @@
         }
       },
       "notes": "Using Day Laborer and paying 1 food grants additional 1 stone"
+    },
+    {
+      "id": "C126-declined-stone",
+      "scope": "effect_only",
+      "setup": {
+        "resources": {
+          "food": 2
+        }
+      },
+      "action": {
+        "play": "C126",
+        "then_use_action": "day_laborer",
+        "choose_pay_food_for_stone": false
+      },
+      "expected": {
+        "resources_gained": {
+          "wood": 1,
+          "clay": 1,
+          "stone": 0
+        },
+        "resources_spent": {}
+      },
+      "notes": "Declining the stone purchase still grants the unconditional 1 wood and 1 clay."
+    },
+    {
+      "id": "C126-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "resources": {
+          "food": 0
+        }
+      },
+      "action": {
+        "play": "C126",
+        "then_use_action": "day_laborer",
+        "choose_pay_food_for_stone": true
+      },
+      "expected": {
+        "resources_gained": {
+          "wood": 1,
+          "clay": 1,
+          "stone": 0
+        },
+        "resources_spent": {}
+      },
+      "notes": "Without food the stone purchase is a no-op; wood and clay are still gained."
+    },
+    {
+      "id": "C126-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "resources": {
+          "food": 2
+        }
+      },
+      "action": {
+        "play": "C126",
+        "then_use_action": "forest"
+      },
+      "expected": {
+        "resources_gained": {}
+      },
+      "notes": "Only the Day Laborer space grants wood and clay."
     }
   ]
 }

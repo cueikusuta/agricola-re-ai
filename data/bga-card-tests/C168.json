@@ -13,6 +13,122 @@
         "review_status": "needs_resolution"
       },
       "notes": "Fail-closed: effect details need resolution before executable test can be written."
+    },
+    {
+      "id": "C168-three-animals-replace-food",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "food_spent": 0,
+        "sheep_gained": 1,
+        "wild_boar_gained": 1,
+        "cattle_gained": 1,
+        "source": "general_stock"
+      },
+      "notes": "PENDING spec resolution (needs_resolution): 3 animals of 3 kinds from the general stock instead of 2 food."
+    },
+    {
+      "id": "C168-pay-remaining-harvests-round4",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "food_cost": 6
+      },
+      "notes": "PENDING spec resolution: pay 1 food per remaining harvest (current round included): round 4 -> 6."
+    },
+    {
+      "id": "C168-pay-remaining-harvests-round13",
+      "scope": "effect_only",
+      "setup": {
+        "round": 13
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "food_cost": 2
+      },
+      "notes": "PENDING spec resolution: round 13 -> 2 remaining harvests."
+    },
+    {
+      "id": "C168-pay-remaining-harvests-round14",
+      "scope": "effect_only",
+      "setup": {
+        "round": 14
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "food_cost": 1
+      },
+      "notes": "PENDING spec resolution: round 14 -> 1 remaining harvest."
+    },
+    {
+      "id": "C168-decline-pays-normal-food",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "decline"
+      },
+      "expected": {
+        "food_delta": 2,
+        "animals_gained": 0
+      },
+      "notes": "PENDING spec resolution: declining takes the normal Day Laborer 2 food."
+    },
+    {
+      "id": "C168-insufficient-food-for-harvest-cost",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "food": 0
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "effect_rejected": true
+      },
+      "notes": "PENDING spec resolution: if the remaining-harvest food cannot be paid, the animal option is unavailable."
+    },
+    {
+      "id": "C168-overflow-placement",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "sheep_capacity": 0,
+        "pet_occupied": true
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "animals_instead_of_food"
+      },
+      "expected": {
+        "sheep_gained": 1,
+        "wild_boar_gained": 1,
+        "cattle_gained": 1,
+        "placement": "pasture_stable_pet_then_overflow_discard"
+      },
+      "notes": "PENDING spec resolution: animals follow pasture -> stable -> pet -> overflow discard."
     }
   ]
 }

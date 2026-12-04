@@ -31,6 +31,124 @@
       "expected": {
         "food_delta": 0
       }
+    },
+    {
+      "id": "A147-pig-market",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "pig_market",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "wild_boar_delta": 1
+      },
+      "notes": "Pig market use yields the same-kind wild boar."
+    },
+    {
+      "id": "A147-cattle-market",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "cattle_market",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "cattle_delta": 1
+      },
+      "notes": "Cattle market use yields the same-kind cattle."
+    },
+    {
+      "id": "A147-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "sheep_market",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "sheep_delta": 0
+      },
+      "notes": "Cannot pay 1 food: complete no-op."
+    },
+    {
+      "id": "A147-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "fishing",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "sheep_delta": 0
+      },
+      "notes": "Non-market spaces never offer the purchase."
+    },
+    {
+      "id": "A147-one-market-per-use",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "sheep_market",
+        "buy": true
+      },
+      "expected": {
+        "sheep_delta": 1,
+        "wild_boar_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "One use triggers one market only (exclusive; markets are not stacked per use)."
+    },
+    {
+      "id": "A147-acquire-without-capacity",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "sheep_capacity": 0
+      },
+      "action": {
+        "use_space": "sheep_market",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "sheep_acquired": 1,
+        "placement": "pet"
+      },
+      "notes": "auto_animal_plan: pasture, then stable, then house pet when capacity is missing."
+    },
+    {
+      "id": "A147-overflow-discards-when-full",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "sheep_capacity": 0,
+        "pet_occupied": true
+      },
+      "action": {
+        "use_space": "sheep_market",
+        "buy": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "sheep_delta": 0,
+        "overflow_discarded": 1
+      },
+      "notes": "No pasture/stable/pet room: the bought animal is discarded immediately."
     }
   ]
 }

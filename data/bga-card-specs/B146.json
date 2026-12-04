@@ -89,7 +89,14 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B146-normal", "B146-not-triggered"],
+    "test_case_ids": [
+      "B146-normal",
+      "B146-not-triggered",
+      "B146-no-hand",
+      "B146-c035-conflict",
+      "B146-forest-adds-wood",
+      "B146-non-accumulation-space"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",

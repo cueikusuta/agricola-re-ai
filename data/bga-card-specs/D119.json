@@ -44,7 +44,10 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["fence_build", "build_room"]
+            "spaces": [
+              "fence_build",
+              "build_room"
+            ]
           }
         }
       ],
@@ -73,8 +76,36 @@
                     "operation": "exchange",
                     "target": "owner",
                     "params": {
-                      "give": {"good": "wood", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}},
-                      "receive": {"good": "reed", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}}
+                      "give": {
+                        "good": "wood",
+                        "amount": {
+                          "op": "min",
+                          "args": [
+                            {
+                              "op": "resource_count",
+                              "args": [
+                                "wood"
+                              ]
+                            },
+                            2
+                          ]
+                        }
+                      },
+                      "receive": {
+                        "good": "reed",
+                        "amount": {
+                          "op": "min",
+                          "args": [
+                            {
+                              "op": "resource_count",
+                              "args": [
+                                "wood"
+                              ]
+                            },
+                            2
+                          ]
+                        }
+                      }
                     }
                   }
                 ]
@@ -104,7 +135,11 @@
       "D119-choose-wood",
       "D119-choose-exchange-2-wood",
       "D119-choose-exchange-1-wood",
-      "D119-no-wood-to-exchange"
+      "D119-no-wood-to-exchange",
+      "D119-declined",
+      "D119-exchange-capped-at-2",
+      "D119-not-triggered-other-space",
+      "D119-reed-usable-for-fence-integration"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",

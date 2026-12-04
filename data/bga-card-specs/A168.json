@@ -102,7 +102,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A168-sheep",
-      "A168-cattle"
+      "A168-cattle",
+      "A168-boar",
+      "A168-declined",
+      "A168-max-one-animal",
+      "A168-insufficient-food",
+      "A168-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

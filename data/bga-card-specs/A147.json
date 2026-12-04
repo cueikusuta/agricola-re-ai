@@ -96,7 +96,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A147-sheep",
-      "A147-declined"
+      "A147-declined",
+      "A147-pig-market",
+      "A147-cattle-market",
+      "A147-insufficient-food",
+      "A147-not-triggered",
+      "A147-one-market-per-use",
+      "A147-acquire-without-capacity",
+      "A147-overflow-discards-when-full"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

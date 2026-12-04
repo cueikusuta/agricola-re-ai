@@ -21,8 +21,11 @@
       },
       "action": {
         "use_action_space": {
-          "name": "lesson",
-          "buy_materials": ["grain", "stone"]
+          "name": "lessons",
+          "buy_materials": [
+            "grain",
+            "stone"
+          ]
         }
       },
       "expected": {
@@ -53,7 +56,7 @@
       },
       "action": {
         "use_action_space": {
-          "name": "lesson",
+          "name": "lessons",
           "buy_materials": []
         }
       },
@@ -63,6 +66,148 @@
         }
       },
       "notes": "Owner has no food, cannot buy any materials. Effect is optional."
+    },
+    {
+      "id": "D137-same-type-two-forbidden",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "food": 5
+        },
+        "supply": {
+          "grain": 5,
+          "stone": 5,
+          "sheep": 5,
+          "boar": 5,
+          "cattle": 5,
+          "vegetable": 5
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "name": "lessons",
+          "buy_materials": [
+            "grain",
+            "grain"
+          ]
+        }
+      },
+      "expected": {
+        "rejected": true,
+        "owner_resources": {
+          "food": 5
+        }
+      },
+      "notes": "Up to 2 materials per Lessons use, but two of the same kind are forbidden."
+    },
+    {
+      "id": "D137-cattle-costs-2",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "food": 5
+        },
+        "supply": {
+          "cattle": 5
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "name": "lessons",
+          "buy_materials": [
+            "cattle"
+          ]
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "food": 3,
+          "cattle": 1
+        }
+      },
+      "notes": "Cattle costs 2 food."
+    },
+    {
+      "id": "D137-vegetable-costs-2",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "food": 5
+        },
+        "supply": {
+          "vegetable": 5
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "name": "lessons",
+          "buy_materials": [
+            "vegetable"
+          ]
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "food": 3,
+          "vegetable": 1
+        }
+      },
+      "notes": "Vegetable costs 2 food."
+    },
+    {
+      "id": "D137-one-material",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "food": 5
+        },
+        "supply": {
+          "stone": 5
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "name": "lessons",
+          "buy_materials": [
+            "stone"
+          ]
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "food": 4,
+          "stone": 1
+        }
+      },
+      "notes": "Buying just 1 material is allowed."
+    },
+    {
+      "id": "D137-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_resources": {
+          "food": 5
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "name": "extra_lessons",
+          "buy_materials": [
+            "grain"
+          ]
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "food": 5
+        }
+      },
+      "notes": "Only the Lessons space triggers; Extra Lessons never offers the purchase."
     }
   ]
 }

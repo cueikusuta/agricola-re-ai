@@ -91,7 +91,10 @@
     ],
     "test_case_ids": [
       "E075-use-space-pay-stone",
-      "E075-use-space-no-stone"
+      "E075-use-space-no-stone",
+      "E075-declined",
+      "E075-not-triggered-other-space",
+      "E075-stone-returns-to-common-supply"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",

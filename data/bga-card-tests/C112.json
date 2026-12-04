@@ -36,6 +36,98 @@
         "effect_allowed": false
       },
       "notes": "The exchange is not offered for other action spaces."
+    },
+    {
+      "id": "C112-declined",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 2,
+        "grain": 0
+      },
+      "action": {
+        "use_space": "grain_utilization",
+        "pay": false
+      },
+      "expected": {
+        "food_delta": 0,
+        "grain_delta": 0
+      },
+      "notes": "Declining the purchase leaves the board unchanged."
+    },
+    {
+      "id": "C112-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 0,
+        "grain": 0
+      },
+      "action": {
+        "use_space": "grain_utilization",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "grain_delta": 0
+      },
+      "notes": "Cannot pay 1 food: complete no-op."
+    },
+    {
+      "id": "C112-farmland-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 1,
+        "grain": 0
+      },
+      "action": {
+        "use_space": "farmland",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "grain_delta": 1
+      },
+      "notes": "Farmland use also offers the purchase (directly before the space resolves)."
+    },
+    {
+      "id": "C112-cultivation-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 1,
+        "grain": 0
+      },
+      "action": {
+        "use_space": "cultivation",
+        "pay": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "grain_delta": 1
+      },
+      "notes": "Cultivation use also offers the purchase."
+    },
+    {
+      "id": "C112-bought-grain-sow-integration",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "food": 1,
+        "grain": 0,
+        "empty_field": 1
+      },
+      "action": {
+        "use_space": "cultivation",
+        "pay": true,
+        "then": "sow"
+      },
+      "expected": {
+        "grain_bought": 1,
+        "sown": 1
+      },
+      "notes": "Before-timing: the bought grain is in supply before the space resolves, so it can be sown immediately."
     }
   ]
 }

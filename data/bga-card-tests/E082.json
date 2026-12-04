@@ -33,6 +33,83 @@
         "wood": 1
       },
       "notes": "After using Day Laborer, 1 building resource may be exchanged for a different one."
+    },
+    {
+      "id": "E082-declined",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 1
+      },
+      "action": {
+        "play": "E082",
+        "use": "day_laborer",
+        "exchange": null
+      },
+      "expected": {
+        "clay": 1,
+        "wood": 0
+      },
+      "notes": "Declining the exchange changes nothing."
+    },
+    {
+      "id": "E082-no-resource-no-offer",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 0
+      },
+      "action": {
+        "play": "E082",
+        "use": "day_laborer",
+        "exchange": {
+          "give": "clay",
+          "receive": "wood"
+        }
+      },
+      "expected": {
+        "clay": 0,
+        "wood": 0
+      },
+      "notes": "Without a building resource nothing can be exchanged: complete no-op."
+    },
+    {
+      "id": "E082-same-type-forbidden",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 1
+      },
+      "action": {
+        "play": "E082",
+        "use": "day_laborer",
+        "exchange": {
+          "give": "wood",
+          "receive": "wood"
+        }
+      },
+      "expected": {
+        "rejected": true,
+        "wood": 1
+      },
+      "notes": "The received resource must be of a different type (receive_must_differ_type)."
+    },
+    {
+      "id": "E082-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 1
+      },
+      "action": {
+        "play": "E082",
+        "use": "fishing",
+        "exchange": {
+          "give": "clay",
+          "receive": "wood"
+        }
+      },
+      "expected": {
+        "clay": 1,
+        "wood": 0
+      },
+      "notes": "Only the Day Laborer space triggers the exchange."
     }
   ]
 }

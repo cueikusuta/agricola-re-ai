@@ -3,28 +3,102 @@
   "card_id": "D125",
   "cases": [
     {
-      "id": "D125-wood-accumulation-buy-reed",
+      "id": "D125-wood-space-buy-reed",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "food": 1
+      },
       "action": {
-        "play": "D125"
+        "use_space": "forest",
+        "buy": "reed"
       },
       "expected": {
-        "play_allowed": true
+        "food_delta": -1,
+        "reed_delta": 1
       },
-      "notes": "Test case for D125: Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
+      "notes": "After a wood accumulation use, buy exactly 1 building material: reed costs 1 food."
     },
     {
-      "id": "D125-brick-accumulation-buy-stone",
+      "id": "D125-clay-space-buy-stone",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "food": 2
+      },
       "action": {
-        "play": "D125"
+        "use_space": "clay_pit",
+        "buy": "stone"
       },
       "expected": {
-        "play_allowed": true
+        "food_delta": -2,
+        "stone_delta": 1
       },
-      "notes": "Test case for D125: Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
+      "notes": "After a brick accumulation use: stone costs 2 food."
+    },
+    {
+      "id": "D125-declined",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "buy": null
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "Declining the purchase changes nothing beyond the normal accumulation."
+    },
+    {
+      "id": "D125-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "clay_pit",
+        "buy": "stone"
+      },
+      "expected": {
+        "food_delta": 0,
+        "stone_delta": 0
+      },
+      "notes": "Cannot pay 2 food for stone: complete no-op."
+    },
+    {
+      "id": "D125-exactly-one-per-use",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3
+      },
+      "action": {
+        "use_space": "forest",
+        "buy": [
+          "reed",
+          "reed"
+        ]
+      },
+      "expected": {
+        "reed_delta": 0,
+        "rejected": true
+      },
+      "notes": "Exactly 1 building material per use: buying two in one use is rejected."
+    },
+    {
+      "id": "D125-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "fishing",
+        "buy": "reed"
+      },
+      "expected": {
+        "food_delta": 0,
+        "reed_delta": 0
+      },
+      "notes": "Only wood and brick accumulation spaces trigger."
     }
   ]
 }

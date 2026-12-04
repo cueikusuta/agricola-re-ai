@@ -101,7 +101,10 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A138-normal",
-      "A138-declined"
+      "A138-declined",
+      "A138-insufficient-wood",
+      "A138-not-triggered",
+      "A138-food-scales-with-family"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

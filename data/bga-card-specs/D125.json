@@ -71,8 +71,12 @@
       "effects: 'exactly 1 building material' choice and food cost by material type needs decision_owner clarification"
     ],
     "test_case_ids": [
-      "D125-wood-accumulation-buy-reed",
-      "D125-brick-accumulation-buy-stone"
+      "D125-wood-space-buy-reed",
+      "D125-clay-space-buy-stone",
+      "D125-declined",
+      "D125-insufficient-food",
+      "D125-exactly-one-per-use",
+      "D125-not-triggered-other-space"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

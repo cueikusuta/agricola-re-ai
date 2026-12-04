@@ -13,6 +13,89 @@
         "can_play": true
       },
       "notes": "Verify cost and prerequisite for D039"
+    },
+    {
+      "id": "D039-buy-bonus-with-boar",
+      "scope": "effect_only",
+      "setup": {
+        "boar": 1,
+        "food": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "pay_food": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "bonus_points_delta": 1
+      },
+      "notes": "PENDING spec resolution (effects null): owning at least 1 boar, pay 1 food after a wood accumulation use for 1 bonus point (player.bonus_points)."
+    },
+    {
+      "id": "D039-declined",
+      "scope": "effect_only",
+      "setup": {
+        "boar": 1,
+        "food": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "pay_food": false
+      },
+      "expected": {
+        "bonus_points_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "PENDING spec resolution: declining changes nothing."
+    },
+    {
+      "id": "D039-no-boar-no-offer",
+      "scope": "effect_only",
+      "setup": {
+        "boar": 0,
+        "food": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "pay_food": true
+      },
+      "expected": {
+        "bonus_points_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "PENDING spec resolution: without a boar the bonus purchase is not offered."
+    },
+    {
+      "id": "D039-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "boar": 1,
+        "food": 0
+      },
+      "action": {
+        "use_space": "forest",
+        "pay_food": true
+      },
+      "expected": {
+        "bonus_points_delta": 0
+      },
+      "notes": "PENDING spec resolution: cannot pay 1 food: complete no-op."
+    },
+    {
+      "id": "D039-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "boar": 1,
+        "food": 1
+      },
+      "action": {
+        "use_space": "fishing",
+        "pay_food": true
+      },
+      "expected": {
+        "bonus_points_delta": 0
+      },
+      "notes": "PENDING spec resolution: only wood accumulation spaces trigger."
     }
   ]
 }

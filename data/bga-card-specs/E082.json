@@ -107,7 +107,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E082-on-play-food",
-      "E082-exchange-on-day-laborer"
+      "E082-exchange-on-day-laborer",
+      "E082-declined",
+      "E082-no-resource-no-offer",
+      "E082-same-type-forbidden",
+      "E082-not-triggered-other-space"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",

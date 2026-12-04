@@ -89,7 +89,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B147-normal", "B147-not-triggered"],
+    "test_case_ids": [
+      "B147-normal",
+      "B147-not-triggered",
+      "B147-insufficient-grain",
+      "B147-non-wood-space",
+      "B147-animal-overflow"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",

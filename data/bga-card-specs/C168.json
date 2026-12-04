@@ -48,7 +48,14 @@
       "effect: 「日雇い労働者」のアクションスペースを使用するたび、食料2の代わりに、共通のストックから家畜3種類各1頭ずつを得ることができる。そうした場合、残りの収穫回数1につき食料1を払わなければならない。 - full effect semantics not yet encoded in established vocabulary"
     ],
     "test_case_ids": [
-      "C168-normal"
+      "C168-normal",
+      "C168-three-animals-replace-food",
+      "C168-pay-remaining-harvests-round4",
+      "C168-pay-remaining-harvests-round13",
+      "C168-pay-remaining-harvests-round14",
+      "C168-decline-pays-normal-food",
+      "C168-insufficient-food-for-harvest-cost",
+      "C168-overflow-placement"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

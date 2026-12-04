@@ -71,6 +71,55 @@
         "reason": "insufficient food to pay cost"
       },
       "notes": "Cannot buy vegetable without 3 food"
+    },
+    {
+      "id": "D073-not-triggered-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "day_laborer",
+        "choose_option": "buy_grain"
+      },
+      "expected": {
+        "food_delta": 0,
+        "grain_delta": 0
+      },
+      "notes": "Only fishing triggers; other spaces never offer the purchase."
+    },
+    {
+      "id": "D073-exclusive-one-purchase",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "fishing",
+        "choose_option": "buy_grain"
+      },
+      "expected": {
+        "food_delta": -1,
+        "grain_delta": 1,
+        "vegetable_delta": 0
+      },
+      "notes": "One use offers exactly one option: grain, vegetable or decline (no simultaneous purchases)."
+    },
+    {
+      "id": "D073-prereq-occupation",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 0
+      },
+      "action": {
+        "play": "D073"
+      },
+      "expected": {
+        "can_play": false
+      },
+      "notes": "Requires at least 1 occupation played (spec prerequisite occupation_count>=1)."
     }
   ]
 }

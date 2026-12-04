@@ -33,6 +33,80 @@
         "card_delta": 0
       },
       "notes": "Without discarding a card, only the normal accumulated good is gained."
+    },
+    {
+      "id": "B146-no-hand",
+      "scope": "effect_only",
+      "setup": {
+        "hand_cards": 0
+      },
+      "action": {
+        "play": "B146",
+        "event": "use_cumulative_space",
+        "space": "clay_pit",
+        "discard_card": true
+      },
+      "expected": {
+        "clay_gained": 1,
+        "card_delta": 0
+      },
+      "notes": "With an empty hand no card can be discarded, so no additional accumulated good is granted."
+    },
+    {
+      "id": "B146-c035-conflict",
+      "scope": "effect_only",
+      "setup": {
+        "hand_cards": 1,
+        "played": "C035"
+      },
+      "action": {
+        "play": "B146",
+        "event": "use_cumulative_space",
+        "space": "clay_pit",
+        "discard_card": true
+      },
+      "expected": {
+        "clay_gained": 1,
+        "card_delta": 0,
+        "discard_rejected": true
+      },
+      "notes": "C035 (Lantern House) forbids discarding hand cards; the discard requirement cannot be met."
+    },
+    {
+      "id": "B146-forest-adds-wood",
+      "scope": "effect_only",
+      "setup": {
+        "hand_cards": 1
+      },
+      "action": {
+        "play": "B146",
+        "event": "use_cumulative_space",
+        "space": "forest",
+        "discard_card": true
+      },
+      "expected": {
+        "wood_gained": 2,
+        "card_delta": -1
+      },
+      "notes": "The granted good is the used space's accumulated good (forest -> wood)."
+    },
+    {
+      "id": "B146-non-accumulation-space",
+      "scope": "effect_only",
+      "setup": {
+        "hand_cards": 1
+      },
+      "action": {
+        "play": "B146",
+        "event": "use_worker_space",
+        "space": "fishing",
+        "discard_card": true
+      },
+      "expected": {
+        "extra_good_gained": 0,
+        "card_delta": 0
+      },
+      "notes": "Only building-material accumulation spaces trigger; fishing never offers the trade."
     }
   ]
 }

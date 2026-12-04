@@ -81,7 +81,12 @@
     ],
     "test_case_ids": [
       "D137-lesson-buy-materials",
-      "D137-lesson-no-buy"
+      "D137-lesson-no-buy",
+      "D137-same-type-two-forbidden",
+      "D137-cattle-costs-2",
+      "D137-vegetable-costs-2",
+      "D137-one-material",
+      "D137-not-triggered-other-space"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

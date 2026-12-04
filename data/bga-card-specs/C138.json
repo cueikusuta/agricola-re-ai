@@ -115,7 +115,12 @@
       "C138-grain",
       "C138-buy-boar",
       "C138-buy-cattle",
-      "C138-not-triggered"
+      "C138-not-triggered",
+      "C138-declined",
+      "C138-insufficient-food-boar",
+      "C138-requires-capacity",
+      "C138-acquired-animal-breeds",
+      "C138-acquisition-bonus-connection"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

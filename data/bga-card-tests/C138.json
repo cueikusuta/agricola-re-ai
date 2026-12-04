@@ -82,6 +82,91 @@
         "sheep_delta": 0,
         "grain_delta": 0
       }
+    },
+    {
+      "id": "C138-declined",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "decline"
+      },
+      "expected": {
+        "sheep_delta": 0,
+        "grain_delta": 0,
+        "wild_boar_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "The exclusive choice also allows declining everything (optional effect)."
+    },
+    {
+      "id": "C138-insufficient-food-boar",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "buy_wild_boar"
+      },
+      "expected": {
+        "wild_boar_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "A purchase option that cannot be paid is unavailable: complete no-op."
+    },
+    {
+      "id": "C138-requires-capacity",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "boar_capacity": 0,
+        "pet_occupied": true
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "buy_wild_boar"
+      },
+      "expected": {
+        "wild_boar_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "requires_capacity (spec): without room the purchase option is not offered."
+    },
+    {
+      "id": "C138-acquired-animal-breeds",
+      "scope": "integration",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "sheep",
+        "then": "run_harvest"
+      },
+      "expected": {
+        "sheep_delta": 2
+      },
+      "notes": "The acquired sheep joins the normal breeding/cooking flow at the next harvest (owner card specified)."
+    },
+    {
+      "id": "C138-acquisition-bonus-connection",
+      "scope": "integration",
+      "setup": {
+        "food": 1,
+        "played_bonus_cards": true
+      },
+      "action": {
+        "use_space": "day_laborer",
+        "choose": "buy_wild_boar"
+      },
+      "expected": {
+        "wild_boar_delta": 1,
+        "animal_acquisition_bonuses_called": true
+      },
+      "notes": "award_animal_acquisition_bonuses runs after the purchase so A153/B154 style bonuses fire."
     }
   ]
 }

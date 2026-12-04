@@ -60,7 +60,12 @@
       "effect details incomplete - need full card text"
     ],
     "test_case_ids": [
-      "D039-cost-prereq"
+      "D039-cost-prereq",
+      "D039-buy-bonus-with-boar",
+      "D039-declined",
+      "D039-no-boar-no-offer",
+      "D039-insufficient-food",
+      "D039-not-triggered-other-space"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
