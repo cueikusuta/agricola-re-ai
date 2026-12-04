@@ -3,17 +3,22 @@
 //!
 //! Spec vocabulary: `trigger: after_renovation`, `operation: other`,
 //! `kind: place_on_round_spaces` (good: food, amount 1, rounds 6), condition
-//! `house_is` + `negate` (the house is no longer wooden), plus the round-start
-//! collection half (各ラウンドのはじめにその食料を得る). The engine models both
-//! halves with `CardEffect::AfterRenovationPlaceOnRoundSpaces` (After phase of
-//! `EventKind::ClayConstruction`, resolved by `dispatch_after_clay_construction`)
-//! and the existing `CardEffect::StartRoundCollectOwnRoundSpace`, backed by
-//! `Player::round_space_deliveries`.
+//! `house_is` + `negate` (the house is no longer wooden), the frequency is
+//! `once_per_game`, plus the round-start collection half (各ラウンドのはじめにその食料を得る).
+//! The engine models both halves with `CardEffect::AfterRenovationPlaceOnRoundSpaces`
+//! (After phase of `EventKind::ClayConstruction`, resolved by
+//! `dispatch_after_clay_construction`) and the existing
+//! `CardEffect::StartRoundCollectOwnRoundSpace`, backed by
+//! `Player::round_space_deliveries`. The once-per-game allowance is enforced by
+//! the shared handler through the game-wide `card_uses_game` ledger (the same
+//! mechanism as A120 レンガ大工), so a second renovation in the same game never
+//! schedules a second batch.
 //!
 //! Every case below drives the production dispatchers directly (the same call
 //! shape the engine uses inside `engine::renovate`), so the tests exercise the
 //! real firing point instead of a reimplementation. Dispatcher cases mirror
-//! `data/bga-card-tests/A045.json` (`A045-normal` / `A045-not-triggered`).
+//! `data/bga-card-tests/A045.json` (`A045-normal` / `A045-not-triggered` /
+//! `A045-once-per-game`).
 
 use agricola_re_ai::card_events::{dispatch_after_clay_construction, dispatch_start_round};
 use agricola_re_ai::cards::verified_band_a_cards;
@@ -63,8 +68,16 @@ fn owner_with_ca045() -> Player {
 /// `dispatch_after_clay_construction`, the site `engine::renovate` fires.
 /// `previous` is the pre-action snapshot the dispatcher threads through the
 /// trigger data; the player is rebuilt from it with `house` overwritten, exactly
-/// like the engine's post-action state.
-fn renovate(player: &Player, from: House, to: House, round: u8) -> Player {
+/// like the engine's post-action state. `uses_game` is the once-per-game ledger
+/// the engine carries in `PublicState::card_uses_game` — pass the same map
+/// across renovations within one game.
+fn renovate(
+    player: &Player,
+    from: House,
+    to: House,
+    round: u8,
+    uses_game: &mut BTreeMap<String, u32>,
+) -> Player {
     let set = chapter_set();
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].house = to;
@@ -75,7 +88,6 @@ fn renovate(player: &Player, from: House, to: House, round: u8) -> Player {
     let mut well = BTreeMap::new();
     let mut budget = 64;
     let mut uses = BTreeMap::new();
-    let mut uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending: Option<PendingDecision> = None;
     let used = BTreeSet::new();
@@ -92,7 +104,7 @@ fn renovate(player: &Player, from: House, to: House, round: u8) -> Player {
         &used,
         &mut budget,
         &mut uses,
-        &mut uses_game,
+        uses_game,
         &limits,
         &mut pending,
         true,
@@ -165,7 +177,8 @@ fn scheduled_amount(player: &Player, card_id: &str, round: u8) -> Option<u32> {
 #[test]
 fn a045_normal_schedules_six_food_rounds() {
     let owner = owner_with_ca045();
-    let renovated = renovate(&owner, House::Wood, House::Clay, 5);
+    let mut uses_game = BTreeMap::new();
+    let renovated = renovate(&owner, House::Wood, House::Clay, 5, &mut uses_game);
     assert_eq!(owner.house, House::Wood);
     assert_eq!(renovated.house, House::Clay);
     assert_eq!(
@@ -200,27 +213,18 @@ fn a045_normal_schedules_six_food_rounds() {
     );
 }
 
-/// `A045-not-triggered`: a clay-construction event that did NOT move the owner
-/// out of a wooden house (adding rooms to the wooden house is not a
-/// renovation) schedules nothing, and neither does an event that is not a clay
-/// construction at all (the start player's worker placement). The card's
-/// frequency is `once_per_game` (spec A045.json), so the second renovation
-/// (clay -> stone) must NOT schedule a second batch either.
+/// `A045-not-triggered`: a clay-construction event that did NOT change the
+/// house material (adding rooms to the wooden house is not a renovation)
+/// schedules nothing.
 #[test]
-fn a045_not_triggered_without_leaving_the_wooden_house() {
+fn a045_not_triggered_without_a_material_change() {
     let owner = owner_with_ca045();
     // Rooms added to a wooden house: the clay-construction site fires, the
     // house material never changed.
-    let rooms_added = renovate(&owner, House::Wood, House::Wood, 4);
+    let mut uses_game = BTreeMap::new();
+    let rooms_added = renovate(&owner, House::Wood, House::Wood, 4, &mut uses_game);
     assert!(rooms_added.round_space_deliveries.is_empty());
-    // A clay -> stone renovation is a renovation, but it is NOT the
-    // once-per-game exit from the wooden house, so it must not fire.
-    let stone = renovate(&rooms_added, House::Clay, House::Stone, 5);
-    assert!(
-        scheduled_rounds(&stone, "A045").is_empty(),
-        "the clay -> stone renovation must not re-fire the once-per-game card"
-    );
-    assert!(stone.round_space_deliveries.is_empty());
+    assert_eq!(uses_game.get("A045").copied(), None);
 }
 
 /// `A045-once-per-game`: after the wooden-house exit (wood -> clay) scheduled
@@ -229,9 +233,20 @@ fn a045_not_triggered_without_leaving_the_wooden_house() {
 #[test]
 fn a045_second_renovation_does_not_double_schedule() {
     let owner = owner_with_ca045();
-    let clay = renovate(&owner, House::Wood, House::Clay, 5);
+    let mut uses_game = BTreeMap::new();
+    let clay = renovate(&owner, House::Wood, House::Clay, 5, &mut uses_game);
     assert_eq!(scheduled_rounds(&clay, "A045"), vec![6, 7, 8, 9, 10, 11]);
-    let stone = renovate(&clay, House::Clay, House::Stone, 8);
+    assert_eq!(
+        uses_game.get("A045").copied(),
+        Some(1),
+        "the first renovation consumes the once-per-game allowance"
+    );
+    let stone = renovate(&clay, House::Clay, House::Stone, 8, &mut uses_game);
+    assert_eq!(
+        uses_game.get("A045").copied(),
+        Some(1),
+        "the second renovation must not consume a second allowance"
+    );
     assert_eq!(scheduled_rounds(&stone, "A045"), vec![6, 7, 8, 9, 10, 11]);
     for round in 6..=11 {
         let entries: Vec<_> = stone.round_space_deliveries[&round]
@@ -259,7 +274,8 @@ fn a045_second_renovation_does_not_double_schedule() {
 #[test]
 fn a045_rounds_past_the_last_round_are_dropped() {
     let owner = owner_with_ca045();
-    let renovated = renovate(&owner, House::Wood, House::Clay, 12);
+    let mut uses_game = BTreeMap::new();
+    let renovated = renovate(&owner, House::Wood, House::Clay, 12, &mut uses_game);
     assert_eq!(scheduled_rounds(&renovated, "A045"), vec![13, 14]);
     assert!(
         renovated.round_space_deliveries.is_empty() || {
@@ -277,7 +293,8 @@ fn a045_rounds_past_the_last_round_are_dropped() {
 #[test]
 fn a045_round_start_collects_one_food_per_delivered_round() {
     let owner = owner_with_ca045();
-    let scheduled = renovate(&owner, House::Wood, House::Clay, 5);
+    let mut uses_game = BTreeMap::new();
+    let scheduled = renovate(&owner, House::Wood, House::Clay, 5, &mut uses_game);
     let mut current = scheduled.clone();
     let mut food_before = current.supply.food;
     for round in 6..=11 {
@@ -313,6 +330,14 @@ fn a045_definition_is_a_two_player_eligible_food_cost_minor() {
     assert_eq!(card.points, 0);
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     assert_eq!(card.effects.len(), 2);
+    assert!(matches!(
+        card.effects[0],
+        agricola_re_ai::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
+            good: Good::Food,
+            amount: 1,
+            rounds: 6,
+        }
+    ));
     set.validate(2)
         .expect("chapter set must stay valid at 2 players");
     // Eligibility: the deck-A range is printed for 2/3/4 players.

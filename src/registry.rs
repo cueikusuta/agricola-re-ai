@@ -447,8 +447,9 @@ impl CardRegistryBuilder {
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
-                                // A045 防火用貯水池 / A120 レンガ大工: the renovation-time
-                                // placement half fires from that same dispatch.
+                                // A120 レンガ大工: the renovation half writes the round-space
+                                // schedule, so it is indexed under the same clay-construction
+                                // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
                                 }
@@ -671,8 +672,9 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                                                                        | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
@@ -790,28 +792,8 @@ impl CardRegistryBuilder {
                             *amount
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed
-                                                // payload; a field tile pays no good (neutral unit).
-                                                // A045/A120: the same per-payload bound at the
-                                                // renovation trigger.
-                                                crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
-                                                    payloads,
-                                                    ..
-                                                } => {
-                                                    payloads
-                                                        .iter()
-                                                        .map(|payload| match payload {
-                                                            crate::model::RoundSpacePayload::Good { amount, .. } => {
-                                                                *amount
-                                                            }
-                                                            crate::model::RoundSpacePayload::FieldTile
-                                                            | crate::model::RoundSpacePayload::Stable
-                                                            | crate::model::RoundSpacePayload::Room
-                                                            | crate::model::RoundSpacePayload::Marker => 1,
-                                                        })
-                                                        .max()
-                                                        .unwrap_or(1)
-                                                }
-                                                crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                        // payload; a field tile pays no good (neutral unit).
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {

@@ -1023,28 +1023,25 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
-    /// A045 防火用貯水池 (Fire Protection Pond) / A120 レンガ大工 (Bricklayer):
-    /// the `place_on_round_spaces` half of the round-space delivery chapter at
-    /// the `after_renovation` trigger (spec `trigger: after_renovation`,
-    /// `operation: other`, `kind: place_on_round_spaces`). Once the owner's
-    /// house is no longer wooden (the `house_is` + `negate` condition the same
-    /// `renovation_qualifies` gate the D081/B016 family reuses already
-    /// implies), place `payloads` on upcoming round spaces and record them on
-    /// the owner ([`crate::model::Player::round_space_deliveries`]) — the
-    /// printed cards deliver 1 food for the next 6 rounds (A045) and 2 clay
-    /// for the next 5 rounds (A120). The delivery is bank-supplied, so no
-    /// action and no stock deduction belongs to this shape.
+    /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
+    /// renovation that leaves the house no longer wooden (the spec's
+    /// `after_renovation` trigger with the negated `house_is: wood`
+    /// condition), place `amount` of `good` on each of the next `rounds`
+    /// round spaces and collect it when each of those rounds starts.
     ///
-    /// Round-start collection (各ラウンドのはじめに得る / 回収する) is the
-    /// sibling variant [`CardEffect::StartRoundCollectOwnRoundSpace`] the
-    /// cards also carry, so no new collection vocabulary is needed. Appended
-    /// at the enum tail so existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay byte-identical.
+    /// This is the renovation-triggered placement half of the same
+    /// `place_on_round_spaces` mechanism `OnPlayPlaceOnRoundSpaces` drives
+    /// from a card play: both write the owner's public schedule
+    /// ([`crate::model::Player::round_space_deliveries`]) and both are paid
+    /// out by [`CardEffect::StartRoundCollectOwnRoundSpace`], so the two
+    /// cards never consume each other's markers. The engine drops rounds
+    /// past the last one (14), so a late renovation simply schedules fewer
+    /// rounds. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
     AfterRenovationPlaceOnRoundSpaces {
-        /// Round offsets from the round the renovation happened in (each >= 1).
-        targets: RoundSpaceTargets,
-        /// One payload per target round; a single entry is repeated.
-        payloads: Vec<RoundSpacePayload>,
+        good: Good,
+        amount: u32,
+        rounds: u8,
     },
 }
 
@@ -1361,7 +1358,6 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
-            // A045/A120: the after-renovation placement half (chapter 2).
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
             }
@@ -1964,21 +1960,9 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
-                        // A045/A120: same per-payload bound as the on-play
-                        // placement variant; a zero-amount delivery is dropped
-                        // by the schedule helper, so the neutral unit covers
-                        // the non-resource payloads here too.
-                        CardEffect::AfterRenovationPlaceOnRoundSpaces { payloads, .. } => payloads
-                            .iter()
-                            .map(|payload| match payload {
-                                RoundSpacePayload::Good { amount, .. } => *amount,
-                                RoundSpacePayload::FieldTile
-                                | RoundSpacePayload::Stable
-                                | RoundSpacePayload::Room
-                                | RoundSpacePayload::Marker => 1,
-                            })
-                            .max()
-                            .unwrap_or(1),
+                        // A120 レンガ大工: the scheduled clay pays per round,
+                        // so the per-round payload amount bounds the check.
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

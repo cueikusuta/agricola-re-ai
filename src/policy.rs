@@ -808,49 +808,20 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
-                                // E111's halves fire only while the owner stays minor-free; the
-                                // heuristic accepts the conditional gain optimistically.
-                                | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
-                                                | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
-                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
-                                                                                    }
-                                                                    // A045 防火用貯水池 / A120 レンガ大工: the renovation-time
-                                                                    // placement pays the printed goods once per delivered round
-                                                                    // (1 food x 6 rounds / 2 clay x 5 rounds), so the per-payload
-                                                                    // amount times the target count, at the same conditional
-                                                                    // discount as the sibling after-renovation arms above.
-                                                                    CardEffect::AfterRenovationPlaceOnRoundSpaces {
-                                                                        targets, payloads, ..
-                                                                    } => {
-                                                                        let per_round = payloads
-                                                                            .iter()
-                                                                            .map(|payload| match payload {
-                                                                                crate::model::RoundSpacePayload::Good { good, amount } => {
-                                                                                    card_good_value(*good) * i64::from(*amount)
-                                                                                }
-                                                                                crate::model::RoundSpacePayload::FieldTile
-                                                                                | crate::model::RoundSpacePayload::Stable
-                                                                                | crate::model::RoundSpacePayload::Room
-                                                                                | crate::model::RoundSpacePayload::Marker => 1,
-                                                                            })
-                                                                            .max()
-                                                                            .unwrap_or(1);
-                                                                        let rounds = match targets {
-                                                                            crate::cards::RoundSpaceTargets::Offsets(offsets) => offsets.len(),
-                                                                            crate::cards::RoundSpaceTargets::Absolute(rounds) => rounds.len(),
-                                                                            crate::cards::RoundSpaceTargets::PerFenceBuilt
-                                                                            | crate::cards::RoundSpaceTargets::ConstructionMaterialsInStock
-                                                                            | crate::cards::RoundSpaceTargets::NextOdd { .. } => 3,
-                                                                            crate::cards::RoundSpaceTargets::ChooseOffsets { min, .. }
-                                                                            | crate::cards::RoundSpaceTargets::ChooseConsecutive { min, .. }
-                                                                            | crate::cards::RoundSpaceTargets::ChooseFutureOdd { min, .. } => {
-                                                                                usize::from(*min)
-                                                                            }
-                                                                        };
-                                                                        per_round * i64::try_from(rounds).unwrap_or(i64::MAX) * horizon / 2
-                                                                    }
-                                                                                    CardEffect::AfterSowGainPerDistinctCrop { amount } => {
-                                                    // Heuristic: ~1.5 distinct crops per sow action on average
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                // E111's halves fire only while the owner stays minor-free; the
+                // heuristic accepts the conditional gain optimistically.
+                | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
+                                | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
+                CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+                    // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
                 }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
