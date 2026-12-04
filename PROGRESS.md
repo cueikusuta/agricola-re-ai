@@ -9,7 +9,7 @@
 - 実装: `DraftTimeout`/`DraftAction::TimeoutPick`/`DraftState::commit_timeout_pick`と
   `DraftRuleset.decision_time_limit_ms`。ハーネスは`--draft-pick-budget-ms N`で1ピック期限を強制し、
   超過時は合法手で続行して`pick_timeout_count`と`DraftState.timeouts`に記録する仮置き。
-- 検証: fmt / clippy / draft・harness系テスト。Actionsは未実行。正式な時間切れ規定は人間の決定待ち。
+- 検証: fmt / clippy / draft・harness系テスト、Actions 全チェック pass（PR #678）。正式な時間切れ規定は人間の決定待ち。
 - 再開はこの節から。
 
 ---

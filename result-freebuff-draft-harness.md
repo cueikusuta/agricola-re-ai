@@ -36,4 +36,4 @@
 - **正式な時間切れ規定**は未決定のまま（失格・強制パス・持ち越し等）。指定どおり「合法手で続行し、記録する」を仮置きとして実装。
 - **4人10-7の公式カード**は G1 40+40 未達のため、従来どおり `fixture_4p` の機能検証のみ。合成カードを公式プールとして扱わない。
 - **10-7非ドラフト（一括選択）の時間切れ**は対象外（今回の依頼はパス式10-7）。
-- Actions でのCI確認は未実行（ローカル検証のみ）。
+- Actions は PR #678 で全チェック pass（rustfmt / clippy / cargo test / M1・M2・M7 seeded performance / Pipeline gates / Python unittest discovery）。
