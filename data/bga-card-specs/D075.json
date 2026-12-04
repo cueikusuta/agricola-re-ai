@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "card_id": "D075",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "樹木畑",
+    "name_en": "Wood Field"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2846",
+        "language": "ja",
+        "checked_on": "2026-12-05",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [
+      {
+        "good": "food",
+        "amount": 1
+      }
+    ],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
+    "printed_points": 1,
+    "alternative_cost_notes": "ー"
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "modify_capacity",
+          "target": "owner",
+          "params": {
+            "kind": "add_field_like",
+            "name": "Wood Field",
+            "sowable": [
+              "wood"
+            ],
+            "multiplier": 2,
+            "harvest_yield": {
+              "wood": 1
+            },
+            "sow_like": "grain"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play, this card becomes a field-like space where wood can be sown like grain with 2x capacity (6 wood total). Wood is sown and harvested like grain."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "D075-plant-harvest-wood",
+      "D075-counts-as-field"
+    ],
+    "checked_by": "AI source comparison vs BGA wiki (cardlist_579)",
+    "checked_on": "2026-12-05",
+    "implementation_status": "not_started",
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. Ledger/wiki: cost food:1, prerequisite 1 occupation, 1 point. multiplier=2 means 3*2=6 wood capacity, sown/harvested like grain; wood returns to supply as Good::Wood. Counts as 1 field."
+  }
+}

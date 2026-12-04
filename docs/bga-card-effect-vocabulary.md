@@ -55,6 +55,9 @@
 | `discount_cost` | `good`, `amount`, `scope`, `segment_cap` |
 | `grant_action` | `action`, `must_pay_cost`, `without_room` など |
 | `exchange` | `give`, `receive` |
+| `add_occupation` | `name`。このカードを職業1枚として数える（`occupation_count` 等の職業カウントに算入）。D025 複合カードで使用 |
+| `add_major_improvement` | `improvement`, `has_effect`。仮想大進歩として振る舞う。市場のImprovement実体を消費せず、A133等の進歩カウントで二重計上しない。D025 で使用 |
+| `sow_on_card_field` | `card_field_name`, `crop`。獲得した作物を指定カード畑へ即時播種する。この播種は on_last_harvest 系フックを再発火させない。E070 で使用 |
 | `other` | `kind` で下記の特殊操作を識別 |
 
 ### `operation: other` の `kind`
@@ -279,3 +282,22 @@
 ### 未解決・保留
 - `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは語彙未定義のため `needs_resolution` のまま。フリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）が定義されるまで実装禁止。
 - `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の厩返却コスト、柵支払い、after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。
+
+## 2026-12-05追補：特殊畑・複合種別カードの追加語彙（t_85a3bee7）
+
+### 前提: カード畑共通モデル（Player.card_fields）
+農場グリッド外のカード畑。`sowable`（許可品目: grain/vegetable/wood/stone）、
+`multiplier`（初期載置倍率。1回の播種で置かれる初期積載 = 品目別初期数 × multiplier）、
+`harvest_yield`（収穫フェイズの畑フェイズごとにカード畑1枚につきちょうど1個収穫。グリッド畑の後に処理）、
+`counts_as_field`（畑枚数得点に算入）を持つ。カード畑の wood/stone は小麦/野菜の得点に入れず、
+収穫時に `Good::Wood`/`Good::Stone` として供給へ戻す。B072 のみ牧場側へ実装される
+（`Player::pasture_capacity()` 減容を validate・繁殖・得点が同一値で使用）。
+
+### 新しいpredicate
+| predicate | params・期待値 |
+|---|---|
+| `field_is` | `name`：効果の対象が指定名称のカード畑である |
+| `harvested_last_grain` | その畑フェイズの収穫で当該カード畑の小麦残りが0になった（E070） |
+| `harvested_last_vegetable` | 同・野菜（E069/E070） |
+| `harvested_last_wood` | 同・木材（E068） |
+| `harvested_any` | その畑フェイズで当該カード畑から品物1以上を収穫した（E072。1収穫・1カード畑につき最大1回） |

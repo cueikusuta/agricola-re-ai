@@ -6,7 +6,12 @@
       "id": "B113-on-play-buy-grain",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "food": 5,
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2,
+        "owner_scope": "owner"
       },
       "action": {
         "on_play_buy": "grain",
@@ -14,15 +19,24 @@
       },
       "expected": {
         "grain_gained": 1,
-        "food_spent": 1
+        "food_spent": 1,
+        "destination": "supply",
+        "field_count_bonus": 1,
+        "optional": true,
+        "decision_owner": "owner"
       },
-      "notes": "On play, paying 1 food should gain 1 grain"
+      "notes": "On play, paying 1 food gains 1 grain (supply; spec effects layer)."
     },
     {
       "id": "B113-on-play-buy-vegetable",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "food": 5,
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2,
+        "owner_scope": "owner"
       },
       "action": {
         "on_play_buy": "vegetable",
@@ -30,21 +44,76 @@
       },
       "expected": {
         "vegetable_gained": 1,
-        "food_spent": 3
+        "food_spent": 3,
+        "destination": "supply",
+        "field_count_bonus": 1,
+        "optional": true,
+        "decision_owner": "owner"
       },
-      "notes": "On play, paying 3 food should gain 1 vegetable"
+      "notes": "On play, paying 3 food gains 1 vegetable (supply)."
     },
     {
       "id": "B113-counts-as-field",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "min_players": 2,
+        "trigger": "passive",
+        "frequency": "always"
       },
       "action": {},
       "expected": {
         "field_count_bonus": 1
       },
-      "notes": "Card should count as 1 field"
+      "notes": "Card itself counts as 1 field (Player::fields() single implementation)."
+    },
+    {
+      "id": "B113-buy-decline",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 5,
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "choose": "decline"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "vegetable_delta": 0,
+        "food_delta": 0,
+        "field_count_bonus": 1,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "'can buy' is optional: decline leaves state unchanged except the field bonus."
+    },
+    {
+      "id": "B113-insufficient-food-cheapest-only",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 2,
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "on_play_buy": "grain",
+        "pay_food": 1
+      },
+      "expected": {
+        "grain_gained": 1,
+        "food_spent": 1,
+        "vegetable_option_available": false,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "With food 2 only the cheap grain option (1 food) is affordable."
     }
   ]
 }

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "card_id": "D075",
+  "cases": [
+    {
+      "id": "D075-plant-harvest-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow": "wood",
+        "pay_from_supply": "wood"
+      },
+      "expected": {
+        "wood_remaining_after_sow": 6,
+        "initial_stack": 3,
+        "multiplier": 2,
+        "harvest_yield_per_phase": 1,
+        "harvest_good": "wood",
+        "wood_returns_as": "Good::Wood",
+        "sow_like": "grain",
+        "field_count_bonus": 1,
+        "grain_vegetable_denied": true,
+        "optional": false,
+        "decision_owner": "owner"
+      },
+      "notes": "One sow action pays 1 wood from supply and stacks 3*2=6; each field phase harvest yields exactly 1 wood to supply as Good::Wood."
+    },
+    {
+      "id": "D075-counts-as-field",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "min_players": 2,
+        "trigger": "passive",
+        "frequency": "always"
+      },
+      "action": {},
+      "expected": {
+        "field_count_bonus": 1,
+        "wood_not_in_crop_scoring": true,
+        "printed_points": 1,
+        "cost_food": 1,
+        "prerequisite_occupations": 1
+      },
+      "notes": "Scoring: exactly +1 field; wood never enters grain/vegetable crop scoring."
+    }
+  ]
+}

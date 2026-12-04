@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "card_id": "E070",
+  "cases": [
+    {
+      "id": "E070-rotate-grain-to-veg",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow": "grain",
+        "harvest": "last_grain",
+        "choose": "rotate"
+      },
+      "expected": {
+        "grain_remaining_after_initial_sow": 3,
+        "vegetable_gained": 1,
+        "rotate_sown_on_same_card_field": true,
+        "vegetable_remaining_after_rotate": 2,
+        "rotate_does_not_refire_hook": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "Last grain harvested: gain 1 vegetable (supply) and sow it immediately on this card field (stack 2); the rotate sow must not re-fire the hook."
+    },
+    {
+      "id": "E070-rotate-veg-to-grain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow": "vegetable",
+        "harvest": "last_vegetable",
+        "choose": "rotate"
+      },
+      "expected": {
+        "vegetable_remaining_after_initial_sow": 2,
+        "grain_gained": 1,
+        "grain_remaining_after_rotate": 3,
+        "rotate_does_not_refire_hook": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "Last vegetable harvested: gain 1 grain and sow it immediately (stack 3)."
+    },
+    {
+      "id": "E070-rotate-decline-idle",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow": "grain",
+        "harvest": "last_grain",
+        "choose": "decline"
+      },
+      "expected": {
+        "gained": 0,
+        "sown": 0,
+        "card_field_empty": true,
+        "no_late_regeneration": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "Declining leaves the card field empty with no later automatic regeneration."
+    }
+  ]
+}
