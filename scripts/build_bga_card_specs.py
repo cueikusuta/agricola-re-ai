@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS = ROOT / "data" / "bga-card-specs"
 TESTS = ROOT / "data" / "bga-card-tests"
+RUST_SCENARIOS = ROOT / "tests" / "card_scenarios"
 JA_LIST = "https://agricola.cloudfree.jp/cardlist/"
 EN_LIST = "https://agricola.cloudfree.jp/cardlist_en/"
 CHECKED_ON = "2026-11-09"
@@ -4621,6 +4622,20 @@ def build_spec(row: dict) -> dict:
     return spec
 
 
+
+def rust_scenario_migrated_cards() -> set[str]:
+    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired)."""
+    import re
+    covered: set[str] = set()
+    if not RUST_SCENARIOS.exists():
+        return covered
+    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
+            covered.add(match.group(1).upper())
+    return covered
+
+
 def build_tests(row: dict) -> dict:
     entry = CARDS[row["card_id"]]
     return {
@@ -4638,6 +4653,7 @@ def main(argv: list[str]) -> int:
     only = {c.strip() for c in args.cards.split(",") if c.strip()}
     with BASE.open(encoding="utf-8-sig", newline="") as handle:
         rows = {row["card_id"]: row for row in csv.DictReader(handle)}
+    migrated = rust_scenario_migrated_cards()
     written = 0
     skipped = []
     for card_id in sorted(CARDS):
@@ -4658,10 +4674,11 @@ def main(argv: list[str]) -> int:
             json.dumps(build_spec(row), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        test_path.write_text(
-            json.dumps(build_tests(row), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        if card_id not in migrated:
+            test_path.write_text(
+                json.dumps(build_tests(row), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
         written += 1
     print(json.dumps({"written": written, "skipped": skipped}, ensure_ascii=False))
     return 0
