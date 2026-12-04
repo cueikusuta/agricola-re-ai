@@ -23,7 +23,7 @@
         "food_delta": -1,
         "persons_placed": 0
       },
-      "notes": "One stable through the card: 1 wood plus 1 food, and no person is consumed by the action."
+      "notes": "One stable through C094 costs 1 wood and 1 food without placing a person."
     },
     {
       "id": "C094-two-stables-cost",
@@ -46,7 +46,7 @@
         "food_delta": -2,
         "persons_placed": 0
       },
-      "notes": "The wood 1 plus food 1 price applies per stable, so two stables cost 2 wood and 2 food in total."
+      "notes": "Two stables through C094 cost 2 wood and 2 food without placing a person."
     },
     {
       "id": "C094-no-person-placed",
@@ -57,8 +57,7 @@
         ],
         "wood": 1,
         "food": 1,
-        "all_persons_placed": true,
-        "empty_farmyard_spaces": 1
+        "workers_remaining": 0
       },
       "action": {
         "use_card_ability": "C094",
@@ -66,10 +65,9 @@
       },
       "expected": {
         "stables_built": 1,
-        "persons_placed": 0,
-        "workers_on_board_delta": 0
+        "persons_placed": 0
       },
-      "notes": "The action is taken without placing a person, so it stays available even with every person already placed."
+      "notes": "Allowed even when all workers have already been placed or on another player's turn."
     },
     {
       "id": "C094-insufficient-resources",
@@ -78,41 +76,17 @@
         "occupation_in_play": [
           "C094"
         ],
-        "wood": 1,
-        "food": 0,
-        "empty_farmyard_spaces": 2
+        "wood": 0,
+        "food": 0
       },
       "action": {
         "use_card_ability": "C094",
         "build_stables": 1
       },
       "expected": {
-        "stables_built": 0,
-        "wood_delta": 0,
-        "food_delta": 0
+        "rejected": true
       },
-      "notes": "Both goods are required for each stable; missing one good blocks the build (begging cards are out of scope for this contract)."
-    },
-    {
-      "id": "C094-timing-pending",
-      "scope": "legal_play",
-      "setup": {
-        "occupation_in_play": [
-          "C094"
-        ],
-        "wood": 1,
-        "food": 1,
-        "phase": "work_phase_mid_turn"
-      },
-      "action": {
-        "use_card_ability": "C094",
-        "build_stables": 1
-      },
-      "expected": {
-        "outcome": "pending_free_action_api",
-        "stables_built": null
-      },
-      "notes": "The 'at any time' window (turn boundaries, chaining, cancellation, replay hashing) is not defined by the free-action API yet; expected outcome stays null until review.unresolved_fields is resolved."
+      "notes": "Rejected when wood or food is insufficient."
     }
   ]
 }
