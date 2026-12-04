@@ -295,6 +295,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::AfterOccupationGrantBakeBread => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestFieldGain { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterClayConstructionGain { .. } => {
                     EventKind::ClayConstruction
@@ -409,6 +410,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                             *amount
                         }
+                        crate::cards::CardEffect::AfterOccupationGrantBakeBread => 1,
                     };
                     amount == 0 || amount > 30
                 })

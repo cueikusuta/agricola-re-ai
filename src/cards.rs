@@ -104,6 +104,13 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B025 パン焼き棒 (Bread Paddle): each time the owner plays an occupation
+    /// AFTER this card, grant an additional Bake Bread action. Fired from the
+    /// play dispatcher's after-play scan. The grant is exercised immediately
+    /// (deterministically: bake 1 grain) when the owner has a baking
+    /// improvement and grain in stock; otherwise the grant cannot be used and
+    /// is skipped.
+    AfterOccupationGrantBakeBread,
     /// E111 世捨て人 (Recluse), round-start half: at each round start, if the
     /// owner has played no minor improvements, gain `amount` of `good`. The
     /// condition needs a card-definition lookup, so the generic condition
@@ -184,6 +191,7 @@ impl CardEffect {
             CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                 "after_occupation_gain_per_food_cost"
             }
+            CardEffect::AfterOccupationGrantBakeBread => "after_occupation_grant_bake_bread",
             CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                 "start_round_gain_if_no_minor_played"
             }
@@ -409,8 +417,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
                         | CardEffect::StartRoundGainIfFoodAtLeastRound { amount, .. }
-                        | CardEffect::AfterOccupationGainPerFoodCost { amount, .. }
-                        | CardEffect::StartRoundGainIfNoMinorPlayed { amount, .. }
+                        | CardEffect::AfterOccupationGainPerFoodCost { amount, .. } => *amount,
+                        CardEffect::AfterOccupationGrantBakeBread => 1,
+                        CardEffect::StartRoundGainIfNoMinorPlayed { amount, .. }
                         | CardEffect::HarvestFieldGainIfNoMinorPlayed { amount, .. }
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }
@@ -3376,6 +3385,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     good: Good::Food,
                     amount: 1,
                 },
+            ],
+        },
+        // B025 パン焼き棒 (Bread Paddle): cost 1 wood; on play gain 1 food,
+        // and each later occupation play grants an additional Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "B025".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationGrantBakeBread,
             ],
         },
     ]

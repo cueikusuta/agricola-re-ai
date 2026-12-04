@@ -74,6 +74,7 @@ fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfNoMinorPlayed { .. } => TriggerPhase::After,
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
+        CardEffect::AfterOccupationGrantBakeBread => TriggerPhase::After, // fired by the dedicated after-play scan
         // Clay construction purchase — After phase
         CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
@@ -484,6 +485,7 @@ fn resolve_phase_scan(
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
+                CardEffect::AfterOccupationGrantBakeBread => EffectResult::Resolved,
                 #[cfg(test)]
                 CardEffect::PendingProbe { options } => {
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
@@ -763,6 +765,7 @@ fn effect_condition_holds(
         // C116 調度品職員 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => false,
+        CardEffect::AfterOccupationGrantBakeBread => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.event_kind == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -891,6 +894,7 @@ pub fn execute_chosen_triggers(
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
+            CardEffect::AfterOccupationGrantBakeBread => EffectResult::Resolved,
             #[cfg(test)]
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?
@@ -1686,35 +1690,71 @@ pub fn dispatch_play(
                 .map(|(_, n)| *n)
                 .sum();
             let food_paid = printed_food.saturating_add(extra_food_paid);
-            if food_paid > 0 {
-                let played = ctx.player.played_cards.clone();
-                let owned = played.len().saturating_sub(1); // exclude the new card
-                for id in &played[..owned] {
-                    let Some(card) = card_set.definition(id) else {
-                        continue;
-                    };
-                    for effect in &card.effects {
-                        let CardEffect::AfterOccupationGainPerFoodCost { good, amount } = effect
-                        else {
-                            continue;
-                        };
-                        consume_budget(ctx.event_budget)?;
-                        let limit = ctx
-                            .card_use_limits
-                            .get(id.as_str())
-                            .copied()
-                            .unwrap_or(u32::MAX);
-                        check_card_use(ctx.card_uses, id, limit)?;
-                        let total = amount
-                            .checked_mul(food_paid)
-                            .ok_or("occupation-play bonus overflow")?;
-                        let p = &mut ctx.player;
-                        let next = p
-                            .supply
-                            .get(*good)
-                            .checked_add(total)
-                            .ok_or("resource overflow")?;
-                        p.supply.set(*good, next);
+            let played = ctx.player.played_cards.clone();
+            let owned = played.len().saturating_sub(1); // exclude the new card
+            for id in &played[..owned] {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    match effect {
+                        CardEffect::AfterOccupationGainPerFoodCost { good, amount } => {
+                            if food_paid == 0 {
+                                continue;
+                            }
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, limit)?;
+                            let total = amount
+                                .checked_mul(food_paid)
+                                .ok_or("occupation-play bonus overflow")?;
+                            let p = &mut ctx.player;
+                            let next = p
+                                .supply
+                                .get(*good)
+                                .checked_add(total)
+                                .ok_or("resource overflow")?;
+                            p.supply.set(*good, next);
+                        }
+                        CardEffect::AfterOccupationGrantBakeBread => {
+                            // B025 パン焼き棒 (Bread Paddle): grant an additional
+                            // Bake Bread action whenever the owner plays an
+                            // occupation after this card. Exercised immediately:
+                            // bake 1 grain if the owner has a baking improvement
+                            // and grain in stock; otherwise the grant cannot be
+                            // used and is skipped.
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, limit)?;
+                            let has_baking = ctx.player.improvements.iter().any(|imp| {
+                                matches!(
+                                    imp,
+                                    crate::model::Improvement::Fireplace2
+                                        | crate::model::Improvement::Fireplace3
+                                        | crate::model::Improvement::Hearth4
+                                        | crate::model::Improvement::Hearth5
+                                        | crate::model::Improvement::ClayOven
+                                        | crate::model::Improvement::StoneOven
+                                )
+                            });
+                            if !has_baking || ctx.player.supply.grain == 0 {
+                                continue;
+                            }
+                            // Exercise the granted Bake Bread action: bake 1
+                            // grain at the engine's canonical oven rates. Never
+                            // fails when a baking improvement and grain are
+                            // present.
+                            crate::engine::bake_bread(ctx.player, 1)?;
+                        }
+                        _ => {}
                     }
                 }
             }
