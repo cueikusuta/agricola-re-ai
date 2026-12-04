@@ -6,51 +6,39 @@
       "id": "C035-scoring-hand-penalty",
       "scope": "effect_only",
       "setup": {
-        "player": {
-          "supply": {},
-          "played_cards": []
-        }
+        "played_cards": ["C035"],
+        "hand": ["A001", "A002", "A003"]
       },
       "action": {
-        "type": "play_card",
-        "card_id": "C035",
-        "cost_paid": true
+        "end_scoring": true
       },
       "expected": {
-        "effect_applies": true,
-        "notes": "Effect test: C035-scoring-hand-penalty"
+        "points_delta": -3
       },
-      "notes": "Primary source verified test case for C035"
+      "notes": "Printed rule: -1 point per card in hand at scoring. With 3 unplayed cards still in hand the effect is -3. Only the count matters, not the identities, and C035's printed 7 points are counted separately from this effect."
+    },
+    {
+      "id": "C035-scoring-empty-hand",
+      "scope": "effect_only",
+      "setup": {
+        "played_cards": ["C035"],
+        "hand": []
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 0
+      },
+      "notes": "Boundary: every card played, empty hand -> no penalty (the printed 7 points stand alone)."
     },
     {
       "id": "C035-prereq-no-occupations",
       "scope": "legal_play",
       "setup": {
-        "player": {
-          "supply": {},
-          "played_cards": []
-        }
-      },
-      "action": {
-        "type": "play_card",
-        "card_id": "C035",
-        "cost_paid": false
-      },
-      "expected": {
-        "effect_applies": false,
-        "error": "insufficient_cost_or_prereq",
-        "notes": "Card should not be playable without meeting cost/prerequisites"
-      },
-      "notes": "Primary source verified test case for C035"
-    },
-    {
-      "id": "C035-cannot-discard-hand",
-      "scope": "effect_only",
-      "setup": {
-        "player": {
-          "supply": {},
-          "played_cards": []
-        }
+        "occupations_played": 1,
+        "wood": 1,
+        "hand": ["C035"]
       },
       "action": {
         "type": "play_card",
@@ -58,19 +46,38 @@
         "cost_paid": true
       },
       "expected": {
-        "effect_applies": true,
-        "notes": "Test case: C035-cannot-discard-hand"
+        "play_allowed": false,
+        "error": "prerequisite_not_met"
       },
-      "notes": "Primary source verified test case for C035"
+      "notes": "Printed prerequisite is \"no occupations\"; with 1 occupation already played the card is rejected even when the 1 wood cost is payable."
+    },
+    {
+      "id": "C035-cannot-discard-hand",
+      "scope": "legal_play",
+      "setup": {
+        "occupations_played": 0,
+        "wood": 1,
+        "hand": [],
+        "discarded_from_hand": true
+      },
+      "action": {
+        "type": "play_card",
+        "card_id": "C035",
+        "cost_paid": true
+      },
+      "expected": {
+        "play_allowed": false,
+        "error": "prerequisite_not_met"
+      },
+      "notes": "Printed rule: if this card was already discarded from the hand, it cannot be played (unplayed cards cannot be discarded either). The engine has no hand-discard mechanic today, so this case records the printed restriction as a contract for that future path instead of asserting effect_applies true."
     },
     {
       "id": "C035-legal-play",
       "scope": "legal_play",
       "setup": {
-        "player": {
-          "supply": {},
-          "played_cards": []
-        }
+        "occupations_played": 0,
+        "wood": 1,
+        "hand": ["C035"]
       },
       "action": {
         "type": "play_card",
@@ -78,10 +85,9 @@
         "cost_paid": true
       },
       "expected": {
-        "effect_applies": true,
-        "notes": "Card should be playable when cost/prerequisites met"
+        "play_allowed": true
       },
-      "notes": "Primary source verified test case for C035"
+      "notes": "Playable when the 1 wood cost is paid and no occupation has been played yet."
     }
   ]
 }

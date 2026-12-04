@@ -94,6 +94,7 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C035-scoring-hand-penalty",
+      "C035-scoring-empty-hand",
       "C035-prereq-no-occupations",
       "C035-cannot-discard-hand",
       "C035-legal-play"
@@ -101,6 +102,6 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3054. If already discarded from hand, cannot play this card."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3054: at scoring, -1 point per card still in hand; unplayed cards cannot be discarded from hand; if this card was already discarded from hand it cannot be played. Printed points: 7. The test contract (data/bga-card-tests/C035.json) asserts the hand-count penalty and the two printed play restrictions; the hand count is not observable from score_with_cards today, so the effect stays unimplemented."
   }
 }
