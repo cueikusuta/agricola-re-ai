@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -57,8 +63,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "exact round calculation",
-      "whether both spaces get vegetable or just one"
+      "effects: 語彙・基盤不足 — 現在ラウンド+4/+7（14超は無視）への野菜予約配置と、該当ラウンド開始時の任意購入（食料1支払いで予約野菜を獲得）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D069-cost-prereq"
@@ -66,6 +71,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Add 4 and 7 to the current round, place 1 vegetable on the corresponding round spaces. At the start of those rounds, gain 1 food and the vegetable."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時、現在ラウンド+4と+7のラウンドスペース（14超は無視）に野菜1ずつ置く。該当ラウンド開始時に食料1を支払ってその野菜を購入できる（食料1と野菜を同時獲得ではない）。残課題は予約購入操作の基盤不足のみ。"
   }
 }
