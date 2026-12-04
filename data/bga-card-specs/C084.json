@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3005",
         "language": "ja",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-11-09",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -100,7 +100,7 @@
       "C084-no-capacity"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "tested",
     "notes": "At the end of each harvest-less round: pay 1 grain (from the supply only) to breed exactly 1 animal type (same-species >= 2 plus free capacity). Not a breeding phase. Effects were previously needs_resolution; resolved per parent card t_e19fcf17 (shared A084/C084/D167 special-breed helper) and implemented with tests."
   }

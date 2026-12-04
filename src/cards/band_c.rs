@@ -1135,7 +1135,7 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
+        minors0.extend(minors.by_ref().take(5));
         minors1.extend(minors);
         assert!(
             minors1.len() <= 7,
