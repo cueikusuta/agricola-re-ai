@@ -289,3 +289,47 @@ A帯で `review.status: needs_resolution` となっていたカード（対象�
   - Lookout 公式付録 p.4（The Card Text スラッシュ規則）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
   - Agricola Revised Edition Unofficial Compendium v4.1（A103 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
   - BGA アグリコラカード情報 wiki（A103）: https://agricola.cloudfree.jp/?p=3322
+
+## 2026-12-04 B帯 `needs_resolution` カードの効果解釈整理（B040/B042/B043/B048/B056/B065/B137/B138）
+
+B帯で `review.status: needs_resolution` となっていたカード（対象外 B139 を除く36枚）を精査し、解釈の問題（A）を含んでいた8枚について一次資料を照合した。残る28枚は純粋な語彙・基盤不足（B）のため `needs_resolution` を維持する。
+
+### B040 醸造所の池（Brewery Pond、小進歩）
+- **確定した解釈**：印刷勝利点は **-1点**、前提は職業2以上、累積スペース「漁」または「葦原」を使用するたび小麦1・木材1を追加獲得する。
+- **仕様JSONの扱い**：既存語彙（`occupation_count`, `after_worker_space`, `worker_space_used`, `gain_resource`）で表現できるため `B040.json` を更新し `bga_checked` へ昇格。
+- **出典**：Compendium v4.1 (https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1) / BGA #82681 (https://br.boardgamearena.com/bug?id=82681)
+
+### B042 森の宿屋（Forest Inn、小進歩）
+- **確定した解釈**：5/7/9木材 → 8木材＋2/4/7食料はプレイヤー人数別ではなく、**使用者が都度選べる3択の交換**。他プレイヤーは使用前に所有者へ食料1を支払う。
+- **仕様JSONの扱い**：3択交換へ修正。全員用アクションスペースと事前課税語彙が未登録のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1 (https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1)
+
+### B043 料理店（Chophouse、小進歩）
+- **確定した解釈**：次の 3/2 ラウンドスペースは「小麦の種」使用時に次3ラウンド、「野菜の種」使用時に次2ラウンドの1対1対応。
+- **仕様JSONの扱い**：効果を2要素に構造化。OR選択コスト（2木/2レンガ）語彙不足のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1 / Lookout 公式付録 p.4 (https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf)
+
+### B048 森の石（Forest Stone、小進歩）
+- **確定した解釈**：「石材の累積スペース」は西の石切場だけでなく東の石切場（3-4人戦）も含む。
+- **仕様JSONの扱い**：`western_quarry` / `eastern_quarry` の両方を明記。OR選択コスト（2木/1石）語彙不足のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1
+
+### B056 小川（Brook、小進歩）
+- **確定した解釈**：基本ボード右列の「漁」直上4マス＝**ラウンド1のアクションスペースカード、森林、粘土採掘場、葦原**（累積スペース限定ではない）。
+- **仕様JSONの扱い**：対象4スペースを明記。ラウンド1スペースの動的位置参照語彙が未登録のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1
+
+### B065 小麦貯蔵庫（Grain Depot、小進歩）
+- **確定した解釈**：支払った資材に対応して木2→次2R、レンガ2→次3R、石2→次4Rに小麦1ずつ配置。（D117 等のコスト代替支払い時でも小麦2を得る旨の BGG 公式回答が BGA #189848 で言及あり。）
+- **仕様JSONの扱い**：OR選択コスト・支払資材依存語彙不足のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1 / BGA #189848 (https://gl.boardgamearena.com/bug?id=189848)
+
+### B137 卸売業者（Wholesaler、職業）
+- **確定した解釈**：ラウンド番号固定ではなく、**ラウンド8〜11に公開された4枚のアクションスペースカードの種別**（野菜の種→野菜、猪市場→猪、西の石切場→石、牛市場→牛）に対応し、ゲーム中の任意のラウンドで該当スペース使用時にカード上から得る。
+- **仕様JSONの扱い**：スペース種別対応へ構造化。カード上の特定品物取り出し語彙が未登録のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1 / BGA #72146 (https://br.boardgamearena.com/bug?id=72146)
+
+### B138 森の守護者（Forest Guardian、職業）
+- **確定した解釈**：他プレイヤーが累積スペースから木材5以上を取る前に所有者へ食料1を支払う必須条件であり、食料0の他プレイヤーはそのスペースを使用できない。文理上は累積スペース上の木材5以上が対象（他カード追加木材込みの公式FAQは未確認）。
+- **仕様JSONの扱い**：他プレイヤー事前課税語彙不足のため `needs_resolution` 維持。
+- **出典**：Compendium v4.1
