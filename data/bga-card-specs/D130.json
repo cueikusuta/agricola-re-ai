@@ -65,11 +65,8 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: end-of-work-phase trigger with negative condition (did not use Meeting Place) needs phase timing formalization",
-      "effects: 'without placing a person' means free action slot; interaction with Archway (move worker) noted as not triggering in same round"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D130-did-not-use-meeting-place-build-room",
       "D130-used-meeting-place-no-effect",
@@ -78,6 +75,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. At end of work phase, if you did not use the Meeting Place action space, may take a Build Room action without placing a person. Archway interaction: if worker moved via Archway, Sunday Carpenter does not trigger that round (timing: end of work phase -> return home phase). Status: needs_resolution due to phase timing and negative condition formalization."
+    "notes": "At end of a work phase in which the owner did not use the Meeting Place: may take the Build Rooms action without placing a worker (printed costs apply; cancellable; once per phase). Trigger formalized as after_work_phase with predicate not_used_meeting_place; resolved by t_7b45f356 contract set."
   }
 }

@@ -479,6 +479,56 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B140 農場労働者 (Farmyard Worker): occupation, no cost; at the end
+        // of each work phase, if the owner placed at least one NEW good on
+        // their own farmyard this work phase (fields/fences/stables/rooms/
+        // new livestock/crops per the spec item_range; animal moves within
+        // the farm are excluded), gain 2 food — once per phase, optional
+        // false (agricola.cloudfree.jp ?p=2904, spec B140.json resolved by
+        // t_7b45f356: item_range=fields_fences_stables_rooms_new_livestock_crops).
+        // 3 players minimum (spec eligibility: 2:no, 3-5:yes).
+        CardDefinition {
+            use_limit: None,
+            id: "B140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::WorkPhaseEndGainIfFarmyardPlacements {
+                    min: 1,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B158 森林地区管理 (District Manager): occupation, no cost; at the
+        // end of each work phase, if the owner used BOTH accumulation spaces
+        // Forest and Copse (小さな森) this round, gain 5 food. Owner scope
+        // rides `PublicState::space_used_by` (shared entries A025/A026/B151
+        // included) — the global `used` set cannot answer 「あなたが」.
+        // 4 players only (148-168 rule, spec eligibility 2-3:no / 4:yes).
+        CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner {
+                    spaces: vec![Space::Forest, Space::Copse],
+                    good: Good::Food,
+                    amount: 5,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
         // every farmyard space is used, gain 1 bonus point per vegetable
         // harvested this field phase (agricola.cloudfree.jp ?p=3125).

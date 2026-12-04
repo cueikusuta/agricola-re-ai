@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "no",
+      "3": "no",
+      "4": "yes"
     },
     "references": [
       {
@@ -37,23 +37,66 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_work_phase",
+      "conditions": [
+        {
+          "predicate": "round_at_least",
+          "params": {
+            "round": 3
+          }
+        },
+        {
+          "predicate": "all_clay_accumulations_empty",
+          "params": {
+            "spaces": [
+              "clay_pit",
+              "hollow"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "From round 3 on, at the end of each work phase: if every clay accumulation space (Clay Pit + Hollow) stands empty, gain 1 stone and 1 food. Resolved by t_7b45f356 contract set."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area",
+    "notes": "Occupation stays in the owner played area (standard)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E143-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.50. Goods hint: 石飯. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "From round 3 on: all clay accumulation spaces empty at work-phase end -> stone 1 + food 1. Resolved by t_7b45f356 contract set (E143-round3-all-empty / E143-clay-remaining / E143-one-empty-one-occupied / E143-round2-empty-not-yet)."
   }
 }

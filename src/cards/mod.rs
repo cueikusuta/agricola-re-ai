@@ -1023,6 +1023,88 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    // ---- End-of-work-phase trigger chapter (t_7b45f356, 10 cards) ----
+    // All ten fire from `EventKind::WorkPhaseEnd` once the round's worker
+    // quota is filled (before the harvest). Appended at the enum tail so
+    // existing serde variants, saved-game bytes and `CardSet::content_hash`
+    // stay byte-identical (lane-B principle).
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase, if
+    /// the owner placed at least `min` NEW goods on their own farmyard this
+    /// work phase (fields/fences/stables/rooms/new livestock/crops, per the
+    /// spec `item_range`; animal moves within the farm are excluded), gain
+    /// `amount` `good` — exactly once per phase.
+    WorkPhaseEndGainIfFarmyardPlacements {
+        min: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// B158 森林地区管理 (District Manager): at the end of each work phase,
+    /// if the OWNER used every listed accumulation space this round (owner
+    /// scope via `PublicState::space_used_by`; the printed pair is Forest +
+    /// Copse/小さな森), gain `amount` `good`.
+    WorkPhaseEndGainIfSpacesUsedByOwner {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// D142 じゃがいも植え (Potato Planter): at the end of each work phase,
+    /// if the owner occupies exactly one of `first`/`second` (owner scope)
+    /// while the other space stands unoccupied, gain `amount` `good`.
+    WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf {
+        first: Space,
+        second: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// E143 炭鉱夫 (Hewer): from round `round_min` on (printed: ラウンド3以降),
+    /// at the end of each work phase, if every clay accumulation space
+    /// (ClayPit + Hollow; the reference-wiki term 「レンガ」 maps to clay)
+    /// stands empty, gain the listed goods (stone 1 + food 1). Read from
+    /// `DispatchContext.accumulations` (`Some` on this dispatch path).
+    WorkPhaseEndGainIfClayAccumulationsEmpty {
+        round_min: u8,
+        gains: Vec<(Good, u32)>,
+    },
+    /// E158 石材保管人 (Stone Custodian): at the end of each work phase, gain
+    /// `amount` `good` per listed stone accumulation space (WesternQuarry /
+    /// EasternQuarry) holding at least one stone — counted from the board
+    /// state (`accumulations`), player-independent. The spec's unresolved
+    /// (2p:1, 3-4p:2) memo is rejected in favor of the board count.
+    WorkPhaseEndGainPerStoneAccumulationSpace {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// D130 日曜大工 (Recreational Carpenter): at the end of a work phase in
+    /// which the owner did NOT use the Meeting Place, they MAY build rooms
+    /// without placing a worker (printed costs apply). Offered through
+    /// `PendingKind::WorkPhaseEndBuildRooms`; cancellable.
+    WorkPhaseEndOfferBuildRooms,
+    /// E020 鉄のくわ (Iron Hoe): at the end of each work phase, if the
+    /// owner's own workers stand on BOTH listed seed spaces (Grain Seeds +
+    /// Vegetable Seeds), they MAY plow 1 field without a worker. Not offered
+    /// when no plowable cell exists.
+    WorkPhaseEndOfferPlow {
+        spaces: Vec<Space>,
+    },
+    /// E023 養蜂場 (Apiary): at the end of each work phase, the owner MAY sow
+    /// exactly one crop on one field without a worker (needs an empty
+    /// plowed field and a crop; the card's 4-occupation prerequisite rides
+    /// `CardRequirement::MinimumOccupations(4)`). `max_plantings` 1 and no
+    /// baking.
+    WorkPhaseEndOfferSow {
+        max_plantings: u32,
+        allow_bake: bool,
+    },
+    /// E087 改築名人 (Master Renovator): in rounds 7 and 9, at the end of the
+    /// work phase, the owner MAY renovate without a worker and pay exactly
+    /// one material unit less (chosen among wood/clay/reed/stone; a stone
+    /// house has no target and is never offered). A distinct mechanism from
+    /// `stone_cost_discount` / `renovation_reed_discount` / C013.
+    WorkPhaseEndOfferRenovate {
+        round_min: u8,
+        round_max: u8,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1284,6 +1366,16 @@ impl CardEffect {
                 "after_worker_gain_other_accumulation_food"
             }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
+            // End-of-work-phase trigger chapter (t_7b45f356, 10 cards).
+            CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+            | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+            | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+            | CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+            | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. } => "work_phase_end_gain",
+            CardEffect::WorkPhaseEndOfferBuildRooms
+            | CardEffect::WorkPhaseEndOfferPlow { .. }
+            | CardEffect::WorkPhaseEndOfferSow { .. }
+            | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
@@ -1859,6 +1951,23 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // End-of-work-phase trigger chapter (t_7b45f356): the
+                        // four automatic-gain variants report their printed
+                        // per-phase amount; the five offer variants are
+                        // actions, not gains, so they report the neutral unit.
+                        CardEffect::WorkPhaseEndGainIfFarmyardPlacements { amount, .. }
+                        | CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { amount, .. }
+                        | CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf {
+                            amount, ..
+                        }
+                        | CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace {
+                            amount, ..
+                        } => *amount,
+                        CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                        | CardEffect::WorkPhaseEndOfferBuildRooms
+                        | CardEffect::WorkPhaseEndOfferPlow { .. }
+                        | CardEffect::WorkPhaseEndOfferSow { .. }
+                        | CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
