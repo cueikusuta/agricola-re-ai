@@ -21,8 +21,8 @@ fn d005_normal_sown_fields_and_pass_left() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(1).iter().any(|id| id == "D005"));
 }
 
 #[test]
@@ -35,8 +35,8 @@ fn d005_zero_sown_fields() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 0);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(1).iter().any(|id| id == "D005"));
 }
 
 // ---------------------------------------------------------------------------
@@ -44,18 +44,24 @@ fn d005_zero_sown_fields() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn d009_normal_exchange_and_pass_left() {
+fn d009_normal_exchange_emptying_pasture_and_pass_left() {
+    // Boundary: emptying a fenced pasture from 2 -> 0 sheep preserves the fenced pasture invariant.
     let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
-    s.add_pasture(0, 0, vec![2, 3], Some(Animal::Sheep), 3)
+    s.add_pasture(0, 0, vec![2, 3], Some(Animal::Sheep), 2)
         .set_stable(0, 4)
         .set_stable(0, 6)
         .give_hand_card(0, "D009");
 
-    s.play_minor("D009").expect("D009 should exchange 2 sheep");
-    assert_eq!(s.player(0).animal_count(Animal::Sheep), 1);
+    s.play_minor("D009")
+        .expect("D009 should exchange 2 sheep and empty the fenced pasture cleanly");
+    assert_eq!(s.player(0).animal_count(Animal::Sheep), 0);
     assert_eq!(s.player(0).animal_count(Animal::Boar), 1);
     assert_eq!(s.player(0).animal_count(Animal::Cattle), 1);
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D009"));
     assert!(s.hand(1).iter().any(|id| id == "D009"));
+    s.game
+        .validate()
+        .expect("farm pasture invariants must hold after 2->0");
 }
 
 #[test]
@@ -124,5 +130,25 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
         s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
         s.must_apply(Space::Forest, Detail::None);
         assert_eq!(s.good(0, Good::Food), 0);
+    }
+    // Owner-only: another player (P1) using a sow space must NOT grant food to P0
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::Cultivation)
+            .place_played_card(0, "D109")
+            .set_good(0, Good::Food, 0);
+        s.must_apply(Space::Forest, Detail::None); // P0 takes a non-sow space
+        s.must_apply(
+            Space::Cultivation,
+            Detail::Cultivate {
+                plow: Some(2),
+                plantings: vec![],
+            },
+        ); // P1 uses Cultivation
+        assert_eq!(
+            s.good(0, Good::Food),
+            0,
+            "D109 triggers only when its owner uses a sow space"
+        );
     }
 }

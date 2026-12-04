@@ -20,9 +20,8 @@ fn c004_normal_and_pass_left() {
     s.play_minor("C004").expect("C004 should play");
     assert_eq!(s.good(0, Good::Wood), 3);
     assert_eq!(s.good(0, Good::Food), 0);
-    // Note: C004's Rust definition currently uses PostPlayDestination::PlayedArea
-    // (pass-left wiring is recorded as an unmigrated engine gap).
-    assert!(s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.hand(1).iter().any(|id| id == "C004"));
 }
 
 #[test]
@@ -34,7 +33,8 @@ fn c004_zero_occupations() {
 
     s.play_minor("C004").expect("C004 should play with 0 occs");
     assert_eq!(s.good(0, Good::Wood), 0);
-    assert!(s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.hand(1).iter().any(|id| id == "C004"));
 }
 
 // ---------------------------------------------------------------------------
@@ -50,25 +50,29 @@ fn c005_normal_and_pass_left() {
         .set_house(0, House::Clay)
         .set_rooms(0, 2)
         .add_major(0, Improvement::Fireplace2)
+        .place_played_card(0, "A012") // minor improvement must NOT count
         .give_hand_card(0, "C005");
 
     s.play_minor("C005").expect("C005 should play");
-    // 2 clay rooms + 1 major improvement + C005 itself in played_cards = 4 clay
-    // (per C005 spec unresolved_fields: engine currently uses improvement_count_in_front).
-    assert_eq!(s.good(0, Good::Clay), 4);
+    // 2 clay rooms + 1 major improvement = 3 clay (minors and C005 itself do NOT count).
+    assert_eq!(s.good(0, Good::Clay), 3);
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C005"));
+    assert!(s.hand(1).iter().any(|id| id == "C005"));
 }
 
 #[test]
-fn c005_zero_clay_rooms_and_improvements() {
+fn c005_zero_clay_rooms_and_major_improvements() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1)
         .set_good(0, Good::Clay, 0)
         .set_house(0, House::Wood)
+        .place_played_card(0, "A012") // minor improvement must NOT count
         .give_hand_card(0, "C005");
 
     s.play_minor("C005").expect("C005 should play");
-    // C005 itself counts as 1 improvement in front under current engine semantics.
-    assert_eq!(s.good(0, Good::Clay), 1);
+    assert_eq!(s.good(0, Good::Clay), 0);
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "C005"));
+    assert!(s.hand(1).iter().any(|id| id == "C005"));
 }
 
 // ---------------------------------------------------------------------------

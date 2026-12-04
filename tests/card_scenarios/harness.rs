@@ -426,6 +426,46 @@ impl Scenario {
         )
     }
 
+    /// Play a minor improvement with an optional on-play exchange via
+    /// `Space::MeetingPlace`, specifying `units` (`0` to decline).
+    pub fn play_minor_exchange(&mut self, card_id: &str, units: u32) -> Result<(), String> {
+        self.apply(
+            Space::MeetingPlace,
+            Detail::PlayMinorExchange {
+                card_id: card_id.to_string(),
+                units,
+            },
+        )
+    }
+
+    /// Dispatch `EventKind::AfterSow` with an explicit `unconditional` flag
+    /// (`true` for standard action spaces, `false` for conditional card-granted
+    /// sow actions).
+    pub fn dispatch_after_sow(&mut self, player: usize, unconditional: bool) -> Result<(), String> {
+        let mut budget = 100u32;
+        let mut uses = std::collections::BTreeMap::new();
+        let mut uses_game = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        agricola_re_ai::card_events::dispatch_after_sow_with_unconditional(
+            &self.game.card_set,
+            player,
+            &mut self.game.cards,
+            &mut self.game.public.players,
+            &mut self.game.public.improvement_market,
+            &mut self.game.delayed_well,
+            self.game.public.round,
+            &self.game.public.used,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            unconditional,
+        )
+        .map(|_| ())
+    }
+
     /// Finish the current round's remaining worker placements using harmless
     /// resource spaces, running end-of-work-phase, harvest (if this is a harvest
     /// round) with `plans`, and advancing to the next round.

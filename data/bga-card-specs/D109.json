@@ -84,7 +84,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Each time any player uses an action space with 'sow' action, gain 2 food"
+      "notes": "Each time after you (the owner) use an action space with the 'Sow' action, gain 2 food"
     }
   ],
   "post_play": {

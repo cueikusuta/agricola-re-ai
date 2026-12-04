@@ -553,6 +553,7 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            sow_unconditional: trigger_data.sow_unconditional,
         };
 
         // Collect all players for snapshot
@@ -1590,6 +1591,16 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Whether an `AfterSow` event came from an unconditional Sow action
+    /// (standard action spaces like GrainUtilization/Cultivation = `true`;
+    /// card-granted restricted/conditional Sow actions = `false`).
+    /// Omitted when `true` so existing saves stay byte-identical.
+    #[serde(skip_serializing_if = "is_sow_unconditional_true")]
+    pub sow_unconditional: bool,
+}
+
+fn is_sow_unconditional_true(value: &bool) -> bool {
+    *value
 }
 
 // Check if a space is a sow action space.
@@ -1642,6 +1653,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            sow_unconditional: Option<bool>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1661,6 +1673,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            sow_unconditional: h.sow_unconditional.unwrap_or(true),
         })
     }
 }
@@ -2040,7 +2053,9 @@ fn effect_condition_holds(
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
         // counts the standing stables).
-        CardEffect::AfterSowGainPerStable { .. } => trigger.site == EventKind::AfterSow,
+        CardEffect::AfterSowGainPerStable { .. } => {
+            trigger.site == EventKind::AfterSow && trigger.sow_unconditional
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -3024,6 +3039,12 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::AllAnimalTypes => {
+            p.animal_count(Animal::Sheep) >= 1
+                && p.animal_count(Animal::Boar) >= 1
+                && p.animal_count(Animal::Cattle) >= 1
+        }
     };
 
     if !ok {
@@ -3167,6 +3188,13 @@ fn handle_on_play_exchange(
     optional: bool,
     cap: Option<u32>,
 ) -> Result<EffectResult, String> {
+    if optional {
+        // Optional on-play exchanges (e.g. A036 ファサード彫刻) are resolved
+        // explicitly via `Detail::PlayMinorExchange { card_id, units }` (0 to
+        // decline) or `cards::apply_optional_on_play_exchange`, never
+        // auto-exchanged inside `dispatch_play`.
+        return Ok(EffectResult::Resolved);
+    }
     let p = &mut ctx.player;
     let round = ctx.round;
 
@@ -3266,10 +3294,10 @@ fn handle_on_play_exchange(
             }
             crate::cards::ExchangeResource::Points => {
                 let next = p
-                    .card_points
+                    .bonus_points
                     .checked_add(total_receive as i32)
-                    .ok_or("card points overflow")?;
-                p.card_points = next;
+                    .ok_or("bonus points overflow")?;
+                p.bonus_points = next;
             }
         }
     }
@@ -3373,6 +3401,7 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
     };
     let bonus = count
         .checked_mul(amount)
@@ -5708,6 +5737,44 @@ pub fn dispatch_after_sow(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_unconditional(
+        card_set,
+        player,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        true,
+    )
+}
+
+/// Dispatch `EventKind::AfterSow` with an explicit `unconditional` flag so
+/// card-granted conditional Sow actions (`unconditional = false`) do not fire
+/// `sow_unconditional` triggers such as B054 肥料運搬車 (Tumbrel).
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_unconditional(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    unconditional: bool,
+) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
         card_set,
@@ -5745,6 +5812,7 @@ pub fn dispatch_after_sow(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: unconditional,
     };
     resolve_phase(
         &mut ctx,
@@ -5792,6 +5860,7 @@ pub fn dispatch_work_phase_end(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -6669,6 +6738,7 @@ pub fn dispatch_play(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -7134,6 +7204,7 @@ pub fn dispatch_after_worker_with_previous(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
+        sow_unconditional: true,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -7235,6 +7306,7 @@ pub fn dispatch_after_worker_with_previous(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail,
+        sow_unconditional: true,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -7309,6 +7381,7 @@ pub fn dispatch_start_round(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            sow_unconditional: true,
         };
 
         resolve_phase(
@@ -7401,6 +7474,7 @@ pub fn dispatch_after_clay_construction(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -7503,6 +7577,7 @@ pub fn dispatch_harvest_field(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     resolve_phase(
@@ -7595,6 +7670,7 @@ pub fn dispatch_after_harvest_complete(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     resolve_phase(
@@ -7677,6 +7753,7 @@ pub fn dispatch_after_harvest_bake(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -14797,6 +14874,7 @@ mod a052_throwing_axe_tests {
             revealed_round_cards: vec![],
             c066_take_food_instead: false,
             sow_detail: None,
+            sow_unconditional: true,
         };
         resolve_phase(
             &mut ctx,

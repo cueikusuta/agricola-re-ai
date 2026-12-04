@@ -762,10 +762,7 @@ CARDS = {
         "effects": [effect("on_play", [gain("food", 1)])],
         "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "play 前提条件（field_count n=6 + all_animal_types）を CardRequirement 語彙が表現できないため未施行。語彙追加の後続 issue まで play は無 guard のまま（food 付与は1回のみ、tests/ch03_onplay_per_count.rs の b037_* テストで固定）。推測で前提条件を実装しない（AGENTS.md 第3項）"
-        ],
+        "status": "bga_checked",
         "tests": [
             case("B037-normal", {"food": 0}, {"play": "B037"}, {"food_delta": 1}),
             case("B037-not-triggered", {"field_tiles": 5, "animal_types": 3},
@@ -1214,14 +1211,11 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
-                               gain("clay", per(count("improvement"), 1))]),
+                               gain("clay", per(count("major_improvement"), 1))]),
         ],
-        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left.",
+        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned (minors and C005 itself excluded); pass left.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "count[improvement] の語義が spec notes「1 clay per major improvement owned」と実装（improvement_count_in_front = プレイ済み小進歩カード + 所有大進歩、A117 木材調達人 先行）で不一致。語義確定まで実装は improvement_count_in_front に固定（AGENTS §3・人間決定待ち、Issue #349）"
-        ],
+        "status": "bga_checked",
         "tests": [
             case("C005-normal", {"clay_rooms": 2, "major_improvements": 1},
                  {"play": "C005"}, {"clay_delta": 3}),

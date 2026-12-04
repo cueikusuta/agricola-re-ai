@@ -131,35 +131,41 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
-        card(
-            "C004",
-            minor,
-            vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
+        // C004 筆記板 (Writing Boards): cost 1 food; on play gain 1 wood per occupation played; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "C004".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainPerCount {
                 count_kind: CountKind::Occupations,
                 good: Good::Wood,
                 amount: 1,
             }],
-        ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
-        card(
-            "C005",
-            minor,
-            vec![(Good::Food, 1)],
-            vec![
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // C005 改修 (Remodeling): cost 1 food; on play gain 1 clay per clay room + 1 clay per major improvement; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "C005".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
                 CardEffect::OnPlayGainPerCount {
                     count_kind: CountKind::ClayRooms,
                     good: Good::Clay,
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Improvements,
+                    count_kind: CountKind::MajorImprovements,
                     good: Good::Clay,
                     amount: 1,
                 },
             ],
-        ),
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
         CardDefinition {
             use_limit: None,

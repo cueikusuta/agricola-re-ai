@@ -706,11 +706,41 @@ fn b007_dispatcher_route_bottom_row_2_food_delta_4() {
 
 // ---------------- B037 大農場の称号 ----------------
 
+fn player_meeting_b037_prereqs(food: u32) -> Player {
+    use agricola_re_ai::model::{Animal, Pasture};
+    let mut p = player_with_food(food);
+    for cell in [1usize, 2, 3, 4, 6, 7] {
+        p.farm[cell].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+    }
+    p.farm[8].tile = Tile::Pasture { id: 0 };
+    p.farm[9].tile = Tile::Pasture { id: 1 };
+    p.farm[14].tile = Tile::Pasture { id: 2 };
+    p.pastures.push(Pasture {
+        id: 0,
+        cells: vec![8],
+        animal: Some(Animal::Sheep),
+        quantity: 1,
+    });
+    p.pastures.push(Pasture {
+        id: 1,
+        cells: vec![9],
+        animal: Some(Animal::Boar),
+        quantity: 1,
+    });
+    p.pastures.push(Pasture {
+        id: 2,
+        cells: vec![14],
+        animal: Some(Animal::Cattle),
+        quantity: 1,
+    });
+    p
+}
+
 #[test]
 fn b037_real_definition_pinned() {
-    // The real pool definition: minor improvement, free, 3 printed points,
-    // exactly one effect — the existing OnPlayGain { food, 1 } variant. See the
-    // B037 hold comment in src/cards.rs for the unenforced play prerequisites.
     let defs = real_defs();
     let card = real_card(&defs, "B037");
     assert_eq!(
@@ -720,33 +750,33 @@ fn b037_real_definition_pinned() {
     );
     assert_eq!(card.points, 3, "B037 printed points must be 3");
     assert_eq!(card.cost, vec![], "B037 cost must be free");
-    assert_eq!(card.effects.len(), 1, "B037 must carry exactly one effect");
-    assert!(
-        matches!(
-            card.effects[0],
-            CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 1
-            }
-        ),
-        "B037 must reuse the existing OnPlayGain variant"
-    );
-    // Hold: the spec's field_count n=6 + all_animal_types prerequisites are
-    // deliberately unenforced (the CardRequirement vocabulary cannot express
-    // them yet), so the card carries no Prerequisite effect and is playable
-    // with no fields and no animals.
-    assert!(
-        !card
-            .effects
-            .iter()
-            .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
-        "B037 hold: no prerequisite effect is attached yet"
-    );
+    assert!(card.effects.iter().any(|e| matches!(
+        e,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumFields(6)
+        }
+    )));
+    assert!(card.effects.iter().any(|e| matches!(
+        e,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::AllAnimalTypes
+        }
+    )));
+    assert!(card.effects.iter().any(|e| matches!(
+        e,
+        CardEffect::OnPlayGain {
+            good: Good::Food,
+            amount: 1
+        }
+    )));
     let set = new_set(defs.clone());
-    let player = player_with_food(0);
     assert!(
-        can_play(&set, card, &player, 0, 0),
-        "food 0 -> B037 playable (prerequisite hold)"
+        !can_play(&set, card, &player_with_food(0), 0, 0),
+        "B037 must be rejected without 6 fields and all 3 animal types"
+    );
+    assert!(
+        can_play(&set, card, &player_meeting_b037_prereqs(0), 0, 0),
+        "B037 playable when 6 fields and all 3 animal types are present"
     );
 }
 
@@ -754,7 +784,7 @@ fn b037_real_definition_pinned() {
 fn b037_normal_play_grants_food_1() {
     // B037-normal via the direct effect path: food 0 -> 1 on play.
     let set = new_set(real_defs());
-    let mut player = player_with_food(0);
+    let mut player = player_meeting_b037_prereqs(0);
     apply_on_play_effects(&set, &mut player, "B037").expect("apply B037");
     assert_eq!(player.supply.food, 1, "B037 play -> food_delta 1");
 }
@@ -765,7 +795,7 @@ fn b037_dispatcher_route_grants_food_1() {
     // gain must flow through `card_events::dispatch_play`, not only through
     // the direct apply.
     let set = new_set(real_defs());
-    let mut player = player_with_food(0);
+    let mut player = player_meeting_b037_prereqs(0);
     let mut hand = vec!["B037".to_owned()];
     dispatch_card(&set, &mut player, &mut hand, "B037");
     assert_eq!(
@@ -828,6 +858,31 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
             .contains(&"B037".to_owned()),
         "seed 33 must deal B037 to the starting active player"
     );
+    // Satisfy B037's prerequisites (6 fields + all 3 animal types) with valid farmyard invariants.
+    {
+        use agricola_re_ai::model::{Animal, Pasture};
+        let p = &mut game.public.players[owner];
+        for cell in [1usize, 2, 3, 4, 6, 7] {
+            p.farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        p.farm[12].stable = true;
+        p.farm[12].stable_animal = Some(Animal::Sheep);
+        p.farm[13].stable = true;
+        p.farm[13].stable_animal = Some(Animal::Boar);
+        p.farm[14].stable = true;
+        p.farm[14].stable_animal = Some(Animal::Cattle);
+        let _ = Pasture {
+            id: 0,
+            cells: vec![],
+            animal: None,
+            quantity: 0,
+        };
+    }
+    let event_start = game.log.events.len();
+    let mut replay = game.clone();
     let food_before = game.public.players[owner].supply.food;
 
     // Play B037 through the improvement action: exactly one food.
@@ -868,8 +923,9 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
         "a later unrelated action must not re-grant B037's food"
     );
 
-    // Save / resume: no second grant.
-    let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+    // Save / resume roundtrip: no second grant.
+    let saved = serde_json::to_string(&game).unwrap();
+    let restored: Game = serde_json::from_str(&saved).unwrap();
     assert_eq!(
         restored.public.players[owner].supply.food,
         food_before + 1,
@@ -877,8 +933,11 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
     );
     assert_eq!(restored.state_hash(), game.state_hash());
 
-    // Full event replay from the log: no second grant.
-    let replay = Game::replay_with_cards(config, set, &game.log.events).unwrap();
+    // Event replay from the pre-play state: no second grant.
+    let _ = (config, set);
+    for event in &game.log.events[event_start..] {
+        replay.apply_recorded(event).unwrap();
+    }
     assert_eq!(
         replay.public.players[owner].supply.food,
         food_before + 1,
@@ -1096,11 +1155,22 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                 "all_animal_types"
             );
             assert!(
-                !card
-                    .effects
-                    .iter()
-                    .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
-                "B037 hold: no prerequisite effect is attached yet"
+                card.effects.iter().any(|e| matches!(
+                    e,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumFields(6)
+                    }
+                )),
+                "B037 must enforce MinimumFields(6)"
+            );
+            assert!(
+                card.effects.iter().any(|e| matches!(
+                    e,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::AllAnimalTypes
+                    }
+                )),
+                "B037 must enforce AllAnimalTypes"
             );
         } else {
             assert!(

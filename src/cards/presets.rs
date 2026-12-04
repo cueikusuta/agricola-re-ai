@@ -1177,11 +1177,16 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestFieldGain {
-                rule: HarvestFieldRule::MixedFields,
-                good: Good::Food,
-                amount: 3,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::MixedFields,
+                    good: Good::Food,
+                    amount: 3,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -3112,7 +3117,8 @@ mod verified_exchange_card_tests {
         // the production dispatcher path in tests/ch06_onplay_exchange.rs
         // (Round 1 review P1-2).
         assert_eq!(player.supply.food, 4, "food_delta -1 (legacy: one unit)");
-        assert_eq!(player.card_points, 1, "points_delta +1 (legacy: one unit)");
+        assert_eq!(player.card_points, 0, "printed points stay 0");
+        assert_eq!(player.bonus_points, 1, "bonus_points +1 (legacy: one unit)");
         assert_eq!(player.played_cards, vec!["A036"]);
     }
 

@@ -210,7 +210,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // A140 ショベル運搬人 (Shovel Bearer): after using ClayPit, food equal
         // to the clay left on Hollow; after using Hollow, food equal to the
