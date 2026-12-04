@@ -307,7 +307,7 @@ fn card_play_detail(
         .find(|card| card.id == card_id)?;
     let player = &obs.public.players[obs.player_id];
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, fee) {
+    for (good, amount) in crate::cards::card_costs(card, player, obs.public.round, fee) {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
@@ -596,6 +596,14 @@ impl DetailPolicy for SimpleDetails {
                                         obs.public.round,
                                         0,
                                     )
+                                    // C032 張出便所: the any-player 5+-card
+                                    // precondition lives in the engine gate;
+                                    // mirror it so the policy never proposes
+                                    // an unplayable card.
+                                    && !(card.id == "C032"
+                                        && crate::cards::c032_play_blocked(
+                                            &obs.public.players,
+                                        ))
                             })
                         })?
                         .clone();
@@ -706,6 +714,14 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                // t_8614b22b: E155's round-window rows and
+                                // A054's round-end payment are not valued
+                                // by the cards::play simulation (the legacy
+                                // projection cannot see the round / the
+                                // round-end dispatch).
+                                | CardEffect::OnPlayGainIfRoundAtMost { .. }
+                                | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+                                | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
                 #[cfg(test)]
@@ -1055,6 +1071,16 @@ fn card_priority(
                                                                 CardEffect::OnPlayPlowField { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
+                                // A020 畝立て鋤: same free-field valuation as
+                                // the exact-placement sibling.
+                                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
+                                                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                                                                }
+                                // B033 暖炉: bonus points carry the same
+                                // heuristic weight as printed points.
+                                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+                                                                    i64::from(*points_per_round) * horizon * 6
+                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
@@ -1184,6 +1210,10 @@ fn preferred_card(
             let card = set.definition(id)?;
             if card.kind != kind
                 || !crate::cards::can_play(&set, card, player, obs.public.round, fee)
+                // C032 張出便所: skip while any player has 5+ cards in
+                // front (engine gate parity).
+                || (card.id == "C032"
+                    && crate::cards::c032_play_blocked(&obs.public.players))
             {
                 return None;
             }
