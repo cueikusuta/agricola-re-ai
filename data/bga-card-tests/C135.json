@@ -6,100 +6,104 @@
       "id": "C135-normal",
       "scope": "effect_only",
       "setup": {
-        "round": 10
-      },
-      "action": {
-        "play": "C135"
-      },
-      "expected": {
-        "resources_gained": {
-          "wood": 3
+        "round": 10,
+        "player_resources": {
+          "wood": 0
         }
       },
-      "notes": "Round 10: 4 rounds remaining (10-13), 3+ rounds = 2 wood, 1+ rounds = 1 wood, total 3 wood"
+      "action": {
+        "play_card": "C135"
+      },
+      "expected": {
+        "player_resources": {
+          "wood": 2
+        }
+      },
+      "notes": "Play in round 10 (4 unstarted rounds remaining: >=1 gives +1 wood and >=3 gives +1 wood, total 2 wood)"
     },
     {
       "id": "C135-early-play",
       "scope": "effect_only",
       "setup": {
-        "round": 2
+        "round": 4,
+        "player_resources": {
+          "wood": 0
+        }
       },
       "action": {
-        "play": "C135"
+        "play_card": "C135"
       },
       "expected": {
-        "resources_gained": {
+        "player_resources": {
           "wood": 4
         }
       },
-      "notes": "Round 2: 12 rounds remaining, 9+ rounds = 4 wood"
+      "notes": "Play in round 4 (10 unstarted rounds remaining: 9+ threshold met -> 4 wood)"
     },
     {
       "id": "C135-late-play",
       "scope": "effect_only",
       "setup": {
-        "round": 13
+        "round": 13,
+        "player_resources": {
+          "wood": 0
+        }
       },
       "action": {
-        "play": "C135"
+        "play_card": "C135"
       },
       "expected": {
-        "resources_gained": {
+        "player_resources": {
           "wood": 1
         }
       },
-      "notes": "Round 13: 1 round remaining, 1+ rounds = 1 wood"
+      "notes": "Play in round 13 (1 unstarted round remaining -> 1 wood)"
     },
     {
-      "id": "C135-scoring-no-negatives",
+      "id": "C135-zero-rounds",
       "scope": "effect_only",
       "setup": {
-        "player_scores": {
-          "player1": {
-            "categories": {
-              "fields": 2,
-              "pastures": 1,
-              "grain": 3,
-              "vegetables": 1,
-              "sheep": 1,
-              "boar": 0,
-              "cattle": 1,
-              "unused_spaces": 0,
-              "fences": 2,
-              "rooms": 3,
-              "family": 3,
-              "cards": 5
-            }
-          },
-          "player2": {
-            "categories": {
-              "fields": -1,
-              "pastures": 1,
-              "grain": 2,
-              "vegetables": 1,
-              "sheep": 1,
-              "boar": 0,
-              "cattle": 0,
-              "unused_spaces": -1,
-              "fences": 1,
-              "rooms": 2,
-              "family": 2,
-              "cards": 3
-            }
-          }
+        "round": 14,
+        "player_resources": {
+          "wood": 0
         }
       },
       "action": {
-        "play": "C135",
-        "then_score": true
+        "play_card": "C135"
+      },
+      "expected": {
+        "player_resources": {
+          "wood": 0
+        }
+      },
+      "notes": "Play in round 14 (0 unstarted rounds remaining -> 0 wood)"
+    },
+    {
+      "id": "C135-scoring-no-negatives",
+      "scope": "scoring",
+      "setup": {
+        "players": [
+          {
+            "id": "player1",
+            "negative_points": 0,
+            "has_card": "C135"
+          },
+          {
+            "id": "player2",
+            "negative_points": -1
+          }
+        ]
+      },
+      "action": {
+        "score_game": true
       },
       "expected": {
         "bonus_points": {
-          "player1": 1,
+          "player1": 3,
           "player2": 0
         }
       },
-      "notes": "Player 1 has no negative categories -> 1 bonus point. Player 2 has negative fields and unused spaces -> 0 bonus points"
+      "notes": "Player 1 has no negative points (+3 bonus); Player 2 has negative points (0 bonus)"
     }
   ]
 }
