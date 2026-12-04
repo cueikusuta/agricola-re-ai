@@ -464,14 +464,23 @@ def _validate_row(
             f"{label}: a cardless game has no pick-budget flag",
         )
     else:
+        enforced = row.get("draft_pick_budget_enforced")
         _require(
-            row.get("draft_pick_budget_enforced") is False,
-            f"{label}: this harness observes the draft pick time but does not enforce a deadline",
+            type(enforced) is bool,
+            f"{label}: draft_pick_budget_enforced must be a boolean",
         )
-        _require(
-            row.get("focus_observed_all_picks_within_budget") is None,
-            f"{label}: a non-enforced pick deadline has no pass/fail flag",
-        )
+        if enforced:
+            # Enforced draft pick deadline (placeholder rule): a pick that ran
+            # out of time is replaced by a legal fallback and counted.
+            _require(
+                type(row.get("focus_observed_all_picks_within_budget")) is bool,
+                f"{label}: an enforced draft pick deadline needs a pass/fail flag",
+            )
+        else:
+            _require(
+                row.get("focus_observed_all_picks_within_budget") is None,
+                f"{label}: a non-enforced pick deadline has no pass/fail flag",
+            )
 
 
 def _uniform(rows: list[dict], field: str) -> object:

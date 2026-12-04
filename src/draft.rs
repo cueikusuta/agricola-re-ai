@@ -120,6 +120,14 @@ pub struct DraftRuleset {
     pub direction_minor: Direction,
     /// For 7-7 only: occupations are drafted before minor improvements.
     pub occupation_phase_first: bool,
+    /// Configured per-pick time limit in milliseconds, if the caller enforces
+    /// one. The rule engine is deterministic and reads no clock, so detecting
+    /// expiry is the coordinator's job; when it does, it calls
+    /// [`DraftState::commit_timeout_pick`] to continue with a legal pick and
+    /// record the timeout. Recorded here so a resumed draft states the same
+    /// limit it started with.
+    #[serde(default)]
+    pub decision_time_limit_ms: Option<u64>,
 }
 
 impl DraftRuleset {
@@ -134,7 +142,13 @@ impl DraftRuleset {
             direction_occupation,
             direction_minor,
             occupation_phase_first,
+            decision_time_limit_ms: None,
         }
+    }
+
+    pub fn with_decision_time_limit_ms(mut self, limit_ms: Option<u64>) -> Self {
+        self.decision_time_limit_ms = limit_ms;
+        self
     }
 
     pub fn direction(&self, kind: CardKind) -> Direction {
@@ -325,6 +339,7 @@ impl DraftSetup {
             commitments: vec![None; players],
             history,
             drafted_kinds: Vec::new(),
+            timeouts: Vec::new(),
             kind_of,
             actions: Vec::new(),
             event_index: 0,
@@ -372,6 +387,28 @@ pub enum DraftAction {
         occupations: Vec<String>,
         minors: Vec<String>,
     },
+    /// A pick made by the legal fallback after the coordinator's time limit
+    /// expired. Replay applies it exactly like [`DraftAction::Pick`] and also
+    /// reproduces the public timeout record.
+    TimeoutPick {
+        seat: usize,
+        occupation: Option<String>,
+        minor: Option<String>,
+    },
+}
+
+/// One coordinator-enforced time limit that expired during a pick round.
+///
+/// The recorded card(s) are the deterministic legal fallback that was played
+/// (`cpu_pick` over the seat's own observation), never an invented choice, and
+/// they are public: every seat saw the pick happen. The wall-clock reading
+/// itself is not stored, so replay stays clock-independent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftTimeout {
+    pub seat: usize,
+    pub round: u8,
+    pub occupation: Option<String>,
+    pub minor: Option<String>,
 }
 
 /// A privacy-preserving, per-viewer history entry.
@@ -440,6 +477,10 @@ pub struct DraftObservation {
     pub offered_minor: Vec<String>,
     pub own_picked: Vec<String>,
     pub own_observation_history: Vec<DraftHistoryEvent>,
+    /// Picks a seat made via the legal fallback after its time limit expired.
+    /// Public: everyone saw the pick, and the fallback card is public.
+    #[serde(default)]
+    pub timeouts: Vec<DraftTimeout>,
     /// How many cards each seat has already picked. Public count, no identities.
     pub hand_counts: Vec<usize>,
     pub remaining_to_pick: u8,
@@ -483,6 +524,9 @@ pub struct DraftState {
     /// Which kinds have finished all seven 7-7 rounds (order-agnostic).
     #[serde(default)]
     pub drafted_kinds: Vec<CardKind>,
+    /// Public record of picks made by the timeout fallback, in order.
+    #[serde(default)]
+    pub timeouts: Vec<DraftTimeout>,
     /// Card identity lookup for this draft. Authoritative, not observed directly.
     pub kind_of: BTreeMap<String, CardKind>,
     pub actions: Vec<DraftAction>,
@@ -573,6 +617,7 @@ impl DraftState {
             offered_minor: offered(CardKind::MinorImprovement),
             own_picked: self.picked[viewer].clone(),
             own_observation_history: self.history[viewer].clone(),
+            timeouts: self.timeouts.clone(),
             hand_counts: self.picked.iter().map(Vec::len).collect(),
             remaining_to_pick,
             request_token,
@@ -606,7 +651,23 @@ impl DraftState {
         minor: Option<String>,
     ) -> Result<(), String> {
         let mut next = self.clone();
-        next.commit_pick_inner(viewer, token, occupation, minor)?;
+        next.commit_pick_inner(viewer, token, occupation, minor, false)?;
+        next.validate_invariants()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// Continue a pick round after the coordinator's per-pick time limit
+    /// expired: play the deterministic legal fallback (`cpu_pick`) for `viewer`
+    /// and record the timeout publicly. This is a placeholder policy ("continue
+    /// with a legal move and record it"), not a settled rule; the coordinator
+    /// decides when the limit has expired because the engine reads no clock.
+    /// Transactional like [`DraftState::commit_pick`].
+    pub fn commit_timeout_pick(&mut self, viewer: usize, token: u64) -> Result<(), String> {
+        let mut next = self.clone();
+        let observation = next.observe(viewer, token)?;
+        let pick = cpu_pick(&observation)?;
+        next.commit_pick_inner(viewer, token, pick.occupation, pick.minor, true)?;
         next.validate_invariants()?;
         *self = next;
         Ok(())
@@ -618,7 +679,9 @@ impl DraftState {
         token: u64,
         occupation: Option<String>,
         minor: Option<String>,
+        timed_out: bool,
     ) -> Result<(), String> {
+        let round = self.round;
         self.check_token(token)?;
         if self.phase != DraftPhase::Drafting {
             return Err("draft is not in the picking phase".into());
@@ -680,11 +743,25 @@ impl DraftState {
             _ => return Err("this mode does not use round picks".into()),
         }
         let committed = self.commitments[viewer].clone().expect("just set");
-        self.actions.push(DraftAction::Pick {
-            seat: viewer,
-            occupation: committed.occupation,
-            minor: committed.minor,
-        });
+        if timed_out {
+            self.timeouts.push(DraftTimeout {
+                seat: viewer,
+                round,
+                occupation: committed.occupation.clone(),
+                minor: committed.minor.clone(),
+            });
+            self.actions.push(DraftAction::TimeoutPick {
+                seat: viewer,
+                occupation: committed.occupation,
+                minor: committed.minor,
+            });
+        } else {
+            self.actions.push(DraftAction::Pick {
+                seat: viewer,
+                occupation: committed.occupation,
+                minor: committed.minor,
+            });
+        }
         if self.commitments.iter().all(Option::is_some) {
             self.resolve_round()?;
         }
@@ -909,7 +986,7 @@ impl DraftState {
             &self.picked,
             &self.discarded,
             &self.commitments,
-            (&self.history, &self.drafted_kinds),
+            (&self.history, &self.drafted_kinds, &self.timeouts),
             &self.kind_of,
             self.event_index,
         ))
@@ -1014,6 +1091,34 @@ impl DraftState {
                 return Err(format!("{} draft cards were lost or added", kind.as_str()));
             }
         }
+        // Public timeout records must name a real seat, a pick round that
+        // exists in this mode, and cards of the right kind.
+        if !self.timeouts.is_empty()
+            && !matches!(
+                self.mode,
+                DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous
+            )
+        {
+            return Err("this mode has no timed pick rounds".into());
+        }
+        for timeout in &self.timeouts {
+            if timeout.seat >= self.player_count {
+                return Err("draft timeout record has an invalid seat".into());
+            }
+            if timeout.round == 0 || timeout.round as usize > self.mode.picks_per_kind() {
+                return Err("draft timeout record has an invalid round".into());
+            }
+            for (id, kind) in [
+                (timeout.occupation.as_ref(), CardKind::Occupation),
+                (timeout.minor.as_ref(), CardKind::MinorImprovement),
+            ] {
+                if let Some(id) = id {
+                    if self.card_kind(id) != Some(kind) {
+                        return Err(format!("draft timeout card {id} has the wrong kind"));
+                    }
+                }
+            }
+        }
         for ids in self.picked.iter() {
             let occ = ids
                 .iter()
@@ -1065,6 +1170,11 @@ pub fn replay_draft(setup: &DraftSetup, actions: &[DraftAction]) -> Result<Draft
                 occupations,
                 minors,
             } => state.commit_choice(*seat, token, occupations.clone(), minors.clone())?,
+            DraftAction::TimeoutPick {
+                seat,
+                occupation,
+                minor,
+            } => state.commit_pick_inner(*seat, token, occupation.clone(), minor.clone(), true)?,
         }
     }
     Ok(state)

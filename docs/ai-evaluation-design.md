@@ -250,7 +250,7 @@
 
 ### 3.5 1手10秒上限の受け入れ計測
 
-- 測定対象は**対戦中のCPUの1回の意思決定**（ワーカー配置・カード・資源・配置などの詳細決定を含む）。**ドラフトの1ピック（職業＋小進歩の同時選択）も独立した1意思決定**として同じ上限で評価する（ロードマップ§3.3）。なお章1実装はドラフトピックの期限を**強制せず観測のみ**であり、`draft_pick_budget_enforced=false`・`pick_over_budget_ms_count` に観測値を記録するに留まる（§5.3）。本項を満たす強制機構が実装されるまでは、ドラフトの10秒遵守は主張しない。
+- 測定対象は**対戦中のCPUの1回の意思決定**（ワーカー配置・カード・資源・配置などの詳細決定を含む）。**ドラフトの1ピック（職業＋小進歩の同時選択）も独立した1意思決定**として同じ上限で評価する（ロードマップ§3.3）。ドラフトピックの期限は既定では**観測のみ**（`draft_pick_budget_enforced=false`・`pick_over_budget_ms_count`）だが、`--draft-pick-budget-ms N`（N>0）で**強制**できる。期限切れのピックは「合法手で続行し、記録する」という仮置き規則で処理し、その席の観測から決定的に選んだ合法手を打ち、`pick_timeout_count` と `DraftState.timeouts`（公開記録）に残す（§5.3）。この仮置き規則は正式な時間切れ規定ではなく、人間の決定待ちである。
 - 予算は探索＋詳細決定を1つの時計で束縛し、詳細用の予約（`detail_reserve_ms`）を予算内に確保する。協調的 deadline の観測許容は既存規約どおり `max(予算の1%, 1ms)` とし、厳密な超過（overshoot）も記録する。
 - 検索開始前から必ず合法な初期候補を確保し、期限切れ時はその候補へフォールバックする。未確定の不正手・パニックを返さない。
 - 最終受け入れには、合法手へのフォールバックを含む期限管理と、対戦とドラフトの全焦点意思決定で10秒以内の実測を求める。対戦は `focus_observed_all_decisions_within_10s=true` で確認する。ドラフトは1ピックごとの期限強制を実装し、10秒以内の観測を別に確認する。平均、中央値、p95、p99、最大、タイムアウト率、フォールバック率を記録する。
@@ -453,11 +453,11 @@ L1/L2 とも §5 の記録形式に従い、加えて次を残す: ドラフト�
 | `draft_event_count` | `draft_actions` の件数（`u64`） | コーディネータ側 |
 | `start_player` | ドラフト前抽選の初回スタートプレイヤー | 公開情報 |
 | `final_hands_by_seat`, `discarded_private_ids` | 各席の最終手札（`[{occupations: [...7枚], minor_improvements: [...7枚]} × players]`）と破棄カードID（平坦なリスト。**席への帰属は未実装**・章1 manifest の `unimplemented` に記載） | **コーディネータ側のみ。AI観測・学習サンプルに出さない** |
-| `focus_pick_max_ms`, `focus_pick_p95_ms`, `pick_timeout_count` | 1ピック単位の時間（職業＋小進歩の同時選択を1意思決定）と、判定時間を超えたピック数。`search_mode=time-budgeted` のときだけ実測値、それ以外 `0`／`pick_timeout_count` は観測値 | 計測 |
+| `focus_pick_max_ms`, `focus_pick_p95_ms`, `pick_timeout_count` | 1ピック単位の時間（職業＋小進歩の同時選択を1意思決定）と、期限強制で合法手に差し替えたピック数（焦点席）。`search_mode=time-budgeted` のときだけ実測値。期限を強制しない場合は合法手差し替えが起きないため `0` | 計測 |
 | `pick_over_budget_ms_count` | 判定予算（`decision_budget_ms`）を超えたピック数。**期限超過の件数そのもの（観測のみ）** | 計測 |
 | `pick_illegal_fallback_count` | 非法手を合法候補へ差し替えた回数（**期限フォールバックではない**）。非ドラフト時は `null` | 計測 |
-| `draft_pick_budget_enforced` | ドラフトピックの期限を**強制しない**ことを示すフラグ。章1実装は常に `false`（期限は観測のみ） | 計測 |
-| `focus_observed_all_picks_within_budget` | ピック期限を強制する方式の合否欄。現行方式は観測のみのため `null` | 計測 |
+| `draft_pick_budget_enforced` | ドラフトピックの期限を強制したか。`--draft-pick-budget-ms N`（N>0）で `true`、未指定（既定 `0`）で `false`（観測のみ） | 計測 |
+| `focus_observed_all_picks_within_budget` | 強制時の焦点席の合否（期限フォールバックが0回なら `true`）。非強制時は `null` | 計測 |
 | `interference_proxy` | 妨害系カードのプレイ/選択回数と自己得点損失の代理計数（§1.4）。**実装は `null` 固定（U2 未決のため未実装）** | 計測 |
 | `game_start_player`, `initial_state_hash`, `draft_wall_ms`, `policy_select_only` | ゲーム開始プレイヤー／初期状態ハッシュ（再演の基点）／ドラフト所要ms／ポリシーが行動層を直接選んだことの印 | コーディネータ側 |
 

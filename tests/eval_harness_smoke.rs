@@ -196,6 +196,8 @@ fn draft_fixture_smoke_records_the_coordinator_only_draft_fields() {
             "card_value",
             "--search-mode",
             "time-budgeted",
+            "--draft-pick-budget-ms",
+            "1",
             "--smoke",
         ])
         .status()
@@ -205,6 +207,15 @@ fn draft_fixture_smoke_records_the_coordinator_only_draft_fields() {
     let manifest = read_manifest(&dir);
     assert_eq!(manifest["draft"]["mode"], "draft_10_7_simultaneous");
     assert_eq!(manifest["cards"], "fixture_4p");
+    assert_eq!(
+        manifest["draft"]["draft_ruleset"]["decision_time_limit_ms"], 1,
+        "the draft's own ruleset records the enforced pick limit"
+    );
+    assert_eq!(manifest["compute_budget"]["draft_pick_budget_ms"], 1);
+    assert_eq!(
+        manifest["compute_budget"]["draft_pick_budget_enforced"],
+        true
+    );
     assert_eq!(
         manifest["comparison_design"]["comparison_kind"],
         "full_stack"
@@ -234,14 +245,13 @@ fn draft_fixture_smoke_records_the_coordinator_only_draft_fields() {
         let hash = row["draft_replay_hash"].as_str().unwrap();
         assert_eq!(hash.len(), 64);
         assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_eq!(row["pick_timeout_count"], 0);
+        assert!(row["pick_timeout_count"].is_u64());
         assert_eq!(row["pick_illegal_fallback_count"], 0);
-        assert_eq!(row["draft_pick_budget_enforced"], false);
+        assert_eq!(row["draft_pick_budget_enforced"], true);
         assert!(row["pick_over_budget_ms_count"].is_u64());
-        assert_eq!(
-            row["focus_observed_all_picks_within_budget"],
-            serde_json::Value::Null,
-            "time-budgeted game decisions do not enforce a pick deadline"
+        assert!(
+            row["focus_observed_all_picks_within_budget"].is_boolean(),
+            "an enforced pick deadline reports a pass/fail flag"
         );
         assert_eq!(
             row["draft_actions"].as_array().unwrap().len(),
