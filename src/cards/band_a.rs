@@ -634,6 +634,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
+        // 1 wood, 0 printed points, no prerequisites. Each time the owner
+        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
+        // retroactive: a hearth already owned when this card is played does
+        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
+        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
+        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
+        // The gain fires from the clay-construction After scan; the handler
+        // detects the upgrade by diffing the pre-action player snapshot's
+        // improvements against the post-action set.
+        CardDefinition {
+            use_limit: None,
+            id: "A041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFireplaceUpgradeGain {
+                wood: 2,
+                vegetable: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place 1 food on each of the next round
         // spaces up to the number of fences the owner has ALREADY built (the
