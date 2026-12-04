@@ -1142,7 +1142,18 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
-                                                                                            };
+                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // fireplace -> hearth upgrade. The heuristic cannot
+                                // count upgrades, so value one upgrade's bundle at
+                                // the conditional half-weight the sibling
+                                // conditional arms use.
+                                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                                    (card_good_value(Good::Wood) * i64::from(*wood)
+                                        + card_good_value(Good::Vegetable) * i64::from(*vegetable))
+                                        * horizon
+                                        / 2
+                                }
+                            };
     }
     Some(value)
 }

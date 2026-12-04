@@ -1061,6 +1061,23 @@ pub enum CardEffect {
         grain: u32,
         allow_field_grain: bool,
     },
+    /// A041 キッチンスライサー (Vegetable Slicer): each time the owner
+    /// upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+    /// (Hearth4/Hearth5), immediately gain `wood` wood and `vegetable`
+    /// vegetables (printed card: 2 wood + 1 vegetable). Not retroactive:
+    /// the gain fires only on the upgrade event, never for a hearth
+    /// already owned when this card is played. Fired from the existing
+    /// clay-construction After scan (`EventKind::ClayConstruction`); the
+    /// handler detects the upgrade by comparing the pre-action player
+    /// snapshot's improvements with the post-action set (a fireplace
+    /// present before and gone now, a hearth present now and absent
+    /// before), so no new event kind or event field is added. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterFireplaceUpgradeGain {
+        wood: u32,
+        vegetable: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1380,6 +1397,7 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
         }
     }
 }
@@ -1986,6 +2004,11 @@ impl CardSet {
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        // A041 キッチンスライサー: two goods are granted per
+                        // upgrade; the larger printed amount bounds the check.
+                        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                            (*wood).max(*vegetable)
+                        }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

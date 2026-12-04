@@ -200,6 +200,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
         CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
+        // After phase, on the same ClayConstruction site as the
+        // D081/B016/A120 renovation follow-ups.
+        CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
     }
 }
 
@@ -1450,6 +1454,11 @@ fn resolve_phase_scan(
                     grain,
                     allow_field_grain,
                 } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+                // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade
+                // gain, unconditional once the condition holds.
+                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                    handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1815,6 +1824,15 @@ fn effect_condition_holds(
         // clay house is not a renovation, so it never fires.
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
+        // in the pre-action snapshot and gone now, with a cooking hearth
+        // (Hearth4/Hearth5) present now and absent before — the exact
+        // signature of a Fireplace -> Cooking Hearth upgrade. The site is the
+        // shared ClayConstruction scan; the identification lives here and in
+        // the handler so the gate can never disagree with the execution.
+        CardEffect::AfterFireplaceUpgradeGain { .. } => {
+            fireplace_upgrade_qualifies(player, trigger)
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -2896,6 +2914,11 @@ pub fn execute_chosen_triggers(
                 grain,
                 allow_field_grain,
             } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+            // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade
+            // gain, unconditional once the condition holds.
+            CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5562,6 +5585,71 @@ fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerDat
             .previous_player
             .as_ref()
             .is_some_and(|prev| prev.house != player.house)
+}
+
+// True when the clay-construction event was a Fireplace -> Cooking Hearth
+// upgrade: a かまど (Fireplace2/Fireplace3) present in the pre-action
+// snapshot is gone now, and a 調理場 (Hearth4/Hearth5) present now was absent
+// before. `engine::buy_improvement` is the only writer that swaps a fireplace
+// for a hearth (PurchaseMode::Auto / Exchange), so this signature is exactly
+// the printed upgrade. Shared by the trigger condition
+// (`effect_condition_holds`) and the A041 handler so the gate can never
+// disagree with the execution.
+fn fireplace_upgrade_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerData) -> bool {
+    use crate::model::Improvement;
+    let count_fireplaces = |improvements: &[Improvement]| {
+        improvements
+            .iter()
+            .filter(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+            .count()
+    };
+    let count_hearths = |improvements: &[Improvement]| {
+        improvements
+            .iter()
+            .filter(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+            .count()
+    };
+    trigger.site == EventKind::ClayConstruction
+        && trigger.previous_player.as_ref().is_some_and(|prev| {
+            // The hearth count grew and the fireplace count shrank by the same
+            // amount: `engine::buy_improvement` removes exactly one fireplace
+            // and adds exactly one hearth in the exchange purchase mode, so
+            // the two deltas match only on a Fireplace -> Cooking Hearth
+            // upgrade. Counting (instead of "any fireplace is gone") keeps the
+            // detection correct for a player who owns several fireplaces and
+            // upgrades only one of them.
+            let fireplace_delta = count_fireplaces(&prev.improvements)
+                .saturating_sub(count_fireplaces(&player.improvements));
+            let hearth_delta = count_hearths(&player.improvements)
+                .saturating_sub(count_hearths(&prev.improvements));
+            fireplace_delta == 1 && hearth_delta == 1
+        })
+}
+
+// A041 キッチンスライサー (Vegetable Slicer): gain `wood` wood and
+// `vegetable` vegetables at the end of each Fireplace -> Cooking Hearth
+// upgrade. The printed gain is fixed and unconditional once the upgrade
+// condition holds, so it applies directly (same shape as the D081
+// renovation gain).
+fn handle_after_fireplace_upgrade_gain(
+    ctx: &mut DispatchContext<'_>,
+    wood: u32,
+    vegetable: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !fireplace_upgrade_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for (good, amount) in [(Good::Wood, wood), (Good::Vegetable, vegetable)] {
+        let next = p
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(good, next);
+    }
+    Ok(EffectResult::Resolved)
 }
 
 // D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
