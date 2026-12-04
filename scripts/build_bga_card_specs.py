@@ -2364,22 +2364,30 @@ CARDS = {
     },
     "E037": {
         "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": ["on_play_food_ja_en_discrepancy"],
+        "status": "bga_checked",
+        "unresolved": [],
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-03",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            },
+        ],
         "effects": [
+            effect("on_play", [gain("food", 1)], order=0),
             effect("end_scoring", [points(3)],
                    cond=[cond("animal_count_at_most", animal="cattle", n=0)],
-                   freq="end_of_game", dur="permanent", snap="live_state"),
+                   freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "At scoring gain 3 bonus points without cattle. The English list adds 1 immediate food, absent in Japanese; implementation remains blocked pending source resolution.",
+        "notes": "Resolved JA/EN discrepancy via Compendium v4.1: English card text confirms immediate +1 food on play (omitted in JA wiki summary), plus 3 bonus points at scoring if you have 0 cattle.",
         "tests": [
+            case("E037-on-play-food", {"cattle": 1}, {"play_card": {"card_id": "E037"}},
+                 {"owner_resources": {"food": 1}},
+                 notes="Immediate +1 food on play confirmed from English card text (Compendium v4.1)."),
             case("E037-normal", {"cattle": 0}, {"end_scoring": True}, {"points_delta": 3}),
             case("E037-not-triggered", {"cattle": 1}, {"end_scoring": True},
                  {"points_delta": 0}),
-            case("E037-source-conflict", {"card_id": "E037"},
-                 {"verify_sources": ["ja", "en"]},
-                 {"review_status": "needs_resolution",
-                  "unresolved_field": "on_play_food_ja_en_discrepancy"}),
         ],
     },
     "E038": {
