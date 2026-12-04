@@ -1799,12 +1799,12 @@ fn effect_condition_holds(
         }
         // A045 防火用貯水池 / A120 レンガ大工: the placement fires on the same
         // renovation event and adds the printed "house is no longer wooden"
-        // condition (spec `house_is` + `negate`). The condition is deliberately
-        // explicit here even though `renovation_qualifies` already implies a
-        // clay or stone house: the spec records it, and a synthetic trigger
-        // (legacy test helper) can only satisfy it through the real gate.
+        // condition (spec `house_is` + `negate`) PLUS the spec's
+        // `frequency: once_per_game`: the firing moment is the renovation
+        // that leaves the wooden house (prev house == Wood), so a later
+        // clay -> stone renovation does not fire it a second time.
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
-            renovation_qualifies(player, trigger) && player.house != House::Wood
+            renovation_qualifies(player, trigger) && leaves_wooden_house(trigger)
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -5539,6 +5539,19 @@ fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerDat
             .is_some_and(|prev| prev.house != player.house)
 }
 
+// A045 防火用貯水池 / A120 レンガ大工: the printed effect is once per game
+// (spec `frequency: once_per_game`; the wording 「木の家でなくなり次第」 pins
+// the firing moment to the renovation that leaves the wooden house). Only a
+// Wood -> Clay transition qualifies — a Clay -> Stone renovation also leaves
+// non-wood behind, but it is the second, once-per-game allowance already
+// consumed by the first renovation, so it must NOT fire again.
+fn leaves_wooden_house(trigger: &PhaseTriggerData) -> bool {
+    trigger
+        .previous_player
+        .as_ref()
+        .is_some_and(|prev| prev.house == House::Wood)
+}
+
 // D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
 // stone) at the end of each renovation. The printed gain is fixed and
 // unconditional once the renovation condition holds, so it applies directly.
@@ -6508,10 +6521,11 @@ fn handle_start_round_collect_own_round_space(
 
 // A045 防火用貯水池 (Fire Protection Pond) / A120 レンガ大工 (Bricklayer): the
 // `after_renovation` half of the round-space delivery chapter (spec
-// `place_on_round_spaces`). Once the renovation gate holds, place `payloads`
-// on the upcoming round spaces and record them on the owner
-// (`Player::round_space_deliveries`) through the SAME schedule helper the
-// on-play chapter writes through (`Player::schedule_round_space_delivery`),
+// `place_on_round_spaces`). Once the renovation gate holds — the printed
+// once-per-game allowance is spent by the renovation that leaves the wooden
+// house — place `payloads` on the upcoming round spaces and record them on the
+// owner (`Player::round_space_deliveries`) through the SAME schedule helper
+// the on-play chapter writes through (`Player::schedule_round_space_delivery`),
 // so a target round past 14 and a zero-amount payload are dropped exactly as
 // they are at play time and two cards may share a round because each entry
 // names its own card.
@@ -6539,7 +6553,7 @@ fn handle_after_renovation_place_on_round_spaces(
         // definition: place nothing rather than guessing a round.
         return Ok(EffectResult::Resolved);
     }
-    if !renovation_qualifies(ctx.player, trigger) {
+    if !renovation_qualifies(ctx.player, trigger) || !leaves_wooden_house(trigger) {
         return Ok(EffectResult::Resolved);
     }
     let mut player = ctx.player.clone();

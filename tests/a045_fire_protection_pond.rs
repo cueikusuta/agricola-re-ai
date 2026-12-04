@@ -203,7 +203,9 @@ fn a045_normal_schedules_six_food_rounds() {
 /// `A045-not-triggered`: a clay-construction event that did NOT move the owner
 /// out of a wooden house (adding rooms to the wooden house is not a
 /// renovation) schedules nothing, and neither does an event that is not a clay
-/// construction at all (the start player's worker placement).
+/// construction at all (the start player's worker placement). The card's
+/// frequency is `once_per_game` (spec A045.json), so the second renovation
+/// (clay -> stone) must NOT schedule a second batch either.
 #[test]
 fn a045_not_triggered_without_leaving_the_wooden_house() {
     let owner = owner_with_ca045();
@@ -211,13 +213,44 @@ fn a045_not_triggered_without_leaving_the_wooden_house() {
     // house material never changed.
     let rooms_added = renovate(&owner, House::Wood, House::Wood, 4);
     assert!(rooms_added.round_space_deliveries.is_empty());
-    // A clay house that renovated to stone DOES leave the wooden house, so the
-    // second (and last) renovation also schedules: 1 food for rounds 6..=11.
+    // A clay -> stone renovation is a renovation, but it is NOT the
+    // once-per-game exit from the wooden house, so it must not fire.
     let stone = renovate(&rooms_added, House::Clay, House::Stone, 5);
-    assert_eq!(
-        scheduled_rounds(&stone, "A045"),
-        (6..=11).collect::<Vec<u8>>()
+    assert!(
+        scheduled_rounds(&stone, "A045").is_empty(),
+        "the clay -> stone renovation must not re-fire the once-per-game card"
     );
+    assert!(stone.round_space_deliveries.is_empty());
+}
+
+/// `A045-once-per-game`: after the wooden-house exit (wood -> clay) scheduled
+/// its six food deliveries, a later clay -> stone renovation must not add a
+/// second batch — the six slots stay exactly one food each.
+#[test]
+fn a045_second_renovation_does_not_double_schedule() {
+    let owner = owner_with_ca045();
+    let clay = renovate(&owner, House::Wood, House::Clay, 5);
+    assert_eq!(scheduled_rounds(&clay, "A045"), vec![6, 7, 8, 9, 10, 11]);
+    let stone = renovate(&clay, House::Clay, House::Stone, 8);
+    assert_eq!(scheduled_rounds(&stone, "A045"), vec![6, 7, 8, 9, 10, 11]);
+    for round in 6..=11 {
+        let entries: Vec<_> = stone.round_space_deliveries[&round]
+            .iter()
+            .filter(|entry| entry.card_id == "A045")
+            .collect();
+        assert_eq!(
+            entries.len(),
+            1,
+            "round {round} must keep exactly one scheduled delivery"
+        );
+        assert_eq!(
+            entries[0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }
+        );
+    }
 }
 
 /// Boundary: a renovation in round 12 keeps only the target rounds the game

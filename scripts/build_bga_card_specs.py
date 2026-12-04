@@ -3350,6 +3350,11 @@ CARDS = {
                  {"rounds_with_food": 6}),
             case("A045-not-triggered", {"house": "wood"}, {"renovate_to": "wood"},
                  {"rounds_with_food": 0}),
+            case("A045-once-per-game", {"house": "wood"},
+                 {"renovate_to": "clay", "then_renovate_to": "stone"},
+                 {"rounds_with_food": 6},
+                 notes="once_per_game: the clay -> stone renovation must not "
+                       "add a second batch of deliveries"),
         ],
     },
     "A046": {

@@ -605,14 +605,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
         // 1 food, 0 printed points, no prerequisites. Once the owner lives in
-        // a house that is no longer wooden (after each renovation), place 1
-        // food on each of the next 6 round spaces and gain it when each of
-        // those rounds starts. Source: agricola.cloudfree.jp ?p=3380 (BGA card
-        // page referenced by data/bga-card-specs/A045.json): 「住んでいるのが木の家でなく
-        // なり次第、その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその
-        // 食料を得る。」 The planning card table (`gain_resource(wood, 1)`)
-        // disagrees with the spec JSON; the spec JSON is the source of truth
-        // (recorded human decision, 2026-11-30).
+        // a house that is no longer wooden (the once-per-game renovation out of
+        // the wooden house, i.e. wood -> clay), place 1 food on each of the next
+        // 6 round spaces and gain it when each of those rounds starts.
+        // Source: agricola.cloudfree.jp ?p=3380 (BGA card page referenced by
+        // data/bga-card-specs/A045.json): 「住んでいるのが木の家でなくなり次第、
+        // その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」
+        // The planning card table (`gain_resource(wood, 1)`) disagrees with the
+        // spec JSON; the spec JSON is the source of truth
+        // (recorded human decision, 2026-11-30). Spec `frequency` is
+        // once_per_game, so only the renovation out of the wooden house fires.
         CardDefinition {
             use_limit: None,
             id: "A045".to_owned(),

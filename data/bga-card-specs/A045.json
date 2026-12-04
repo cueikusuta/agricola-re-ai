@@ -82,7 +82,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A045-normal",
-      "A045-not-triggered"
+      "A045-not-triggered",
+      "A045-once-per-game"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
