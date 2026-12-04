@@ -2837,15 +2837,23 @@ CARDS = {
             "C009": {
                 "post": "left_neighbor_hand",
                 "effects": [
-                    effect("passive",
+                    effect("on_play",
                            [special("buy_animal",
                                    animal=["sheep", "wild_boar", "cattle"],
                                    food_cost={"sheep": 0, "wild_boar": 1, "cattle": 2},
                                    requires_capacity=True)],
-                           optional=True, freq="always", dur="permanent", snap="live_state",
-                           notes="When you have capacity for animals, you may buy sheep (0 food), wild boar (1 food), or cattle (2 food). Timing window not specified in source.")
+                           optional=True, freq="once_per_play", dur="instant", snap="live_state",
+                           notes="On play, if able to accommodate the animal, immediately buy 1 sheep/wild boar/cattle for 0/1/2 food.")
                 ],
-                "notes": "Cost: 1 wood. Passive effect: when you have capacity for animals, you may buy sheep/wild boar/cattle for 0/1/2 food. Purchase window not specified in source (wiki: すぐに). Pass left. Verified via BGA Wiki (wiki_literature - complex card with continuous purchase window). Source: https://agricola.cloudfree.jp/?p=3080 (ja, 2026-11-16). 条件なし。コスト：1木。効果：動物を飼うことができる場合、すぐに羊/猪/牛を食料0/1/2で購入できる。左隣の手札へ移動。",
+                "extra_references": [
+                    {
+                        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                        "language": "en",
+                        "checked_on": "2026-12-04",
+                        "note": "Unofficial Compendium v4.1 C009 entry; 'immediately buy' is an on-play one-time purchase if able to accommodate",
+                    },
+                ],
+                "notes": "Purchase window confirmed (Compendium v4.1): one-time immediate purchase on play using registered buy_animal vocabulary. See docs/rule-decisions.md.",
                 "tests": [
                     case("C009-buy-sheep", {"animal_capacity": {"sheep": 1}, "food": 0}, {"buy_animal": "sheep"},
                          {"sheep_delta": 1, "food_delta": 0}),
@@ -2858,10 +2866,8 @@ CARDS = {
                          {"wild_boar_delta": 0, "food_delta": 0},
                          notes="1 food is required for a boar; 0 food blocks the purchase."),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "effects[0].trigger: purchase window (いつ/すぐに) not specified in source; 'any time' claim unsupported"
-                ],
+                "status": "bga_checked",
+                "unresolved": [],
             },
             "C018": {
                 "post": "played_area",
