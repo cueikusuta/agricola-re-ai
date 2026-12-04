@@ -6,77 +6,139 @@
       "id": "D142-clay-pit-occupied-reed-free",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
         "card_played": true,
-        "occupied_spaces": {
-          "clay_pit": true,
-          "reed_bank": false
-        }
+        "owner_occupied_spaces": ["clay_pit"],
+        "other_occupied_spaces": []
       },
       "action": {
         "end_work_phase": {}
       },
       "expected": {
-        "owner_resources": {
-          "vegetable": 1
-        }
+        "owner_resources": {"vegetable": 1},
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Occupy Clay Pit, Reed Bank free. Gain 1 vegetable at end of work phase."
+      "notes": "粘土坑をあなたが占有し葦原が未占有 -> 野菜1。"
     },
     {
       "id": "D142-reed-bank-occupied-clay-free",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
         "card_played": true,
-        "occupied_spaces": {
-          "clay_pit": false,
-          "reed_bank": true
-        }
+        "owner_occupied_spaces": ["reed_bank"],
+        "other_occupied_spaces": []
       },
       "action": {
         "end_work_phase": {}
       },
       "expected": {
-        "owner_resources": {
-          "vegetable": 1
-        }
+        "owner_resources": {"vegetable": 1},
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Occupy Reed Bank, Clay Pit free. Gain 1 vegetable at end of work phase."
+      "notes": "葦原をあなたが占有し粘土坑が未占有 -> 野菜1。"
     },
     {
       "id": "D142-both-occupied",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
         "card_played": true,
-        "occupied_spaces": {
-          "clay_pit": true,
-          "reed_bank": true
-        }
+        "owner_occupied_spaces": ["clay_pit"],
+        "other_occupied_spaces": ["reed_bank"]
       },
       "action": {
         "end_work_phase": {}
       },
       "expected": {
-        "owner_resources": {}
+        "owner_resources": {},
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Both occupied. Neither condition met (requires other to be free). No vegetable."
+      "notes": "双方が占有（相互排他のため通常は別所有者）-> 「もう片方が未占有」が偽で不発。粘土坑/葦原の2効果は order 0/1 の相互排他（spec）。"
     },
     {
       "id": "D142-neither-occupied",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
         "card_played": true,
-        "occupied_spaces": {
-          "clay_pit": false,
-          "reed_bank": false
-        }
+        "owner_occupied_spaces": [],
+        "other_occupied_spaces": []
       },
       "action": {
         "end_work_phase": {}
       },
       "expected": {
-        "owner_resources": {}
+        "owner_resources": {},
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Neither occupied. No vegetable."
+      "notes": "どちらもあなたが占有していない -> 不発。"
+    },
+    {
+      "id": "D142-other-player-occupies-clay-pit",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
+        "card_played": true,
+        "owner_occupied_spaces": [],
+        "other_occupied_spaces": ["clay_pit"]
+      },
+      "action": {
+        "end_work_phase": {}
+      },
+      "expected": {
+        "owner_resources": {},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "他プレイヤーが粘土坑を占有し自分はどちらも占有していない -> 「あなたが占有していて」が偽で不発（所有者スコープの裏取り）。"
+    },
+    {
+      "id": "D142-owner-reed-other-clay",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_occupancy",
+        "card_played": true,
+        "owner_occupied_spaces": ["reed_bank"],
+        "other_occupied_spaces": ["clay_pit"]
+      },
+      "action": {
+        "end_work_phase": {}
+      },
+      "expected": {
+        "owner_resources": {},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "自分が葦原を占有し他プレイヤーが粘土坑を占有 -> 「もう片方が未占有の状態」が偽で不発。A025/A026/B151 の共有入場で2人目が入ったとき space_occupant_owner には最初の占有者しか記録されないため、所有者別の使用記録の新設か spec による近似の確定が実装の前提（統合契約）。"
     }
   ]
 }

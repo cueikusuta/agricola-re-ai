@@ -6,40 +6,119 @@
       "id": "E158-one-space",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "stone_accumulation_spaces": ["western_quarry", "eastern_quarry"],
+        "count_rule": "spaces_with_stone_gt_0",
         "stone_accumulation_spaces_with_stone": 1
       },
       "action": {
         "end_work_phase": true
       },
       "expected": {
-        "food_delta": 1
-      }
+        "food_delta": 1,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "石材が置かれている石材の累積スペース1つにつき食料1。量は盤面状態（DispatchContext.accumulations の Some スレッド化が前提）から計数する。"
     },
     {
       "id": "E158-two-spaces",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "stone_accumulation_spaces": ["western_quarry", "eastern_quarry"],
+        "count_rule": "spaces_with_stone_gt_0",
         "stone_accumulation_spaces_with_stone": 2
       },
       "action": {
         "end_work_phase": true
       },
       "expected": {
-        "food_delta": 2
-      }
+        "food_delta": 2,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "両採石場に石材が置かれている -> 食料2。"
     },
     {
       "id": "E158-none",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "stone_accumulation_spaces": ["western_quarry", "eastern_quarry"],
+        "count_rule": "spaces_with_stone_gt_0",
         "stone_accumulation_spaces_with_stone": 0
       },
       "action": {
         "end_work_phase": true
       },
       "expected": {
-        "food_delta": 0
-      }
+        "food_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "石材が置かれている石材累積スペースが無い -> 食料0。"
+    },
+    {
+      "id": "E158-before-reveal-zero",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "stone_accumulation_spaces": ["western_quarry", "eastern_quarry"],
+        "round_card_reveal": {"western_quarry": "stage2", "eastern_quarry": "stage4"},
+        "revealed": false
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "spaces_on_board": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "石累積スペースは WesternQuarry（stage2）/EasternQuarry（stage4）の公開ラウンドカードで、公開前は盤面上に存在しない -> 0個=食料0。spec 未解決メモの (2p:1, 3-4p:2) は本エンジンの盤面モデル（プレイヤー数不問で公開）と不整合のため不採用し、盤面状態からの計数を優先（統合契約）。"
+    },
+    {
+      "id": "E158-multi-holder-equal-gain",
+      "scope": "integration",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "owners": [0, 2],
+        "stone_accumulation_spaces_with_stone": 1
+      },
+      "action": {
+        "event": "end_of_work_phase",
+        "resolve_for": "all_owners"
+      },
+      "expected": {
+        "food_delta_each": 1,
+        "condition_player_independent": true,
+        "resolution_order": "seat_order",
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "条件は盤面状態のみに依存し所有者非依存: 複数所有者は seat 順のディスパッチでそれぞれ同じ量を得る。無条件ゲイン系のため pending を作らない。"
     }
   ]
 }
