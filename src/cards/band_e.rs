@@ -28,6 +28,153 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // ---- End-of-work-phase trigger chapter (t_7b45f356) ----
+        // E020 鉄のくわ (Iron Hoe): minor improvement, 1 wood; at the end of
+        // each work phase, if the owner's own workers stand on BOTH the
+        // Grain Seeds and Vegetable Seeds spaces, they MAY plow 1 field
+        // without a worker (cancellable; once per phase)
+        // (agricola.cloudfree.jp, spec E020.json).
+        // 148-168 rule analog (numbers past 147 follow the B151/B160
+        // precedent): 4 players only.
+        CardDefinition {
+            use_limit: None,
+            id: "E020".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndOfferPlow {
+                    spaces: vec![Space::GrainSeeds, Space::VegetableSeeds],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E023 養蜂場 (Apiary): minor improvement, no cost; PLAY requires 4
+        // occupations (spec play.prerequisites occupation_count n=4, pinned
+        // by the frozen contract test). At the end of each work phase, the
+        // owner MAY sow exactly ONE crop on one field without a worker
+        // (cancellable) (agricola.cloudfree.jp, spec E023.json).
+        // 4 players only (148-168 rule analog).
+        CardDefinition {
+            use_limit: None,
+            id: "E023".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(4),
+                },
+                CardEffect::WorkPhaseEndOfferSow {
+                    max_plantings: 1,
+                    allow_bake: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E026 日時計 (Sundial): minor improvement, 1 wood; in rounds 7 and
+        // 9, at the end of the work phase, the owner MAY perform a full sow
+        // action (up to 2 plantings + baking) without a worker — harvest
+        // rounds included, the gain lands BEFORE the feeding
+        // (agricola.cloudfree.jp, spec E026.json / builder table).
+        // 4 players only (148-168 rule analog).
+        CardDefinition {
+            use_limit: None,
+            id: "E026".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndOfferSow {
+                    max_plantings: 2,
+                    allow_bake: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E087 改築名人 (Master Renovator): occupation, no cost; in rounds 7
+        // and 9, at the end of the work phase, the owner MAY renovate
+        // without a worker and pay exactly ONE chosen material unit less
+        // (wood/clay/reed/stone; a stone house has no target and is never
+        // offered) — a mechanism distinct from stone_cost_discount /
+        // renovation_reed_discount / C013
+        // (agricola.cloudfree.jp, spec E087.json).
+        // 4 players only (148-168 rule analog).
+        CardDefinition {
+            use_limit: None,
+            id: "E087".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndOfferRenovate {
+                    round_min: 7,
+                    round_max: 9,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E143 炭鉱夫 (Hewer): occupation, no cost; from round 3 on, at the
+        // end of each work phase, if EVERY clay accumulation space (Clay Pit
+        // + Hollow; the reference-wiki term 「レンガ」 maps to clay) stands
+        // empty, gain 1 stone and 1 food (agricola.cloudfree.jp, spec
+        // E143.json resolved by t_7b45f356).
+        // 4 players only (148-168 rule analog).
+        CardDefinition {
+            use_limit: None,
+            id: "E143".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty {
+                    round_min: 3,
+                    gains: vec![(Good::Stone, 1), (Good::Food, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E158 石材保管人 (Stone Custodian): occupation, no cost; at the end
+        // of each work phase, gain 1 food per stone accumulation space
+        // (Western Quarry / Eastern Quarry) holding at least one stone —
+        // counted from the board state, player-independent. The spec's
+        // unresolved (2p:1, 3-4p:2) memo is rejected in favor of the board
+        // count (t_7b45f356 contract E158-before-reveal-zero)
+        // (agricola.cloudfree.jp, spec E158.json).
+        // 4 players only (148-168 rule analog).
+        CardDefinition {
+            use_limit: None,
+            id: "E158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace {
+                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E107 土地調査士 (Land Surveyor): at the field phase, 2/4/6/7 or
         // more plowed fields yield 1/2/3/4 food
         // (agricola.cloudfree.jp ?p=2646).

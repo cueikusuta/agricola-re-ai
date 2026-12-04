@@ -192,6 +192,15 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// A Sow action resolved (B054 肥料運搬車 `after_sow`). Appended at the
+    /// enum tail: serde variant names are stable, so existing saves and
+    /// PendingDecision payloads keep deserializing.
+    AfterSow,
+    /// The work phase ended for the round — every player placed their quota
+    /// (B117 情報屋 `after_work_phase`, B160 飲み屋の亭主
+    /// `end_of_work_phase`). Appended at the enum tail for the same serde
+    /// stability reason as `AfterSow`.
+    WorkPhaseEnd,
 }
 
 impl EventKind {
@@ -205,6 +214,8 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::AfterSow,
+            EventKind::WorkPhaseEnd,
         ]
     }
 }
@@ -333,6 +344,30 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
+                // t_128d1f02 action-space trigger chapter: all seven variants
+                // are after-worker scans (worker placement sites).
+                crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
+                | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // End-of-work-phase trigger chapter (t_7b45f356, 10 cards):
+                // all ten index under the shared WorkPhaseEnd event.
+                crate::cards::CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms
+                | crate::cards::CardEffect::WorkPhaseEndOfferPlow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
@@ -351,7 +386,11 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
-                                | crate::cards::CardEffect::PostPlayPassLeft => {
+                                | crate::cards::CardEffect::PostPlayPassLeft
+                                // A019/A044/A047/B020/D043: the placement is a
+                                // play-time event; the round-start collection
+                                // is indexed below.
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -361,6 +400,8 @@ impl CardRegistryBuilder {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
+                // A019/B020 (+ A044/A047/D043): collected at each round start.
+                crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => EventKind::RoundStart,
                 crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                     EventKind::RoundStart
                 }
@@ -428,6 +469,19 @@ impl CardRegistryBuilder {
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGainPerAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerPayToScheduleFood { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerOthersGain { .. } => {
                     EventKind::WorkerPlaced
@@ -454,8 +508,16 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::HarvestStartGainIfFields { .. }
-                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                // B054 肥料運搬車: the per-stable food gain fires when the
+                // owner's Sow action resolves.
+                crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
+                // the work phase, for every player.
+                crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
+                crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -477,6 +539,10 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
                     EventKind::RoundStart
+                }
+                crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
@@ -549,13 +615,47 @@ impl CardRegistryBuilder {
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
-                        | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainPerAnimal {
+                            per: amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerPayToScheduleFood {
+                            pay_amount: amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerOptionalExchange {
+                            give_amount: amount,
+                            ..
+                        } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
-                        #[cfg(test)]
-                        crate::cards::CardEffect::PendingProbe { .. } => 1,
+                                                // t_128d1f02 action-space trigger chapter: every tier row
+                                                // grants one unit (or one animal), so the ceiling is 1.
+                                                | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                // End-of-work-phase trigger chapter (t_7b45f356):
+                                                // automatic gains report their printed amount,
+                                                // offers are actions and report the neutral unit.
+                                                crate::cards::CardEffect::WorkPhaseEndGainIfFarmyardPlacements { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { amount, .. } => *amount,
+                                                crate::cards::CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferPlow { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
+                                                #[cfg(test)]
+                                                crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -626,7 +726,6 @@ impl CardRegistryBuilder {
                             base_amount: amount, ..
                         }
                         | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
-                        | crate::cards::CardEffect::HarvestStartGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
                             amount, ..
                         }
@@ -648,6 +747,16 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                            amount, ..
+                        }
+                        // B054/B117/B160: fixed printed amounts (1) on the
+                        // chapter-1 remaining-effect variants.
+                        | crate::cards::CardEffect::AfterSowGainPerStable { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                             amount, ..
                         } => {
                             *amount
@@ -698,6 +807,26 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
                             ..
                         } => 1,
+                        crate::cards::CardEffect::AfterSowGain { amount, .. }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+                            *amount
+                        }
+                        // A019/A044/A047/B020/D043: the payoff is per placed
+                        // payload; a field tile pays no good (neutral unit).
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                            payloads
+                                .iter()
+                                .map(|payload| match payload {
+                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::FieldTile
+                                    | crate::model::RoundSpacePayload::Stable
+                                    | crate::model::RoundSpacePayload::Room
+                                    | crate::model::RoundSpacePayload::Marker => 1,
+                                })
+                                .max()
+                                .unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
@@ -721,8 +850,8 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
-                                            };
-                                            amount == 0 || amount > 30
+                    };
+                    amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(
@@ -1083,6 +1212,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),
+        // B-deck chapter 1: after_worker_space simple gain cards
+        // (B017/B047/B051/B060/B063). Minor improvements with bga_checked
+        // after_worker_space triggers. Kept out of the A/B two-player preset,
+        // same as the band pools.
+        crate::cards::verified_b_afterworker_simple_cards(),
         // on_play build_stable chapter (A001 雨除け / C002 厩 / E001 簡易納屋);
         // review stays Unverified, so these cards join the experimental pool
         // only and the A/B two-player preset is untouched.

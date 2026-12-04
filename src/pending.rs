@@ -116,6 +116,22 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
+    /// Continue resolving reservations due at this round's start.
+    RoundSpace,
+    /// Continue the end-of-work-phase offer queue from `player` (seat
+    /// order), then finish the round transition (harvest + round advance)
+    /// once every seat's offers resolved. The harvest/breeding plans the
+    /// original apply computed are frozen here because the paused state no
+    /// longer carries them.
+    WorkPhaseEnd {
+        player: usize,
+        /// `true` when the pause came from the chapter offer queue (the
+        /// resumed player's generic scan already completed before the
+        /// pause, so the resume must not re-run it).
+        chapter_resume: bool,
+        feeding: Option<Vec<crate::harvest::FeedingPlan>>,
+        breeding: Option<Vec<crate::breeding::BreedingPlan>>,
+    },
 }
 
 /// The kind of decision pending.
@@ -137,8 +153,8 @@ pub enum PendingKind {
         options: Vec<PaymentOption>,
     },
     /// Delayed well relief choice (public information per rules).
-    /// The well food schedule is public state (Layer-0 aggregation). The schedule
-    /// is mirrored in Observation.
+    /// Finding A from PR #265: delayed_well is hidden ledger but well purchases
+    /// are PUBLIC actions. The schedule is mirrored in Observation.
     DelayedWellRelief {
         /// Round when food is granted.
         round: u8,
@@ -231,6 +247,52 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// The owner chooses which of their simultaneous reservations resolves.
+    RoundSpace {
+        round: u8,
+        entries: Vec<crate::model::RoundSpaceDelivery>,
+    },
+    /// D130 日曜大工 (Recreational Carpenter): end-of-work-phase offer to
+    /// build rooms without placing a worker (printed costs still apply).
+    /// Appended at the enum tail so pre-D130 saves keep loading.
+    WorkPhaseEndBuildRooms {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Legal room cells computed when the decision was created.
+        cells: Vec<usize>,
+    },
+    /// E020 鉄のくわ (Iron Hoe): end-of-work-phase offer to plow 1 field
+    /// without placing a worker.
+    WorkPhaseEndPlow {
+        source_card: String,
+        /// Legal plow cells computed when the decision was created.
+        cells: Vec<usize>,
+    },
+    /// E023 養蜂場 (Apiary) / E026 日時計 (Sundial): end-of-work-phase sow
+    /// offer without placing a worker. E023 offers exactly one crop on one
+    /// field (`max_plantings` 1, `allow_bake` false); E026 offers a full
+    /// sow action (up to `max_plantings` plantings, baking allowed).
+    WorkPhaseEndSow {
+        source_card: String,
+        max_plantings: u32,
+        allow_bake: bool,
+        /// Empty plowed fields computed when the decision was created.
+        cells: Vec<usize>,
+    },
+    /// E087 改築名人 (Master Renovator): end-of-work-phase renovation offer
+    /// without placing a worker; exactly one chosen material is discounted
+    /// by 1 (wood/clay/reed/stone; a stone house has no target and is never
+    /// offered).
+    WorkPhaseEndRenovate {
+        source_card: String,
+        /// The house material the renovation target needs.
+        target_material: crate::model::Good,
+        /// Material units due for the renovation (rooms, after the existing
+        /// engine discounts; the E087 discount is applied on top).
+        material_cost: u32,
+        /// Reed units due (after the existing engine discounts).
+        reed_cost: u32,
+    },
 }
 
 /// A single gain option.
@@ -320,6 +382,31 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// `None` declines the optional action (goods are still collected).
+    RoundSpace {
+        entry: usize,
+        detail: Option<crate::engine::Detail>,
+    },
+    /// D130: the chosen room cells with the printed costs paid per room.
+    /// An empty list declines the printed "may" offer.
+    WorkPhaseEndBuildRooms {
+        rooms: Vec<usize>,
+    },
+    /// E020: one plow cell, or `None` to decline the printed "may" offer.
+    WorkPhaseEndPlow {
+        cell: Option<usize>,
+    },
+    /// E023/E026: the sow detail. Empty plantings and no bake decline the
+    /// printed "may" offer.
+    WorkPhaseEndSow {
+        plantings: Vec<crate::engine::Plant>,
+        bake: u32,
+    },
+    /// E087: the discounted material (wood/clay/reed/stone), or `None` to
+    /// decline the printed "may" renovation.
+    WorkPhaseEndRenovate {
+        discount_good: Option<crate::model::Good>,
+    },
 }
 
 impl PendingKind {
@@ -366,6 +453,28 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: None,
+            }),
+            // Work-phase-end offers are printed "may" effects (optional=true,
+            // decision_owner=owner): the one-shot headless path DECLINES
+            // them, matching the B016 precedent. The decline travels as a
+            // real `pending_resolution` event, so replay and the re-run hash
+            // stay exact, and the offer queue converges seat by seat.
+            Self::WorkPhaseEndBuildRooms { .. } => {
+                Some(PendingResolution::WorkPhaseEndBuildRooms { rooms: vec![] })
+            }
+            Self::WorkPhaseEndPlow { .. } => {
+                Some(PendingResolution::WorkPhaseEndPlow { cell: None })
+            }
+            Self::WorkPhaseEndSow { .. } => Some(PendingResolution::WorkPhaseEndSow {
+                plantings: vec![],
+                bake: 0,
+            }),
+            Self::WorkPhaseEndRenovate { .. } => Some(PendingResolution::WorkPhaseEndRenovate {
+                discount_good: None,
+            }),
             _ => None,
         }
     }
@@ -394,6 +503,16 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::RoundSpace { entries, .. },
+                PendingResolution::RoundSpace { entry, .. },
+            ) => {
+                if *entry < entries.len() {
+                    Ok(())
+                } else {
+                    Err("invalid reservation index".into())
+                }
+            }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
                 if options.iter().any(|o| o == chosen) {
                     Ok(())
@@ -508,6 +627,92 @@ impl PendingDecision {
                     Some(_) => {
                         Err("chosen stable site was not offered by the renovation decision".into())
                     }
+                }
+            }
+            (
+                PendingKind::WorkPhaseEndBuildRooms { cells, .. },
+                PendingResolution::WorkPhaseEndBuildRooms { rooms },
+            ) => {
+                // An empty list declines the printed "may" offer; otherwise
+                // every chosen room must be one of the offered cells and no
+                // cell may repeat.
+                if rooms.is_empty() {
+                    return Ok(());
+                }
+                let mut seen = vec![false; cells.len()];
+                for &room in rooms {
+                    match cells.iter().position(|&c| c == room) {
+                        Some(i) if !seen[i] => seen[i] = true,
+                        _ => return Err("chosen room cell was not offered".into()),
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::WorkPhaseEndPlow { cells, .. },
+                PendingResolution::WorkPhaseEndPlow { cell },
+            ) => {
+                // Declining is always legal; a chosen cell must be offered.
+                match cell {
+                    None => Ok(()),
+                    Some(cell) if cells.contains(cell) => Ok(()),
+                    Some(_) => Err("chosen plow cell was not offered".into()),
+                }
+            }
+            (
+                PendingKind::WorkPhaseEndSow {
+                    max_plantings,
+                    allow_bake,
+                    cells,
+                    ..
+                },
+                PendingResolution::WorkPhaseEndSow { plantings, bake },
+            ) => {
+                // Empty plantings and no bake decline the printed "may"
+                // offer. Otherwise every planting must sit on an offered
+                // empty field, the planting cap holds (E023 offers exactly
+                // one crop) and baking only rides the full sow action
+                // (E026), capped at two grain like the Grain Utilization
+                // action.
+                if plantings.is_empty() && *bake == 0 {
+                    return Ok(());
+                }
+                if plantings.len() as u32 > *max_plantings {
+                    return Err("too many plantings for the offered sow".into());
+                }
+                if *bake > 0 && !*allow_bake {
+                    return Err("the offered sow does not allow baking".into());
+                }
+                if *bake > 2 {
+                    return Err("bake amount exceeds the printed cap".into());
+                }
+                let mut seen = vec![false; cells.len()];
+                for planting in plantings {
+                    match cells.iter().position(|&c| c == planting.cell) {
+                        Some(i) if !seen[i] => seen[i] = true,
+                        _ => return Err("chosen sow field was not offered".into()),
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::WorkPhaseEndRenovate { .. },
+                PendingResolution::WorkPhaseEndRenovate { discount_good },
+            ) => {
+                // Declining is always legal; the discount must name one of
+                // the four printed materials (wood/clay/reed/stone).
+                match discount_good {
+                    None => Ok(()),
+                    Some(
+                        good @ (crate::model::Good::Wood
+                        | crate::model::Good::Clay
+                        | crate::model::Good::Reed
+                        | crate::model::Good::Stone),
+                    ) => {
+                        let _ = good;
+                        Ok(())
+                    }
+                    Some(_) => Err("the renovation discount must name a building material".into()),
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
@@ -974,7 +1179,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
             &mut uses_game,
@@ -1008,7 +1213,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
             &mut uses_game2,

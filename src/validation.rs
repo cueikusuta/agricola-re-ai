@@ -188,7 +188,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         &post.public.work_quota,
     );
     if expected >= n {
-        // All workers placed but round hasn't advanced — engine invariant broken.
+        // All workers placed but the round has not advanced. The ordinary
+        // flow advances the round inside the same apply; the one legitimate
+        // alternative terminal state is a paused end-of-work-phase offer
+        // (t_7b45f356): the round transition (harvest + advance) waits
+        // behind the pending decision. Downgrade to Unsure so the full
+        // validator arbitrates — anything else here is a broken invariant.
+        if post.pending.is_some() {
+            return Verdict::Unsure;
+        }
         return Verdict::Fail("all workers placed but round not advanced".into());
     }
     if post.public.active_player != expected {
