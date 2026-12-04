@@ -808,6 +808,12 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -828,6 +834,15 @@ fn card_priority(
                 CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
+                }
+                // C084 ライ麦飼料 family (A084/C084/D167): one newborn
+                // animal per non-harvest round that fires: average animal
+                // value minus the grain paid each time, for the remaining
+                // horizon (same shape as the other recurring-gain arms).
+                CardEffect::SpecialBreed { grain, .. } => {
+                    (card_animal_value(Animal::Boar)
+                        - card_good_value(Good::Grain) * i64::from(*grain))
+                        * horizon
                 }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
@@ -1138,7 +1153,18 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
-                                                                                            };
+                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // fireplace -> hearth upgrade. The heuristic cannot
+                                // count upgrades, so value one upgrade's bundle at
+                                // the conditional half-weight the sibling
+                                // conditional arms use.
+                                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                                    (card_good_value(Good::Wood) * i64::from(*wood)
+                                        + card_good_value(Good::Vegetable) * i64::from(*vegetable))
+                                        * horizon
+                                        / 2
+                                }
+                            };
     }
     Some(value)
 }
