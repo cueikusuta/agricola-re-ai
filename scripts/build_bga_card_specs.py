@@ -3344,6 +3344,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Once the house is no longer wooden: place 1 food on each of the next 6 round spaces.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A045-normal", {"house": "wood"}, {"renovate_to": "clay"},
                  {"rounds_with_food": 6}),

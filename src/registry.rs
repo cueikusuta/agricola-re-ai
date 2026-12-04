@@ -444,11 +444,14 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 // D081 / B016 renovation follow-ups fire from the same clay
-                // construction dispatch as the legacy family.
-                crate::cards::CardEffect::AfterRenovationGain { .. }
-                | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
-                    EventKind::ClayConstruction
-                }
+                                // construction dispatch as the legacy family.
+                                crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                                // A045 防火用貯水池 / A120 レンガ大工: the renovation-time
+                                // placement half fires from that same dispatch.
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                                    EventKind::ClayConstruction
+                                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -787,8 +790,28 @@ impl CardRegistryBuilder {
                             *amount
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed
-                        // payload; a field tile pays no good (neutral unit).
-                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                                                // payload; a field tile pays no good (neutral unit).
+                                                // A045/A120: the same per-payload bound at the
+                                                // renovation trigger.
+                                                crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                                                    payloads,
+                                                    ..
+                                                } => {
+                                                    payloads
+                                                        .iter()
+                                                        .map(|payload| match payload {
+                                                            crate::model::RoundSpacePayload::Good { amount, .. } => {
+                                                                *amount
+                                                            }
+                                                            crate::model::RoundSpacePayload::FieldTile
+                                                            | crate::model::RoundSpacePayload::Stable
+                                                            | crate::model::RoundSpacePayload::Room
+                                                            | crate::model::RoundSpacePayload::Marker => 1,
+                                                        })
+                                                        .max()
+                                                        .unwrap_or(1)
+                                                }
+                                                crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {

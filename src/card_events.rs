@@ -188,6 +188,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // A045 防火用貯水池 / A120 レンガ大工: the renovation-time half of the
+        // round-space delivery chapter — After phase, same clay-construction
+        // site as the rest of the family.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
@@ -1199,6 +1203,18 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
+                // A045 防火用貯水池 / A120 レンガ大工: once the owner's house is
+                // no longer wooden, place the printed goods on the next round
+                // spaces for the round-start collection to pick up.
+                CardEffect::AfterRenovationPlaceOnRoundSpaces { targets, payloads } => {
+                    handle_after_renovation_place_on_round_spaces(
+                        ctx,
+                        card_id,
+                        targets,
+                        payloads,
+                        trigger_data,
+                    )?
+                }
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
@@ -1780,6 +1796,15 @@ fn effect_condition_holds(
         // NOT renovations, so neither fires these cards.
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        // A045 防火用貯水池 / A120 レンガ大工: the placement fires on the same
+        // renovation event and adds the printed "house is no longer wooden"
+        // condition (spec `house_is` + `negate`). The condition is deliberately
+        // explicit here even though `renovation_qualifies` already implies a
+        // clay or stone house: the spec records it, and a synthetic trigger
+        // (legacy test helper) can only satisfy it through the real gate.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -2613,6 +2638,15 @@ pub fn execute_chosen_triggers(
                     *free_stables,
                     trigger_data,
                     &trigger.card_id,
+                )?
+            }
+            CardEffect::AfterRenovationPlaceOnRoundSpaces { targets, payloads } => {
+                handle_after_renovation_place_on_round_spaces(
+                    ctx,
+                    &trigger.card_id,
+                    targets,
+                    payloads,
+                    trigger_data,
                 )?
             }
             CardEffect::AfterHarvestBakeGain { amount } => {
@@ -6472,7 +6506,64 @@ fn handle_start_round_collect_own_round_space(
     Ok(EffectResult::Resolved)
 }
 
-/// B049 天秤 (Scales): grant `amount` of `good` when the owner's
+// A045 防火用貯水池 (Fire Protection Pond) / A120 レンガ大工 (Bricklayer): the
+// `after_renovation` half of the round-space delivery chapter (spec
+// `place_on_round_spaces`). Once the renovation gate holds, place `payloads`
+// on the upcoming round spaces and record them on the owner
+// (`Player::round_space_deliveries`) through the SAME schedule helper the
+// on-play chapter writes through (`Player::schedule_round_space_delivery`),
+// so a target round past 14 and a zero-amount payload are dropped exactly as
+// they are at play time and two cards may share a round because each entry
+// names its own card.
+//
+// The condition scan already gated the renovation, so this handler only
+// re-checks it for defense in depth (the chosen-order executor re-evaluates
+// every effect it runs). Collection is the sibling
+// `handle_start_round_collect_own_round_space` the cards also carry.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if payloads.is_empty()
+        || matches!(
+            targets,
+            crate::cards::RoundSpaceTargets::ChooseOffsets { .. }
+                | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
+                | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. }
+        )
+    {
+        // A zero-payload or play-time-selection target is a malformed card
+        // definition: place nothing rather than guessing a round.
+        return Ok(EffectResult::Resolved);
+    }
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut player = ctx.player.clone();
+    let rounds = targets.resolve(ctx.round, &player);
+    for (index, round) in rounds.into_iter().enumerate() {
+        let Some(round) = round else { continue };
+        let payload = if payloads.len() == 1 {
+            payloads[0]
+        } else {
+            match payloads.get(index) {
+                // A payload list shorter than the target list: the card
+                // definition is malformed, so place nothing rather than
+                // guessing a payload for a round it never named.
+                Some(payload) => *payload,
+                None => continue,
+            }
+        };
+        player.schedule_round_space_delivery(round, card_id, payload);
+    }
+    *ctx.player = player;
+    Ok(EffectResult::Resolved)
+}
+
+// B049 天秤 (Scales): grant `amount` of `good` when the owner's
 /// improvements in front (base improvements + played minor-improvement
 /// cards) and occupations are equal in number. The state is read AFTER
 /// the newly placed card's zone move, so both counts include it — the
