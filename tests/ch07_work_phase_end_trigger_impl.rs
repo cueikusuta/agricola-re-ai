@@ -845,3 +845,86 @@ fn offer_ledger_gates_repeats_within_a_phase_and_resets_next_round() {
         "the per-round ledger reset re-arms the offer"
     );
 }
+
+/// Phase 5 refine (compose Round 2 audit, spec_edge P2): the nine
+/// hand-authored spec files of this chapter name the unified
+/// `work_phase_end` trigger site — the same token the frozen contract JSONs
+/// (data/bga-card-tests/{ID}.json) and `EventKind::WorkPhaseEnd` use, with
+/// the mixed `after_work_phase` / `end_of_work_phase` tokens retired.
+/// E026 stays on its builder-authored token (`after_work_phase` in the
+/// frozen scripts/build_bga_card_specs.py + data/bga-card-specs/E026.json);
+/// its player-count gate is pinned by the contract's min_players=4 and the
+/// runtime MinimumPlayers(4) guard instead of a spec-side token change.
+#[test]
+fn spec_trigger_tokens_match_the_frozen_work_phase_end_contracts() {
+    for card_id in [
+        "B140", "B158", "D130", "D142", "E020", "E023", "E087", "E143", "E158",
+    ] {
+        let path = format!("data/bga-card-specs/{card_id}.json");
+        let raw = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {path}: {err}"));
+        let spec: serde_json::Value =
+            serde_json::from_str(&raw).unwrap_or_else(|err| panic!("parse {path}: {err}"));
+        let effects = spec["effects"].as_array().expect("effects array");
+        assert!(
+            !effects.is_empty(),
+            "{card_id}: the resolved spec carries at least one effect"
+        );
+        for (index, effect) in effects.iter().enumerate() {
+            assert_eq!(
+                effect["trigger"].as_str(),
+                Some("work_phase_end"),
+                "{card_id} effects[{index}]: spec trigger token must be the unified work_phase_end"
+            );
+        }
+    }
+
+    // E026 is builder-authored and frozen: the authored token stays, the
+    // 4-player gate lives in the runtime guard (see the contract pin).
+    let raw = std::fs::read_to_string("data/bga-card-specs/E026.json").expect("read E026");
+    let spec: serde_json::Value = serde_json::from_str(&raw).expect("parse E026");
+    assert_eq!(
+        spec["effects"][0]["trigger"].as_str(),
+        Some("after_work_phase"),
+        "E026: the frozen builder-authored spec keeps its authored token"
+    );
+}
+
+/// Phase 5 refine (compose Round 2 audit, spec_edge P2): the A–D deck specs
+/// pin the consul-dirigens card-number rule in `bga.eligibility` exactly as
+/// `tests/test_bga_card_eligibility.py::test_spec_snapshots_follow_the_ledger`
+/// demands (its B151/B160 precedent — card-number range 148–168, no/no/yes —
+/// is a DECK A–D rule). Deck E cards stay `unknown` in the spec snapshot
+/// because the base ledger leaves deck E unresolved; their 4-player gate is
+/// carried by the frozen contract's `min_players=4` pin plus the runtime
+/// `CardRequirement::MinimumPlayers(4)` / `MinimumOccupations(4)` guards.
+#[test]
+fn spec_eligibility_pins_match_the_base_ledger() {
+    let expected: &[(&str, &str, &str, &str)] = &[
+        ("B140", "no", "yes", "yes"),
+        ("B158", "no", "no", "yes"),
+        ("D130", "no", "yes", "yes"),
+        ("D142", "no", "yes", "yes"),
+        ("E020", "unknown", "unknown", "unknown"),
+        ("E023", "unknown", "unknown", "unknown"),
+        ("E087", "unknown", "unknown", "unknown"),
+        ("E143", "unknown", "unknown", "unknown"),
+        ("E158", "unknown", "unknown", "unknown"),
+    ];
+    for (card_id, two, three, four) in expected {
+        let path = format!("data/bga-card-specs/{card_id}.json");
+        let raw = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {path}: {err}"));
+        let spec: serde_json::Value =
+            serde_json::from_str(&raw).unwrap_or_else(|err| panic!("parse {path}: {err}"));
+        let eligibility = &spec["bga"]["eligibility"];
+        let actual = (
+            eligibility["2"].as_str().expect("2p eligibility"),
+            eligibility["3"].as_str().expect("3p eligibility"),
+            eligibility["4"].as_str().expect("4p eligibility"),
+        );
+        assert_eq!(
+            actual,
+            (*two, *three, *four),
+            "{card_id}: spec bga.eligibility must follow the base-ledger snapshot rule"
+        );
+    }
+}

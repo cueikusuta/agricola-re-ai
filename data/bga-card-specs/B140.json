@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "farmyard_goods_placed",
