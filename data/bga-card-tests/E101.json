@@ -6,57 +6,119 @@
       "id": "E101-stages-left-early",
       "scope": "effect_only",
       "setup": {
+        "round": 1,
         "completed_harvests": 0
       },
       "action": {
-        "play": "E101"
+        "play_card": "E101"
       },
       "expected": {
         "points_delta": 5
       },
-      "notes": "Played in stage 1 (rounds 1-4): 5 stages (2-6) have not started, so 5 bonus points."
+      "notes": "Stage 1 (0 harvests completed, rounds 1-4): 5 full stages remain unstarted -> 5 bonus points."
     },
     {
       "id": "E101-stages-left-mid",
       "scope": "effect_only",
       "setup": {
+        "round": 8,
         "completed_harvests": 2
       },
       "action": {
-        "play": "E101"
+        "play_card": "E101"
       },
       "expected": {
         "points_delta": 3
       },
-      "notes": "Played in stage 3 (rounds 8-9): 3 stages (4-6) have not started, so 3 bonus points."
+      "notes": "Stage 3 (2 harvests completed, rounds 8-9): 3 full stages remain unstarted -> 3 bonus points."
     },
     {
       "id": "E101-stages-left-final",
       "scope": "effect_only",
       "setup": {
+        "round": 14,
         "completed_harvests": 5
       },
       "action": {
-        "play": "E101"
+        "play_card": "E101"
       },
       "expected": {
         "points_delta": 0
       },
-      "notes": "Played in stage 6 (round 14): no stage is left to play, so 0 bonus points."
+      "notes": "Stage 6 (5 harvests completed, round 14): 0 full stages remain unstarted -> 0 bonus points."
+    },
+    {
+      "id": "E101-stage-boundary-r4-vs-r5",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "completed_harvests": 0
+      },
+      "action": {
+        "play_card": "E101"
+      },
+      "expected": {
+        "points_delta": 5
+      },
+      "notes": "Harvest-round boundary: during round 4 work phase (before Stage 1 harvest completes), Stages 2-6 are still full unstarted stages -> 5 bonus points (drops to 4 starting in round 5)."
     },
     {
       "id": "E101-no-occupations-after-play",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
-        "this_card": "in_play"
+        "this_card": "in_play",
+        "hand_occupations": [
+          "A085"
+        ],
+        "food": 2
       },
       "action": {
-        "play_occupation": "A001"
+        "play_occupation": "A085"
+      },
+      "expected": {
+        "play_allowed": false,
+        "occupation_play_allowed": false
+      },
+      "notes": "With E101 in play, a cost-free, prerequisite-free occupation (A085) cannot be played even with sufficient Lessons food."
+    },
+    {
+      "id": "E101-minor-improvement-still-allowed",
+      "scope": "legal_play",
+      "setup": {
+        "this_card": "in_play",
+        "hand_minors": [
+          "B062"
+        ],
+        "wood": 1
+      },
+      "action": {
+        "play_minor": "B062"
+      },
+      "expected": {
+        "play_allowed": true
+      },
+      "notes": "E101 only blocks occupations; playing a minor improvement (B062, cost 1 wood) remains legal."
+    },
+    {
+      "id": "E101-blocks-card-triggered-occupation",
+      "scope": "interaction",
+      "setup": {
+        "this_card": "in_play",
+        "hand_minors": [
+          "B003"
+        ],
+        "hand_occupations": [
+          "A085"
+        ],
+        "food": 5
+      },
+      "action": {
+        "play_minor": "B003"
       },
       "expected": {
         "occupation_play_allowed": false
       },
-      "notes": "After this card is played, no further occupation may be played for the rest of the game."
+      "notes": "Card-triggered occupation play (e.g. B003 Moonshine played as a minor improvement while holding occupation A085 and 2+ food) must also respect E101's occupation lock."
     }
   ]
 }

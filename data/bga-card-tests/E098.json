@@ -6,49 +6,92 @@
       "id": "E098-first-occupation",
       "scope": "effect_only",
       "setup": {
-        "occupations_played": 0,
-        "improvements_owned": 3,
-        "bonus_points": 0
+        "occupations_in_play": 0,
+        "improvements_in_play": 2
       },
       "action": {
-        "play": "E098"
+        "play_card": "E098"
       },
       "expected": {
-        "occupations_played": 1,
-        "bonus_points": 3
-      }
+        "points_delta": 2,
+        "bonus_points": 2
+      },
+      "notes": "Played with 0 prior occupations and 2 improvements in front: awards 2 bonus points."
     },
     {
       "id": "E098-not-first",
       "scope": "effect_only",
       "setup": {
-        "occupations_played": 1,
-        "improvements_owned": 3,
-        "bonus_points": 0
+        "occupations_in_play": 1,
+        "improvements_in_play": 3
       },
       "action": {
-        "play": "E098"
+        "play_card": "E098"
       },
       "expected": {
-        "occupations_played": 2,
+        "points_delta": 0,
         "bonus_points": 0
-      }
+      },
+      "notes": "Played when 1 occupation is already in play: awards 0 bonus points."
     },
     {
       "id": "E098-multiple-improvements",
       "scope": "effect_only",
       "setup": {
-        "occupations_played": 0,
-        "improvements_owned": 5,
-        "bonus_points": 0
+        "occupations_in_play": 0,
+        "improvements_in_play": 4
       },
       "action": {
-        "play": "E098"
+        "play_card": "E098"
       },
       "expected": {
-        "occupations_played": 1,
-        "bonus_points": 5
-      }
+        "points_delta": 4,
+        "bonus_points": 4
+      },
+      "notes": "Played as first occupation with 4 improvements (major + minor in played_area): awards 4 bonus points."
+    },
+    {
+      "id": "E098-zero-improvements",
+      "scope": "effect_only",
+      "setup": {
+        "occupations_in_play": 0,
+        "improvements_in_play": 0
+      },
+      "action": {
+        "play_card": "E098"
+      },
+      "expected": {
+        "points_delta": 0,
+        "bonus_points": 0
+      },
+      "notes": "Boundary: played as first occupation with 0 improvements in front awards 0 bonus points."
+    },
+    {
+      "id": "E098-later-improvement-ignored",
+      "scope": "interaction",
+      "setup": {
+        "occupations_in_play": 0,
+        "improvements_in_play": 1,
+        "hand_minors": [
+          "B062"
+        ],
+        "wood": 1
+      },
+      "action": {
+        "sequence": [
+          {
+            "play_card": "E098"
+          },
+          {
+            "play_minor": "B062"
+          }
+        ]
+      },
+      "expected": {
+        "points_delta": 1,
+        "bonus_points": 1
+      },
+      "notes": "Non-retroactivity: bonus points are snapshotted once on play (1 improvement -> 1 point) and do not increase when another improvement is acquired later."
     }
   ]
 }

@@ -27,7 +27,7 @@
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-30",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
@@ -47,15 +47,9 @@
           "target": "owner",
           "params": {
             "points": {
-              "op": "subtract",
+              "op": "count",
               "args": [
-                5,
-                {
-                  "op": "count",
-                  "args": [
-                    "completed_harvest"
-                  ]
-                }
+                "remaining_stages"
               ]
             }
           }
@@ -67,7 +61,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "1 bonus point for each complete stage still to be played. A stage is the period between two harvests (6 stages per game; harvests fall after rounds 4/7/9/11/13/14), so the stages not yet started equal 5 minus the completed-harvest count (rounds 1-4: 5, 5-7: 4, 8-9: 3, 10-11: 2, 12-13: 1, 14: 0)."
+      "notes": "Awards 1 bonus point per unstarted full stage (vocabulary V02 remaining_stages = 5 - completed_harvest: rounds 1-4 -> 5, 5-7 -> 4, 8-9 -> 3, 10-11 -> 2, 12-13 -> 1, 14 -> 0)."
     },
     {
       "trigger": "passive",
@@ -77,7 +71,8 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "forbid_occupation_play"
+            "kind": "forbid_action",
+            "action": "play_occupation"
           }
         }
       ],
@@ -87,7 +82,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "No further occupations may be played for the rest of the game."
+      "notes": "Permanent lock preventing the owner from playing any further occupation via action spaces or card effects (vocabulary V05 forbid_action: play_occupation); minor and major improvements remain playable."
     }
   ],
   "post_play": {
@@ -96,18 +91,21 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.points: the source counts 'complete stages left to play' (a stage is the harvest-delimited period; 6 stages per game), and no count source for stages exists in the vocabulary ('remaining_rounds' counts rounds, cf. A033); the spec derives the value as 5 - completed_harvest_count using the standard harvest schedule (after rounds 4/7/9/11/13/14) and that derivation needs engine confirmation",
-      "effects[1].steps[0].params.kind=other: 'forbid_occupation_play' has no vocabulary precedent (forbid_renovation covers renovations only, A010); the continuing occupation lock needs a vocabulary decision"
+      "effects[0].steps[0].params.points: uses V02 count source 'remaining_stages' (5 - completed_harvest); kept at needs_resolution per docs/bga-card-effect-vocabulary.md implementation gate until Rust engine support and regression tests land on main",
+      "effects[1].steps[0].params: uses V05 'forbid_action' ('action': 'play_occupation'); kept at needs_resolution until Rust engine enforcement covers both action-space and card-triggered occupation plays (e.g. B003)"
     ],
     "test_case_ids": [
       "E101-stages-left-early",
       "E101-stages-left-mid",
       "E101-stages-left-final",
-      "E101-no-occupations-after-play"
+      "E101-stage-boundary-r4-vs-r5",
+      "E101-no-occupations-after-play",
+      "E101-minor-improvement-still-allowed",
+      "E101-blocks-card-triggered-occupation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "On play, gain 1 bonus point per stage not yet started (max 5 when played in stage 1); no further occupations may be played this game. Stays in played area."
+    "notes": "Aligned with V02 (remaining_stages = 5 - completed_harvest) and V05 (forbid_action: play_occupation) in docs/bga-card-effect-vocabulary.md; fixed test contract card kind bug (A001 -> A085) and added harvest-boundary, minor-allowed, and card-triggered occupation cases."
   }
 }
