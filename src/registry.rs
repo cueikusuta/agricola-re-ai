@@ -201,6 +201,13 @@ pub enum EventKind {
     /// `end_of_work_phase`). Appended at the enum tail for the same serde
     /// stability reason as `AfterSow`.
     WorkPhaseEnd,
+    /// The round ended (all workers placed, harvest resolved if the round
+    /// had one) — the "帰宅フェイズ" boundary C084 ライ麦飼料 and the other
+    /// non-harvest round-end cards trigger on. Fires in every round; each
+    /// card's own condition (e.g. `round_has_no_harvest`) gates whether it
+    /// does anything. Appended at the enum tail for the same serde
+    /// stability reason as `WorkPhaseEnd`.
+    RoundEnd,
 }
 
 impl EventKind {
@@ -216,6 +223,7 @@ impl EventKind {
             EventKind::ImprovementPlayed,
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
+            EventKind::RoundEnd,
         ]
     }
 }
@@ -508,6 +516,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
+                // C084 ライ麦飼料 family: fires at the round-end dispatch.
+                crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
@@ -697,6 +707,8 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // C084: `grain` is a payment, not a grant.
+                        crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
