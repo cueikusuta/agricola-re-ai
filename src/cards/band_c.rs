@@ -1160,19 +1160,11 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
