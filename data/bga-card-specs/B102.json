@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B102 entry: 1-/2-/3-/4-player -> 2 grain / 3 clay / 2 reed / 2 sheep."
       }
     ]
   },
@@ -51,6 +57,7 @@
               "args": [
                 "player_count_table",
                 {
+                  "1": "grain",
                   "2": "clay",
                   "3": "reed",
                   "4": "sheep"
@@ -62,6 +69,7 @@
               "args": [
                 "player_count_table",
                 {
+                  "1": 2,
                   "2": 3,
                   "3": 2,
                   "4": 2
@@ -87,11 +95,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B102-normal-two-players",
-      "B102-normal-three-players"
+      "B102-normal-three-players",
+      "B102-normal-four-players"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "The wiki gives a separate reward for each player count; the Rust pool only builds the two-player variant."
+    "notes": "The wiki gives a separate reward for each player count; the Rust engine builds one variant per player count (2p clay 3 / 3p reed 2 / 4p sheep 2, the 4p sheep through the existing OnPlayGainAnimal on-play auto-placement path)."
   }
 }

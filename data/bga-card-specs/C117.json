@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "card_id": "C117",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "補助作業員",
+    "name_en": "Legworker"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2972",
+        "language": "ja",
+        "checked_on": "2026-11-23",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-23",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C117 entry; effect semantics confirmed"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "the used action space is orthogonally adjacent to another action space occupied by one of your people"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.conditions: orthogonal adjacency predicate between board action spaces (including expansion board edges per Appendix p.4) is not in docs/bga-card-effect-vocabulary.md (definition resolved in docs/rule-decisions.md)"
+    ],
+    "test_case_ids": [
+      "C117-normal",
+      "C117-edge"
+    ],
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
+    "implementation_status": "not_started",
+    "notes": "Orthogonal adjacency confirmed via Official Appendix p.4 (shared edge including across board gaps, no diagonals; multiple own people allowed). Kept needs_resolution due to missing board-adjacency predicate."
+  }
+}

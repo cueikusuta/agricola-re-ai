@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "card_id": "D120",
+  "cases": [
+    {
+      "id": "D120-on-play-place-bricks",
+      "scope": "effect_only",
+      "setup": {
+        "round": 1,
+        "clay": 0
+      },
+      "action": {
+        "play": "D120"
+      },
+      "expected": {
+        "round_markers": {
+          "6": {
+            "clay": 1
+          },
+          "7": {
+            "clay": 1
+          },
+          "8": {
+            "clay": 1
+          },
+          "9": {
+            "clay": 1
+          },
+          "10": {
+            "clay": 1
+          },
+          "11": {
+            "clay": 1
+          },
+          "12": {
+            "clay": 1
+          },
+          "13": {
+            "clay": 1
+          },
+          "14": {
+            "clay": 1
+          }
+        },
+        "notes": "Play at round 1, place 1 clay on each round 6-14 (9 clay total)"
+      }
+    },
+    {
+      "id": "D120-gain-bricks-round-start",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "clay": 0,
+        "round_markers": {
+          "6": {
+            "clay": 1
+          }
+        }
+      },
+      "action": {
+        "trigger": "round_start",
+        "round": 6
+      },
+      "expected": {
+        "clay_delta": 1,
+        "round_6_markers_cleared": true,
+        "notes": "At start of round 6, gain 1 clay from marker"
+      }
+    },
+    {
+      "id": "D120-played-late-rounds",
+      "scope": "effect_only",
+      "setup": {
+        "round": 10,
+        "clay": 0
+      },
+      "action": {
+        "play": "D120"
+      },
+      "expected": {
+        "round_markers": {
+          "11": {
+            "clay": 1
+          },
+          "12": {
+            "clay": 1
+          },
+          "13": {
+            "clay": 1
+          },
+          "14": {
+            "clay": 1
+          }
+        },
+        "notes": "Play at round 10, rounds 6-10 already played, only place on rounds 11-14 (4 clay)"
+      }
+    }
+  ]
+}

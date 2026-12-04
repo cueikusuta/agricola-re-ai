@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "card_id": "E110",
+  "cases": [
+    {
+      "id": "E110-place-wood-at-harvest-start",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "owner_wood": 2
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "owner_wood_delta": -1,
+        "wood_on_card": 1
+      },
+      "notes": "At harvest start, 1 wood from the supply may be placed on the card."
+    },
+    {
+      "id": "E110-decline-placement",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "owner_wood": 2,
+        "decline_placement": true
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "owner_wood_delta": 0,
+        "wood_on_card": 0
+      },
+      "notes": "The placement is optional and may be declined."
+    },
+    {
+      "id": "E110-feeding-gain-per-wood",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "wood_on_card": 3
+      },
+      "action": {
+        "trigger": "harvest_feeding"
+      },
+      "expected": {
+        "food_delta": 3
+      },
+      "notes": "In each feeding phase, gain 1 food per wood on the card."
+    },
+    {
+      "id": "E110-wood-remains-on-card",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "wood_on_card": 2
+      },
+      "action": {
+        "trigger": "harvest_feeding"
+      },
+      "expected": {
+        "food_delta": 2,
+        "wood_on_card": 2
+      },
+      "notes": "The placed wood is irretrievable and stays on the card through the feeding phase."
+    }
+  ]
+}

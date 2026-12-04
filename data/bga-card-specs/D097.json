@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "card_id": "D097",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "無心する学生",
+    "name_en": "Begging Student"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "strong",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2824",
+        "language": "ja",
+        "checked_on": "2026-11-20",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-20",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0,
+    "alternative_cost_notes": null
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          },
+          "notes": "物乞い1（食料1）"
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "harvest_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "action": "play_occupation_without_cost",
+                "notes": "各収穫の開始時に、職業コストなしで職業を1枚出せる"
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "owner"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area",
+    "notes": "出した時食料1。継続効果: 各収穫開始時に職業コストなしで職業1枚出せる（BAN: strong）"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: 語彙・基盤不足 — プレイ時の物乞いカード1枚獲得（gain_begging_card）および各収穫開始時に手札から職業コストなしで職業1枚プレイ（play_occupation_without_cost）が語彙・エンジンに未定義"
+    ],
+    "test_case_ids": [
+      "D097-on-play-gain-food",
+      "D097-harvest-start-play-occupation-free",
+      "D097-harvest-start-no-occupation-in-hand"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-20",
+    "implementation_status": "not_started",
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に物乞いカード1枚を得る（食料1ではない）。各収穫の開始時に1回、手札の職業1枚を職業プレイコストなしで出せる。残課題は物乞いカード付与および収穫開始時職業プレイの基盤不足のみ。"
+  }
+}

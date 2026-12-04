@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "card_id": "E102",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "獲得者",
+    "name_en": "Acquirer"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2651",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "person"
+                  ]
+                },
+                1
+              ]
+            }
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "good": "wood",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "reed",
+                "amount": 1
+              },
+              {
+                "good": "stone",
+                "amount": 1
+              },
+              {
+                "good": "sheep",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "cattle",
+                "amount": 1
+              },
+              {
+                "good": "grain",
+                "amount": 1
+              },
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ],
+            "choose": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (wood, clay, reed, stone, sheep, wild boar, cattle, grain or vegetable; food is not on the card's list). The purchase is only possible while the supply holds that much food, and a chosen animal must still fit on the farm."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "E102-buy-wood-with-two-people",
+      "E102-buy-animal-with-three-people",
+      "E102-cannot-pay-with-low-food",
+      "E102-each-round-start"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area."
+  }
+}
