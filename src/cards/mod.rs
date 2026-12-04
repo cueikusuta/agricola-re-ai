@@ -1433,6 +1433,8 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Number of major improvements owned by the player (e.g. C005 改修 / Remodeling).
+    MajorImprovements,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -1611,6 +1613,11 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// B037 大農場の称号 (Grange): at least `n` field tiles on the farm.
+    MinimumFields(u8),
+    /// B037 大農場の称号 (Grange): at least 1 of every animal species
+    /// (sheep, wild boar, and cattle).
+    AllAnimalTypes,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2543,6 +2550,12 @@ pub fn can_play(
                     .count()
                     >= usize::from(*min)
             }
+            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::AllAnimalTypes => {
+                player.animal_count(Animal::Sheep) >= 1
+                    && player.animal_count(Animal::Boar) >= 1
+                    && player.animal_count(Animal::Cattle) >= 1
+            }
         }
     })
 }
@@ -2704,6 +2717,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    CountKind::MajorImprovements => player.improvements.len() as u32,
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -2824,10 +2838,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                             })?;
                         }
                         ExchangeResource::Points => {
-                            player.card_points = player
-                                .card_points
+                            player.bonus_points = player
+                                .bonus_points
                                 .checked_add(units as i32)
-                                .ok_or("card points overflow")?;
+                                .ok_or("bonus points overflow")?;
                         }
                     }
                 }
@@ -3664,6 +3678,128 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
 /// Apply one gain option of an `OnPlayChoiceGain` effect (C007 刈り鋏):
 /// the option at `chosen` is resolved against the player's current state.
 /// `None` (out of range) fails closed. This is the single resolution point
+/// Maximum legal exchange units for an optional `OnPlayExchange` card (e.g. A036
+/// ファサード彫刻). Returns 0 if the card has no optional `OnPlayExchange` effect.
+pub fn max_optional_on_play_exchange_units(
+    player: &Player,
+    card: &CardDefinition,
+    round: u8,
+) -> u32 {
+    let Some((give, give_is_cost, cap)) = card.effects.iter().find_map(|e| match e {
+        CardEffect::OnPlayExchange {
+            give,
+            give_is_cost,
+            optional: true,
+            cap,
+            ..
+        } => Some((give, *give_is_cost, *cap)),
+        _ => None,
+    }) else {
+        return 0;
+    };
+    let effective_cap = cap.unwrap_or_else(|| {
+        crate::model::HARVEST_ROUNDS
+            .iter()
+            .filter(|&&h| h < round)
+            .count() as u32
+    });
+    if give_is_cost {
+        return 1u32.min(effective_cap);
+    }
+    let mut max_units = u32::MAX;
+    let mut settled: Vec<ExchangeResource> = Vec::new();
+    for give_res in give {
+        if settled.contains(give_res) {
+            continue;
+        }
+        settled.push(*give_res);
+        let per_unit = give.iter().filter(|other| *other == give_res).count() as u32;
+        let available = match give_res {
+            ExchangeResource::Good(g) => player.supply.get(*g),
+            ExchangeResource::Animal(a) => player.animal_count(*a),
+            ExchangeResource::Points => u32::MAX,
+        };
+        max_units = max_units.min(available / per_unit.max(1));
+    }
+    if max_units == u32::MAX {
+        max_units = 0;
+    }
+    max_units.min(effective_cap)
+}
+
+/// Apply an explicit number of exchange units (`0` to decline) for an optional
+/// `OnPlayExchange` card (e.g. A036 ファサード彫刻). Validates `units` against
+/// available resources and the completed-harvest (or static) cap.
+pub fn apply_optional_on_play_exchange(
+    player: &mut Player,
+    card: &CardDefinition,
+    round: u8,
+    units: u32,
+) -> Result<(), String> {
+    let Some((give, receive, give_is_cost)) = card.effects.iter().find_map(|e| match e {
+        CardEffect::OnPlayExchange {
+            give,
+            receive,
+            give_is_cost,
+            optional: true,
+            ..
+        } => Some((give, receive, *give_is_cost)),
+        _ => None,
+    }) else {
+        return Err("card does not offer an optional on-play exchange".into());
+    };
+    let max_units = max_optional_on_play_exchange_units(player, card, round);
+    if units > max_units {
+        return Err(format!(
+            "exchange units ({units}) exceed maximum allowed ({max_units})"
+        ));
+    }
+    if units == 0 {
+        return Ok(());
+    }
+    if !give_is_cost {
+        let mut settled: Vec<ExchangeResource> = Vec::new();
+        for give_res in give {
+            if settled.contains(give_res) {
+                continue;
+            }
+            settled.push(*give_res);
+            let per_unit = give.iter().filter(|other| *other == give_res).count() as u32;
+            let total_give = per_unit.checked_mul(units).ok_or("exchange overflow")?;
+            match give_res {
+                ExchangeResource::Good(g) => player.supply.pay(*g, total_give)?,
+                ExchangeResource::Animal(a) => player.remove_animals(*a, total_give)?,
+                ExchangeResource::Points => {}
+            }
+        }
+    }
+    for receive_res in receive {
+        match receive_res {
+            ExchangeResource::Good(g) => {
+                let next = player
+                    .supply
+                    .get(*g)
+                    .checked_add(units)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*g, next);
+            }
+            ExchangeResource::Animal(a) => {
+                let plan = crate::card_events::auto_animal_plan(player, *a, units);
+                crate::engine::place_animals(player, &plan, units)
+                    .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
+            }
+            ExchangeResource::Points => {
+                let next = player
+                    .bonus_points
+                    .checked_add(units as i32)
+                    .ok_or("bonus points overflow")?;
+                player.bonus_points = next;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// shared by the engine's `PlayMinorChoice` arm and tests.
 pub fn apply_choice_gain(
     player: &mut Player,
@@ -4467,8 +4603,8 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "06a7d570187a6c6a13450d16022f836a72e2916e1ba13ce2497532a8f19fd6aa",
+            "2-player preset content hash (re-measured after B061 gained its MinimumOccupations(3) prerequisite)"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。

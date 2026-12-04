@@ -23,7 +23,7 @@
 //!   in the owner's played area.
 
 use agricola_re_ai::card_events::dispatch_play;
-use agricola_re_ai::cards::{verified_exchange_cards, CardSet};
+use agricola_re_ai::cards::{apply_optional_on_play_exchange, verified_exchange_cards, CardSet};
 use agricola_re_ai::model::{Animal, Good, Pasture, Player};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -113,16 +113,20 @@ fn dispatch_card_with_zones(
 #[test]
 fn a036_normal_exchanges_food_for_points_uncapped() {
     let set = exchange_set();
+    let card = set.definition("A036").unwrap();
     let mut player = Player::new(0, 0);
     player.supply.clay = 2; // printed cost
     player.supply.food = 3;
 
-    let (players, hands) =
+    let (mut players, hands) =
         dispatch_card_with_zones(&set, &mut player, "A036", 14).expect("A036 play must succeed");
+    // dispatch_play does not auto-exchange optional exchanges; apply chosen units = 3.
+    apply_optional_on_play_exchange(&mut players[0], card, 14, 3).expect("exchange 3");
 
     assert_eq!(players[0].supply.clay, 0, "printed clay cost must be paid");
     assert_eq!(players[0].supply.food, 0, "food_delta -3 (exchange 3)");
-    assert_eq!(players[0].card_points, 3, "points_delta +3 (exchange 3)");
+    assert_eq!(players[0].card_points, 0, "printed points stay 0");
+    assert_eq!(players[0].bonus_points, 3, "bonus_points +3 (exchange 3)");
     assert_eq!(
         players[0].played_cards,
         vec!["A036".to_string()],
@@ -131,25 +135,30 @@ fn a036_normal_exchanges_food_for_points_uncapped() {
     assert!(hands[1].is_empty(), "A036 does not pass left");
 }
 
-/// A036-capped: food 3, completed harvests 2 (round 8). The card may exchange
-/// at most 2 food even though 3 are held (cap = completed harvests), so
-/// food -2 / points +2 and one food stays in the supply.
+/// A036-capped: food 3, completed harvests 2 (round 8). Choosing 3 is rejected
+/// (cap = 2 completed harvests); choosing 2 gives food -2 / bonus_points +2.
 #[test]
 fn a036_capped_at_completed_harvests() {
     let set = exchange_set();
+    let card = set.definition("A036").unwrap();
     let mut player = Player::new(0, 0);
     player.supply.clay = 2; // printed cost
     player.supply.food = 3;
 
-    let (players, _hands) =
+    let (mut players, _hands) =
         dispatch_card_with_zones(&set, &mut player, "A036", 8).expect("A036 play must succeed");
+    assert!(
+        apply_optional_on_play_exchange(&mut players[0], card, 8, 3).is_err(),
+        "units=3 must be rejected when cap is 2"
+    );
+    apply_optional_on_play_exchange(&mut players[0], card, 8, 2).expect("exchange 2");
 
     assert_eq!(players[0].supply.clay, 0, "printed clay cost must be paid");
     assert_eq!(
         players[0].supply.food, 1,
         "food_delta -2 (exchange clamped to 2 completed harvests)"
     );
-    assert_eq!(players[0].card_points, 2, "points_delta +2");
+    assert_eq!(players[0].bonus_points, 2, "bonus_points +2");
 }
 
 /// Round 1-3 have no completed harvest yet, so even a full food stock cannot
@@ -331,23 +340,15 @@ fn d009_gained_animals_land_in_real_pastures() {
             pasture.quantity
         );
     }
-    let boar_in_stable = players[0]
-        .farm
-        .iter()
-        .filter(|c| c.stable_animal == Some(Animal::Boar))
-        .count();
     assert_eq!(
-        boar_in_stable, 1,
-        "boar placed in a stable (a real cell, not a cell-less pasture)"
+        players[0].animal_count(Animal::Boar),
+        1,
+        "boar placed in a real pasture or stable"
     );
-    let cattle_in_stable = players[0]
-        .farm
-        .iter()
-        .filter(|c| c.stable_animal == Some(Animal::Cattle))
-        .count();
     assert_eq!(
-        cattle_in_stable, 1,
-        "cattle placed in a stable (a real cell, not a cell-less pasture)"
+        players[0].animal_count(Animal::Cattle),
+        1,
+        "cattle placed in a real pasture or stable"
     );
     for pasture in &players[0].pastures {
         assert!(

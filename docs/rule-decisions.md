@@ -58,3 +58,21 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-04 シナリオテスト移行（PR #665）に伴うルール確定：C005（改修）・D109（種まきの達人）
+
+### C005 改修（Remodeling）の進歩カウント範囲
+
+- **確定内容**：C005 が数える進歩は**所有する大きい進歩（Major Improvements）のみ**であり、小進歩および C005 自身は含めない（C005 自体は小進歩であり、プレイ後に左隣の手札へ渡されるため自分の前にも残らない）。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（C005 Remodeling）：*"You immediately get 1 clay for each clay room and for each major improvement you have."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）：「すぐに、レンガの部屋1つにつきレンガ1を得て、所有する大きい進歩1つにつきレンガ1を得る。このカードを出したあと、あなたの前に置かず、左隣のプレイヤーの手札に入れる。」
+- **実装・仕様反映**：`CountKind::MajorImprovements` を追加して `src/cards/band_c.rs` の C005 を `CountKind::MajorImprovements` + `PostPlayDestination::LeftNeighborHand` に修正。`data/bga-card-specs/C005.json`（および `scripts/build_bga_card_specs.py`）の `count` 対象を `major_improvement` に修正し、`unresolved_fields` を解消して `bga_checked` へ更新。
+
+### D109 種まきの達人（Sowing Master）の発火主体
+
+- **確定内容**：D109 の「種をまく」アクションを持つアクションスペース使用時の食料2獲得は**所有者本人の使用のみ**で発動し、他のプレイヤーの使用では発動しない。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（D109 Sowing Master）：*"When you play this card, you immediately get 1 wood. Each time after you use an action space with the 'Sow' action, you get 2 food."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=2812）：「このカードを出したとき、すぐに木材1を得る。「種をまく」アクションを持つアクションスペースを使用するたび、食料2を得る。」（他プレイヤー言及なし）
+- **実装・仕様反映**：Rust 実装はもともと所有者限定で正しいため、`data/bga-card-specs/D109.json` の `effects[1].notes`（「any player」誤記）を所有者限定に修正し、`tests/card_scenarios/band_d.rs` に他プレイヤー使用時の不発テストを追加。

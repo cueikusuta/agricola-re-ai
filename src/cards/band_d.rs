@@ -73,17 +73,20 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
-        card(
-            "D005",
-            CardKind::MinorImprovement,
-            vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
+        // D005 畑の粘土 (Field Clay): cost 1 food; on play gain 1 clay per sown field; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "D005".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainPerCount {
                 count_kind: CountKind::SownFields,
                 good: Good::Clay,
                 amount: 1,
             }],
-        ),
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(

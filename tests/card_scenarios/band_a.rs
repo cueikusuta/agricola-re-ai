@@ -28,6 +28,8 @@ fn a008_normal_and_prereq_failures() {
         assert_eq!(s.good(0, Good::Reed), 0);
         assert_eq!(s.good(0, Good::Grain), 1);
         assert_eq!(s.good(0, Good::Vegetable), 1);
+        assert!(!s.player(0).played_cards.iter().any(|id| id == "A008"));
+        assert!(s.hand(1).iter().any(|id| id == "A008"));
     }
 
     // Prereq fail: only 1 occupation
@@ -216,44 +218,87 @@ fn a032_pasture_area_thresholds() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a036_normal_capped_and_zero_harvests() {
-    // Round 14 (5 completed harvests), food 3 -> exchange 3 (-3 food, +3 points)
+fn a036_normal_capped_partial_and_decline() {
+    // Plain PlayMinor must be rejected so the player explicitly chooses units (0..=cap).
     {
         let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
         s.set_round(14)
             .set_good(0, Good::Clay, 2)
             .set_good(0, Good::Food, 3)
             .give_hand_card(0, "A036");
-        s.dispatch_play_card(0, "A036")
-            .expect("A036 play in round 14");
-        assert_eq!(s.good(0, Good::Food), 0);
-        assert_eq!(s.player(0).card_points, 3);
+        assert!(s.play_minor("A036").is_err());
     }
 
-    // Round 8 (2 completed harvests), food 3 -> capped at 2 (-2 food, +2 points)
+    // Round 14 (5 completed harvests), food 3, choose 3 -> -3 food, +3 bonus_points
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
+        s.set_round(14)
+            .set_good(0, Good::Clay, 2)
+            .set_good(0, Good::Food, 3)
+            .give_hand_card(0, "A036");
+        s.play_minor_exchange("A036", 3)
+            .expect("A036 play in round 14");
+        assert_eq!(s.good(0, Good::Clay), 0);
+        assert_eq!(s.good(0, Good::Food), 0);
+        assert_eq!(s.player(0).card_points, 0);
+        assert_eq!(s.player(0).bonus_points, 3);
+        assert!(s.player(0).played_cards.iter().any(|id| id == "A036"));
+    }
+
+    // Round 14 (5 completed harvests), food 3, choose partial 1 -> -1 food, +1 bonus_points
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
+        s.set_round(14)
+            .set_good(0, Good::Clay, 2)
+            .set_good(0, Good::Food, 3)
+            .give_hand_card(0, "A036");
+        s.play_minor_exchange("A036", 1)
+            .expect("A036 partial exchange");
+        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.player(0).bonus_points, 1);
+    }
+
+    // Round 14 (5 completed harvests), food 3, decline (units = 0) -> food untouched, 0 bonus_points
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
+        s.set_round(14)
+            .set_good(0, Good::Clay, 2)
+            .set_good(0, Good::Food, 3)
+            .give_hand_card(0, "A036");
+        s.play_minor_exchange("A036", 0)
+            .expect("A036 decline exchange");
+        assert_eq!(s.good(0, Good::Clay), 0);
+        assert_eq!(s.good(0, Good::Food), 3);
+        assert_eq!(s.player(0).bonus_points, 0);
+        assert!(s.player(0).played_cards.iter().any(|id| id == "A036"));
+    }
+
+    // Round 8 (2 completed harvests), food 3 -> units 3 rejected, units 2 succeeds
     {
         let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
         s.set_round(8)
             .set_good(0, Good::Clay, 2)
             .set_good(0, Good::Food, 3)
             .give_hand_card(0, "A036");
-        s.dispatch_play_card(0, "A036")
-            .expect("A036 play in round 8");
+        assert!(s.play_minor_exchange("A036", 3).is_err());
+        s.play_minor_exchange("A036", 2)
+            .expect("A036 capped at 2 in round 8");
         assert_eq!(s.good(0, Good::Food), 1);
-        assert_eq!(s.player(0).card_points, 2);
+        assert_eq!(s.player(0).bonus_points, 2);
     }
 
-    // Round 2 (0 completed harvests), food 3 -> 0 exchanged
+    // Round 2 (0 completed harvests), food 3 -> units 1 rejected, units 0 succeeds
     {
         let mut s = Scenario::with_extra_cards(2, verified_exchange_cards());
         s.set_round(2)
             .set_good(0, Good::Clay, 2)
             .set_good(0, Good::Food, 3)
             .give_hand_card(0, "A036");
-        s.dispatch_play_card(0, "A036")
-            .expect("A036 play in round 2");
+        assert!(s.play_minor_exchange("A036", 1).is_err());
+        s.play_minor_exchange("A036", 0)
+            .expect("A036 play with 0 exchange in round 2");
         assert_eq!(s.good(0, Good::Food), 3);
-        assert_eq!(s.player(0).card_points, 0);
+        assert_eq!(s.player(0).bonus_points, 0);
     }
 }
 

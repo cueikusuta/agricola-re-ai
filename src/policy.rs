@@ -614,6 +614,22 @@ impl DetailPolicy for SimpleDetails {
                                 detail: Detail::PlayMinorChoice { card_id, option },
                             });
                         }
+                        if card.effects.iter().any(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                            )
+                        }) {
+                            let units = crate::cards::max_optional_on_play_exchange_units(
+                                p,
+                                card,
+                                obs.public.round,
+                            );
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorExchange { card_id, units },
+                            });
+                        }
                     }
                     card_play_detail(obs, card_id, false, 0)?
                 }
@@ -854,6 +870,7 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::MajorImprovements => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }

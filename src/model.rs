@@ -647,6 +647,9 @@ impl Player {
             if pasture.animal == Some(kind) {
                 let take = remaining.min(pasture.quantity);
                 pasture.quantity -= take;
+                if pasture.quantity == 0 {
+                    pasture.animal = None;
+                }
                 remaining -= take;
                 if remaining == 0 {
                     break;
@@ -656,8 +659,6 @@ impl Player {
         if remaining > 0 {
             return Err("not enough animals to remove".into());
         }
-        // Clean up empty pastures
-        self.pastures.retain(|p| p.quantity > 0);
         Ok(())
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
@@ -2494,6 +2495,7 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            sow_unconditional: true,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2644,6 +2646,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        sow_unconditional: true,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2786,6 +2789,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        sow_unconditional: true,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

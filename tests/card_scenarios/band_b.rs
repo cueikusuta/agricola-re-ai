@@ -24,6 +24,8 @@ fn b006_normal_boundary_and_prereq_fail() {
         s.play_minor("B006").expect("B006 plays with 1 occ");
         assert_eq!(s.good(0, Good::Stone), 3);
         assert_eq!(s.good(0, Good::Food), 0);
+        assert!(!s.player(0).played_cards.iter().any(|id| id == "B006"));
+        assert!(s.hand(1).iter().any(|id| id == "B006"));
     }
 
     // 2 people -> +2 stone
@@ -35,6 +37,8 @@ fn b006_normal_boundary_and_prereq_fail() {
             .give_hand_card(0, "B006");
         s.play_minor("B006").expect("B006 plays");
         assert_eq!(s.good(0, Good::Stone), 2);
+        assert!(!s.player(0).played_cards.iter().any(|id| id == "B006"));
+        assert!(s.hand(1).iter().any(|id| id == "B006"));
     }
 
     // Prereq fail: 0 occupations
@@ -60,6 +64,8 @@ fn b007_normal_and_zero_bottom_row_majors() {
             .give_hand_card(0, "B007");
         s.play_minor("B007").expect("B007 plays");
         assert_eq!(s.good(0, Good::Food), 4);
+        assert!(!s.player(0).played_cards.iter().any(|id| id == "B007"));
+        assert!(s.hand(1).iter().any(|id| id == "B007"));
     }
 
     // 0 bottom-row majors -> 2 food
@@ -68,6 +74,8 @@ fn b007_normal_and_zero_bottom_row_majors() {
         s.set_good(0, Good::Food, 0).give_hand_card(0, "B007");
         s.play_minor("B007").expect("B007 plays");
         assert_eq!(s.good(0, Good::Food), 2);
+        assert!(!s.player(0).played_cards.iter().any(|id| id == "B007"));
+        assert!(s.hand(1).iter().any(|id| id == "B007"));
     }
 }
 
@@ -146,12 +154,51 @@ fn b013_wooden_room_cost_discount_vs_unplayed() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn b037_on_play_food_and_printed_points() {
-    let mut s = Scenario::new(2);
-    s.set_good(0, Good::Food, 0).give_hand_card(0, "B037");
-    s.play_minor("B037").expect("B037 plays");
-    assert_eq!(s.good(0, Good::Food), 1);
-    assert_eq!(s.player(0).card_points, 3);
+fn b037_prereqs_on_play_food_and_printed_points() {
+    // Meets prerequisites: 6 fields + sheep + boar + cattle -> plays (+1 food, 3 pts)
+    {
+        let mut s = Scenario::new(2);
+        for cell in [1, 2, 3, 4, 6, 7] {
+            s.set_field(0, cell, None);
+        }
+        s.add_pasture(0, 0, vec![8], Some(Animal::Sheep), 1)
+            .add_pasture(0, 1, vec![9], Some(Animal::Boar), 1)
+            .add_pasture(0, 2, vec![14], Some(Animal::Cattle), 1)
+            .set_good(0, Good::Food, 0)
+            .give_hand_card(0, "B037");
+        s.play_minor("B037")
+            .expect("B037 plays with 6 fields + all 3 animals");
+        assert_eq!(s.good(0, Good::Food), 1);
+        assert_eq!(s.player(0).card_points, 3);
+    }
+
+    // Rejected: only 5 fields even with all 3 animal types
+    {
+        let mut s = Scenario::new(2);
+        for cell in [1, 2, 3, 4, 6] {
+            s.set_field(0, cell, None);
+        }
+        s.add_pasture(0, 0, vec![8], Some(Animal::Sheep), 1)
+            .add_pasture(0, 1, vec![9], Some(Animal::Boar), 1)
+            .add_pasture(0, 2, vec![14], Some(Animal::Cattle), 1)
+            .give_hand_card(0, "B037");
+        assert!(s.play_minor("B037").is_err(), "B037 must reject 5 fields");
+    }
+
+    // Rejected: 6 fields but missing cattle (only 2 animal types)
+    {
+        let mut s = Scenario::new(2);
+        for cell in [1, 2, 3, 4, 6, 7] {
+            s.set_field(0, cell, None);
+        }
+        s.add_pasture(0, 0, vec![8], Some(Animal::Sheep), 1)
+            .add_pasture(0, 1, vec![9], Some(Animal::Boar), 1)
+            .give_hand_card(0, "B037");
+        assert!(
+            s.play_minor("B037").is_err(),
+            "B037 must reject missing animal species"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -322,6 +369,27 @@ fn b054_on_play_and_after_sow_per_stable() {
         );
         assert_eq!(s.good(0, Good::Food), 0);
     }
+
+    // Conditional card-granted sow (sow_unconditional = false) with 3 stables -> 0 food
+    {
+        let mut s = Scenario::new(2);
+        s.place_played_card(0, "B054")
+            .set_good(0, Good::Food, 0)
+            .set_stable(0, 3)
+            .set_stable(0, 4)
+            .set_stable(0, 6);
+        s.dispatch_after_sow(0, false)
+            .expect("conditional after_sow dispatch");
+        assert_eq!(
+            s.good(0, Good::Food),
+            0,
+            "B054 must not fire on conditional card-granted sow"
+        );
+        // Contrast: unconditional sow with the same 3 stables -> +3 food
+        s.dispatch_after_sow(0, true)
+            .expect("unconditional after_sow dispatch");
+        assert_eq!(s.good(0, Good::Food), 3);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +457,29 @@ fn b061_prereq_and_three_field_conditions() {
         s.must_apply(Space::ReedBank, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         assert_eq!(s.good(0, Good::Food), expected, "g={g} v={v} e={e}");
+    }
+}
+
+#[test]
+fn b061_prerequisite_three_occupations() {
+    // Rejected with 0, 1, or 2 played occupations
+    for occs in [0usize, 1, 2] {
+        let mut s = Scenario::new(2);
+        s.add_played_occupations(0, occs, &[])
+            .give_hand_card(0, "B061");
+        assert!(
+            s.play_minor("B061").is_err(),
+            "B061 must reject with {occs} occupations"
+        );
+    }
+
+    // Succeeds with 3 played occupations
+    {
+        let mut s = Scenario::new(2);
+        s.add_played_occupations(0, 3, &[])
+            .give_hand_card(0, "B061");
+        s.play_minor("B061").expect("B061 plays with 3 occupations");
+        assert!(s.player(0).played_cards.iter().any(|id| id == "B061"));
     }
 }
 
