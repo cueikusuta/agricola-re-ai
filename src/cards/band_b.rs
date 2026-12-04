@@ -592,6 +592,37 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B055 整備保証 (Maintenance Premium): cost none; prereq 2 occupations; 0 pts.
+        // Place 3 food on this card; each wood accumulation space use takes 1 food
+        // from this card; each renovation refills this card to 3 food.
+        CardDefinition {
+            use_limit: None,
+            id: "B055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayStoreItem {
+                    item: crate::card_state::StoredItem::Good(Good::Food),
+                    amount: 3,
+                    irretrievable: false,
+                    capacity: Some(3),
+                },
+                CardEffect::AfterWorkerTakeStored {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                    item: crate::card_state::StoredItem::Good(Good::Food),
+                    amount: 1,
+                },
+                CardEffect::AfterRenovationRefillStored {
+                    item: crate::card_state::StoredItem::Good(Good::Food),
+                    refill_to: 3,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

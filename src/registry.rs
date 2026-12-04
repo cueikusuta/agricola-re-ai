@@ -472,7 +472,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // A001/C002/E001: free stable builds fire at play time.
-                crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayBuildStable { .. }
+                | crate::cards::CardEffect::OnPlayStoreItem { .. }
+                | crate::cards::CardEffect::OnPlayRegisterVirtualField { .. }
+                | crate::cards::CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerTakeStored { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterRenovationRefillStored { .. } => {
+                    EventKind::ClayConstruction
+                }
+                crate::cards::CardEffect::HarvestStartStoreItem { .. }
+                | crate::cards::CardEffect::HarvestFeedingGainPerStoredItem { .. } => {
+                    EventKind::Harvest
+                }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
@@ -702,6 +715,20 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
+                        crate::cards::CardEffect::OnPlayStoreItem { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerTakeStored { amount, .. }
+                        | crate::cards::CardEffect::HarvestStartStoreItem { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterRenovationRefillStored {
+                            refill_to, ..
+                        } => *refill_to,
+                        crate::cards::CardEffect::OnPlayRegisterVirtualField {
+                            sow_slots, ..
+                        } => u32::from(*sow_slots),
+                        crate::cards::CardEffect::OnPlayRegisterCardActionSpace { .. } => 1,
+                        crate::cards::CardEffect::HarvestFeedingGainPerStoredItem {
+                            gain_per_item,
+                            ..
+                        } => *gain_per_item,
                         crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

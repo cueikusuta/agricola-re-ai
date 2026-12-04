@@ -89,6 +89,19 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// C070 レタス畑 (Lettuce Patch): if a vegetable is harvested from this
+    /// card's virtual field, immediately convert it into 4 food. Default false.
+    #[serde(default)]
+    pub c070_convert_food: bool,
+    /// E070 輪作畑 (Crop Rotation Field): when the last grain or vegetable is
+    /// removed from this card's virtual field during harvest, immediately sow
+    /// the opposite crop from supply onto this card. Default false.
+    #[serde(default)]
+    pub e070_resow: bool,
+    /// E110 歯医者 (Dentist): at the start of each harvest, place 1 wood from
+    /// supply onto this card (irretrievable). Default false.
+    #[serde(default)]
+    pub e110_place_wood: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +117,9 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            c070_convert_food: false,
+            e070_resow: false,
+            e110_place_wood: false,
         }
     }
 }
@@ -190,7 +206,12 @@ impl Game {
                         } => remaining as u32,
                         _ => 0,
                     })
-                    .sum();
+                    .sum::<u32>()
+                    + player
+                        .virtual_fields
+                        .iter()
+                        .map(|vf| vf.remaining as u32)
+                        .sum::<u32>();
                 player.field_goods_before_final_harvest = Some(goods);
             }
         }
@@ -238,6 +259,17 @@ impl Game {
                                 remaining: 0,
                             };
                         }
+                    }
+                }
+            }
+            // V14: harvest all planted virtual card fields.
+            for vf in &mut p.virtual_fields {
+                if let Some((good, _became_empty)) = vf.remove_one() {
+                    p.supply.gain(good, 1);
+                    // E072 アーティチョーク畑: if >=1 good harvested from this card
+                    // during the field phase, gain 1 food.
+                    if vf.card_id == "E072" {
+                        p.supply.gain(Good::Food, 1);
                     }
                 }
             }
@@ -322,7 +354,91 @@ impl Game {
                 c063_field_cell[id] = Some(cell_idx);
             }
         }
+        // V07 harvest-start (E110 歯医者): optionally place 1 wood from supply
+        // onto the card (irretrievable) before the field phase.
+        if self.card_set.enabled() {
+            for (id, plan) in feeding.iter().enumerate() {
+                if plan.e110_place_wood
+                    && self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .any(|c| c == "E110")
+                    && self.public.players[id].supply.wood >= 1
+                {
+                    self.public.players[id].supply.pay(Good::Wood, 1)?;
+                    self.public.players[id].add_to_card_storage(
+                        "E110",
+                        crate::card_state::StoredItem::Good(Good::Wood),
+                        1,
+                        true,
+                        None,
+                    )?;
+                }
+            }
+        }
+        // Snapshot pre-harvest state for V14 optional card-field hooks (C070 / E070).
+        let c070_will_harvest: Vec<bool> = self
+            .public
+            .players
+            .iter()
+            .map(|p| {
+                p.virtual_fields.iter().any(|vf| {
+                    vf.card_id == "C070"
+                        && vf.planted_good == Some(Good::Vegetable)
+                        && vf.remaining > 0
+                })
+            })
+            .collect();
+        let e070_last_crop: Vec<Option<Crop>> = self
+            .public
+            .players
+            .iter()
+            .map(|p| {
+                p.virtual_fields.iter().find_map(|vf| {
+                    if vf.card_id == "E070" && vf.remaining == 1 {
+                        match vf.planted_good {
+                            Some(Good::Grain) => Some(Crop::Grain),
+                            Some(Good::Vegetable) => Some(Crop::Vegetable),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                })
+            })
+            .collect();
         self.harvest_fields()?;
+        // V14 post-field-phase optional hooks (C070 Lettuce Patch, E070 Crop Rotation Field).
+        if self.card_set.enabled() {
+            for (id, plan) in feeding.iter().enumerate() {
+                if c070_will_harvest[id]
+                    && plan.c070_convert_food
+                    && self.public.players[id].supply.vegetable >= 1
+                {
+                    self.public.players[id].supply.pay(Good::Vegetable, 1)?;
+                    self.public.players[id].supply.gain(Good::Food, 4);
+                }
+                if plan.e070_resow {
+                    if let Some(removed) = e070_last_crop[id] {
+                        let (next_good, next_rem) = match removed {
+                            Crop::Grain => (Good::Vegetable, 2),
+                            Crop::Vegetable => (Good::Grain, 3),
+                        };
+                        let p = &mut self.public.players[id];
+                        if p.supply.get(next_good) >= 1 {
+                            if let Some(vf) = p
+                                .virtual_fields
+                                .iter_mut()
+                                .find(|vf| vf.card_id == "E070" && vf.is_empty())
+                            {
+                                p.supply.pay(next_good, 1)?;
+                                vf.plant(next_good, next_rem)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
         // dispatcher granted the printed fixed wood. The plan count is
         // validated (<= 2) and bounded by the food actually available.
@@ -597,8 +713,24 @@ fn execute_harvest_feeding_exchanges(
         for cid in &player.played_cards {
             if let Some(effects) = card_effects.get(cid.as_str()) {
                 for effect in effects.iter() {
-                    if let CardEffect::HarvestFeedingGain { good, amount } = effect {
-                        auto_gains.push((*good, *amount));
+                    match effect {
+                        CardEffect::HarvestFeedingGain { good, amount } => {
+                            auto_gains.push((*good, *amount));
+                        }
+                        CardEffect::HarvestFeedingGainPerStoredItem {
+                            item,
+                            gain_good,
+                            gain_per_item,
+                        } => {
+                            let count = player.card_storage_count(cid, *item);
+                            if count > 0 {
+                                let total = count
+                                    .checked_mul(*gain_per_item)
+                                    .ok_or("feeding gain overflow")?;
+                                auto_gains.push((Some(*gain_good), total));
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }

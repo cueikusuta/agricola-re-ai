@@ -278,6 +278,112 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E070 輪作畑 (Crop Rotation Field): cost none; prereq 1 occupation; 0 pts.
+        // This card is a field; whenever the last grain or vegetable is removed,
+        // you may immediately sow the opposite crop on this card (plan.e070_resow).
+        CardDefinition {
+            use_limit: None,
+            id: "E070".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed: crate::card_state::VirtualFieldCrop::GrainOrVegetable,
+                    sow_slots: 1,
+                    counts_as_fields: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E072 アーティチョーク畑 (Artichoke Field): cost 1 wood; prereq 2 occupations; 1 pt.
+        // This card is a field; during each harvest's field phase, if >=1 good is
+        // harvested from this card, gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "E072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed: crate::card_state::VirtualFieldCrop::GrainOrVegetable,
+                    sow_slots: 1,
+                    counts_as_fields: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E080 石の庭 (Rock Garden): cost none; prereq none; 0 pts.
+        // Only stone can be planted; counts as 1 field, plants as 3 fields;
+        // stone is sown and harvested like vegetables (1 stone -> 2 remaining).
+        CardDefinition {
+            use_limit: None,
+            id: "E080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayRegisterVirtualField {
+                allowed: crate::card_state::VirtualFieldCrop::StoneAsVegetable,
+                sow_slots: 3,
+                counts_as_fields: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E110 歯医者 (Dentist): occupation; cost none; 0 pts.
+        // At the start of each harvest, may place 1 wood from supply onto this card
+        // (irretrievable); in each feeding phase, gain 1 food per wood on this card.
+        CardDefinition {
+            use_limit: None,
+            id: "E110".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestStartStoreItem {
+                    item: crate::card_state::StoredItem::Good(Good::Wood),
+                    amount: 1,
+                    irretrievable: true,
+                },
+                CardEffect::HarvestFeedingGainPerStoredItem {
+                    item: crate::card_state::StoredItem::Good(Good::Wood),
+                    gain_good: Good::Food,
+                    gain_per_item: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E161 パン職人の長老 (Elder Baker): occupation; cost none; 0 pts.
+        // Owner-only action space granting 3 grain; may also build Stone Oven
+        // on Minor Improvement actions.
+        CardDefinition {
+            use_limit: None,
+            id: "E161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayRegisterCardActionSpace {
+                    owner_only: true,
+                    effect: crate::card_state::CardSpaceEffect::GainResource {
+                        good: Good::Grain,
+                        amount: 3,
+                    },
+                    accumulation: None,
+                    reset_on_reveal: None,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowStoneOvenViaMinor,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

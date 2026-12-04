@@ -435,6 +435,43 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D075 樹木畑 (Wood Field): cost 1 food; prereq 1 occupation; 1 pt.
+        // Counts as 1 field, but can sow wood as if 2 fields (sown & harvested like grain).
+        CardDefinition {
+            use_limit: None,
+            id: "D075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed: crate::card_state::VirtualFieldCrop::WoodAsGrain,
+                    sow_slots: 2,
+                    counts_as_fields: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D116 樹木検査人 (Tree Inspector): occupation; cost none; 0 pts.
+        // Owner-only accumulation space "Wood 1"; whenever Quarry (Western/Eastern)
+        // is newly revealed, discard all wood on this card.
+        CardDefinition {
+            use_limit: None,
+            id: "D116".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayRegisterCardActionSpace {
+                owner_only: true,
+                effect: crate::card_state::CardSpaceEffect::TakeAccumulated { good: Good::Wood },
+                accumulation: Some((Good::Wood, 1)),
+                reset_on_reveal: Some(crate::card_state::CardSpaceResetTrigger::StoneQuarry),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

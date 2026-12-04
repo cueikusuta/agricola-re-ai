@@ -399,6 +399,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C070 レタス畑 (Lettuce Patch): cost none; prereq 3 occupations; 1 pt.
+        // This card is a field for vegetables only; each vegetable harvested from
+        // this card may immediately be converted into 4 food (plan.c070_convert_food).
+        CardDefinition {
+            use_limit: None,
+            id: "C070".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed: crate::card_state::VirtualFieldCrop::VegetableOnly,
+                    sow_slots: 1,
+                    counts_as_fields: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
