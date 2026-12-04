@@ -389,6 +389,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
                 // A019/B020 (+ A044/A047/D043): collected at each round start.
                 crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => EventKind::RoundStart,
+                crate::cards::CardEffect::PlayCost(_)
+                | crate::cards::CardEffect::OnPlayByCostOption { .. }
+                | crate::cards::CardEffect::OnPlayGainPerRoomWithExcessBonus { .. }
+                | crate::cards::CardEffect::OnPlayRenovateFree { .. }
+                | crate::cards::CardEffect::CostModifier(_)
+                | crate::cards::CardEffect::CookingBakingModifier(_)
+                | crate::cards::CardEffect::OnPlayRateTableExchange { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWoodGainScheduleFoodNextRound { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::HarvestFeedingHouseBonus { .. }
+                | crate::cards::CardEffect::HarvestFieldRateTableExchange { .. } => {
+                    EventKind::Harvest
+                }
                 crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                     EventKind::RoundStart
                 }
@@ -807,6 +821,24 @@ impl CardRegistryBuilder {
                                 .unwrap_or(1)
                         }
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        crate::cards::CardEffect::PlayCost(_)
+                        | crate::cards::CardEffect::OnPlayByCostOption { .. }
+                        | crate::cards::CardEffect::OnPlayRenovateFree { .. }
+                        | crate::cards::CardEffect::CostModifier(_)
+                        | crate::cards::CardEffect::CookingBakingModifier(_)
+                        | crate::cards::CardEffect::OnPlayRateTableExchange { .. }
+                        | crate::cards::CardEffect::HarvestFieldRateTableExchange { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainPerRoomWithExcessBonus {
+                            per_room,
+                            ..
+                        } => *per_room,
+                        crate::cards::CardEffect::AfterWoodGainScheduleFoodNextRound { amount } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::HarvestFeedingHouseBonus {
+                            clay_food,
+                            stone_food,
+                        } => (*clay_food).max(*stone_food).max(1),
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
@@ -1192,6 +1224,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),
+        crate::cards::verified_v04_v08_cards(),
         // B-deck chapter 1: after_worker_space simple gain cards
         // (B017/B047/B051/B060/B063). Minor improvements with bga_checked
         // after_worker_space triggers. Kept out of the A/B two-player preset,

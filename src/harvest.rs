@@ -89,6 +89,10 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// V04 harvest field-phase rate-table exchanges (e.g. D113 食料商人):
+    /// list of `(card_id, selections)` where each selection is `(rate_index, count)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub field_exchanges: Vec<(String, Vec<(usize, u32)>)>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +108,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            field_exchanges: Vec::new(),
         }
     }
 }
@@ -166,6 +171,12 @@ impl Game {
     /// Only an internal preview copy is used to query policies at the
     /// beginning of the harvest. The real field phase happens in harvest().
     pub(crate) fn harvest_fields(&mut self) -> Result<()> {
+        let _ = self.harvest_fields_with_stats()?;
+        Ok(())
+    }
+
+    fn harvest_fields_with_stats(&mut self) -> Result<Vec<(u32, bool)>> {
+        let mut grain_stats = vec![(0u32, false); self.public.players.len()];
         // Cardless games have no harvest effects at all, so skip the dispatch
         // entirely: this is the hot path for the cardless baseline.
         let carded = self.card_set.enabled();
@@ -217,7 +228,8 @@ impl Game {
                     &mut self.pending,
                 )?;
             }
-            let p = &mut self.public.players[p];
+            let pid = p;
+            let p = &mut self.public.players[pid];
             for cell in &mut p.farm {
                 if let Tile::Field {
                     crop: Some(kind),
@@ -225,13 +237,20 @@ impl Game {
                 } = &mut cell.tile
                 {
                     if *remaining > 0 {
-                        let good = if *kind == Crop::Grain {
+                        let is_grain = *kind == Crop::Grain;
+                        let good = if is_grain {
                             Good::Grain
                         } else {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
                         *remaining -= 1;
+                        if is_grain {
+                            grain_stats[pid].0 += 1;
+                            if *remaining == 0 {
+                                grain_stats[pid].1 = true;
+                            }
+                        }
                         if *remaining == 0 {
                             cell.tile = Tile::Field {
                                 crop: None,
@@ -249,7 +268,7 @@ impl Game {
             // [`crate::cards::harvest_field_stones`].
             crate::cards::harvest_field_stones(&self.card_set, p)?;
         }
-        Ok(())
+        Ok(grain_stats)
     }
     /// Called only on the preview AFTER field harvesting, to generate
     /// breeding decisions from the actual post-feeding public state.
@@ -322,7 +341,51 @@ impl Game {
                 c063_field_cell[id] = Some(cell_idx);
             }
         }
-        self.harvest_fields()?;
+        let grain_stats = self.harvest_fields_with_stats()?;
+        // V04 harvest field-phase rate-table exchanges (e.g. D113 食料商人).
+        if self.card_set.enabled() {
+            for (id, plan) in feeding.iter().enumerate() {
+                let (harvested_grain, harvested_last_grain) = grain_stats[id];
+                for (card_id, selections) in &plan.field_exchanges {
+                    if selections.is_empty() {
+                        continue;
+                    }
+                    let owns_card = self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .any(|c| c == card_id);
+                    if !owns_card {
+                        return Err(format!("field exchange requires played card {card_id}"));
+                    }
+                    let table = self
+                        .card_set
+                        .definition(card_id)
+                        .and_then(|c| {
+                            c.effects.iter().find_map(|e| match e {
+                                CardEffect::HarvestFieldRateTableExchange { table } => {
+                                    Some(table.clone())
+                                }
+                                _ => None,
+                            })
+                        })
+                        .ok_or_else(|| {
+                            format!("card {card_id} has no harvest field rate-table exchange")
+                        })?;
+                    let mut eval_ctx = crate::cost_exchange::CostEvalContext::from_player_and_round(
+                        &self.public.players[id],
+                        self.public.round,
+                    );
+                    eval_ctx.harvested_grain_count = harvested_grain;
+                    crate::cost_exchange::execute_rate_table(
+                        &mut self.public.players[id],
+                        &table,
+                        selections,
+                        &eval_ctx,
+                        harvested_last_grain,
+                    )?;
+                }
+            }
+        }
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
         // dispatcher granted the printed fixed wood. The plan count is
         // validated (<= 2) and bounded by the food actually available.
@@ -401,35 +464,17 @@ fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     *owed -= spent;
     p.supply.food += created - spent;
 }
-fn animal_food(p: &Player, animal: Animal) -> Option<u32> {
-    if p.improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 3,
-            Animal::Cattle => 4,
-        })
-    } else if p
-        .improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 2,
-            Animal::Cattle => 3,
-        })
-    } else {
-        None
-    }
-}
-fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) {
+fn feed_animals(
+    p: &mut Player,
+    owed: &mut u32,
+    species: Animal,
+    preserve_pair: bool,
+    double_charges: &mut u32,
+) {
     if *owed == 0 {
         return;
     }
-    let food = match animal_food(p, species) {
+    let base_food = match crate::cost_exchange::effective_animal_cook_value(p, species) {
         Some(v) => v,
         None => return,
     };
@@ -444,6 +489,12 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             while *owed > 0 && removable > 0 && pasture.quantity > 0 {
                 pasture.quantity -= 1;
                 removable -= 1;
+                let food = if *double_charges > 0 {
+                    *double_charges -= 1;
+                    base_food.saturating_mul(2)
+                } else {
+                    base_food
+                };
                 let spent = (*owed).min(food);
                 *owed -= spent;
                 p.supply.food += food - spent;
@@ -456,6 +507,12 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     if *owed > 0 && removable > 0 && p.pet == Some(species) {
         p.pet = None;
         removable -= 1;
+        let food = if *double_charges > 0 {
+            *double_charges -= 1;
+            base_food.saturating_mul(2)
+        } else {
+            base_food
+        };
         use_food(p, owed, food);
     }
     for stable in &mut p.farm {
@@ -465,6 +522,12 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         if stable.stable_animal == Some(species) {
             stable.stable_animal = None;
             removable -= 1;
+            let food = if *double_charges > 0 {
+                *double_charges -= 1;
+                base_food.saturating_mul(2)
+            } else {
+                base_food
+            };
             let spent = (*owed).min(food);
             *owed -= spent;
             p.supply.food += food - spent;
@@ -473,7 +536,9 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
-    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
+    let newborn_cost = p.newborn_food_override.unwrap_or(1);
+    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32 * newborn_cost;
+    let mut double_charges = crate::cost_exchange::double_cooking_charges_per_harvest(p);
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {
         if owed == 0 {
@@ -498,23 +563,16 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 }
             }
             FeedSource::Vegetables => {
-                let value = if p
-                    .improvements
-                    .iter()
-                    .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-                {
-                    3
-                } else if p
-                    .improvements
-                    .iter()
-                    .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-                {
-                    2
-                } else {
-                    1
-                };
+                let can_cook = crate::cost_exchange::cooking_improvement_count(p) > 0;
+                let base_value = crate::cost_exchange::effective_vegetable_cook_value(p);
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
+                    let value = if can_cook && double_charges > 0 {
+                        double_charges -= 1;
+                        base_value.saturating_mul(2)
+                    } else {
+                        base_value
+                    };
                     use_food(p, &mut owed, value);
                 }
             }
@@ -524,22 +582,42 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                     owed -= 1;
                 }
             }
-            FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
-            }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
-            FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
-            }
+            FeedSource::Sheep => feed_animals(
+                p,
+                &mut owed,
+                Animal::Sheep,
+                plan.preserve_pairs_first,
+                &mut double_charges,
+            ),
+            FeedSource::Boar => feed_animals(
+                p,
+                &mut owed,
+                Animal::Boar,
+                plan.preserve_pairs_first,
+                &mut double_charges,
+            ),
+            FeedSource::Cattle => feed_animals(
+                p,
+                &mut owed,
+                Animal::Cattle,
+                plan.preserve_pairs_first,
+                &mut double_charges,
+            ),
         }
     }
     if owed > 0 && plan.preserve_pairs_first {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    feed_animals(p, &mut owed, Animal::Sheep, false, &mut double_charges)
+                }
+                FeedSource::Boar => {
+                    feed_animals(p, &mut owed, Animal::Boar, false, &mut double_charges)
+                }
+                FeedSource::Cattle => {
+                    feed_animals(p, &mut owed, Animal::Cattle, false, &mut double_charges)
+                }
                 _ => (),
             }
         }
@@ -597,8 +675,24 @@ fn execute_harvest_feeding_exchanges(
         for cid in &player.played_cards {
             if let Some(effects) = card_effects.get(cid.as_str()) {
                 for effect in effects.iter() {
-                    if let CardEffect::HarvestFeedingGain { good, amount } = effect {
-                        auto_gains.push((*good, *amount));
+                    match effect {
+                        CardEffect::HarvestFeedingGain { good, amount } => {
+                            auto_gains.push((*good, *amount));
+                        }
+                        CardEffect::HarvestFeedingHouseBonus {
+                            clay_food,
+                            stone_food,
+                        } => {
+                            let bonus = match player.house {
+                                House::Clay => *clay_food,
+                                House::Stone => *stone_food,
+                                House::Wood => 0,
+                            };
+                            if bonus > 0 {
+                                auto_gains.push((Some(Good::Food), bonus));
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }

@@ -34,9 +34,9 @@
     ]
   },
   "play": {
-      "action": "minor_improvement",
-      "cost": null,
-      "prerequisites": [
+    "action": "minor_improvement",
+    "cost": null,
+    "prerequisites": [
       {
         "predicate": "occupations_played_count",
         "params": {
@@ -46,7 +46,28 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 wheat OR 1 reed (choose one when playing)"
+    "alternative_cost_notes": "1 wheat OR 1 reed (choose one when playing)",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "grain",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -112,8 +133,8 @@
     "destination": "played_area"
   },
   "review": {
-      "status": "needs_resolution",
-      "unresolved_fields": ["play.cost"],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C040-cost-wheat-gain-veg",
       "C040-cost-reed-gain-wood",
@@ -123,7 +144,7 @@
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3049. Alternative cost: 1 wheat OR 1 reed."
+    "implementation_status": "tested",
+    "notes": "Resolved via unified cost/exchange engine (V08/V04); implemented in src/cards/v04_v08_cards.rs and verified by tests/v04_v08_cost_exchange_cards.rs."
   }
 }
