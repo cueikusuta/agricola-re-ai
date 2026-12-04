@@ -482,3 +482,30 @@ A帯の `review.status: bga_checked` 155枚のうち、進行中PRが触って�
 - **A166 草干し（Haydryer）**：`harvest_end` → `harvest_start`、対象家畜を `cattle` のみ、割引基準を所有家畜数→牧場数（`max(0, 4 - count(pasture))`）に修正（テスト `A166.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3259`)。
 - **A167 種畜買い付け人（Breeder Buyer）**：同一手番での部屋1以上＋厩1以上建設の複合条件（`after_worker_space` + `rooms_built_this_turn_at_least` + `stables_built_this_turn_at_least`）に修正（テスト `A167.json` も同期）。出典：Compendium v4.1 / BGA wiki (`?p=3258`)。
 - **A168 動物訓練士（Animal Teacher）**：テーブルキーの非標準名 `"pig"` を `"wild_boar"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3257`)。
+
+## 2026-12-04 C帯 `bga_checked` 仕様の再照合（対象50枚、進行中PR重複39枚除外）
+
+C帯の `review.status: bga_checked` 89枚のうち、進行中PRが触っていない50枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致33枚、修正14枚、`needs_resolution` 戻し3枚；C034はPR #654の確定を反映して `bga_checked` へ復帰）。
+
+### 転記誤りの修正（13枚）
+- **C016 畑の柵（Field Fences）**：`effects[0]` を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3073`)。
+- **C022 籠椅子（Basket Chair）**：`effects[0]` を強制→任意（`optional: true`, `decision_owner: "owner"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3067`)。
+- **C029 ビアテーブル（Beer Table）**：他プレイヤー食料獲得ステップの `target` を `owner` → `all_other_players` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3060`)。
+- **C036 粘土地帯（Clay Deposit）**：非標準語彙（`occupations_played_count` / `after_brick_accumulation_used` / `brick`）を標準語彙（`occupation_count` / `after_worker_space` + `clay_pit`,`hollow` / `clay` + `return_to: "accumulation_space"`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3053`)。
+- **C042 激しい空腹（Ravenous Hunger）**：追加人物の配置先 `space: "野菜の種"` を `accumulation_any` に、トリガー条件を標準語彙 `after_worker_space` + `vegetable_seeds` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3047`)。
+- **C043 農舎（Farm Building）**：誤用されていた `modify_capacity` を `operation: "other"`, `kind: "place_on_round_spaces"`（3ラウンド）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3046`)。
+- **C045 シチュー（Stew）**：誤用されていた `modify_capacity` を `operation: "other"`, `kind: "place_on_round_spaces"`（4ラウンド）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3044`)。
+- **C047 園芸用熊手（Garden Claw）**：誤用されていた `modify_capacity` / `multiply` / `planted_fields` を `place_on_round_spaces` / `per` / `sown_field` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3042`)。
+- **C052 猟師の帽子（Huntsman's Hat）**：前提条件を2要素AND（かまど＋調理場）→単一条件 `cooking_improvement` に修正し、不要な `any_player` を削除（テスト `C052.json` も所有者使用に修正）。出典：Compendium v4.1 / BGA wiki (`?p=3037`)。
+- **C061 ビールジョッキ（Beer Stein）**：`after_worker_space` + `space: "bake_bread"` を標準トリガー `after_bake_bread` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3028`)。
+- **C066 永遠のライ麦畑（Eternal Rye Cultivation）**：小麦2限定の `resource_count(n=2)` と小麦3以上の排他強制分岐（`optional: false`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=3023`)。
+- **C088 見習い大工（Carpenter's Apprentice）**：3・4軒目の厩割引条件を `stable_count min: 3` → `min: 2` に修正。出典：Compendium v4.1 / BGA wiki (`?p=3001`)。
+- **C114 土壌科学者（Soil Scientist）**：レンガ累積スペースに `hollow` を追加し、両効果の交換に `return_to: "accumulation_space"` を追記。出典：Compendium v4.1 / BGA wiki (`?p=2975`)。
+
+### `needs_resolution` へ戻したカード（3枚）
+- **C025 蒸気機械（Steam Machine）**：「労働フェイズの最後に使ったアクションスペース」判定語彙の未確定および日英間の任意/強制表現揺れ。
+- **C039 アトリエボート（Studio Boat）**：1〜3人戦での小劇場化（追加アクションスペース化）の語彙未定義・未構造化。
+- **C046 マンドリン（Mandoline）**：「各ラウンド1度」の任意タイミング・フリーアクション受付窓の語彙未確定（現行 `round_start` 限定）。
+
+### 出典食い違いの確認・確定（1枚）
+- **C034 ナピアグラス培養機（Elephantgrass Plant）**：前提条件について一時 `needs_resolution` に戻したが、PR #654（一次出典：PlayAgricola `id=9377`・Compendium v4.1・BGAフォーラム `t=39894`）に基づき前提条件「職業2（`occupation_count: n=2`）」を反映し `bga_checked` に戻した。
