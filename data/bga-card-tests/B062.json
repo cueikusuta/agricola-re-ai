@@ -31,6 +31,23 @@
       "expected": {
         "owner_food_delta": 0
       }
+    },
+    {
+      "id": "B062-wrong-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "after_worker": "forest",
+        "used_spaces": [
+          "farmland"
+        ]
+      },
+      "expected": {
+        "owner_food_delta": 0
+      },
+      "notes": "Using a space other than grain_seeds does not trigger even if farmland is occupied."
     }
   ]
 }

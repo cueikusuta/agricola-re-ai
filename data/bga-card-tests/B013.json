@@ -14,6 +14,17 @@
       "expected": {
         "wooden_room_cost": 2
       }
+    },
+    {
+      "id": "B013-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": false
+      },
+      "action": {},
+      "expected": {
+        "wooden_room_cost": 5
+      }
     }
   ]
 }

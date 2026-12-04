@@ -21,12 +21,34 @@
       "action": {
         "play": "B160",
         "event": "end_of_work_phase",
-        "spaces_occupied": ["forest", "clay_pit"]
+        "spaces_occupied": [
+          "forest",
+          "clay_pit"
+        ]
       },
       "expected": {
         "grain_delta": 0
       },
       "notes": "Not all three spaces occupied: no extra grain."
+    },
+    {
+      "id": "B160-work-phase-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "event": "end_of_work_phase",
+        "spaces_occupied": [
+          "forest",
+          "clay_pit",
+          "reed_field"
+        ]
+      },
+      "expected": {
+        "grain_delta": 1
+      },
+      "notes": "All three spaces (Forest, Clay Pit, Reed Field) occupied at end of work phase grants 1 grain."
     }
   ]
 }

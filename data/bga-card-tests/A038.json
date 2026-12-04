@@ -32,6 +32,36 @@
         "play_rejected": true,
         "note": "requires five sheep"
       }
+    },
+    {
+      "id": "A038-normal-clay",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "clay",
+        "sheep": 5
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 2
+      }
+    },
+    {
+      "id": "A038-normal-stone",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "stone",
+        "sheep": 5
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 0
+      }
     }
   ]
 }

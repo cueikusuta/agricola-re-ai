@@ -29,6 +29,63 @@
       "expected": {
         "owner_points_bonus": 4
       }
+    },
+    {
+      "id": "A032-boundary-6",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pasture_area": 6
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 1
+      }
+    },
+    {
+      "id": "A032-boundary-7",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pasture_area": 7
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 2
+      }
+    },
+    {
+      "id": "A032-boundary-8",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pasture_area": 8
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 3
+      }
+    },
+    {
+      "id": "A032-boundary-9",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pasture_area": 9
+      },
+      "action": {
+        "score_game": true
+      },
+      "expected": {
+        "owner_points_bonus": 3
+      },
+      "notes": "Pasture area 9 stays at the 8-threshold (3 points) before reaching 10."
     }
   ]
 }

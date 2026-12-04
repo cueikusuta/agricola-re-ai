@@ -29,6 +29,21 @@
       "expected": {
         "owner_clay_delta": 0
       }
+    },
+    {
+      "id": "B077-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": false,
+        "occupations_played": 2
+      },
+      "action": {
+        "play_minor": "B077"
+      },
+      "expected": {
+        "play_rejected": true
+      },
+      "notes": "Prerequisite requires at least 3 occupations."
     }
   ]
 }

@@ -31,6 +31,21 @@
         "owner_food_delta": 0,
         "owner_reed_delta": 0
       }
+    },
+    {
+      "id": "A078-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": false,
+        "occupations_played": 0
+      },
+      "action": {
+        "play_minor": "A078"
+      },
+      "expected": {
+        "play_rejected": true
+      },
+      "notes": "Prerequisite requires at least 1 occupation."
     }
   ]
 }
