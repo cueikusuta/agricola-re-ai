@@ -50,7 +50,40 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "marker_kind": "person_from_supply",
+            "schedule": {
+              "mode": "offset_expr",
+              "expr": {
+                "op": "add",
+                "args": [
+                  "current_round",
+                  "building_materials_count"
+                ]
+              },
+              "overflow": "discard"
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Add construction materials in stock to current round (rounds past 14 discarded) and place 1 person from supply on that round space; usable only in that round."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand",
     "notes": "One-shot future-round person placement"
@@ -58,9 +91,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"現在のラウンド数に持っている建設資材の数を加え、対応するラウンドにストックの人物を1人置く\" - round+material arithmetic and future-round person placement need formalization",
-      "effects: whether the placed person is usable only in that target round need definition",
-      "play.prerequisites: predicate uses raw_text; formal building-materials count predicate not in vocabulary"
+      "play.prerequisites: predicate uses raw_text; formal building-materials count predicate not in vocabulary",
+      "effects[0]: person_from_supply temporary single-round worker placement action is not yet wired in engine"
     ],
     "test_case_ids": [
       "D022-normal"

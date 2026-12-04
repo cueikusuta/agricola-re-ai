@@ -50,10 +50,14 @@
             "kind": "place_on_round_spaces",
             "good": "food",
             "amount": 2,
-            "offsets": [
-              3,
-              4
-            ]
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                3,
+                4
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],

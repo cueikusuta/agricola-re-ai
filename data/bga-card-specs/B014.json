@@ -33,8 +33,21 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "clay", "amount": 2 } ],
-    "prerequisites": [ { "predicate": "round_lte", "params": { "round": 7 }, "negate": false } ],
+    "cost": [
+      {
+        "good": "clay",
+        "amount": 2
+      }
+    ],
+    "prerequisites": [
+      {
+        "predicate": "round_lte",
+        "params": {
+          "round": 7
+        },
+        "negate": false
+      }
+    ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
@@ -47,7 +60,14 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "Place a stone room on round space 12. At start of that round, if you live in a stone house, build it for free; otherwise discard it."
+            "kind": "place_on_round_spaces",
+            "marker_kind": "stone_room_conditional",
+            "schedule": {
+              "mode": "fixed_remaining",
+              "rounds": [
+                12
+              ]
+            }
           }
         }
       ],
@@ -57,17 +77,22 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Places stone room on round 12 space. Conditional free build at round 12 start if in stone house."
+      "notes": "Place a stone room marker on round space 12. At round 12 start, if in a stone house, may build it for free; otherwise discard it."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area; effect triggers at round 12" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area; effect triggers at round 12"
+  },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: round 12 delayed trigger and conditional free build need formalization",
       "prerequisites[0]: round_lte predicate needs implementation"
     ],
-    "test_case_ids": ["B014-stone-house", "B014-no-stone-house"],
+    "test_case_ids": [
+      "B014-stone-house",
+      "B014-no-stone-house"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",

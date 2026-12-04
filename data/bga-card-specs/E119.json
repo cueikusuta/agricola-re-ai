@@ -53,11 +53,22 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "place_on_round_space",
-            "round": 9,
+            "kind": "place_on_round_spaces",
+            "schedule": {
+              "mode": "fixed_remaining",
+              "rounds": [
+                9
+              ]
+            },
             "resources": [
-              { "good": "wood", "amount": 4 },
-              { "good": "clay", "amount": 4 }
+              {
+                "good": "wood",
+                "amount": 4
+              },
+              {
+                "good": "clay",
+                "amount": 4
+              }
             ]
           }
         }
@@ -146,9 +157,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects[0].conditions: predicate 'current_round_lte' is custom; engine must evaluate round number at play time",
-      "effects[0].steps[0].operation: 'other' with 'place_on_round_space' action is custom; engine must support placing resources on future round spaces",
-      "effects[1-2].conditions: predicate 'round_is' is custom; exact vocabulary for round-number equality TBD (round_space_has_placed_good is already in the vocabulary)",
-      "effects[0].trigger: if played in round 5+, no resources are placed and round 9 triggers do nothing"
+      "effects[1-2].conditions: predicate 'round_is' is custom; exact vocabulary for round-number equality TBD (round_space_has_placed_good is already in the vocabulary)"
     ],
     "test_case_ids": [
       "E119-play-round-4-get-resources",

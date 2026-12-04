@@ -586,6 +586,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
                     action: None,
                     from_supply: false,
+                    repeat_payloads: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
