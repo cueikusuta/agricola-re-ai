@@ -16,7 +16,8 @@ fn d035_set(players: usize) -> CardSet {
     CardSet {
         definitions: verified_band_d_cards()
             .into_iter()
-            .filter(|card| card.id != "D167"),
+            .filter(|card| card.id != "D167")
+            .collect(),
     }
     .projected_for_players(players)
     .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))
