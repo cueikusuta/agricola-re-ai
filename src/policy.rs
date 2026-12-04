@@ -158,6 +158,7 @@ fn empty_room_target(p: &Player) -> Option<usize> {
     (0..FARM_CELLS).find(|&i| {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
+            && !crate::cards::future_site_locked(p, i)
             && neighbors(i)
                 .iter()
                 .any(|&j| matches!(p.farm[j].tile, Tile::Room))
@@ -181,6 +182,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
     (0..FARM_CELLS).find(|&i| {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
+            && !crate::cards::future_site_locked(p, i)
             && (p.fields() == 0
                 || neighbors(i)
                     .iter()
@@ -537,7 +539,11 @@ fn card_priority(
                 | CardEffect::OnPlayGainPerStored { .. }
                 | CardEffect::OnPlayGainIfHouse { .. }
                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
-                | CardEffect::Prerequisite { .. } => 0,
+                | CardEffect::Prerequisite { .. }
+                | CardEffect::PlaceClayOnUnusedFarmyard
+                | CardEffect::FreePlayRoundOneLaborStart
+                | CardEffect::AfterWorkerBonusPoints { .. }
+                | CardEffect::OpenAirFarmer => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

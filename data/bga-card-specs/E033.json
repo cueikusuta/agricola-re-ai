@@ -11,24 +11,10 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
-    },
+    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
     "references": [
-      {
-        "url": "https://agricola.cloudfree.jp/?p=2720",
-        "language": "ja",
-        "checked_on": "2026-11-09",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
-      }
+      { "url": "https://agricola.cloudfree.jp/?p=2720", "language": "ja", "checked_on": "2026-11-09", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-09", "note": "English list page row used to cross-check the card id and name" }
     ]
   },
   "play": {
@@ -37,9 +23,7 @@
     "prerequisites": [
       {
         "predicate": "fenced_stable_count",
-        "params": {
-          "n": 1
-        }
+        "params": { "n": 1 }
       }
     ],
     "printed_points": 1
@@ -62,27 +46,22 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "One pasture with a stable cannot hold animals for the rest of the game. This is a constraint on the pasture capacity solver."
     },
     {
-      "trigger": "after_worker_space",
+      "trigger": "after_worker",
       "conditions": [
         {
           "predicate": "worker_space_used",
-          "params": {
-            "spaces": [
-              "reed_bank"
-            ]
-          }
+          "params": { "spaces": ["ReedBank"] }
         }
       ],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
-          "params": {
-            "points": 1
-          }
+          "params": { "points": 1 }
         }
       ],
       "optional": false,
@@ -90,23 +69,18 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each time you use the Reed Bank action space, gain 1 bonus point."
     }
   ],
-  "post_play": {
-    "destination": "played_area"
-  },
+  "post_play": { "destination": "played_area" },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [
-      "E033-normal",
-      "E033-point",
-      "E033-not-triggered"
-    ],
+    "test_case_ids": ["E033-normal", "E033-point", "E033-empty-pasture-constraint"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "One pasture with a stable cannot hold animals; each Reed Bank use gives 1 point."
+    "implementation_status": "implemented",
+    "notes": "Cost: free. Prereq: at least 1 fenced stable. 1 printed point. Passive: one pasture with a stable must remain empty (no animals) until game end. After-worker: each Reed Bank use gives 1 bonus point. Requires pasture capacity solver integration for empty pasture constraint."
   }
 }

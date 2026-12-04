@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "card_id": "C117",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "補助作業員",
+    "name_en": "Legworker"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "references": [
+      { "url": "https://agricola.cloudfree.jp/?p=2976", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0,
+    "alternative_cost_notes": null
+  },
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "orthogonal_adjacent_wood"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "When using an action space orthogonally adjacent to a space where you already have a worker, gain 1 wood. Includes additional action spaces for the player count."
+    }
+  ],
+  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": ["C117-adjacent-wood", "C117-multiplayer-spaces"],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "implemented",
+    "notes": "Cost: free. 0 points. Effect: each time you use an action space orthogonally adjacent to a space where you already have a worker, gain 1 wood. Board geometry and additional spaces per player count implemented in model::action_board_orthogonal_neighbors; gain handled in card_events::dispatch_after_worker."
+  }
+}

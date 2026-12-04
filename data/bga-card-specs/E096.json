@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "card_id": "E096",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "長老",
+    "name_en": "Elder"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "references": [
+      { "url": "https://agricola.cloudfree.jp/?p=2589", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [
+      {
+        "predicate": "round_one_labor_start",
+        "params": {}
+      }
+    ],
+    "printed_points": 0,
+    "alternative_cost_notes": null
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "round_one_start"
+        }
+      ],
+      "steps": [],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "This card can be played at the start of round 1 labor phase without placing a worker. Beyond counting as an occupation, it has no other effect."
+    }
+  ],
+  "post_play": { "destination": "played_area", "notes": "Stays in play area; only counts as occupation" },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": ["E096-free-play-round1"],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "implemented",
+    "notes": "Cost: free. Prereq: play at start of round 1 labor phase without placing a worker (round_one_labor_start predicate). 0 points. No effect beyond counting as an occupation. Special timing: free play at round 1 labor phase start without worker placement."
+  }
+}

@@ -7,20 +7,21 @@ use agricola_re_ai::{Config, Game};
 #[test]
 fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     let set = verified_basic_card_set(2).unwrap();
-    assert_eq!(set.definitions.len(), 35);
+    // 35 original + 4 new A/B mechanism cards (A040, B030, B038, B100)
+    assert_eq!(set.definitions.len(), 39);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        16
+        17 // 16 original + 1 new (B100)
     );
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count(),
-        19
+        22 // 19 original + 3 new (A040, B030, B038)
     );
     assert!(verified_basic_card_set(3).is_err());
 }

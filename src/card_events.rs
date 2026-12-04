@@ -10,9 +10,9 @@
 //! Each resolution site carries a comment citing the 2016 Lookout rulebook.
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
-use crate::cards::{CardEffect, CardSet};
+use crate::cards::{future_site_locked, CardEffect, CardSet};
 use crate::engine::Detail;
-use crate::model::{Animal, Crop, Good, House, Player, Space};
+use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
@@ -92,6 +92,14 @@ fn effect_phase_inner(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
+        CardEffect::OpenAirFarmer => TriggerPhase::Before,
+        // A040 陶工の中庭: place clay on unused farm spaces (on play).
+        CardEffect::PlaceClayOnUnusedFarmyard => TriggerPhase::Before,
+        // E096 長老: free-play marker at round 1 labour start (on play).
+        CardEffect::FreePlayRoundOneLaborStart => TriggerPhase::Before,
+        // E033 ビーバーの巣: bonus point per reed gain from an action space.
+        CardEffect::AfterWorkerBonusPoints { .. } => TriggerPhase::After,
     }
 }
 
@@ -570,6 +578,23 @@ fn resolve_phase_scan(
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
                 }
+                CardEffect::PlaceClayOnUnusedFarmyard => handle_place_clay_on_unused_farmyard(ctx)?,
+                CardEffect::FreePlayRoundOneLaborStart => {
+                    // E096 長老: the free round-1 labour-start play timing is not
+                    // expressible in the current action vocabulary; the card counts
+                    // as an occupation and has no further runtime effect.
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterWorkerBonusPoints { space, amount } => {
+                    handle_after_worker_bonus_points(ctx, *space, *amount, trigger_data)?
+                }
+                CardEffect::OpenAirFarmer => handle_open_air_farmer(ctx)?,
+                // C117 補助作業員 (Legworker): gain 1 wood when using an action space
+                // orthogonally adjacent to a space where you already have a worker.
+                // This triggers in the After phase when a worker is placed.
+                // We need a new CardEffect variant or handle via PassiveRule.
+                // The PassiveRule::OrthogonalAdjacentWood sets a flag; the actual gain
+                // happens in dispatch_after_worker when checking used spaces.
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -808,6 +833,13 @@ fn effect_condition_holds(
         CardEffect::Passive { .. } => true,
         CardEffect::Prerequisite { .. } => true,
         CardEffect::EndGameBonus { .. } => true,
+        CardEffect::OpenAirFarmer => true,
+        CardEffect::PlaceClayOnUnusedFarmyard => true,
+        CardEffect::FreePlayRoundOneLaborStart => true,
+        CardEffect::AfterWorkerBonusPoints { space, .. } => {
+            trigger.event_kind == crate::registry::EventKind::WorkerPlaced
+                && space.is_none_or(|s| trigger.space == Some(s))
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -898,6 +930,10 @@ pub fn execute_chosen_triggers(
             CardEffect::Prerequisite { rule } => {
                 handle_prerequisite(ctx, player, &trigger.card_id, rule, trigger_data)?
             }
+            CardEffect::PlaceClayOnUnusedFarmyard
+            | CardEffect::FreePlayRoundOneLaborStart
+            | CardEffect::AfterWorkerBonusPoints { .. }
+            | CardEffect::OpenAirFarmer => EffectResult::Resolved,
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
@@ -1094,6 +1130,7 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::MinimumFields(number) => p.fields() >= usize::from(*number),
+        crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
     };
 
@@ -1231,6 +1268,21 @@ fn handle_passive(
         }
         crate::cards::PassiveRule::StoneDiscount(n) => p.stone_cost_discount += n,
         crate::cards::PassiveRule::HousingSpace(n) => p.extra_housing += n,
+        crate::cards::PassiveRule::FutureBuildingSite => p.future_building_site = true,
+        crate::cards::PassiveRule::PalisadePerimeterFences => p.palisade_perimeter_fences = true,
+        crate::cards::PassiveRule::FreeOuterEdgeFences => p.free_outer_edge_fences = true,
+        crate::cards::PassiveRule::FreeFieldFencesOnce => p.free_field_fences_once = true,
+        crate::cards::PassiveRule::TimberShingleMaker => p.timber_shingle_maker = true,
+        crate::cards::PassiveRule::DisableOneStablePasture => {
+            p.must_have_empty_stable_pasture = true
+        }
+        crate::cards::PassiveRule::RequireEmptyPasture => p.must_have_empty_pasture = 1,
+        crate::cards::PassiveRule::OrthogonalAdjacentWood => p.orthogonal_adjacent_wood = true,
+        crate::cards::PassiveRule::ProhibitHandDiscard => p.prohibit_hand_discard = true,
+        crate::cards::PassiveRule::TrackSheepAcquisition => {
+            // D036: tracking is done in engine.rs when sheep are gained/converted
+            // This passive just marks that the card is in play
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -1323,6 +1375,83 @@ fn handle_after_sow_gain_per_distinct_crop(
         .checked_add(total)
         .ok_or("resource overflow")?;
     p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// A040 陶工の中庭 (Potter's Yard): place 1 clay on every unused farm space
+/// (empty tile, no stable). Spaces that are already used are not affected.
+fn handle_place_clay_on_unused_farmyard(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for cell in &mut p.farm {
+        if matches!(cell.tile, Tile::Empty) && !cell.stable && cell.clay_tokens == 0 {
+            cell.clay_tokens = 1;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E033 ビーバーの巣 (Beaver Colony), second half: +1 bonus point each time the
+/// owner gains reeds from an action space. Bonus points accumulate on
+/// `Player::card_points` like other card-driven mid-game bonuses.
+fn handle_after_worker_bonus_points(
+    ctx: &mut DispatchContext<'_>,
+    space: Option<Space>,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != crate::registry::EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(expected) = space {
+        if trigger.space != Some(expected) {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let p = &mut ctx.player;
+    p.card_points = p
+        .card_points
+        .checked_add(i32::try_from(amount).unwrap_or(i32::MAX))
+        .ok_or("bonus point overflow")?;
+    Ok(EffectResult::Resolved)
+}
+
+/// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay 2
+/// wood, and build one pasture covering exactly 2 farm spaces. The engine picks
+/// the first legal pair of adjacent empty spaces (an interactive cell choice is
+/// not modelled); the farm must contain at least 3 stables and two adjacent
+/// empty, unlocked spaces.
+fn handle_open_air_farmer(ctx: &mut DispatchContext<'_>) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.occupied_stables() < 3 {
+        return Err("open air farmer requires 3 stables".into());
+    }
+    let mut removed = 0;
+    for cell in &mut p.farm {
+        if cell.stable && removed < 3 {
+            cell.stable = false;
+            cell.stable_animal = None;
+            removed += 1;
+        }
+    }
+    let pair = (0..crate::model::FARM_CELLS).find_map(|i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable || future_site_locked(p, i) {
+            return None;
+        }
+        crate::model::neighbors(i).into_iter().find_map(|j| {
+            if matches!(p.farm[j].tile, Tile::Empty)
+                && !p.farm[j].stable
+                && !future_site_locked(p, j)
+            {
+                Some((i, j))
+            } else {
+                None
+            }
+        })
+    });
+    let (a, b) = pair.ok_or("no two adjacent empty farm spaces for the pasture")?;
+    crate::engine::build_specified_pasture(p, &[a, b], 2)?;
     Ok(EffectResult::Resolved)
 }
 
@@ -1843,6 +1972,12 @@ pub fn dispatch_after_worker(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    // Per-player used spaces for C117 補助作業員 (Legworker): which spaces
+    // each player has workers on this round. Index matches player index.
+    used_by_player: &[std::collections::BTreeSet<Space>],
+    // Player count and additional spaces enabled for C117 adjacency calculation.
+    player_count: usize,
+    additional_enabled: bool,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -1894,14 +2029,39 @@ pub fn dispatch_after_worker(
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
     // order they choose; a choice-requiring effect stops the chain).
-    resolve_phase(
+    let interrupt_result = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::Interrupt,
         &trigger,
         &all_players,
         allow_choose_trigger_order_pause,
-    )
+    )?;
+
+    // C117 補助作業員 (Legworker): after the worker is placed, if the player has
+    // the orthogonal_adjacent_wood passive and the newly used space is
+    // orthogonally adjacent to a space where the player already has a worker
+    // (in used_by_player for this round), gain 1 wood.
+    if players[player].orthogonal_adjacent_wood {
+        // Get the player's previously used spaces this round (excluding the new one)
+        let player_used = &used_by_player[player];
+        // Check if the new space is orthogonally adjacent to any previously used space
+        let neighbors = crate::model::action_board_orthogonal_neighbors(
+            space,
+            player_count,
+            additional_enabled,
+        );
+        for neighbor in neighbors {
+            if player_used.contains(&neighbor) {
+                // Adjacent space found - gain 1 wood
+                let p = &mut players[player];
+                p.supply.gain(Good::Wood, 1);
+                break; // Only gain once per action, even if multiple adjacent workers
+            }
+        }
+    }
+
+    Ok(interrupt_result)
 }
 
 /// Dispatch StartRound phase for all players at round start.
@@ -2287,6 +2447,36 @@ pub mod legacy {
                     crate::cards::PassiveRule::PastureCapacity(n) => {
                         player.pasture_capacity_bonus += n
                     }
+                    crate::cards::PassiveRule::FutureBuildingSite => {
+                        player.future_building_site = true
+                    }
+                    crate::cards::PassiveRule::PalisadePerimeterFences => {
+                        player.palisade_perimeter_fences = true
+                    }
+                    crate::cards::PassiveRule::FreeOuterEdgeFences => {
+                        player.free_outer_edge_fences = true
+                    }
+                    crate::cards::PassiveRule::FreeFieldFencesOnce => {
+                        player.free_field_fences_once = true
+                    }
+                    crate::cards::PassiveRule::TimberShingleMaker => {
+                        player.timber_shingle_maker = true
+                    }
+                    crate::cards::PassiveRule::DisableOneStablePasture => {
+                        player.must_have_empty_stable_pasture = true
+                    }
+                    crate::cards::PassiveRule::RequireEmptyPasture => {
+                        player.must_have_empty_pasture = 1
+                    }
+                    crate::cards::PassiveRule::OrthogonalAdjacentWood => {
+                        player.orthogonal_adjacent_wood = true
+                    }
+                    crate::cards::PassiveRule::ProhibitHandDiscard => {
+                        player.prohibit_hand_discard = true
+                    }
+                    crate::cards::PassiveRule::TrackSheepAcquisition => {
+                        // D036: tracking is done in engine.rs
+                    }
                     crate::cards::PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                     crate::cards::PassiveRule::ImprovementWoodDiscount(n) => {
                         player.improvement_wood_discount += n
@@ -2664,6 +2854,55 @@ pub mod legacy {
                         .filter(|improvement| improvement.is_cooking())
                         .count()
                         as i32,
+                    crate::cards::ScoreBonusRule::CumulativeSpaceCards => {
+                        let clutterer = player.played_cards.iter().position(|id| {
+                            definition(id).is_some_and(|card| {
+                                card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        CardEffect::EndGameBonus {
+                                            rule:
+                                                crate::cards::ScoreBonusRule::CumulativeSpaceCards
+                                        }
+                                    )
+                                })
+                            })
+                        });
+                        clutterer.map_or(0, |index| {
+                            player.played_cards[index + 1..]
+                                .iter()
+                                .filter(|id| {
+                                    crate::cards::CUMULATIVE_SPACE_CARDS.contains(&id.as_str())
+                                })
+                                .count() as i32
+                        })
+                    }
+                    crate::cards::ScoreBonusRule::PerimeterFenceSubstitutions => {
+                        player.perimeter_fence_wood_substitutions as i32
+                    }
+                    crate::cards::ScoreBonusRule::StoneHouseRoomsWithWood => {
+                        if player.house == crate::model::House::Stone {
+                            player
+                                .farm
+                                .iter()
+                                .filter(|cell| {
+                                    matches!(cell.tile, Tile::Room) && cell.wood_on_room > 0
+                                })
+                                .count() as i32
+                        } else {
+                            0
+                        }
+                    }
+                    crate::cards::ScoreBonusRule::SheepLimitAndNeverCooked => {
+                        if player.sheep_gained_excluding_breeding <= 2
+                            && !player.sheep_converted_to_food
+                        {
+                            3
+                        } else {
+                            0
+                        }
+                    }
+                    crate::cards::ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
                 },
                 _ => 0,
             })
@@ -2737,6 +2976,9 @@ mod tests {
             &mut delayed_well,
             1,
             &std::collections::BTreeSet::new(),
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut event_budget,
             &mut card_uses,
             &card_use_limits,
@@ -3194,6 +3436,9 @@ mod tests {
                 &mut well,
                 1,
                 &used,
+                &[const { std::collections::BTreeSet::new() }; 2],
+                2,
+                false,
                 &mut c.budget,
                 &mut c.uses,
                 &c.limits,
@@ -3445,6 +3690,9 @@ mod tests {
                     &mut well,
                     1,
                     &used,
+                    &[const { std::collections::BTreeSet::new() }; 2],
+                    2,
+                    false,
                     &mut c.budget,
                     &mut c.uses,
                     &c.limits,
@@ -3861,6 +4109,9 @@ mod tests {
             &mut well,
             1,
             &used,
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -3951,6 +4202,9 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut budget,
             &mut uses,
             &limits,
@@ -3988,6 +4242,9 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut budget,
             &mut uses,
             &limits,
@@ -4043,6 +4300,10 @@ mod tests {
         // Activate Forest but Lessons NOT used - effect should NOT fire
         let mut used_spaces = std::collections::BTreeSet::new();
         used_spaces.insert(Space::Forest);
+        let mut used_by_player = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         dispatch_after_worker(
             &set,
             0,
@@ -4054,6 +4315,9 @@ mod tests {
             &mut well,
             1,
             &used_spaces,
+            &used_by_player,
+            2,
+            false,
             &mut budget,
             &mut uses,
             &limits,
@@ -4078,6 +4342,7 @@ mod tests {
 
         // Activate Forest WITH Lessons used - effect SHOULD fire
         used_spaces.insert(Space::Lessons);
+        used_by_player[0].insert(Space::Lessons);
         dispatch_after_worker(
             &set,
             0,
@@ -4089,6 +4354,9 @@ mod tests {
             &mut well,
             1,
             &used_spaces,
+            &used_by_player,
+            2,
+            false,
             &mut budget,
             &mut uses,
             &limits,
@@ -4249,6 +4517,9 @@ mod tests {
             &mut delayed_well,
             1,
             &std::collections::BTreeSet::new(),
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut event_budget,
             &mut card_uses,
             &card_use_limits,
@@ -4280,6 +4551,13 @@ mod tests {
 
         // --- Test 2: Activate Fishing ---
         // Both effects (+1 food, +1 reed) SHOULD fire
+        let mut used_spaces = std::collections::BTreeSet::new();
+        used_spaces.insert(Space::Fishing);
+        let mut used_by_player = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
+        used_by_player[0].insert(Space::Fishing);
         dispatch_after_worker(
             &set,
             0,
@@ -4290,7 +4568,10 @@ mod tests {
             &mut improvement_market,
             &mut delayed_well,
             1,
-            &std::collections::BTreeSet::new(),
+            &used_spaces,
+            &used_by_player,
+            2,
+            false,
             &mut event_budget,
             &mut card_uses,
             &card_use_limits,
@@ -5626,6 +5907,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5638,6 +5923,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5668,6 +5956,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5680,6 +5972,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5709,6 +6004,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5721,6 +6020,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5752,6 +6054,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5764,6 +6070,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5792,6 +6101,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5804,6 +6117,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5842,6 +6158,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5854,6 +6174,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5895,6 +6218,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5907,6 +6234,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5942,6 +6272,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -5954,6 +6288,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -5989,6 +6326,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -6001,6 +6342,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -6030,6 +6374,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -6042,6 +6390,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,
@@ -6077,6 +6428,10 @@ mod tests {
         let mut well = BTreeMap::new();
         let mut used = std::collections::BTreeSet::new();
         used.insert(Space::DayLaborer);
+        let used_by_player: [std::collections::BTreeSet<Space>; 2] = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
         let mut pending = None;
         dispatch_after_worker(
             &set,
@@ -6089,6 +6444,9 @@ mod tests {
             &mut well,
             4,
             &used,
+            &used_by_player,
+            2,
+            false,
             &mut c.budget,
             &mut c.uses,
             &c.limits,

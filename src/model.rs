@@ -152,6 +152,14 @@ pub struct Cell {
     pub tile: Tile,
     pub stable: bool,
     pub stable_animal: Option<Animal>,
+    /// Clay tokens placed by A040 (Potter's Yard) on unused farm spaces.
+    /// When the space is used, the clay is collected into the player's supply.
+    #[serde(default)]
+    pub clay_tokens: u32,
+    /// Wood tokens placed by C132 (Timber Shingle Maker) on rooms during stone
+    /// renovation. Each wood on a room gives 1 bonus point at scoring.
+    #[serde(default)]
+    pub wood_on_room: u32,
 }
 impl Default for Cell {
     fn default() -> Self {
@@ -159,6 +167,8 @@ impl Default for Cell {
             tile: Tile::Empty,
             stable: false,
             stable_animal: None,
+            clay_tokens: 0,
+            wood_on_room: 0,
         }
     }
 }
@@ -202,6 +212,58 @@ pub struct Player {
     #[serde(default)]
     pub extra_housing: u8,
     pub begging: u32,
+    /// B038 建設予定地 (Future Building Site): unused farm spaces adjacent to
+    /// the house are locked until every other farm space is used.
+    #[serde(default)]
+    pub future_building_site: bool,
+    /// B030 棒杭柵 (Wood Palisades): perimeter fence spots accept 2 wood from
+    /// stock per fence (each such fence is worth 1 bonus point at scoring).
+    #[serde(default)]
+    pub palisade_perimeter_fences: bool,
+    /// B030 scoring: number of perimeter fences paid with 2 wood.
+    #[serde(default)]
+    pub perimeter_fence_wood_substitutions: u32,
+    /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
+    #[serde(default)]
+    pub free_outer_edge_fences: bool,
+    /// C016 畑の柵 (Field Fences): one-shot flag — the next fencing action
+    /// builds fences adjacent to field tiles for free.
+    #[serde(default)]
+    pub free_field_fences_once: bool,
+    /// C132 こけら葺き職人 (Timber Shingle Maker): wood may be placed on rooms
+    /// when renovating to a stone house.
+    #[serde(default)]
+    pub timber_shingle_maker: bool,
+    /// C035 ランタンの家 (Lantern House): history flag — has the player ever
+    /// discarded unplayed cards from hand (a play-time guard for C035).
+    #[serde(default)]
+    pub has_discarded_from_hand: bool,
+    /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
+    #[serde(default)]
+    pub sheep_gained_excluding_breeding: u32,
+    /// D036: whether any sheep were converted to food during the game.
+    #[serde(default)]
+    pub sheep_converted_to_food: bool,
+    /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
+    /// empty of animals until game end.
+    #[serde(default)]
+    pub must_have_empty_stable_pasture: bool,
+    /// E036 ハーブ園 (Herbal Garden): at least this many pastures must stay
+    /// empty of animals until game end.
+    #[serde(default)]
+    pub must_have_empty_pasture: u32,
+    /// C035 ランタンの家 (Lantern House): cards left in hand at scoring
+    /// (-1 point each). Maintained by the card-zone move helpers.
+    #[serde(default)]
+    pub hand_size: u32,
+    /// C035 ランタンの家 (Lantern House): active flag — while this card is in play,
+    /// the player cannot discard unplayed cards from hand.
+    #[serde(default)]
+    pub prohibit_hand_discard: bool,
+    /// C117 補助作業員 (Legworker): gain 1 wood when using an action space
+    /// orthogonally adjacent to a space where you already have a worker.
+    #[serde(default)]
+    pub orthogonal_adjacent_wood: bool,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -233,6 +295,20 @@ impl Player {
             stone_cost_discount: 0,
             extra_housing: 0,
             begging: 0,
+            future_building_site: false,
+            palisade_perimeter_fences: false,
+            perimeter_fence_wood_substitutions: 0,
+            free_outer_edge_fences: false,
+            free_field_fences_once: false,
+            timber_shingle_maker: false,
+            has_discarded_from_hand: false,
+            sheep_gained_excluding_breeding: 0,
+            sheep_converted_to_food: false,
+            must_have_empty_stable_pasture: false,
+            must_have_empty_pasture: 0,
+            hand_size: 0,
+            prohibit_hand_discard: false,
+            orthogonal_adjacent_wood: false,
         }
     }
     pub fn rooms(&self) -> usize {
@@ -552,6 +628,10 @@ pub struct PublicState {
     pub active_player: usize,
     pub start_player: usize,
     pub used: BTreeSet<Space>,
+    /// Per-player used spaces for C117 補助作業員 (Legworker): which spaces
+    /// each player has workers on. Index matches player index.
+    #[serde(default)]
+    pub used_by_player: Vec<BTreeSet<Space>>,
     pub revealed: Vec<RoundCard>,
     pub accumulations: BTreeMap<Space, u32>,
     pub animal_accumulations: BTreeMap<Space, u32>,
@@ -873,6 +953,7 @@ impl Game {
             active_player: start_player,
             start_player,
             used: BTreeSet::new(),
+            used_by_player: vec![BTreeSet::new(); config.players],
             revealed: vec![],
             accumulations: BTreeMap::new(),
             animal_accumulations: BTreeMap::new(),
@@ -2518,6 +2599,44 @@ pub fn validate_player_state(
     if player.fences != required_fences {
         return Err("pasture boundaries and placed fences disagree".into());
     }
+    // E033 ビーバーの巣: one pasture with a stable must stay empty of animals.
+    if player.must_have_empty_stable_pasture {
+        let with_stable = player
+            .pastures
+            .iter()
+            .filter(|pasture| {
+                pasture
+                    .cells
+                    .iter()
+                    .any(|&i| i < FARM_CELLS && player.farm[i].stable)
+            })
+            .count();
+        let occupied_with_stable = player
+            .pastures
+            .iter()
+            .filter(|pasture| {
+                pasture.quantity > 0
+                    && pasture
+                        .cells
+                        .iter()
+                        .any(|&i| i < FARM_CELLS && player.farm[i].stable)
+            })
+            .count();
+        if with_stable > 0 && occupied_with_stable >= with_stable {
+            return Err("beaver colony: a stable pasture must stay empty".into());
+        }
+    }
+    // E036 ハーブ園: at least one pasture must stay empty of animals.
+    if player.must_have_empty_pasture > 0 {
+        let empty = player
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.quantity == 0)
+            .count() as u32;
+        if !player.pastures.is_empty() && empty < player.must_have_empty_pasture {
+            return Err("herbal garden: a pasture must stay empty".into());
+        }
+    }
     for (cell_index, cell) in player.farm.iter().enumerate() {
         if let Tile::Field { crop, remaining } = cell.tile {
             match crop {
@@ -2586,4 +2705,121 @@ pub fn pasture_border(cells: &[usize]) -> BTreeSet<(u8, u8)> {
         }
     }
     result
+}
+
+/// The four fence edges (top, bottom, left, right) of one farm cell, in the
+/// same vertex encoding used by [`pasture_border`].
+pub fn cell_edges(cell: usize) -> [(u8, u8); 4] {
+    let x = (cell % 5) as u8;
+    let y = (cell / 5) as u8;
+    let a = y * 6 + x;
+    let b = a + 1;
+    let c = a + 6;
+    let d = c + 1;
+    [(a, b), (a, c), (b, d), (c, d)]
+}
+
+/// Every fence edge on the outer perimeter of the 3x5 farm board (the edges
+/// that touch the board border). B030/E016/C016 cost rules are defined against
+/// this set.
+pub fn perimeter_edges() -> BTreeSet<(u8, u8)> {
+    let mut out = BTreeSet::new();
+    for x in 0..5u8 {
+        // top edge of cell (x, 0)
+        out.insert((x, x + 1));
+        // bottom edge of cell (x, 2)
+        out.insert((18 + x, 19 + x));
+    }
+    for y in 0..3u8 {
+        // left edge of cell (0, y)
+        out.insert((6 * y, 6 * y + 6));
+        // right edge of cell (4, y)
+        out.insert((6 * y + 5, 6 * y + 11));
+    }
+    out
+}
+
+/// Whether a fence edge lies on the outer perimeter of the farm board.
+pub fn is_perimeter_edge(edge: (u8, u8)) -> bool {
+    perimeter_edges().contains(&edge)
+}
+
+/// Action board layout: orthogonal adjacency for C117 補助作業員 (Legworker).
+/// The board is arranged in rows. Base spaces (2p):
+/// Row 0: Forest, ClayPit, ReedBank
+/// Row 1: Fishing, DayLaborer, GrainSeeds
+/// Row 2: Farmland, FarmExpansion, MeetingPlace
+/// 3p adds: Grove (row 0, col 3), Hollow (row 1, col 3), ResourceMarket (row 2, col 3)
+/// 4p adds: Copse (row 0, col 4), Grove (row 0, col 3), Hollow (row 1, col 3), ResourceMarket (row 2, col 3), TravelingPlayers (row 3, col 0-1 span)
+/// Additional spaces (when enabled): Copse, ResourceMarket, AnimalMarket, ModestFamilyGrowth
+///
+/// Returns orthogonal neighbors (up/down/left/right) for the given space at the given player count.
+pub fn action_board_orthogonal_neighbors(
+    space: Space,
+    players: usize,
+    additional_enabled: bool,
+) -> Vec<Space> {
+    use Space::*;
+    let mut spaces = Space::regular_for(players);
+    if additional_enabled {
+        spaces.extend(Space::extra_for(players));
+    }
+    // Add Lessons/ExtraLessons which are always available with cards
+    spaces.push(Lessons);
+    if players >= 3 {
+        spaces.push(ExtraLessons);
+    }
+
+    // Build a grid mapping. We'll use a fixed layout based on the standard Agricola board.
+    // Layout coordinates (row, col):
+    let layout: Vec<(Space, (usize, usize))> = vec![
+        (Forest, (0, 0)),
+        (ClayPit, (0, 1)),
+        (ReedBank, (0, 2)),
+        (Fishing, (1, 0)),
+        (DayLaborer, (1, 1)),
+        (GrainSeeds, (1, 2)),
+        (Farmland, (2, 0)),
+        (FarmExpansion, (2, 1)),
+        (MeetingPlace, (2, 2)),
+        (Grove, (0, 3)),
+        (Hollow, (1, 3)),
+        (ResourceMarket, (2, 3)),
+        (Copse, (0, 4)),
+        (TravelingPlayers, (3, 0)), // spans 2 cols but we'll treat as (3,0)
+        (AnimalMarket, (3, 1)),
+        (ModestFamilyGrowth, (3, 2)),
+        (Lessons, (4, 0)),
+        (ExtraLessons, (4, 1)),
+    ];
+
+    // Build coord -> space map
+    let mut coord_to_space: std::collections::BTreeMap<(usize, usize), Space> =
+        std::collections::BTreeMap::new();
+    for (s, coord) in &layout {
+        if spaces.contains(s) {
+            coord_to_space.insert(*coord, *s);
+        }
+    }
+
+    // Find the coordinate of the given space
+    let Some(&(r, c)) = layout
+        .iter()
+        .find_map(|(s, coord)| if *s == space { Some(coord) } else { None })
+    else {
+        return Vec::new();
+    };
+
+    // Check orthogonal neighbors
+    let mut neighbors = Vec::new();
+    for (dr, dc) in [(-1isize, 0), (1, 0), (0, -1isize), (0, 1)] {
+        let nr = r as isize + dr;
+        let nc = c as isize + dc;
+        if nr >= 0 && nc >= 0 {
+            if let Some(&neighbor_space) = coord_to_space.get(&(nr as usize, nc as usize)) {
+                neighbors.push(neighbor_space);
+            }
+        }
+    }
+    neighbors
 }

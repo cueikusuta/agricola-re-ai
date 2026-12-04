@@ -101,7 +101,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "When a farmyard space with clay is used, take the clay and optionally exchange it for 2 food."
     }
   ],
   "post_play": {
@@ -116,7 +117,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Place 1 clay on each unused farmyard space; when a space is used, take the clay and may exchange it for 2 food."
   }
 }

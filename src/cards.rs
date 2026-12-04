@@ -156,6 +156,24 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
+    /// A040 陶工の中庭 (Potter's Yard): place 1 clay on every unused farm
+    /// space. The clay is taken (into the owner's supply) when the space is
+    /// used; see `engine::take_clay_from_cells`.
+    PlaceClayOnUnusedFarmyard,
+    /// E096 長老 (Elder): this occupation may be played at the start of round
+    /// 1's labour phase without placing a person. It has no other effect, so
+    /// the handler is a marker only (the free-play timing itself is not yet
+    /// expressible in the engine's action vocabulary).
+    FreePlayRoundOneLaborStart,
+    /// E033 ビーバーの巣 (Beaver Colony), second half: +1 bonus point each
+    /// time the owner gains reeds from an action space.
+    AfterWorkerBonusPoints {
+        space: Option<Space>,
+        amount: u32,
+    },
+    /// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay
+    /// 2 wood, and build one pasture covering exactly 2 farm spaces.
+    OpenAirFarmer,
 }
 
 impl CardEffect {
@@ -196,6 +214,10 @@ impl CardEffect {
             CardEffect::OnPlayGainPerCount { .. } => "on_play_gain_per_count",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::PlaceClayOnUnusedFarmyard => "place_clay_on_unused_farmyard",
+            CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
+            CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
+            CardEffect::OpenAirFarmer => "open_air_farmer",
         }
     }
 }
@@ -229,6 +251,34 @@ pub enum PassiveRule {
     MajorStoneDiscountByRooms,
     StoneDiscount(u32),
     HousingSpace(u8),
+    /// B038 建設予定地 (Future Building Site): unused farm spaces adjacent to
+    /// the house are locked until every other farm space is used.
+    FutureBuildingSite,
+    /// B030 棒杭柵 (Wood Palisades): perimeter fence spots accept 2 wood from
+    /// stock per fence (each is worth 1 bonus point).
+    PalisadePerimeterFences,
+    /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
+    FreeOuterEdgeFences,
+    /// C016 畑の柵 (Field Fences): the next fencing action builds fences
+    /// adjacent to field tiles for free (one-shot).
+    FreeFieldFencesOnce,
+    /// C132 こけら葺き職人 (Timber Shingle Maker): wood may be placed on rooms
+    /// when renovating to a stone house.
+    TimberShingleMaker,
+    /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
+    /// empty of animals until game end.
+    DisableOneStablePasture,
+    /// E036 ハーブ園 (Herbal Garden): at least one pasture must stay empty of
+    /// animals until game end.
+    RequireEmptyPasture,
+    /// C117 補助作業員 (Legworker): gain 1 wood when using an action space
+    /// orthogonally adjacent to a space where you already have a worker.
+    OrthogonalAdjacentWood,
+    /// C035 ランタンの家 (Lantern House): cannot discard unplayed cards from hand.
+    ProhibitHandDiscard,
+    /// D036 品種登録 (Breed Registry): track sheep gained outside breeding
+    /// and sheep converted to food.
+    TrackSheepAcquisition,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,6 +338,9 @@ pub enum CardRequirement {
     /// every `Tile::Field` regardless of crop, matching how the card wiki's 条件
     /// row distinguishes bare 畑N from 小麦畑N.
     MinimumFields(u8),
+    /// C035 ランタンの家 (Lantern House): the player must not have discarded
+    /// any unplayed cards from hand.
+    NoHandDiscard,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -312,7 +365,31 @@ pub enum ScoreBonusRule {
     /// improvement in front of the player (the engine's cooking
     /// improvements are the fireplace/hearth set, see `Improvement::is_cooking`).
     CookingImprovements,
+    /// B100 散らかし屋 (Clutterer): 1 bonus point per card played after this
+    /// one whose card text contains 「累積スペース」 (see
+    /// [`CUMULATIVE_SPACE_CARDS`]).
+    CumulativeSpaceCards,
+    /// B030 棒杭柵 (Wood Palisades): 1 bonus point per perimeter fence paid
+    /// with 2 wood (tracked on `Player::perimeter_fence_wood_substitutions`).
+    PerimeterFenceSubstitutions,
+    /// C132 こけら葺き職人 (Timber Shingle Maker): 1 bonus point per stone
+    /// house room carrying a wood token (from C132's renovation effect).
+    StoneHouseRoomsWithWood,
+    /// D036 品種登録 (Breed Registry): 3 bonus points when the player gained
+    /// at most 2 sheep outside breeding and never converted sheep to food.
+    SheepLimitAndNeverCooked,
+    /// C035 ランタンの家 (Lantern House): -1 point per card left in hand.
+    MinusPerHandCard,
 }
+
+/// Static text-attribute list for B100 散らかし屋 (Clutterer): the cards whose
+/// card text contains 「累積スペース」. B100 scores 1 point per card in this
+/// list played after it. Derived from the card texts quoted in each spec's
+/// review section; confirm against the official wording when the BGA/wiki
+/// cross-check is re-run (see docs/bga-card-specification.md).
+pub const CUMULATIVE_SPACE_CARDS: &[&str] = &[
+    "B004", "B048", "C051", "C154", "C156", "C158", "C159", "C163", "C164", "E066",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardDefinition {
@@ -402,7 +479,11 @@ impl CardSet {
                         | CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
-                        | CardEffect::Passive { .. } => 1,
+                        | CardEffect::Passive { .. }
+                        | CardEffect::PlaceClayOnUnusedFarmyard
+                        | CardEffect::FreePlayRoundOneLaborStart
+                        | CardEffect::AfterWorkerBonusPoints { .. }
+                        | CardEffect::OpenAirFarmer => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -724,6 +805,52 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
         .count()
 }
 
+/// B038 建設予定地 (Future Building Site): while the card is in play, an unused
+/// farm space that touches a room cannot be used until every OTHER farm space
+/// is used (a stable counts as used, matching the scoring `unused` category).
+pub fn future_site_locked(p: &Player, i: usize) -> bool {
+    if !p.future_building_site || i >= crate::model::FARM_CELLS {
+        return false;
+    }
+    if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
+        return false;
+    }
+    let touches_room = crate::model::neighbors(i)
+        .iter()
+        .any(|&j| matches!(p.farm[j].tile, Tile::Room));
+    if !touches_room {
+        return false;
+    }
+    // Locked while any other farm space is still unused.
+    p.farm
+        .iter()
+        .enumerate()
+        .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
+}
+
+/// B038 scoring helper: an unused space adjacent to the house counts as used
+/// (so it is not penalised in the scoring `unused` category) once every OTHER
+/// farm space is used.
+pub fn future_site_score_exempt(p: &Player, i: usize) -> bool {
+    if !p.future_building_site || i >= crate::model::FARM_CELLS {
+        return false;
+    }
+    if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
+        return false;
+    }
+    let touches_room = crate::model::neighbors(i)
+        .iter()
+        .any(|&j| matches!(p.farm[j].tile, Tile::Room));
+    if !touches_room {
+        return false;
+    }
+    // Exempt only when no OTHER farm space is unused.
+    !p.farm
+        .iter()
+        .enumerate()
+        .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
+}
+
 pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
     if !affordable(card, player, extra_food) {
         return false;
@@ -744,6 +871,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
                 CardRequirement::MinimumFields(number) => {
                     player.fields() >= usize::from(*number)
                 }
+                CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
                 CardRequirement::MinimumPlayers(_) => true,
             }
         })
@@ -882,6 +1010,21 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
+                PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
+                PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,
+                PassiveRule::TimberShingleMaker => player.timber_shingle_maker = true,
+                PassiveRule::DisableOneStablePasture => {
+                    player.must_have_empty_stable_pasture = true
+                }
+                PassiveRule::RequireEmptyPasture => player.must_have_empty_pasture = 1,
+                PassiveRule::OrthogonalAdjacentWood => player.orthogonal_adjacent_wood = true,
+                PassiveRule::ProhibitHandDiscard => player.prohibit_hand_discard = true,
+                PassiveRule::TrackSheepAcquisition => {
+                    // D036: tracking is done in engine.rs when sheep are gained/converted
+                    // This passive just marks that the card is in play
+                }
             },
             _ => {}
         }
@@ -1106,6 +1249,52 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|improvement| improvement.is_cooking())
                     .count() as i32,
+                ScoreBonusRule::CumulativeSpaceCards => {
+                    // B100: 1 point per card played after this one whose text
+                    // contains 「累積スペース」 (static tag list).
+                    let clutterer = player.played_cards.iter().position(|id| {
+                        definition(id).is_some_and(|card| {
+                            card.effects.iter().any(|effect| {
+                                matches!(
+                                    effect,
+                                    CardEffect::EndGameBonus {
+                                        rule: ScoreBonusRule::CumulativeSpaceCards
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    clutterer.map_or(0, |index| {
+                        player.played_cards[index + 1..]
+                            .iter()
+                            .filter(|id| CUMULATIVE_SPACE_CARDS.contains(&id.as_str()))
+                            .count() as i32
+                    })
+                }
+                ScoreBonusRule::PerimeterFenceSubstitutions => {
+                    player.perimeter_fence_wood_substitutions as i32
+                }
+                ScoreBonusRule::StoneHouseRoomsWithWood => {
+                    if player.house == House::Stone {
+                        player
+                            .farm
+                            .iter()
+                            .filter(|cell| matches!(cell.tile, Tile::Room) && cell.wood_on_room > 0)
+                            .count() as i32
+                    } else {
+                        0
+                    }
+                }
+                ScoreBonusRule::SheepLimitAndNeverCooked => {
+                    let gained = player.sheep_gained_excluding_breeding;
+                    let cooked = player.sheep_converted_to_food;
+                    if gained <= 2 && !cooked {
+                        3
+                    } else {
+                        0
+                    }
+                }
+                ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
             },
             _ => 0,
         })
@@ -2470,9 +2659,9 @@ pub fn verified_passive_cards() -> Vec<CardDefinition> {
 mod passive_cards_tests {
     use super::*;
     fn activate(id: &str, p: &mut Player) {
-        let set = CardSet {
-            definitions: verified_passive_cards(),
-        };
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(2));
+        let set = CardSet { definitions };
         let mut hand = vec![id.into()];
         let kind = set.definition(id).unwrap().kind;
         play(&set, &mut hand, p, id, kind, 0).unwrap();
@@ -2528,6 +2717,139 @@ mod passive_cards_tests {
         activate("B013", &mut p);
         assert_eq!(p.wooden_room_cost, Some(2));
     }
+    #[test]
+    fn new_mechanism_passives_set_their_engine_flags() {
+        let cases = [
+            ("B030", "palisade_perimeter_fences"),
+            ("B038", "future_building_site"),
+            ("C016", "free_field_fences_once"),
+            ("E016", "free_outer_edge_fences"),
+            ("E033", "must_have_empty_stable_pasture"),
+        ];
+        for (card, field) in cases {
+            let mut p = Player::new(0, 0);
+            p.supply.wood = 5;
+            p.supply.reed = 5;
+            p.supply.food = 5;
+            activate(card, &mut p);
+            let set = match field {
+                "palisade_perimeter_fences" => p.palisade_perimeter_fences,
+                "future_building_site" => p.future_building_site,
+                "free_field_fences_once" => p.free_field_fences_once,
+                "timber_shingle_maker" => p.timber_shingle_maker,
+                "free_outer_edge_fences" => p.free_outer_edge_fences,
+                "must_have_empty_stable_pasture" => p.must_have_empty_stable_pasture,
+                _ => unreachable!(),
+            };
+            assert!(set, "{card} passive must set its engine flag");
+        }
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        activate("E036", &mut p);
+        assert_eq!(
+            p.must_have_empty_pasture, 1,
+            "E036 requires one empty pasture"
+        );
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(4));
+        let set = CardSet { definitions };
+        play(
+            &set,
+            &mut vec!["C132".into()],
+            &mut p,
+            "C132",
+            CardKind::Occupation,
+            0,
+        )
+        .unwrap();
+        assert!(
+            p.timber_shingle_maker,
+            "C132 passive sets its flag (4p pool)"
+        );
+    }
+
+    #[test]
+    fn b100_scores_later_cumulative_space_cards_only() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B100".into(), "C051".into(), "A099".into()];
+        assert_eq!(end_game_bonus(&set, &p), 1, "C051 carries the text tag");
+        p.played_cards = vec!["C051".into(), "B100".into(), "C154".into()];
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "cards played before B100 do not count"
+        );
+        p.played_cards = vec!["B100".into(), "C154".into(), "C156".into()];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+    }
+
+    #[test]
+    fn c035_scores_minus_one_per_hand_card() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C035".into()];
+        p.hand_size = 4;
+        assert_eq!(end_game_bonus(&set, &p), -4);
+    }
+
+    #[test]
+    fn d036_scores_three_only_within_the_sheep_limit() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["D036".into()];
+        p.sheep_gained_excluding_breeding = 2;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        p.sheep_gained_excluding_breeding = 3;
+        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
+        p.sheep_gained_excluding_breeding = 1;
+        p.sheep_converted_to_food = true;
+        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
+    }
+
+    #[test]
+    fn b030_and_c132_score_from_their_tracked_state() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(3),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B030".into()];
+        p.perimeter_fence_wood_substitutions = 3;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C132".into()];
+        p.house = House::Stone;
+        p.farm[1].tile = Tile::Room;
+        p.farm[1].wood_on_room = 1;
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "one stone-house room with wood scores 1"
+        );
+        p.house = House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0, "clay house scores nothing");
+    }
+
+    #[test]
+    fn perimeter_edge_geometry_covers_the_board_border() {
+        // 3x5 board: 10 border segments (5 top + 5 bottom + 3 left + 3 right).
+        assert_eq!(crate::model::perimeter_edges().len(), 16);
+        assert!(crate::model::is_perimeter_edge((0, 1)));
+        assert!(crate::model::is_perimeter_edge((18, 19)));
+        assert!(crate::model::is_perimeter_edge((6, 12)));
+        assert!(crate::model::is_perimeter_edge((11, 17)));
+        // An interior edge (shared by cells 0 and 1) is not perimeter.
+        assert!(!crate::model::is_perimeter_edge((1, 7)));
+    }
+
     #[test]
     fn a088_fence_discount_three() {
         let mut p = Player::new(0, 0);
@@ -2638,6 +2960,143 @@ pub fn verified_simple_occupations(players: usize) -> Vec<CardDefinition> {
 
 /// Includes ONLY cards whose effects are actually implemented. The official
 /// 7+7 hands require 14 cards of each kind at two players.
+/// The 15 cards of the tile-token / fence-edge-geometry / history-tracking
+/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
+/// C117, C132, D036, E016, E033, E036, E096.
+/// Costs and printed points come from each card's spec JSON; eligibility is
+/// honoured so 2-player-only pools never see a 3/4-player card.
+pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
+    fn def(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        points: i32,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points,
+            effects,
+        }
+    }
+    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
+    [
+        ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
+        (
+            "B030",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::PalisadePerimeterFences,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::PerimeterFenceSubstitutions,
+                },
+            ],
+        ),
+        (
+            "B038",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FutureBuildingSite,
+            }],
+        ),
+        (
+            "B100",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::CumulativeSpaceCards,
+            }],
+        ),
+        ("B149", vec![CardEffect::OpenAirFarmer]),
+        (
+            "C016",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FreeFieldFencesOnce,
+            }],
+        ),
+        (
+            "C035",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MinusPerHandCard,
+            }],
+        ),
+        (
+            "C117",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::OrthogonalAdjacentWood,
+            }],
+        ),
+        (
+            "C132",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::TimberShingleMaker,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::StoneHouseRoomsWithWood,
+                },
+            ],
+        ),
+        (
+            "D036",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::SheepLimitAndNeverCooked,
+            }],
+        ),
+        (
+            "E016",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FreeOuterEdgeFences,
+            }],
+        ),
+        (
+            "E033",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::DisableOneStablePasture,
+                },
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::ReedBank),
+                    amount: 1,
+                },
+            ],
+        ),
+        (
+            "E036",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::RequireEmptyPasture,
+            }],
+        ),
+        ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
+    ]
+    .into_iter()
+    .filter(|(id, _)| !no_2p(id))
+    .map(|(id, effects)| {
+        let kind = if matches!(
+            id,
+            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "D036" | "E016" | "E033" | "E036"
+        ) {
+            CardKind::MinorImprovement
+        } else {
+            CardKind::Occupation
+        };
+        let (cost, points): (Vec<(Good, u32)>, i32) = match id {
+            "A040" => (vec![(Good::Wood, 1), (Good::Reed, 1)], 0),
+            "B030" => (vec![(Good::Food, 1)], 0),
+            "B038" => (vec![], 3),
+            "C016" => (vec![(Good::Food, 2)], 0),
+            "C035" => (vec![(Good::Wood, 1)], 7),
+            "C117" => (vec![], 0),
+            "E033" => (vec![], 1),
+            "E036" => (vec![(Good::Wood, 1)], 2),
+            _ => (vec![], 0),
+        };
+        def(id, kind, cost, points, effects)
+    })
+    .collect()
+}
+
 pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     if players != 2 {
         return Err("built-in A/B card pool currently supports two players only".into());
@@ -2656,6 +3115,12 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     definitions.extend(verified_passive_cards());
     definitions.extend(verified_simple_occupations(players));
     definitions.extend(verified_extra_simple_cards());
+    // New mechanism cards: only A/B deck cards for the 2-player preset.
+    definitions.extend(
+        new_mechanism_card_definitions(players)
+            .into_iter()
+            .filter(|c| c.id.starts_with('A') || c.id.starts_with('B')),
+    );
     let set = CardSet { definitions };
     set.validate(players)?;
     Ok(set)
@@ -2723,20 +3188,21 @@ mod simple_occupation_tests {
     #[test]
     fn only_implemented_cards_are_in_two_player_preset() {
         let set = verified_basic_card_set(2).unwrap();
-        assert_eq!(set.definitions.len(), 35);
+        // 35 original + 4 new A/B mechanism cards (A040, B030, B038, B100)
+        assert_eq!(set.definitions.len(), 39);
         assert_eq!(
             set.definitions
                 .iter()
                 .filter(|x| x.kind == CardKind::MinorImprovement)
                 .count(),
-            19
+            22 // 19 original + 3 new (A040, B030, B038)
         );
         assert_eq!(
             set.definitions
                 .iter()
                 .filter(|x| x.kind == CardKind::Occupation)
                 .count(),
-            16
+            17 // 16 original + 1 new (B100)
         );
         assert!(verified_basic_card_set(3).is_err());
     }
@@ -4295,6 +4761,9 @@ mod verified_band_a_tests {
             &mut delayed_well,
             1,
             &std::collections::BTreeSet::new(),
+            &[const { std::collections::BTreeSet::new() }; 2],
+            2,
+            false,
             &mut event_budget,
             &mut card_uses,
             &card_use_limits,
