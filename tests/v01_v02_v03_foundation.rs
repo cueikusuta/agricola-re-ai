@@ -286,7 +286,7 @@ fn b140_farmyard_worker_requires_goods_placed_this_phase() {
     assert_eq!(g.public.players[0].supply.food, food_before);
 
     // >=1 good placed -> fires +2 food.
-    g.public.farmyard_goods_placed_this_phase[0] = 1;
+    g.public.farmyard_goods_placed_this_phase = vec![1];
     dispatch_event_rules(&g.card_set, &mut g.public, &p);
     assert_eq!(g.public.players[0].supply.food, food_before + 2);
 }

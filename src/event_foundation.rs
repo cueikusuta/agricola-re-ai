@@ -1399,7 +1399,10 @@ fn execute_action(
                     break;
                 }
             }
-            if sown > 0 && owner < public.farmyard_goods_placed_this_phase.len() {
+            if sown > 0 {
+                if owner >= public.farmyard_goods_placed_this_phase.len() {
+                    public.farmyard_goods_placed_this_phase.resize(owner + 1, 0);
+                }
                 public.farmyard_goods_placed_this_phase[owner] += sown;
             }
             sown > 0

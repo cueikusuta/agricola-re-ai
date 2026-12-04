@@ -1467,7 +1467,7 @@ impl Game {
             card_uses_turn: BTreeMap::new(),
             card_played_round: BTreeMap::new(),
             space_occupant_players: BTreeMap::new(),
-            farmyard_goods_placed_this_phase: vec![0; config.players],
+            farmyard_goods_placed_this_phase: Vec::new(),
             space_extra_goods: BTreeMap::new(),
         };
         let log = GameLog {
@@ -1892,7 +1892,7 @@ impl Game {
         self.public.space_occupant_players.clear();
         self.public.card_uses_work_phase.clear();
         self.public.card_uses_turn.clear();
-        self.public.farmyard_goods_placed_this_phase = vec![0; self.public.players.len()];
+        self.public.farmyard_goods_placed_this_phase.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
