@@ -78,7 +78,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B011-capacity",
-      "B011-food-gain"
+      "B011-food-gain",
+      "B011-capacity-follows-pastures",
+      "B011-card-animal-eaten-raises-unused-food"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

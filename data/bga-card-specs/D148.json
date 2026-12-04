@@ -73,7 +73,8 @@
       "D148-two-adjacent-rooms-2-sheep",
       "D148-three-rooms-linear-4-sheep",
       "D148-four-rooms-square-8-sheep",
-      "D148-no-adjacent-rooms"
+      "D148-no-adjacent-rooms",
+      "D148-sheep-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

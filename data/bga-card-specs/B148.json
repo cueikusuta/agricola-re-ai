@@ -88,7 +88,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B148-normal",
-      "B148-capacity"
+      "B148-capacity",
+      "B148-onplay-sheep-enters-own-holding",
+      "B148-occupation-growth-raises-capacity"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

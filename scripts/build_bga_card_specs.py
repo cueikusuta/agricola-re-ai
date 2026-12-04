@@ -32,6 +32,18 @@ RUST_SCENARIOS = ROOT / "tests" / "card_scenarios"
 JA_LIST = "https://agricola.cloudfree.jp/cardlist/"
 EN_LIST = "https://agricola.cloudfree.jp/cardlist_en/"
 CHECKED_ON = "2026-11-09"
+# Shared review-notes suffix of the livestock-holding chapter (t_14aada1d):
+# every holding card records the same settled common-platform facts.
+HOLDING_REVIEW_NOTES = (
+    " Common card-holding infrastructure implemented in src/card_animal_hold.rs "
+    "(SlotKind + SlotCapacity); the capacity is recomputed from live state and "
+    "animals kept here count as accommodated on the farm. Excess-animal rule "
+    "(settled): when this card's capacity shrinks (a field is sown on, grain is "
+    "spent, a pasture is removed), the surplus animals are returned to the "
+    "general supply immediately; the engine's deterministic default removes the "
+    "most recently placed animal, while the official rule lets the owner choose "
+    "which surplus animal leaves."
+)
 
 
 # --- step helpers ---------------------------------------------------------
@@ -276,12 +288,35 @@ CARDS = {
             effect("passive", [capacity(scope="unplanted_field", animal="wild_boar", animal_capacity=1)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 wild boar on play; each unplanted field tile holds 1 wild boar.",
+        "notes": "Gain 1 wild boar on play; each unplanted field tile holds 1 wild boar."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("A011-normal", {"wild_boar": 0}, {"play": "A011"},
                  {"wild_boar_delta": 1}),
             case("A011-capacity", {"unplanted_fields": 2, "wild_boar": 1},
                  {"play": "A011"}, {"boar_capacity": 2}),
+            case("A011-sow-shrinks-capacity-and-returns-excess",
+                 {"unplanted_fields": 2, "boars_on_card": 2}, {"sow": 1},
+                 {"boar_capacity": 1, "wild_boar_delta": -1,
+                  "excess_returned": "most_recent_first"},
+                 notes="Sowing one unplanted field shrinks the space by 1; the "
+                       "surplus boar returns to the general supply immediately "
+                       "(deterministic default: most recently placed first, the "
+                       "official rule lets the owner choose)."),
+            case("A011-harvested-field-rejoins-capacity",
+                 {"unplanted_fields": 0, "fields_harvested_back_to_empty": 1},
+                 {"run_harvest": True}, {"boar_capacity": 1},
+                 notes="A field whose crop is fully harvested becomes unplanted "
+                       "again and counts toward the boar capacity once more."),
+            case("A011-onplay-boar-needs-a-free-slot",
+                 {"unplanted_fields": 0, "free_farm_slots": 0},
+                 {"play": "A011"}, {"wild_boar_delta": 0},
+                 notes="The on-play boar is accommodated on this card, then the "
+                       "farm, then a free unfenced stable, then as pet; with no "
+                       "free slot anywhere the boar is not gained (it does not "
+                       "enter the general supply)."),
         ],
     },
     "A016": {
@@ -511,13 +546,35 @@ CARDS = {
             effect("passive", [capacity(scope="room", animal_capacity=1, any_type=True)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Choice of 1 wood or 1 grain; each room holds 1 animal of any type.",
+        "notes": "Choice of 1 wood or 1 grain; each room holds 1 animal of any type."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("A086-normal", {"wood": 0, "grain": 0}, {"choose": "wood"},
                  {"wood_delta": 1, "grain_delta": 0}),
             case("A086-alt", {"wood": 0, "grain": 0}, {"choose": "grain"},
                  {"wood_delta": 0, "grain_delta": 1}),
             case("A086-capacity", {"rooms": 3}, {"play": "A086"}, {"animal_capacity": 3}),
+            case("A086-default-choice-is-wood", {"wood": 0, "grain": 0},
+                 {"play": "A086"},
+                 {"wood_delta": 1, "grain_delta": 0,
+                  "decision": "deterministic_default"},
+                 notes="The engine resolves the wood/grain choice with the "
+                       "deterministic default (first option = wood). A player-chosen "
+                       "grain via a play-time pending is not implemented yet: "
+                       "dispatch_play rejects play-time interrupts, so A086-alt "
+                       "stays a spec-level contract for now."),
+            case("A086-mixed-species-rooms", {"rooms": 2},
+                 {"place_animals": {"sheep": 1, "wild_boar": 1}},
+                 {"animals_on_card": 2, "mixed_species": True},
+                 notes="Each room holds 1 animal and different species may share "
+                       "the card."),
+            case("A086-room-growth-raises-capacity",
+                 {"rooms": 2, "rooms_built": 1}, {"build_rooms": 1},
+                 {"animal_capacity": 3},
+                 notes="Capacity is recomputed from the live room count; building "
+                       "a room raises it to 3."),
         ],
     },
     "A112": {
@@ -1155,11 +1212,25 @@ CARDS = {
             effect("passive", [capacity(scope="occupation", animal="sheep", animal_capacity=1)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 sheep; each occupation in front of the owner holds 1 sheep.",
+        "notes": "Gain 1 sheep; each occupation in front of the owner holds 1 sheep."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("B148-normal", {"sheep": 0}, {"play": "B148"}, {"sheep_delta": 1}),
             case("B148-capacity", {"occupations_played": 3}, {"play": "B148"},
                  {"sheep_capacity": 3}),
+            case("B148-onplay-sheep-enters-own-holding",
+                 {"occupations_played": 1}, {"play": "B148"},
+                 {"sheep_delta": 1, "sheep_on_card": 1},
+                 notes="The on-play sheep is accommodated on the card's own "
+                       "holding (1 occupation in front = 1 slot); with no free "
+                       "slot anywhere the sheep is not gained."),
+            case("B148-occupation-growth-raises-capacity",
+                 {"occupations_played": 1, "occupations_added": 1},
+                 {"play_occupation": 1}, {"sheep_capacity": 2},
+                 notes="Capacity is recomputed from the live occupation count; "
+                       "playing another occupation raises it to 2."),
         ],
     },
     "B151": {
@@ -1320,10 +1391,26 @@ CARDS = {
                                         any_type=True)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Gain 1 grain; each grain in supply can hold 1 animal of any type.",
+        "notes": "Gain 1 grain; each grain in supply can hold 1 animal of any type."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("C086-normal", {"grain": 0}, {"play": "C086"}, {"grain_delta": 1}),
             case("C086-capacity", {"grain": 3}, {"play": "C086"}, {"animal_capacity": 3}),
+            case("C086-grain-payment-shrinks-capacity",
+                 {"grain": 2, "animals_on_card": 2}, {"spend_grain": 1},
+                 {"animal_capacity": 1, "excess_returned": 1},
+                 notes="Paying grain (sow/bake/feed) shrinks the space immediately; "
+                       "the surplus animal is returned at the next transaction "
+                       "boundary."),
+            case("C086-animals-count-as-farm-accommodated",
+                 {"grain": 1}, {"count_animals": True},
+                 {"counts_for_scoring": True, "counts_for_feeding": True,
+                  "counts_for_prerequisites": True},
+                 notes="Animals kept on this card count in Player::animal_count "
+                       "and animal_total like farm animals: scoring categories, "
+                       "feeding and prerequisites all use the same route."),
         ],
     },
     "C095": {
@@ -1772,12 +1859,21 @@ CARDS = {
             effect("passive", [capacity(scope="pasture_size_1_with_stable", animal_capacity=6)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "A 1-space pasture holds 3 animals (6 with a stable).",
+        "notes": "A 1-space pasture holds 3 animals (6 with a stable). Pasture/stable "
+                 "capacity modifier implemented through the common PassiveRule set "
+                 "in src/cards.rs; capacity is recomputed from live state.",
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("D011-normal", {"pasture_size": 1, "stables": 0}, {"play": "D011"},
                  {"animal_capacity": 3}),
             case("D011-stable", {"pasture_size": 1, "stables": 1}, {"play": "D011"},
                  {"animal_capacity": 6}),
+            case("D011-two-space-pasture-unaffected",
+                 {"pasture_size": 2, "stables": 0}, {"play": "D011"},
+                 {"animal_capacity": 4},
+                 notes="A two-space pasture keeps the base 2-per-space rule (4); "
+                       "only 1-space pastures are changed."),
         ],
     },
     "D012": {
@@ -2835,10 +2931,26 @@ CARDS = {
             effect("passive", [capacity(scope="card", animal_capacity=1, per_type=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "The card holds up to 1 sheep, 1 wild boar and 1 cattle.",
+        "notes": "The card holds up to 1 sheep, 1 wild boar and 1 cattle."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("C011-normal", {"occupations": 1}, {"play": "C011"},
                  {"per_type_capacity": 1}),
+            case("C011-one-per-species",
+                 {"sheep": 1, "wild_boar": 1, "cattle": 1},
+                 {"place_animal": "sheep"},
+                 {"place_rejected": True, "animal_capacity": 3},
+                 notes="Up to 1 sheep, 1 wild boar and 1 cattle; a second sheep "
+                       "is rejected by the species cap even though the total "
+                       "capacity (3) is not full."),
+            case("C011-species-overflow-returned-below-total-capacity",
+                 {"sheep": 2}, {"enforce_capacity": True},
+                 {"excess_returned": 1, "sheep_remaining": 1},
+                 notes="A species above its individual cap is surplus even below "
+                       "the total capacity: enforce_capacity returns the overflow "
+                       "to the general supply."),
         ],
     },
     "A003": {
@@ -4165,12 +4277,23 @@ CARDS = {
             effect("harvest_feeding", [special("move_card_animals_to_fields")],
                    freq="every_harvest", dur="permanent", order=1),
         ],
-        "notes": "Animals may be kept on the card until the feeding phase of the next harvest.",
+        "notes": "Animals may be kept on the card until the feeding phase of the next harvest."
+                 + HOLDING_REVIEW_NOTES,
+        "implementation_status": "tested",
+        "checked_on": "2026-12-02",
         "tests": [
             case("A148-normal", {"sheep": 3, "capacity_full": True}, {"play": "A148"},
                  {"animals_on_card": 3}),
             case("A148-harvest", {"animals_on_card": 3}, {"run_harvest": True},
                  {"animals_on_card": 0}),
+            case("A148-capacity-follows-feeding-phases",
+                 {"feeding_phases_completed": 2}, {"play": "A148"},
+                 {"sheep_capacity": 2},
+                 notes="Capacity equals the number of completed food supply "
+                       "phases (2)."),
+            case("A148-sheep-only", {"feeding_phases_completed": 1},
+                 {"gain_animal": "wild_boar"}, {"place_rejected": True},
+                 notes="Only sheep may be kept on this card; a boar is rejected."),
         ],
     },
     "A149": {

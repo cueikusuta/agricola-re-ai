@@ -78,7 +78,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B012-capacity",
-      "B012-same-type"
+      "B012-same-type",
+      "B012-animals-count-in-animal-total"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

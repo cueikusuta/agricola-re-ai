@@ -84,7 +84,8 @@
     "test_case_ids": [
       "E011-normal",
       "E011-mixed",
-      "E011-no-pasture"
+      "E011-no-pasture",
+      "E011-room-growth-raises-capacity"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

@@ -50,6 +50,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
         // Animal-holding spaces are continuous, like other passives — Before.
         CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
@@ -730,6 +731,13 @@ fn resolve_phase_scan(
                 }
                 CardEffect::OnPlayGainAnimal { .. } => {
                     handle_on_play_gain_animal(ctx, player, card_id, effect)?
+                }
+                CardEffect::OnPlayGainChoice { options } => {
+                    // Deterministic default: grant the first option.
+                    if let Some((good, amount)) = options.first() {
+                        handle_on_play_gain(ctx, player, good, *amount)?;
+                    }
+                    EffectResult::Resolved
                 }
                 CardEffect::AnimalHolding {
                     kind,
@@ -1827,6 +1835,7 @@ fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
+        CardEffect::OnPlayGainChoice { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -2247,6 +2256,13 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::OnPlayGainAnimal { .. } => {
                 handle_on_play_gain_animal(ctx, player, &trigger.card_id, effect)?
+            }
+            CardEffect::OnPlayGainChoice { options } => {
+                // Deterministic default: grant the first option.
+                if let Some((good, amount)) = options.first() {
+                    handle_on_play_gain(ctx, player, good, *amount)?;
+                }
+                EffectResult::Resolved
             }
             CardEffect::AnimalHolding {
                 kind,
@@ -8685,7 +8701,8 @@ mod tests {
             plantings: vec![crate::engine::Plant {
                 cell: 1,
                 crop: Crop::Grain,
-            }],
+                extra: false,
+}],
             bake: 0,
         });
         let transition = dispatch_after_worker(
@@ -15075,7 +15092,8 @@ mod a052_throwing_axe_tests {
             &[crate::engine::Plant {
                 cell: veg_cell,
                 crop: crate::model::Crop::Grain,
-            }],
+                extra: false,
+}],
         );
         assert!(res.is_err(), "grain sow on vegetable-only field must fail");
 
@@ -15087,7 +15105,8 @@ mod a052_throwing_axe_tests {
             &[crate::engine::Plant {
                 cell: veg_cell,
                 crop: crate::model::Crop::Vegetable,
-            }],
+                extra: false,
+}],
         )
         .unwrap();
         assert!(

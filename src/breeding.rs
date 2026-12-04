@@ -10,6 +10,8 @@ pub enum BirthDestination {
     Stable(usize),
     Pet,
     Discard,
+    /// Place the newborn on a card holding space (identified by the card's id).
+    Card(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +178,11 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
         }
         BirthDestination::Discard => {
             // The newborn is returned to supply, never turned into food here.
+        }
+        BirthDestination::Card(ref card_id) => {
+            let definitions = crate::cards::card_set_full_catalog().definitions;
+            crate::card_animal_hold::place(player, card_id, birth.species, &definitions)
+                .map_err(|e| format!("cannot place newborn on card {card_id}: {e}"))?;
         }
     }
     Ok(())

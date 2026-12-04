@@ -91,7 +91,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B115-pasture-without-stable-holds-animal",
-      "B115-sow-action-extra-crop-per-field"
+      "B115-sow-action-extra-crop-per-field",
+      "B115-extra-crop-requires-explicit-extra",
+      "B115-extra-crop-per-field-independently"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-12-02",

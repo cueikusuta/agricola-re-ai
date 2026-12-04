@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-02",
+        "note": "third-party BGA wiki card list row used to cross-check the card id and effect"
       }
     ]
   },
@@ -53,7 +59,9 @@
             "per_type": true,
             "amount": {
               "op": "count",
-              "args": ["occupations_cannot_hold_animals"]
+              "args": [
+                "occupations_cannot_hold_animals"
+              ]
             }
           }
         }
@@ -64,6 +72,29 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "1 sheep on each occupation in front of the owner (including this card) that cannot already hold animals.",
+      "steps": [
+        {
+          "operation": "modify_capacity",
+          "target": "board",
+          "params": {
+            "scope": "card",
+            "animal": "sheep",
+            "per": "occupation_without_animal_ability",
+            "animal_capacity": 1
+          }
+        }
+      ]
     }
   ],
   "post_play": {
@@ -80,7 +111,10 @@
     "test_case_ids": [
       "D086-0-such-occupations",
       "D086-1-such-occupation",
-      "D086-3-such-occupations"
+      "D086-3-such-occupations",
+      "D086-normal",
+      "D086-capacity",
+      "D086-holding-occupations-excluded"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",

@@ -88,7 +88,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C086-normal",
-      "C086-capacity"
+      "C086-capacity",
+      "C086-grain-payment-shrinks-capacity",
+      "C086-animals-count-as-farm-accommodated"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

@@ -32,6 +32,63 @@
         "sheep_on_card": 1,
         "sheep_in_supply": 1
       }
+    },
+    {
+      "id": "E084-normal",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "operation": "play_card",
+        "params": {
+          "card_id": "E084"
+        }
+      },
+      "expected": {
+        "card_holds_animals": 1
+      },
+      "notes": "the played card registers one animal-holding space"
+    },
+    {
+      "id": "E084-capacity",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "operation": "shrink_capacity",
+        "params": {}
+      },
+      "expected": {
+        "surplus_returned_to_supply": true
+      },
+      "notes": "surplus animals return to the general supply"
+    },
+    {
+      "id": "E084-one-sheep-breeds",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 1
+      },
+      "action": {
+        "run_breeding_phase": true
+      },
+      "expected": {
+        "births": 1
+      },
+      "notes": "While this card is played one sheep is enough for a birth; cattle and wild boars still need two."
+    },
+    {
+      "id": "E084-boar-and-cattle-keep-threshold-two",
+      "scope": "effect_only",
+      "setup": {
+        "wild_boar": 1,
+        "cattle": 1
+      },
+      "action": {
+        "run_breeding_phase": true
+      },
+      "expected": {
+        "births": 0
+      },
+      "notes": "The card only lowers the sheep breeding threshold to 1."
     }
   ]
 }

@@ -14,6 +14,10 @@ pub type Result<T> = std::result::Result<T, String>;
 pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
+    /// Whether to place the extra crop from B115 板金工の親方 on this field.
+    /// Defaults to false for backward compatibility with older saves/replays.
+    #[serde(default)]
+    pub extra: bool,
 }
 
 #[cfg(test)]
@@ -3869,9 +3873,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
-        // B115 板金工の親方 places 1 additional crop of the sown type on each
-        // field, so the sowing player pays one more good per field.
-        let extra = p.extra_sow_crop_per_field;
+        // B115 板金工の親方: the player MAY place 1 additional crop of the sown type
+        // on each field. The choice is per field (a.extra).
+        let extra = if a.extra && p.extra_sow_crop_per_field > 0 {
+            1
+        } else {
+            0
+        };
         p.supply.pay(good, 1 + extra)?;
         let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {

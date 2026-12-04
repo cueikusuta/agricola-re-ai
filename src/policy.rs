@@ -205,12 +205,14 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             result.push(Plant {
                 cell,
                 crop: Crop::Grain,
+                extra: false,
             });
             gr -= 1
         } else if ve > 0 {
             result.push(Plant {
                 cell,
                 crop: Crop::Vegetable,
+                extra: false,
             });
             ve -= 1
         }
@@ -697,6 +699,7 @@ fn card_priority(
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainAnimal { .. }
+                | CardEffect::OnPlayGainChoice { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }

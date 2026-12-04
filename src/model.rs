@@ -1193,7 +1193,9 @@ pub(crate) struct PublicStateHashMaterialV5<'a> {
 
 impl PublicState {
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
-    fn hash_material_v5(&self) -> PublicStateHashMaterialV5<'_> {
+    fn hash_material_v5(&self) -> PublicStateHashMaterialV5 {
+        let players_v5: Vec<PlayerV5Hash> =
+            self.players.iter().map(PlayerV5Hash::from_player).collect();
         PublicStateHashMaterialV5 {
             round: &self.round,
             active_player: &self.active_player,

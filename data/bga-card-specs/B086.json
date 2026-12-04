@@ -67,7 +67,8 @@
     "test_case_ids": [
       "B086-after-1-feeding",
       "B086-after-3-feeding",
-      "B086-exceeds-capacity"
+      "B086-exceeds-capacity",
+      "B086-boar-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

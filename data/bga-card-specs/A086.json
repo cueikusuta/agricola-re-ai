@@ -98,7 +98,10 @@
     "test_case_ids": [
       "A086-normal",
       "A086-alt",
-      "A086-capacity"
+      "A086-capacity",
+      "A086-default-choice-is-wood",
+      "A086-mixed-species-rooms",
+      "A086-room-growth-raises-capacity"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

@@ -72,7 +72,9 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C011-normal"
+      "C011-normal",
+      "C011-one-per-species",
+      "C011-species-overflow-returned-below-total-capacity"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

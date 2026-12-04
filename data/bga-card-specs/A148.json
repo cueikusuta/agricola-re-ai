@@ -87,7 +87,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A148-normal",
-      "A148-harvest"
+      "A148-harvest",
+      "A148-capacity-follows-feeding-phases",
+      "A148-sheep-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

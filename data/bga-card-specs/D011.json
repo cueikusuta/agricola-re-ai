@@ -87,7 +87,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D011-normal",
-      "D011-stable"
+      "D011-stable",
+      "D011-two-space-pasture-unaffected"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

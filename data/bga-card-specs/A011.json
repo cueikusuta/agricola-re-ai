@@ -88,7 +88,10 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A011-normal",
-      "A011-capacity"
+      "A011-capacity",
+      "A011-sow-shrinks-capacity-and-returns-excess",
+      "A011-harvested-field-rejoins-capacity",
+      "A011-onplay-boar-needs-a-free-slot"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",

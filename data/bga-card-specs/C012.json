@@ -87,7 +87,8 @@
     "test_case_ids": [
       "C012-normal",
       "C012-zero-pastures",
-      "C012-cost"
+      "C012-cost",
+      "C012-cattle-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",
