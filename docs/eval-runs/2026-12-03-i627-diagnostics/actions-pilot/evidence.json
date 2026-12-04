@@ -1,0 +1,12 @@
+{
+  "run_url": "https://github.com/cueikusuta/agricola-re-ai/actions/runs/47023378954",
+  "artifact_id": 15683469514,
+  "artifact_sha256": "90197bd34c3e6a30a24cbfd47eff1c3bcaddf07ee7bc33387eb4aeada74f337e",
+  "pre_manifest_sha256": "d54032a176b28e886944936d9ff16a7cb0e4ec50748c4f90afef361065653fc1",
+  "matches_sha256": "f90d1bac5caa37718f2a08cb2d77d3393d19774bcf98e38dc731679860b3f7d0",
+  "gzip_sha256": "477341606226509c91c98aacad03beb37c7bcacc19a45ad1e9c4655ac6e28b32",
+  "blocks": 15,
+  "games": 120,
+  "replay_verified_games": 120,
+  "elapsed_seconds": 4405.683795074
+}
