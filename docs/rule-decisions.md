@@ -195,3 +195,45 @@
   - BGA アグリコラカード情報 wiki：https://agricola.cloudfree.jp/?p=3268
 
 - **反映予定**：PR #618 のマージまたはクローズ後に、`data/bga-card-specs/A151.json` / `A152.json` / `A157.json`（および必要に応じて対応テストJSON）を上記解釈へ修正する。
+
+## 2026-12-04 B139 森林科学者・C155 食料供給人の効果解釈調査（#633 関連）
+
+帰宅フェイズ基盤（Issue #633）で `needs_resolution` となっていた B139・C155 について、英語原文（Unofficial Agricola Revised Edition Compendium v4.1）、Lookout 公式ルールブック・公式付録、BGA バグレポートを照合した結果を記録する。`AGENTS.md` §6 に従い、カード原文・公式PDFの抜粋は収録せず、要点と出典ポインタのみを残す。
+
+### B139 森林科学者（Forest Scientist、職業）
+
+- **英語原文の表現と公式用語の範囲**：
+  - 英語原文は「ゲームボード上（on the game board）に木材が残っていないこと」を条件としており、木材の累積スペース（wood accumulation space）のみに限定する表現は用いていない（他カードで累積スペース限定を示す際の書き分けと異なる）。
+  - 公式付録 p.3–4（"Game Board" / "Preparation phase"）および公式ルールブック p.2, p.6, p.10 によれば、「ゲームボード」はメインボードと接続した人数用拡張ボードを指し、その上にアクションスペースとラウンドスペース（1〜14）の双方が含まれる。プレイヤーの前に置かれる職業・小進歩カード上や農場ボード・個人ストックはゲームボード外である。
+- **未確定事項（推測で1つに決めず保留）**：
+  - 公式FAQ・Compendium v4.1 に B139 固有の裁定注釈がなく、以下の境界が一次資料で未確定のまま残る。
+    1. **選択肢1（公式用語の字義どおり：ゲームボード全体＝全アクションスペース＋ラウンドスペース1〜14、プレイヤー前のカード上は除外）**：根拠【強】。英語原文の語句と公式付録 p.3–4 の定義に最も忠実。将来のラウンドスペースへ予約配置された木材も判定対象となる。
+    2. **選択肢2（木材累積スペースのみ）**：根拠【中〜弱】。労働フェイズ後に取り切られたかを問う語感には沿うが、累積スペース限定の明記がなく公式裏付けを欠く。
+    3. **選択肢3（カード上の木材累積スペースも含む）**：根拠【弱】。公式付録のゲームボード定義に反するが、BGA バグレポート #89842 で D116（Tree Inspector）共存時に不発となった報告がある（開発者回答なしで自動クローズのため傍証止まり）。
+  - 以上より `data/bga-card-specs/B139.json` は `needs_resolution` を維持し、人間の決定または公式回答／BGA実機検証を待つ。
+- **出典**：
+  - Lookout 公式付録 p.3–4（Game Board / Preparation phase / The Card Text）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Lookout 公式ルールブック p.2, p.6, p.10: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（B139 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（B139）: https://agricola.cloudfree.jp/?p=3118
+  - BGA バグレポート #89842（傍証・未解決自動クローズ）: https://br.boardgamearena.com/bug?id=89842
+
+### C155 食料供給人（Food Distributor、職業）
+
+- **確定した解釈**：
+  1. **数える対象**：盤面全体ではなく、**ラウンド1〜14のラウンドスペースに公開されたアクションスペースカードのうち、占有されているカードの枚数**を数える（基本スペース・人数用拡張スペースは含まない）。1枚のアクションスペースカードに複数人が置かれていてもカード単位で1として数える。
+  2. **人物の所有者**：**全プレイヤーの人物**を対象とする（誰の人物が置かれていても占有とみなす）。
+  3. **発動タイミングと回数**：プレイ時に即座に小麦1を得て、**プレイしたそのラウンドの帰宅フェイズ開始時に1回限り**、上記の枚数と同じ食料を得る。
+- **根拠の整理**：
+  - 公式ルールブック p.2, p.6 および公式付録 p.3（"Game Board"）で「アクションスペースカード」はラウンド1〜14のラウンドスペースに置かれる14枚のカードと定義されており、Compendium v4.1 の C155 注釈でもラウンド1〜14のアクションスペースを指すと明記されている。
+  - 英語原文に所有者限定の修飾はなく、公式ルールブック p.6・公式付録 p.4・Compendium 用語集で「占有（occupied）」はプレイヤーを問わず1人以上の人物が置かれた状態と定義されている。
+- **BGA 実装に関する既知の注意**：
+  - BGA バグレポート #85053（2023年、自動クローズ）では、BGA のカード表示はラウンド1〜14のアクションスペースと記しつつ、実際の挙動でアクションスペースとして機能する職業カード（例：Forest Owner）まで加算した疑いが報告されている。本リポジトリでは公式ルール・Compendium・BGA表記に一致する「ラウンド1〜14のアクションスペースカードのみ」を正とする。
+- **仕様JSONの扱い**：
+  - 解釈自体は確定したため `data/bga-card-specs/C155.json` に構造化効果を記述し、`data/bga-card-tests/C155.json` に期待ケースを追加した。ただし、語彙正本（`docs/bga-card-effect-vocabulary.md`）へのカウント源登録と #633 帰宅フェイズ基盤への接続が未完了のため、`review.status` は引き続き `needs_resolution` とする。
+- **出典**：
+  - Lookout 公式付録 p.3–4（Game Board / Work phase）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Lookout 公式ルールブック p.2, p.6: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（C155 項・Occupied 定義）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（C155）: https://agricola.cloudfree.jp/?p=2934
+  - BGA バグレポート #85053（BGG スレッド 2618511 参照含む）: https://br.boardgamearena.com/bug?id=85053
