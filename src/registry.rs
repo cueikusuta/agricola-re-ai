@@ -467,6 +467,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::AfterFireplaceUpgradeGain { .. } => {
                                     EventKind::ClayConstruction
                                 }
+                crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -720,6 +723,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        // B134: the food amount bounds the resource gain; the
+                        // bonus points are not a supply resource.
+                        crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                            food,
+                            ..
+                        } => *food,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
