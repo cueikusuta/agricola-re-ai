@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -91,8 +97,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: which building resource can be chosen (wood/brick/reed/stone)",
-      "effects: exact timing of extra person placement - 'after all persons placed this round'"
+      "effects: 語彙・基盤不足 — 全プレイヤーの人物配置完了後（労働フェイズ末尾）に一般ストックから1人物を追加配置する操作（after_all_workers_placed_extra_worker）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E125-normal",
@@ -101,6 +106,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "On play: gain 1 building resource of choice. At round end after all persons placed: may place 1 person from stock. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に任意の建築資材1を獲得。各ラウンドで全プレイヤーが全人物を配置し終えた後、一般ストックから追加の人物1人を配置できる。残課題は語彙・基盤不足のみ。"
   }
 }
