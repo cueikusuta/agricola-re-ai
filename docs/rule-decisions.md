@@ -452,3 +452,15 @@ D帯の `review.status: bga_checked` 42枚のうち、進行中PRが触ってい
 
 ### 出典食い違いの確認・確定（1枚）
 - **D057 卸売市場（Wholesale Market）**：コストについて BGA wiki（`?p=2864`：`1 木, 2 野菜`）と Compendium v4.1（`Cost 2W 2V`＝木2・野菜2）が食い違い一時 `needs_resolution` に戻したが、PR #654 および 2026-12-04 の人間の決定（出典が食い違う場合は BGA 優先）に基づきコスト「木1・野菜2」で確定し `bga_checked` に戻した。あわせてテスト `D057.json` の残りラウンド数計算誤り（R9→5、R14→0）を修正（`scripts/build_bga_card_specs.py` 同期済み）。
+
+## 2026-12-04 E帯 `bga_checked` 仕様の再照合（対象48枚、進行中PR重複26枚除外）
+
+E帯の `review.status: bga_checked` 74枚のうち、進行中PRが触っていない48枚を台帳本文・BGA wiki・Unofficial Compendium v4.1 と照合した（一致42枚、修正6枚、`needs_resolution` 戻し0枚）。
+
+### 転記誤りの修正（6枚）
+- **E004 落雷（Thunderbolt）**：`effects[0]` を任意（`optional: true`）→強制（`optional: false`, `decision_owner: "none"`）に修正（テスト `E004.json` も `E004-declined` を `E004-no-grain-field` に更新）。出典：Compendium v4.1 / BGA wiki (`?p=2749`)。
+- **E033 ビーバーの巣（Beaver Colony）**：葦獲得条件を `reed_bank` 限定からアクションスペース経由の葦獲得全般（`takes_reed_or_stone_from_space`, `goods: ["reed"]`）に修正。出典：Compendium v4.1 / BGA wiki (`?p=2720`)。
+- **E051 鯨油（Whale Oil）**：職業プレイ前の食料獲得元を `source: "card"` → `"general_supply"`、`duration: "instant"` → `"permanent"` に修正（カード上の食料は消費しない。テスト `E051-occupation` も `food_on_card: 2` 維持に修正）。出典：Compendium v4.1 / BGA wiki (`?p=2702`)。
+- **E085 皮なめし職人（Master Tanner）**：家畜種別 `"boar"` → 標準語彙 `"wild_boar"` に修正。出典：Compendium v4.1 / BGA wiki (`?p=2668`)。
+- **E089 厩大工（Stallwright）**：`effects[0..3]` を強制（`optional: false`）→任意（`optional: true`）、`duration: "instant"` → `"permanent"`、パラメータ `cost: 0` → `wood_cost: 0` に修正。出典：Compendium v4.1 / BGA wiki (`?p=2664`)。
+- **E094 預言者（Prophet）**：最初の改築アクションを任意（`optional: true`）→強制（`optional: false`, `decision_owner: "none"`）に修正（改築なしで柵のみ建設するテストケース `E094-fences-only` を削除）。出典：Compendium v4.1 / BGA wiki (`?p=2659`)。
