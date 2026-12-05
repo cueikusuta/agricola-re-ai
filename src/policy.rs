@@ -585,6 +585,23 @@ fn card_priority(
                 CardEffect::Passive { .. } => horizon * 5,
                 CardEffect::EndGameBonus { .. } => 12,
                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
+                // Card counter effects
+                CardEffect::OnPlayPlaceOnCard { .. }
+                | CardEffect::AfterWorkerPlaceOnCard { .. }
+                | CardEffect::AfterWorkerGainFromCard { .. }
+                | CardEffect::AfterRenovationRestockCard { .. }
+                | CardEffect::CardEmptyTrigger { .. }
+                | CardEffect::CardThresholdTrigger { .. }
+                | CardEffect::EndGameScoreFromCard { .. }
+                | CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                | CardEffect::StartRoundGainFromCard { .. }
+                | CardEffect::FeedingPhaseGainFromCard { .. }
+                | CardEffect::AfterHarvestPlaceOnCard { .. }
+                | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
+                | CardEffect::AfterWorkerPlowExtraFromCard { .. }
+                | CardEffect::OnPlayPlaceFencesOnCard { .. }
+                | CardEffect::BuildFenceFreeFromCard { .. }
+                | CardEffect::StartRoundCardChoice { .. } => 0,
             };
     }
     Some(value)

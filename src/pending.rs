@@ -709,6 +709,13 @@ mod tests {
             players[0].played_cards.push("LOOP".into());
         }
         let mut cards = crate::cards::CardState::default();
+        let mut card_accumulations: std::collections::BTreeMap<
+            usize,
+            std::collections::BTreeMap<
+                String,
+                std::collections::BTreeMap<crate::model::Good, u32>,
+            >,
+        > = std::collections::BTreeMap::new();
         let mut market = vec![];
         let mut well = std::collections::BTreeMap::new();
         let mut uses = std::collections::BTreeMap::new();
@@ -720,6 +727,7 @@ mod tests {
         dispatch_start_round(
             &set,
             &mut players,
+            &mut card_accumulations,
             &mut cards,
             &mut market,
             &mut well,
@@ -750,6 +758,7 @@ mod tests {
         let err = dispatch_start_round(
             &set,
             &mut players2,
+            &mut card_accumulations,
             &mut cards,
             &mut market,
             &mut well,

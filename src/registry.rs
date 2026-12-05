@@ -310,6 +310,23 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
+                // Card counter effects
+                crate::cards::CardEffect::OnPlayPlaceOnCard { .. }
+                | crate::cards::CardEffect::AfterWorkerPlaceOnCard { .. }
+                | crate::cards::CardEffect::AfterWorkerGainFromCard { .. }
+                | crate::cards::CardEffect::AfterRenovationRestockCard { .. }
+                | crate::cards::CardEffect::CardEmptyTrigger { .. }
+                | crate::cards::CardEffect::CardThresholdTrigger { .. }
+                | crate::cards::CardEffect::EndGameScoreFromCard { .. }
+                | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                | crate::cards::CardEffect::StartRoundGainFromCard { .. }
+                | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
+                | crate::cards::CardEffect::AfterHarvestPlaceOnCard { .. }
+                | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
+                | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { .. }
+                | crate::cards::CardEffect::OnPlayPlaceFencesOnCard { .. }
+                | crate::cards::CardEffect::BuildFenceFreeFromCard { .. }
+                | crate::cards::CardEffect::StartRoundCardChoice { .. } => continue,
             };
             self.event_index
                 .by_kind
@@ -409,6 +426,24 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                             *amount
                         }
+                        // Card counter effects with amount field
+                        crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
+                        | crate::cards::CardEffect::AfterRenovationRestockCard { refill_to: amount, .. }
+                        | crate::cards::CardEffect::CardThresholdTrigger { threshold: amount, .. }
+                        | crate::cards::CardEffect::EndGameScoreFromCard { points_per: amount, .. }
+                        | crate::cards::CardEffect::StartRoundGainFromCard { amount, .. }
+                        | crate::cards::CardEffect::AfterHarvestPlaceOnCard { amount, .. }
+                        | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { max: amount, .. }
+                        | crate::cards::CardEffect::OnPlayPlaceFencesOnCard { amount, .. }
+                        | crate::cards::CardEffect::BuildFenceFreeFromCard { max: amount, .. }
+                        | crate::cards::CardEffect::StartRoundCardChoice { food_move_amount: amount, .. } => *amount,
+                        // Card counter effects without simple amount field
+                        crate::cards::CardEffect::CardEmptyTrigger { .. }
+                        | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                        | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })

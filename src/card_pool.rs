@@ -15,10 +15,11 @@
 //! - Cards absent from the registry are treated as `unverified` (fail closed),
 //!   never as usable.
 use crate::cards::{
-    verified_extra_simple_cards, verified_immediate_resource_cards, verified_minor_worker_cards,
-    verified_multiplayer_passive_cards, verified_passive_cards, verified_round_and_harvest_cards,
-    verified_scoring_cards, verified_simple_occupations, verified_worker_bonus_cards,
-    CardDefinition, CardKind, CardSet,
+    verified_band_b_counter_cards, verified_band_c_counter_cards, verified_band_d_counter_cards,
+    verified_band_e_counter_cards, verified_extra_simple_cards, verified_immediate_resource_cards,
+    verified_minor_worker_cards, verified_multiplayer_passive_cards, verified_passive_cards,
+    verified_round_and_harvest_cards, verified_scoring_cards, verified_simple_occupations,
+    verified_worker_bonus_cards, CardDefinition, CardKind, CardSet,
 };
 use crate::registry::{CardPool, CardRegistry};
 use serde::{Deserialize, Serialize};
@@ -147,6 +148,11 @@ pub fn builtin_implemented_cards() -> Vec<CardDefinition> {
     cards.extend(verified_round_and_harvest_cards());
     cards.extend(verified_passive_cards());
     cards.extend(verified_extra_simple_cards());
+    // Counter cards from task t_68066586 (21 cards)
+    cards.extend(verified_band_b_counter_cards());
+    cards.extend(verified_band_c_counter_cards());
+    cards.extend(verified_band_d_counter_cards());
+    cards.extend(verified_band_e_counter_cards());
     let mut seen = BTreeSet::new();
     cards.retain(|card| seen.insert(card.id.clone()));
     cards

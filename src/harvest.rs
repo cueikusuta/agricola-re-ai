@@ -113,6 +113,7 @@ impl Game {
                     p,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
