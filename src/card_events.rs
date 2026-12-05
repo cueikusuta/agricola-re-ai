@@ -6510,37 +6510,50 @@ fn resolve_work_phase_end_chapter(
                     return Ok(Some(decision));
                 }
                 CardEffect::WorkPhaseEndOfferSow {
-                    max_plantings,
-                    allow_bake,
-                } => {
-                    // Needs an empty plowed field and a crop to plant; E023
-                    // (max_plantings 1, no bake) offers exactly one crop.
-                    let cells: Vec<usize> = crate::engine::sowable_cells(&players[player]);
-                    if cells.is_empty()
-                        || (players[player].supply.grain == 0
-                            && players[player].supply.vegetable == 0)
-                    {
-                        continue;
-                    }
-                    let decision = PendingDecision::new(
-                        0,
-                        player,
-                        PendingKind::WorkPhaseEndSow {
-                            source_card: card_id.clone(),
-                            max_plantings: *max_plantings,
-                            allow_bake: *allow_bake,
-                            cells,
-                        },
-                        card_id.clone(),
-                        serde_json::json!({
-                            "work_phase_end_player": player,
-                            "work_phase_end_chapter": true,
-                            "card": card_id,
-                        }),
-                    );
-                    *pending = Some(decision.clone());
-                    return Ok(Some(decision));
-                }
+                                    max_plantings,
+                                    allow_bake,
+                                    round_min,
+                                    round_max,
+                                } => {
+                                    // Round gate check: E023=sow every round, E026=only rounds 7 and 9.
+                                    if let Some(min) = round_min {
+                                        if round < *min {
+                                            continue;
+                                        }
+                                    }
+                                    if let Some(max) = round_max {
+                                        if round > *max {
+                                            continue;
+                                        }
+                                    }
+                                    // Needs an empty plowed field and a crop to plant; E023
+                                    // (max_plantings 1, no bake) offers exactly one crop.
+                                    let cells: Vec<usize> = crate::engine::sowable_cells(&players[player]);
+                                    if cells.is_empty()
+                                        || (players[player].supply.grain == 0
+                                            && players[player].supply.vegetable == 0)
+                                    {
+                                        continue;
+                                    }
+                                    let decision = PendingDecision::new(
+                                        0,
+                                        player,
+                                        PendingKind::WorkPhaseEndSow {
+                                            source_card: card_id.clone(),
+                                            max_plantings: *max_plantings,
+                                            allow_bake: *allow_bake,
+                                            cells,
+                                        },
+                                        card_id.clone(),
+                                        serde_json::json!({
+                                            "work_phase_end_player": player,
+                                            "work_phase_end_chapter": true,
+                                            "card": card_id,
+                                        }),
+                                    );
+                                    *pending = Some(decision.clone());
+                                    return Ok(Some(decision));
+                                }
                 CardEffect::WorkPhaseEndOfferRenovate {
                     round_min,
                     round_max,
