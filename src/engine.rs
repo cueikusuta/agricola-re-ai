@@ -3411,7 +3411,8 @@ pub(crate) fn fence_affordable(p: &Player, segments: u32) -> bool {
 /// first, clay only for the remainder wood cannot cover — clay is never
 /// automatically consumed ahead of wood. With the split fixed, this never
 /// deducts more than `due` in total and never deducts both materials for the
-/// same segment.
+/// same segment. Without the substitution `clay_segments` must be `0`:
+/// the full due is paid in wood.
 fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Result<()> {
     let due = fence_due(p, segments);
     if clay_segments > due {
@@ -3419,7 +3420,6 @@ fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Resu
             "clay fence payment {clay_segments} exceeds the due {due}"
         ));
     }
-    let wood_segments = due - clay_segments;
     if p.fence_material_substitution {
         // Default split (clay_segments == 0): use wood first, clay only for
         // the part wood cannot cover. An explicit choice is honoured as-is.
@@ -3444,13 +3444,18 @@ fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Resu
         p.supply.pay(Good::Clay, clay)?;
         p.supply.pay(Good::Wood, wood)?;
     } else {
-        if wood_segments > p.supply.wood {
+        // Without the A016 substitution there is no clay share: the full
+        // due is paid in wood.
+        if clay_segments > 0 {
+            return Err("clay fence payment requires the A016 substitution".into());
+        }
+        if due > p.supply.wood {
             return Err(format!(
-                "insufficient wood for fence payment: need {wood_segments}, have {}",
+                "insufficient wood for fence payment: need {due}, have {}",
                 p.supply.wood
             ));
         }
-        p.supply.pay(Good::Wood, wood_segments)?;
+        p.supply.pay(Good::Wood, due)?;
     }
     Ok(())
 }

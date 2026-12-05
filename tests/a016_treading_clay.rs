@@ -410,9 +410,9 @@ fn a016_insufficient_resources_cannot_fence() {
 
 #[test]
 fn a016_wood_fallback_when_clay_insufficient() {
-    // Clay insufficient (1) for due (6) but wood sufficient (10): all-or-nothing -> pays 6 wood
-    // Substitution is all-or-nothing per action: clay used only when it covers the whole due.
-    // Here clay=1 < due=6, so wood pays the full due (6).
+    // Clay below the due but wood sufficient: the default split (clay_segments
+    // == 0) pays wood first and never auto-consumes clay. Here clay (2 after
+    // on_play) is below the due (6), so wood pays the full due.
     let (set, hands) = full_set_with_a016();
     let config = Config {
         players: 2,
@@ -452,7 +452,7 @@ fn a016_wood_fallback_when_clay_insufficient() {
     })
     .expect("seat 1 acts");
 
-    // Seat 0 fences 6 segments - clay insufficient for due (1 < 6), so wood pays 6
+    // Seat 0 fences 6 segments - clay below the due, so the wood-first default pays 6
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
@@ -465,7 +465,7 @@ fn a016_wood_fallback_when_clay_insufficient() {
     let p = &game.public.players[0];
     assert_eq!(
         p.supply.clay, 2,
-        "clay unchanged (all-or-nothing: clay < due)"
+        "clay untouched by the wood-first default split"
     );
     assert_eq!(p.supply.wood, 4, "6 wood spent (was 10, now 4)");
     assert_eq!(p.fences.len(), 6);
@@ -535,8 +535,9 @@ fn a016_save_load_replay_preserves_substitution() {
 fn a016_mixed_wood_and_clay_payment() {
     // comment #2054: brick only / wood only / mixed are all legal; the owner
     // picks the wood/clay split of each fence due.
-    // Two actions: cells 13,14 (6 segments, default wood-first split), then
-    // cell 8 adjacent to 13 (3 new segments) paid explicitly clay 1 + wood 2.
+    // First fence (6 segments): explicit mixed split clay 2 + wood 4.
+    // Second fence (3 new segments): the default split pays wood 2 first and
+    // fills the remaining 1 with clay.
     let (set, hands) = full_set_with_a016();
     let config = Config {
         players: 2,
@@ -555,9 +556,9 @@ fn a016_mixed_wood_and_clay_payment() {
         game.hidden_round_deck[idx] = game.public.revealed[0];
         game.public.revealed[0] = RoundCard::Fencing;
     }
-    // After on_play: clay 5, wood 2
+    // Before on_play: clay 4, wood 6 -> after on_play: clay 5, wood 6
     game.public.players[0].supply.clay = 4;
-    game.public.players[0].supply.wood = 2;
+    game.public.players[0].supply.wood = 6;
 
     game.apply(Action {
         space: Space::MeetingPlace,
@@ -575,38 +576,39 @@ fn a016_mixed_wood_and_clay_payment() {
     })
     .expect("seat 1 acts");
 
-    // First fence: 6 segments, due=6, default split -> clay = min(6 - 2, 5) = 4
+    // First fence: 6 segments, explicit mixed split clay 2 + wood 4
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13, 14]],
-            clay_segments: 0,
+            clay_segments: 2,
         },
     })
-    .expect("build 6-segment fence");
+    .expect("build 6-segment fence with an explicit mixed payment");
     let p = &game.public.players[0];
-    assert_eq!(p.supply.clay, 1, "4 clay spent, wood-first default");
-    assert_eq!(p.supply.wood, 2, "wood untouched by default split");
+    assert_eq!(p.supply.clay, 3, "2 clay spent by the explicit split");
+    assert_eq!(p.supply.wood, 2, "4 wood spent by the explicit split");
     assert_eq!(p.fences.len(), 6);
 
     game.apply(Action {
-        space: Space::Forest,
+        space: Space::ClayPit,
         detail: Detail::None,
     })
     .expect("seat 1 acts");
 
-    // Second fence: cell 8 adds 3 new segments; explicit split clay 1 + wood 2
+    // Second fence: cell 8 adds 3 new segments; default split pays wood 2
+    // first and covers the remaining 1 segment with clay.
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![8]],
-            clay_segments: 1,
+            clay_segments: 0,
         },
     })
-    .expect("build 3-segment fence with mixed payment");
+    .expect("build 3-segment fence with the default split");
     let p = &game.public.players[0];
-    assert_eq!(p.supply.clay, 0, "1 clay spent");
-    assert_eq!(p.supply.wood, 1, "2 wood spent");
+    assert_eq!(p.supply.clay, 2, "1 clay filled in by the default split");
+    assert_eq!(p.supply.wood, 0, "2 wood spent first by the default split");
     assert_eq!(p.fences.len(), 9, "6 + 3 segments");
 }
 
@@ -830,8 +832,67 @@ fn a016_mixed_insufficient_even_with_substitution() {
 }
 
 #[test]
+fn a016_clay_share_requires_the_substitution() {
+    // A player WITHOUT A016 must pay the full wood due; an explicit clay
+    // share is rejected and leaves the state unchanged.
+    let (set, hands) = full_set_with_a016();
+    let config = Config {
+        players: 2,
+        seed: 0,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .expect("game setup");
+    if game.public.revealed[0] != RoundCard::Fencing {
+        let idx = game
+            .hidden_round_deck
+            .iter()
+            .position(|&x| x == RoundCard::Fencing)
+            .unwrap();
+        game.hidden_round_deck[idx] = game.public.revealed[0];
+        game.public.revealed[0] = RoundCard::Fencing;
+    }
+    game.public.players[0].supply.wood = 6;
+    game.public.players[0].supply.clay = 3;
+
+    let err = game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![14]],
+            clay_segments: 2,
+        },
+    });
+    assert!(err.is_err(), "clay share without A016 must be rejected");
+    let p = &game.public.players[0];
+    assert_eq!(p.supply.wood, 6, "state unchanged on rejection");
+    assert_eq!(p.supply.clay, 3, "state unchanged on rejection");
+    assert_eq!(p.fences.len(), 0);
+
+    // The same construction without the clay share pays the full wood due.
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![14]],
+            clay_segments: 0,
+        },
+    })
+    .expect("build 4-segment fence in wood");
+    let p = &game.public.players[0];
+    assert_eq!(p.supply.wood, 2, "full due 4 paid in wood");
+    assert_eq!(p.supply.clay, 3, "clay untouched without A016");
+    assert_eq!(p.fences.len(), 4);
+}
+
+#[test]
 fn a016_save_load_replay_preserves_explicit_split() {
-    // Explicit clay/wood choices survive save/load and replay.
+    // Explicit clay/wood choices survive save/load and replay. Every state
+    // change here comes from LOGGED actions: the replay verifier recomputes
+    // each event prestate hash from the initial state, so a direct supply
+    // mutation between actions breaks load_json with a prestate hash
+    // mismatch. Seat 0 takes Forest (3 wood/round), plays A016 (+1 clay) and
+    // digs the Clay Pit (accumulated 2 by round 3); the fence then pays an
+    // explicit clay 3 + wood 1 for the 4-segment due.
     let (set, hands) = full_set_with_a016();
     let config = Config {
         players: 2,
@@ -846,41 +907,62 @@ fn a016_save_load_replay_preserves_explicit_split() {
         RoundCard::Fencing,
         "seed 2 should have Fencing in round 1"
     );
+    fn act(game: &mut Game, space: Space, detail: Detail) {
+        game.apply(Action { space, detail })
+            .unwrap_or_else(|e| panic!("apply {space:?} failed: {e}"));
+    }
 
-    game.public.players[0].supply.clay = 3; // -> 4 after on_play
-    game.public.players[0].supply.wood = 2;
-
-    game.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor {
+    // Round 1: seat 0 takes Forest (3 wood); seat 1 fishes and digs clay.
+    act(&mut game, Space::Forest, Detail::None);
+    act(&mut game, Space::Fishing, Detail::None);
+    act(&mut game, Space::ReedBank, Detail::None);
+    act(&mut game, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.players[0].supply.wood, 3);
+    // Round 2: seat 0 plays A016 (+1 clay) and fishes; seat 1 dummies.
+    act(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
             card_id: "A016".to_string(),
         },
-    })
-    .expect("play A016");
-    assert_eq!(game.public.players[0].supply.clay, 4, "on_play +1 clay");
+    );
     assert!(game.public.players[0].fence_material_substitution);
-
-    game.apply(Action {
-        space: Space::Forest,
-        detail: Detail::None,
-    })
-    .expect("seat 1 acts");
-
-    // Due 4: explicit split clay 2 + wood 2
-    game.apply(Action {
-        space: Space::Fencing,
-        detail: Detail::Fence {
+    act(&mut game, Space::Forest, Detail::None);
+    act(&mut game, Space::Fishing, Detail::None);
+    act(&mut game, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.players[0].supply.clay, 1);
+    // Round 3: seat 0 digs the clay accumulated over rounds 2-3 (+2).
+    act(&mut game, Space::ClayPit, Detail::None);
+    act(&mut game, Space::Forest, Detail::None);
+    act(&mut game, Space::Fishing, Detail::None);
+    act(&mut game, Space::ReedBank, Detail::None);
+    assert_eq!(
+        game.public.players[0].supply.clay, 3,
+        "A016 +1 and 2 from the Clay Pit"
+    );
+    // Round 4: the fence pays the due 4 as explicit clay 3 + wood 1. The
+    // final placement of round 4 completes the round, so the harvest feeding
+    // runs: seat 0 holds 2+1+1+1=5 food and seat 1 holds 3+1=4 food for
+    // 2 workers each.
+    act(
+        &mut game,
+        Space::Fencing,
+        Detail::Fence {
             pastures: vec![vec![14]],
-            clay_segments: 2,
+            clay_segments: 3,
         },
-    })
-    .expect("build 4-segment fence with mixed payment");
-    let clay_after = game.public.players[0].supply.clay;
-    let wood_after = game.public.players[0].supply.wood;
-    assert_eq!(clay_after, 2, "2 clay spent");
-    assert_eq!(wood_after, 0, "2 wood spent");
-    assert_eq!(game.public.players[0].fences.len(), 4);
+    );
+    act(&mut game, Space::Forest, Detail::None);
+    act(&mut game, Space::Fishing, Detail::None);
+    act(&mut game, Space::ReedBank, Detail::None);
 
+    let p = &game.public.players[0];
+    assert_eq!(p.supply.clay, 0, "3 clay spent");
+    assert_eq!(p.supply.wood, 2, "1 wood spent of the 3 taken");
+    assert_eq!(p.fences.len(), 4);
+    assert!(p.fence_material_substitution);
+    assert_eq!(p.begging, 0, "no begging: seat 0 could feed");
+    assert_eq!(game.public.players[1].begging, 0);
     let hash_after_actions = game.state_hash();
 
     // Save and load
@@ -888,8 +970,8 @@ fn a016_save_load_replay_preserves_explicit_split() {
     let loaded = Game::load_json(&json).expect("load");
     assert_eq!(loaded.state_hash(), hash_after_actions);
     assert!(loaded.public.players[0].fence_material_substitution);
-    assert_eq!(loaded.public.players[0].supply.clay, clay_after);
-    assert_eq!(loaded.public.players[0].supply.wood, wood_after);
+    assert_eq!(loaded.public.players[0].supply.clay, 0);
+    assert_eq!(loaded.public.players[0].supply.wood, 2);
 
     // Replay
     let replayed = Game::replay_with_setup_and_start_player(
@@ -902,6 +984,6 @@ fn a016_save_load_replay_preserves_explicit_split() {
     .expect("replay");
     assert_eq!(replayed.state_hash(), hash_after_actions);
     assert!(replayed.public.players[0].fence_material_substitution);
-    assert_eq!(replayed.public.players[0].supply.clay, clay_after);
-    assert_eq!(replayed.public.players[0].supply.wood, wood_after);
+    assert_eq!(replayed.public.players[0].supply.clay, 0);
+    assert_eq!(replayed.public.players[0].supply.wood, 2);
 }
