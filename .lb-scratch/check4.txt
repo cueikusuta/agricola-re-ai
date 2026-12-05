@@ -1,2 +1,0 @@
-    Checking agricola-re-ai v0.1.0 (C:\Users\cue\codex_private_project\agricola-re-ai\.worktrees\t_12eca6cd)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.56s
