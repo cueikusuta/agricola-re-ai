@@ -601,7 +601,18 @@ fn card_priority(
                 | CardEffect::AfterWorkerPlowExtraFromCard { .. }
                 | CardEffect::OnPlayPlaceFencesOnCard { .. }
                 | CardEffect::BuildFenceFreeFromCard { .. }
-                | CardEffect::StartRoundCardChoice { .. } => 0,
+                | CardEffect::StartRoundCardChoice { .. }
+                | CardEffect::AfterCardPlayGainFromCard { .. }
+                | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+                | CardEffect::AfterAnyWorkerPlaceOnCard { .. }
+                | CardEffect::MajorImprovementFreeFromCard { .. }
+                | CardEffect::AfterRoomBuildPlaceOnCard { .. }
+                | CardEffect::BeforeCookingImprovementMoveFromCard { .. }
+                | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                | CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                | CardEffect::GrowFamilyNoRoom
+                | CardEffect::MoveAllCardCounterToSupply { .. }
+                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
             };
     }
     Some(value)

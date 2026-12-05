@@ -326,7 +326,18 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { .. }
                 | crate::cards::CardEffect::OnPlayPlaceFencesOnCard { .. }
                 | crate::cards::CardEffect::BuildFenceFreeFromCard { .. }
-                | crate::cards::CardEffect::StartRoundCardChoice { .. } => continue,
+                | crate::cards::CardEffect::StartRoundCardChoice { .. }
+                | crate::cards::CardEffect::AfterCardPlayGainFromCard { .. }
+                | crate::cards::CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerPlaceOnCard { .. }
+                | crate::cards::CardEffect::MajorImprovementFreeFromCard { .. }
+                | crate::cards::CardEffect::AfterRoomBuildPlaceOnCard { .. }
+                | crate::cards::CardEffect::BeforeCookingImprovementMoveFromCard { .. }
+                | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                | crate::cards::CardEffect::GrowFamilyNoRoom
+                | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
+                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
             };
             self.event_index
                 .by_kind
@@ -430,20 +441,61 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
-                        | crate::cards::CardEffect::AfterRenovationRestockCard { refill_to: amount, .. }
-                        | crate::cards::CardEffect::CardThresholdTrigger { threshold: amount, .. }
-                        | crate::cards::CardEffect::EndGameScoreFromCard { points_per: amount, .. }
+                        | crate::cards::CardEffect::AfterRenovationRestockCard {
+                            refill_to: amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::CardThresholdTrigger {
+                            threshold: amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::EndGameScoreFromCard {
+                            points_per: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::StartRoundGainFromCard { amount, .. }
                         | crate::cards::CardEffect::AfterHarvestPlaceOnCard { amount, .. }
-                        | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { amount, .. }
-                        | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { max: amount, .. }
+                        | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard {
+                            max: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::OnPlayPlaceFencesOnCard { amount, .. }
-                        | crate::cards::CardEffect::BuildFenceFreeFromCard { max: amount, .. }
-                        | crate::cards::CardEffect::StartRoundCardChoice { food_move_amount: amount, .. } => *amount,
+                        | crate::cards::CardEffect::BuildFenceFreeFromCard {
+                            max: amount, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundCardChoice {
+                            food_move_amount: amount,
+                            ..
+                        } => *amount,
                         // Card counter effects without simple amount field
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. } => 1,
+                        // Card counter effects added with the B021/C115/D118/
+                        // D158/E027/E031/E052/E110 batch
+                        crate::cards::CardEffect::AfterCardPlayGainFromCard { amount, .. }
+                        | crate::cards::CardEffect::AfterMajorImprovementPlaceOnCard {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterAnyWorkerPlaceOnCard { amount, .. }
+                        | crate::cards::CardEffect::MajorImprovementFreeFromCard {
+                            food_amount: amount,
+                        }
+                        | crate::cards::CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
+                        | crate::cards::CardEffect::BeforeCookingImprovementMoveFromCard {
+                            max: amount,
+                        }
+                        | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                        | crate::cards::CardEffect::GrowFamilyNoRoom
+                        | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })

@@ -79,6 +79,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
     let mut uses = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
+    let mut accumulations = std::collections::BTreeMap::new();
     dispatch_play(
         set,
         0,
@@ -86,6 +87,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
         0,
         &mut cards,
         &mut players,
+        &mut accumulations,
         &mut market,
         &mut well,
         1,
@@ -526,6 +528,7 @@ fn dispatch_card_result(
     let mut uses = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
+    let mut accumulations = std::collections::BTreeMap::new();
     dispatch_play(
         set,
         0,
@@ -533,6 +536,7 @@ fn dispatch_card_result(
         0,
         &mut cards,
         &mut players,
+        &mut accumulations,
         &mut market,
         &mut well,
         1,

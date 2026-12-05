@@ -450,6 +450,9 @@ impl Game {
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
+        // The action payload is forwarded once and read by two disjoint
+        // families of card effects: sow effects on sow spaces, room-build
+        // effects (E052 小部屋) on Farm Expansion.
         let sow_detail = if matches!(
             action.space,
             Space::GrainSeeds
@@ -457,6 +460,7 @@ impl Game {
                 | Space::GrainUtilization
                 | Space::Cultivation
                 | Space::Farmland
+                | Space::FarmExpansion
         ) {
             Some(action.detail.clone())
         } else {

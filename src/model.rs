@@ -1657,6 +1657,7 @@ impl Game {
                             used_spaces: used_spaces.clone(),
                             event_kind: crate::registry::EventKind::Bake,
                             sow_detail: None,
+                            build_detail: None,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -1792,6 +1793,7 @@ impl Game {
                         used_spaces: used_spaces.clone(),
                         event_kind: crate::registry::EventKind::ClayConstruction,
                         sow_detail: None,
+                        build_detail: None,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -1906,6 +1908,12 @@ impl Game {
                     } else {
                         None
                     };
+                    let build_detail =
+                        if completion.action.space == crate::model::Space::FarmExpansion {
+                            sow_detail.clone()
+                        } else {
+                            None
+                        };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: Some(completion.action.space),
                         improvement: None,
@@ -1914,6 +1922,7 @@ impl Game {
                         used_spaces: used_spaces.clone(),
                         event_kind: crate::registry::EventKind::WorkerPlaced,
                         sow_detail,
+                        build_detail,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

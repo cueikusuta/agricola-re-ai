@@ -215,6 +215,12 @@ pub enum CardEffect {
     FeedingPhaseGainFromCard {
         good: Good,
     },
+    /// E110 歯医者 (Dentist): at each feeding phase, gain 1 of `to` per 1 of
+    /// `from` on this card (the `from` counter itself stays on the card).
+    FeedingPhaseGainPerCardCounter {
+        from: Good,
+        to: Good,
+    },
     /// Place a counter on this card at the start of each harvest (optional).
     AfterHarvestPlaceOnCard {
         good: Good,
@@ -243,6 +249,66 @@ pub enum CardEffect {
     StartRoundCardChoice {
         food_move_amount: u32,
         food_discard_amount: u32,
+    },
+    /// D118 唐変木 (Bonehead): each time the owner plays a card from hand
+    /// (this card included, per the printed effect), gain `amount` of `good`
+    /// from this card. Fired from the play dispatcher's after-play scan,
+    /// which is the one site that sees every card play.
+    AfterCardPlayGainFromCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C115 種まき人 (Sower): each time the owner builds a major improvement,
+    /// place `amount` of `good` on this card from the general supply.
+    AfterMajorImprovementPlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
+    /// D158 マメな会計士 (Bean Counter): each time the owner uses an action
+    /// space, place `amount` of `good` on this card. `until_round` restricts
+    /// the printed rounds-1-to-8 window (`None` = every round).
+    AfterAnyWorkerPlaceOnCard {
+        good: Good,
+        amount: u32,
+        until_round: Option<u8>,
+    },
+    /// E027 貯金箱 (Piggy Bank): when the owner builds a major improvement,
+    /// discard `food_amount` food from this card to build it for free.
+    MajorImprovementFreeFromCard {
+        food_amount: u32,
+    },
+    /// E052 小部屋 (Cubbyhole): each time the owner builds rooms, place
+    /// `amount` of `good` on this card per room built.
+    AfterRoomBuildPlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C075 薪 (Firewood): before the owner builds a cooking improvement
+    /// (fireplace, cooking hearth or kiln), move up to `max` wood from this
+    /// card to the owner's supply.
+    BeforeCookingImprovementMoveFromCard {
+        max: u32,
+    },
+    /// E031 室内装飾品 (Upholstery): each time the owner plays or builds an
+    /// improvement, place `amount` of `good` on this card; end game scores
+    /// `points_per` per counter, capped by the owner's room count.
+    AfterAnyImprovementPlaceOnCard {
+        good: Good,
+        amount: u32,
+        points_per: u32,
+    },
+    /// Nested effect of `CardEmptyTrigger`: grow the family by one member
+    /// without needing a free room (B021 干し草小屋).
+    GrowFamilyNoRoom,
+    /// Nested effect of `CardThresholdTrigger`: move the whole counter of
+    /// `good` from this card to the owner's supply (D158 マメな会計士).
+    MoveAllCardCounterToSupply {
+        good: Good,
+    },
+    /// Nested effect of `CardThresholdTrigger`: exchange the whole counter of
+    /// `good` on this card for one boar kept on this card (C148 泥だらけの入居者).
+    ExchangeCardCounterForBoarOnCard {
+        good: Good,
     },
 }
 
@@ -291,15 +357,38 @@ impl CardEffect {
             CardEffect::CardEmptyTrigger { .. } => "card_empty_trigger",
             CardEffect::CardThresholdTrigger { .. } => "card_threshold_trigger",
             CardEffect::EndGameScoreFromCard { .. } => "end_game_score_from_card",
-            CardEffect::OnPlayOccupationGainAllFromCard { .. } => "on_play_occupation_gain_all_from_card",
+            CardEffect::OnPlayOccupationGainAllFromCard { .. } => {
+                "on_play_occupation_gain_all_from_card"
+            }
             CardEffect::StartRoundGainFromCard { .. } => "start_round_gain_from_card",
             CardEffect::FeedingPhaseGainFromCard { .. } => "feeding_phase_gain_from_card",
+            CardEffect::FeedingPhaseGainPerCardCounter { .. } => {
+                "feeding_phase_gain_per_card_counter"
+            }
             CardEffect::AfterHarvestPlaceOnCard { .. } => "after_harvest_place_on_card",
             CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => "on_play_place_field_tiles_on_card",
             CardEffect::AfterWorkerPlowExtraFromCard { .. } => "after_worker_plow_extra_from_card",
             CardEffect::OnPlayPlaceFencesOnCard { .. } => "on_play_place_fences_on_card",
             CardEffect::BuildFenceFreeFromCard { .. } => "build_fence_free_from_card",
             CardEffect::StartRoundCardChoice { .. } => "start_round_card_choice",
+            CardEffect::AfterCardPlayGainFromCard { .. } => "after_card_play_gain_from_card",
+            CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+                "after_major_improvement_place_on_card"
+            }
+            CardEffect::AfterAnyWorkerPlaceOnCard { .. } => "after_any_worker_place_on_card",
+            CardEffect::MajorImprovementFreeFromCard { .. } => "major_improvement_free_from_card",
+            CardEffect::AfterRoomBuildPlaceOnCard { .. } => "after_room_build_place_on_card",
+            CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
+                "before_cooking_improvement_move_from_card"
+            }
+            CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+                "after_any_improvement_place_on_card"
+            }
+            CardEffect::GrowFamilyNoRoom => "grow_family_no_room",
+            CardEffect::MoveAllCardCounterToSupply { .. } => "move_all_card_counter_to_supply",
+            CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
+                "exchange_card_counter_for_boar_on_card"
+            }
         }
     }
 }
@@ -545,13 +634,24 @@ impl CardSet {
                         | CardEffect::AfterWorkerPlowExtraFromCard { max: amount, .. }
                         | CardEffect::OnPlayPlaceFencesOnCard { amount }
                         | CardEffect::BuildFenceFreeFromCard { max: amount, .. }
-                        | CardEffect::StartRoundCardChoice { food_move_amount: amount, .. } => *amount,
+                        | CardEffect::StartRoundCardChoice { food_move_amount: amount, .. }
+                        | CardEffect::AfterCardPlayGainFromCard { amount, .. }
+                        | CardEffect::AfterMajorImprovementPlaceOnCard { amount, .. }
+                        | CardEffect::AfterAnyWorkerPlaceOnCard { amount, .. }
+                        | CardEffect::MajorImprovementFreeFromCard { food_amount: amount }
+                        | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
+                        | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
+                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. } => *amount,
                         // Effects without simple amount or with nested effects
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
                         | CardEffect::OnPlayOccupationGainAllFromCard { .. }
-                        | CardEffect::FeedingPhaseGainFromCard { .. } => 1,
+                        | CardEffect::FeedingPhaseGainFromCard { .. }
+                        | CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                        | CardEffect::GrowFamilyNoRoom
+                        | CardEffect::MoveAllCardCounterToSupply { .. }
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3056,6 +3156,9 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
         // C075 薪 (Firewood): each round's Return Home phase, place 1 wood on card;
         // when building Fireplace, Cooking Hearth, or Kiln, move up to 4 wood
         // from card to supply before building.
+        // NOTE: the printed trigger is the Return Home phase of each round;
+        // StartRoundGainFromCard is the round-boundary effect this vocabulary
+        // offers and it fires once per round with the same net counter change.
         CardDefinition {
             use_limit: None,
             id: "C075".to_owned(),
@@ -3068,24 +3171,25 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
                     amount: 1,
                     condition: RoundStartCardCondition::None,
                 },
-                CardEffect::BuildFenceFreeFromCard { max: 4 }, // Repurposed for fireplace/hearth/kiln
+                CardEffect::BeforeCookingImprovementMoveFromCard { max: 4 },
             ],
         },
         // C115 種まき人 (Sower): each time you build a major improvement, place
         // 1 reed on card from supply; anytime you may move that reed to your
         // supply OR exchange it for a Sow action.
+        // LIMITATION: the "anytime move / Sow exchange" are optional manual
+        // powers without an automatic trigger, so they are not modeled here;
+        // the forced part (one reed on the card per major improvement) is.
         CardDefinition {
             use_limit: None,
             id: "C115".to_owned(),
             kind: minor,
             cost: vec![],
             points: 0,
-            effects: vec![
-                CardEffect::AfterClayConstructionGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-            ],
+            effects: vec![CardEffect::AfterMajorImprovementPlaceOnCard {
+                good: Good::Reed,
+                amount: 1,
+            }],
         },
         // C120 農作業従事者 (Agricultural Labourer): place 8 clay on card; each
         // time you store grain, gain 1 clay from card.
@@ -3096,7 +3200,10 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Food, 1)],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Clay, amount: 8 },
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Clay,
+                    amount: 8,
+                },
                 CardEffect::AfterWorkerGainFromCard {
                     space: Space::GrainUtilization,
                     good: Good::Clay,
@@ -3162,7 +3269,11 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
                 CardEffect::CardThresholdTrigger {
                     good: Good::Clay,
                     threshold: 4,
-                    effect: Box::new(CardEffect::OnPlayGain { good: Good::Food, amount: 0 }), // Placeholder for boar
+                    // "4になったらすぐにこの上で飼える猪1と交換": the four clay
+                    // leave the card and one boar takes their place on it.
+                    effect: Box::new(CardEffect::ExchangeCardCounterForBoarOnCard {
+                        good: Good::Clay,
+                    }),
                 },
             ],
         },
@@ -3400,21 +3511,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 
 /// D-deck counter cards (D020, D118, D158)
 pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
-    fn card(
-        id: &str,
-        kind: CardKind,
-        cost: Vec<(Good, u32)>,
-        effects: Vec<CardEffect>,
-    ) -> CardDefinition {
-        CardDefinition {
-            use_limit: None,
-            id: id.to_owned(),
-            kind,
-            cost,
-            points: 0,
-            effects,
-        }
-    }
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
@@ -3447,9 +3543,14 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Wood, amount: 6 },
-                // Note: This would need a CardPlayed trigger to gain wood on each card play
-                // For now, using a placeholder that doesn't fully implement this
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Wood,
+                    amount: 6,
+                },
+                CardEffect::AfterCardPlayGainFromCard {
+                    good: Good::Wood,
+                    amount: 1,
+                },
             ],
         },
         // D158 マメな会計士 (Bean Counter): rounds 1-8, each action space use places
@@ -3461,12 +3562,15 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                // Note: This would need an AfterWorkerGain for all action spaces
-                // For now, placeholder
+                CardEffect::AfterAnyWorkerPlaceOnCard {
+                    good: Good::Food,
+                    amount: 1,
+                    until_round: Some(8),
+                },
                 CardEffect::CardThresholdTrigger {
                     good: Good::Food,
                     threshold: 3,
-                    effect: Box::new(CardEffect::OnPlayGain { good: Good::Food, amount: 0 }), // Move all to supply
+                    effect: Box::new(CardEffect::MoveAllCardCounterToSupply { good: Good::Food }),
                 },
             ],
         },
@@ -3755,7 +3859,10 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 2), (Good::Reed, 1)],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Food, amount: 4 },
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Food,
+                    amount: 4,
+                },
                 CardEffect::AfterWorkerGainFromCard {
                     space: Space::GrainUtilization,
                     good: Good::Food,
@@ -3763,7 +3870,9 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::CardEmptyTrigger {
                     good: Good::Food,
-                    effect: Box::new(CardEffect::OnPlayGain { good: Good::Food, amount: 0 }), // Placeholder for Family Growth action
+                    // "家族を増やす。住む場所がなくてもよい": one family member
+                    // without the usual room requirement.
+                    effect: Box::new(CardEffect::GrowFamilyNoRoom),
                 },
             ],
         },
@@ -3777,7 +3886,10 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Stone, 1)],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Food, amount: 2 },
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Food,
+                    amount: 2,
+                },
                 CardEffect::AfterWorkerGainFromCard {
                     space: Space::Forest,
                     good: Good::Food,
@@ -3815,7 +3927,10 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Food, amount: 3 },
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Food,
+                    amount: 3,
+                },
                 CardEffect::AfterWorkerGainFromCard {
                     space: Space::Forest,
                     good: Good::Food,
@@ -4138,6 +4253,10 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
     vec![
         // E027 貯金箱 (Piggy Bank): each Work Phase end, may place 1 food on card;
         // anytime, discard 6 food from card to build 1 major improvement for free.
+        // NOTE: the optional placement auto-resolves as a placement (the engine
+        // has no player-decision hook at this site); the "anytime" free build is
+        // modeled at the printed purchase trigger, discarding 6 food from the
+        // card to take the cheapest available major improvement for free.
         CardDefinition {
             use_limit: None,
             id: "E027".to_owned(),
@@ -4150,7 +4269,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                     amount: 1,
                     optional: true,
                 },
-                // Note: The "discard 6 food for free major improvement" would need a custom effect
+                CardEffect::MajorImprovementFreeFromCard { food_amount: 6 },
             ],
         },
         // E031 室内装飾品 (Upholstery): after playing this, each time you play/build
@@ -4161,13 +4280,11 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![(Good::Reed, 1)],
             points: 0,
-            effects: vec![
-                CardEffect::AfterClayConstructionGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-                // Bonus point tracking would need custom logic
-            ],
+            effects: vec![CardEffect::AfterAnyImprovementPlaceOnCard {
+                good: Good::Reed,
+                amount: 1,
+                points_per: 1,
+            }],
         },
         // E038 釣竿集め (Rod Collection): each Fishing action, may place up to 2 wood
         // on card; scoring: 1 point per wood except 1st, 4th, 7th, 10th.
@@ -4216,10 +4333,9 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                // Note: Room building trigger not directly available, using clay construction as proxy
-                CardEffect::AfterClayConstructionGain {
+                CardEffect::AfterRoomBuildPlaceOnCard {
                     good: Good::Food,
-                    amount: 1, // Simplified: 1 per room built
+                    amount: 1,
                 },
                 CardEffect::FeedingPhaseGainFromCard { good: Good::Food },
             ],
@@ -4233,7 +4349,10 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayPlaceOnCard { good: Good::Food, amount: 4 },
+                CardEffect::OnPlayPlaceOnCard {
+                    good: Good::Food,
+                    amount: 4,
+                },
                 CardEffect::StartRoundGainFromCard {
                     good: Good::Food,
                     amount: 1,
@@ -4268,7 +4387,10 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                     amount: 1,
                     optional: true,
                 },
-                CardEffect::FeedingPhaseGainFromCard { good: Good::Food }, // Simplified: 1 food per wood
+                CardEffect::FeedingPhaseGainPerCardCounter {
+                    from: Good::Wood,
+                    to: Good::Food,
+                },
             ],
         },
         // E162 起業家 (Entrepreneur): each round start, may move 1 food to card OR
@@ -4280,12 +4402,10 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![],
             points: 0,
-            effects: vec![
-                CardEffect::StartRoundCardChoice {
-                    food_move_amount: 1,
-                    food_discard_amount: 1,
-                },
-            ],
+            effects: vec![CardEffect::StartRoundCardChoice {
+                food_move_amount: 1,
+                food_discard_amount: 1,
+            }],
         },
     ]
 }

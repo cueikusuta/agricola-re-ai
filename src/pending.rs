@@ -711,10 +711,7 @@ mod tests {
         let mut cards = crate::cards::CardState::default();
         let mut card_accumulations: std::collections::BTreeMap<
             usize,
-            std::collections::BTreeMap<
-                String,
-                std::collections::BTreeMap<crate::model::Good, u32>,
-            >,
+            std::collections::BTreeMap<String, std::collections::BTreeMap<crate::model::Good, u32>>,
         > = std::collections::BTreeMap::new();
         let mut market = vec![];
         let mut well = std::collections::BTreeMap::new();
