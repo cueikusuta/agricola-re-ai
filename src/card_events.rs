@@ -197,10 +197,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
-        // C084 ライ麦飼料 family — After phase of the round-end site
+        // C084 ライ麦飼料 family (A084/C084/D167): After phase of the round-end site
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
         CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        // B053 彫刻学科 / A058 アスパラガスナイフ: After phase of the round-end
+        // site (`EventKind::RoundEnd`); the condition scan keeps it to
+        // non-harvest rounds only (and A058 to rounds 8/10/12 inside the
+        // condition via the round range).
+        CardEffect::RoundEndOptionalExchange { .. } => TriggerPhase::After,
     }
 }
 
@@ -1466,6 +1471,9 @@ fn resolve_phase_scan(
                     grain,
                     allow_field_grain,
                 } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+                CardEffect::RoundEndOptionalExchange { options, .. } => {
+                    handle_round_end_optional_exchange(ctx, options, trigger_data)?
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1823,7 +1831,6 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
-<<<<<<< HEAD
         // A120 レンガ大工: the same renovation gate plus the spec's negated
         // `house_is: wood` condition (the house is no longer wooden after
         // the event). A material change implies the new material is clay or
@@ -2092,6 +2099,12 @@ fn effect_condition_holds(
         // HARVEST_ROUNDS). HARVEST_ROUNDS is read from the registry constant
         // so the engine and this condition can never drift apart.
         CardEffect::SpecialBreed { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // B053 彫刻学科 / A058 アスパラガスナイフ: the round-end site without a
+        // harvest. Pay-ability (incl. A058's rounds 8/10/12) is judged inside
+        // the handler, exactly like the SpecialBreed pattern.
+        CardEffect::RoundEndOptionalExchange { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
@@ -2687,7 +2700,6 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
-<<<<<<< HEAD
             CardEffect::AfterRenovationPlaceOnRoundSpaces {
                 good,
                 amount,
@@ -2940,6 +2952,9 @@ pub fn execute_chosen_triggers(
                 grain,
                 allow_field_grain,
             } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+            CardEffect::RoundEndOptionalExchange { options, .. } => {
+                handle_round_end_optional_exchange(ctx, options, trigger_data)?
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5789,6 +5804,98 @@ fn handle_special_breed(
     }
     crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
     Ok(EffectResult::Resolved)
+}
+
+// B053 彫刻学科 / A058 アスパラガスナイフ: at the end of a round WITHOUT a
+// harvest, execute ONE exchange — the first fully-payable option in spec
+// options order. Pays `give_supply` from the owner's supply and/or takes 1
+// unit of `take_field_crop` from a standing field; grants `receive_food`
+// food and `receive_points` bonus points. NOT a feeding/breeding phase: no
+// feeding or breeding trigger fires from it. The round-end dispatcher cannot
+// represent a player decision, so the printed "may" is resolved greedily
+// (first payable option wins; none payable -> silent no-op), exactly like
+// the C084 ライ麦飼料 round-end precedent (PR #675).
+// A058's take-from-field option pays only on its printed rounds (8/10/12);
+// B053's give-supply options pay on every non-harvest round (the scan already
+// gates non-harvest).
+fn handle_round_end_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::cards::RoundEndExchangeOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for option in options {
+        // A058-style take-from-field: only on its printed rounds (8/10/12).
+        if option.take_field_crop.is_some() && ![8u8, 10, 12].contains(&ctx.round) {
+            continue;
+        }
+        if option_give_available(p, option) && option_take_available(p, option) {
+            option_apply(p, option);
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn option_give_available(p: &Player, option: &crate::cards::RoundEndExchangeOption) -> bool {
+    option
+        .give_supply
+        .iter()
+        .all(|(good, amount)| p.supply.get(*good) >= *amount)
+}
+
+fn option_take_available(p: &Player, option: &crate::cards::RoundEndExchangeOption) -> bool {
+    let Some(crop) = option.take_field_crop else {
+        return true;
+    };
+    p.farm.iter().any(|cell| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: Some(c),
+                remaining,
+            } if c == crop && remaining >= 1
+        )
+    })
+}
+
+fn option_apply(p: &mut Player, option: &crate::cards::RoundEndExchangeOption) {
+    for (good, amount) in &option.give_supply {
+        let _ = p.supply.pay(*good, *amount);
+    }
+    if let Some(crop) = option.take_field_crop {
+        take_one_crop_from_field(p, crop);
+    }
+    if option.receive_food > 0 {
+        p.supply.gain(Good::Food, option.receive_food);
+    }
+    if option.receive_points > 0 {
+        p.bonus_points = p.bonus_points.saturating_add(option.receive_points);
+    }
+}
+
+fn take_one_crop_from_field(p: &mut Player, crop: Crop) {
+    for cell in &mut p.farm {
+        let Tile::Field {
+            crop: field_crop,
+            remaining,
+        } = &mut cell.tile
+        else {
+            continue;
+        };
+        if let Some(crop_kind) = field_crop.as_mut() {
+            if *crop_kind == crop && *remaining >= 1 {
+                *remaining -= 1;
+                if *remaining == 0 {
+                    *field_crop = None;
+                }
+                return;
+            }
+        }
+    }
 }
 
 // B160 飲み屋の亭主 (Pub Owner): the end-of-work-phase gain. The condition
