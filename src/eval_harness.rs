@@ -448,9 +448,11 @@ pub struct DraftRun {
     /// One lifetime in nanoseconds per pick decision, keyed by seat.
     pub pick_ns_by_seat: Vec<Vec<u64>>,
     /// Illegal-pick fallbacks per seat, so a row never attributes another
-    /// seat's fallback to the focus seat. This is **not** a deadline fallback:
-    /// the draft AI has no enforced deadline yet.
+    /// seat's fallback to the focus seat. This is not the deadline fallback.
     pub fallbacks_by_seat: Vec<u32>,
+    /// Deadline fallbacks per seat: picks where the enforced per-pick budget
+    /// expired and the engine's legal fallback was played and recorded.
+    pub timeouts_by_seat: Vec<u32>,
     pub replay_hash: String,
 }
 
@@ -459,9 +461,19 @@ pub struct DraftRun {
 /// Every decision is timed and recorded. A policy that errors, or whose pick is
 /// rejected by the draft state, is replaced by the engine's deterministic
 /// `cpu_pick` fallback for that decision; the fallback is counted, never hidden.
+///
+/// `pick_budget` enforces the **placeholder** time-limit rule ("continue with a
+/// legal pick and record it"): a decision that ends after the limit is
+/// discarded and `DraftState::commit_timeout_pick` plays the legal fallback,
+/// counted separately in `timeouts_by_seat` and recorded in the draft state's
+/// public timeout log. `None` keeps the historical observe-only behaviour.
 /// The completed draft is replayed from its action log and must reproduce the
 /// same state hash before the harness starts a game from it.
-pub fn play_draft(setup: &DraftSetup, seat_ais: &[DraftAiKind]) -> Result<DraftRun, String> {
+pub fn play_draft(
+    setup: &DraftSetup,
+    seat_ais: &[DraftAiKind],
+    pick_budget: Option<Duration>,
+) -> Result<DraftRun, String> {
     if seat_ais.len() != setup.player_count {
         return Err("draft seat policy list must match the player count".into());
     }
@@ -476,12 +488,14 @@ pub fn play_draft(setup: &DraftSetup, seat_ais: &[DraftAiKind]) -> Result<DraftR
     let mut state = setup.start()?;
     let mut pick_ns_by_seat = vec![Vec::new(); setup.player_count];
     let mut fallbacks_by_seat = vec![0u32; setup.player_count];
+    let mut timeouts_by_seat = vec![0u32; setup.player_count];
     if state.mode == DraftMode::Deal7 {
         return Ok(DraftRun {
             replay_hash: state.log_hash(),
             state,
             pick_ns_by_seat,
             fallbacks_by_seat,
+            timeouts_by_seat,
         });
     }
     let mut guard = 0;
@@ -495,22 +509,31 @@ pub fn play_draft(setup: &DraftSetup, seat_ais: &[DraftAiKind]) -> Result<DraftR
             let obs = state.observe_with_catalog(seat, token, &catalog)?;
             let started = Instant::now();
             let decision = ai.decide_pick(&obs, &mut decision_rng(setup.seed, seat, token, ai));
+            let over_budget = pick_budget.is_some_and(|limit| started.elapsed() > limit);
             let mut used_fallback = false;
-            // A rejected pick is retried once through the guaranteed-legal
-            // deterministic fallback, exactly like the search fallback path.
-            let mut commit = match decision {
-                Ok(decision) => state
-                    .commit_pick(seat, token, decision.occupation, decision.minor)
-                    .map_err(|error| error.to_string()),
-                Err(error) => Err(error),
-            };
-            if commit.is_err() {
-                used_fallback = true;
-                let fallback = cpu_pick(&obs)?;
-                state.commit_pick(seat, token, fallback.occupation, fallback.minor)?;
-                commit = Ok(());
+            if over_budget {
+                // The placeholder timeout rule. The late decision is discarded,
+                // so a seat that ran out of time cannot choose after the limit;
+                // the engine plays and publicly records the legal fallback.
+                state.commit_timeout_pick(seat, token)?;
+                timeouts_by_seat[seat] += 1;
+            } else {
+                // A rejected pick is retried once through the guaranteed-legal
+                // deterministic fallback, exactly like the search fallback path.
+                let mut commit = match decision {
+                    Ok(decision) => state
+                        .commit_pick(seat, token, decision.occupation, decision.minor)
+                        .map_err(|error| error.to_string()),
+                    Err(error) => Err(error),
+                };
+                if commit.is_err() {
+                    used_fallback = true;
+                    let fallback = cpu_pick(&obs)?;
+                    state.commit_pick(seat, token, fallback.occupation, fallback.minor)?;
+                    commit = Ok(());
+                }
+                commit?;
             }
-            commit?;
             let ns = started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
             pick_ns_by_seat[seat].push(ns);
             if used_fallback {
@@ -532,6 +555,7 @@ pub fn play_draft(setup: &DraftSetup, seat_ais: &[DraftAiKind]) -> Result<DraftR
         state,
         pick_ns_by_seat,
         fallbacks_by_seat,
+        timeouts_by_seat,
     })
 }
 
@@ -652,7 +676,7 @@ mod tests {
         assert_eq!(setup.player_count, 4);
         assert_eq!(setup.mode, DraftMode::Draft10_7Simultaneous);
         let ais = [DraftAiKind::CardValue; 4];
-        let run = play_draft(&setup, &ais).unwrap();
+        let run = play_draft(&setup, &ais, None).unwrap();
         assert!(run.state.is_complete());
         assert_eq!(run.pick_ns_by_seat.len(), 4);
         assert_eq!(run.fallbacks_by_seat, vec![0, 0, 0, 0]);
@@ -672,10 +696,32 @@ mod tests {
             DraftAiKind::Synergy,
             DraftAiKind::CardValue,
         ];
-        let first = play_draft(&setup, &ais).unwrap();
-        let second = play_draft(&setup, &ais).unwrap();
+        let first = play_draft(&setup, &ais, None).unwrap();
+        let second = play_draft(&setup, &ais, None).unwrap();
         assert_eq!(first.state.state_hash(), second.state.state_hash());
         assert_eq!(first.state.final_hands(), second.state.final_hands());
+    }
+
+    #[test]
+    fn enforced_pick_deadline_continues_with_a_legal_pick_and_records_it() {
+        let setup = fixture_draft_setup(4242).unwrap();
+        let ais = [DraftAiKind::CardValue; 4];
+        // A zero budget makes every pick exceed its limit deterministically.
+        let run = play_draft(&setup, &ais, Some(Duration::ZERO)).unwrap();
+        assert_eq!(run.timeouts_by_seat, vec![7, 7, 7, 7]);
+        assert_eq!(run.fallbacks_by_seat, vec![0, 0, 0, 0]);
+        assert_eq!(run.state.timeouts.len(), 28);
+        run.state.validate_invariants().unwrap();
+        let replay = replay_draft(&setup, &run.state.actions).unwrap();
+        assert_eq!(replay.state_hash(), run.state.state_hash());
+        for (occupations, minors) in run.state.final_hands() {
+            assert_eq!(occupations.len(), 7);
+            assert_eq!(minors.len(), 7);
+        }
+        // The unenforced path stays observe-only with no timeout records.
+        let observed = play_draft(&setup, &ais, None).unwrap();
+        assert!(observed.state.timeouts.is_empty());
+        assert_eq!(observed.timeouts_by_seat, vec![0, 0, 0, 0]);
     }
 
     #[test]
@@ -725,9 +771,9 @@ mod fixture_contract_tests {
     #[test]
     fn fixture_deck_setup_is_the_only_accepted_draft_deck() {
         let mut setup = fixture_draft_setup(1).unwrap();
-        assert!(play_draft(&setup, &[DraftAiKind::CardValue; 4]).is_ok());
+        assert!(play_draft(&setup, &[DraftAiKind::CardValue; 4], None).is_ok());
         setup.deck_version = "some-other-deck".into();
-        assert!(play_draft(&setup, &[DraftAiKind::CardValue; 4]).is_err());
+        assert!(play_draft(&setup, &[DraftAiKind::CardValue; 4], None).is_err());
     }
 
     #[test]

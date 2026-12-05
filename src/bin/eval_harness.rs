@@ -119,6 +119,9 @@ struct Options {
     cards: Cards,
     additional_action_space: bool,
     decision_budget_ms: u64,
+    /// Enforced per-draft-pick budget. `0` keeps the historical observe-only
+    /// behaviour (the row records `draft_pick_budget_enforced: false`).
+    draft_pick_budget_ms: u64,
     detail_reserve_ms: Option<u64>,
     search_mode: String,
     mcts_simulations: usize,
@@ -170,6 +173,7 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         "candidate-draft-ai",
         "baseline-draft-ai",
         "draft-mode",
+        "draft-pick-budget-ms",
         "cards",
         "additional-action-space",
         "decision-budget-ms",
@@ -268,6 +272,12 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         DEFAULT_DECISION_BUDGET_MS,
         "invalid decision-budget-ms",
     )?;
+    let draft_pick_budget_ms = parse_number(
+        &values,
+        "draft-pick-budget-ms",
+        0u64,
+        "invalid draft-pick-budget-ms",
+    )?;
     let detail_reserve_ms = match values.get("detail-reserve-ms") {
         Some(value) => Some(
             value
@@ -361,6 +371,7 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
         cards,
         additional_action_space,
         decision_budget_ms,
+        draft_pick_budget_ms,
         detail_reserve_ms,
         search_mode,
         mcts_simulations,
@@ -402,6 +413,14 @@ fn validate(options: &Options) -> Result<(), String> {
     }
     if !(1..=60_000).contains(&options.decision_budget_ms) {
         return Err("decision-budget-ms must be in 1..=60000".into());
+    }
+    // The draft pick budget is the placeholder deadline rule: `0` means it is
+    // only observed. A budget without a draft would describe nothing.
+    if options.draft_pick_budget_ms > 60_000 {
+        return Err("draft-pick-budget-ms must be 0 (observed only) or 1..=60000".into());
+    }
+    if options.draft_pick_budget_ms > 0 && !options.draft.enabled() {
+        return Err("draft-pick-budget-ms requires --draft-mode draft_10_7_simultaneous".into());
     }
     if options.search_mode != "simulation-capped" && options.search_mode != "time-budgeted" {
         return Err(format!("unsupported search mode: {}", options.search_mode));
@@ -562,7 +581,7 @@ fn run(options: &Options) -> Result<(), String> {
         "none".into()
     };
     let budget_description = format!(
-        "{}:{}ms:reserve={}:mcts={}x{}:puct={}:max_sims={}:draft_pick=none(observed)",
+        "{}:{}ms:reserve={}:mcts={}x{}:puct={}:max_sims={}:draft_pick={}",
         options.search_mode,
         options.decision_budget_ms,
         reserve_text,
@@ -570,6 +589,11 @@ fn run(options: &Options) -> Result<(), String> {
         options.mcts_tree_depth,
         puct_config_id(&candidate_puct),
         DEFAULT_TIME_BUDGET_MAX_SIMULATIONS,
+        if options.draft_pick_budget_ms > 0 {
+            format!("{}ms(enforced)", options.draft_pick_budget_ms)
+        } else {
+            "none(observed)".to_string()
+        },
     );
     let condition_parts = BTreeMap::from([
         ("players".to_string(), options.players.to_string()),
@@ -795,8 +819,8 @@ fn run(options: &Options) -> Result<(), String> {
         "puct_config_id": puct_config_id(&candidate_puct),
         "baseline_puct_config_id": puct_config_id(&baseline_puct),
         "time_budget_max_simulations": DEFAULT_TIME_BUDGET_MAX_SIMULATIONS,
-        "draft_pick_budget_ms": options.decision_budget_ms,
-        "draft_pick_budget_enforced": false,
+        "draft_pick_budget_ms": options.draft_pick_budget_ms,
+        "draft_pick_budget_enforced": options.draft_pick_budget_ms > 0,
         "opponent_seats_time_budgeted": false,
         "opponent_stopping_rule": opponent_stopping_rule,
         "opponent_simulations": opponent_simulations,
@@ -832,6 +856,11 @@ fn run(options: &Options) -> Result<(), String> {
                 "direction_minor": "right",
                 "start_player_stream": "independent (draft seed xor constant)",
                 "pick_order": "not decided (U1 / #155)",
+                "decision_time_limit_ms": if options.draft_pick_budget_ms > 0 {
+                    json!(options.draft_pick_budget_ms)
+                } else {
+                    Value::Null
+                },
             })
         } else {
             Value::Null
@@ -1101,7 +1130,16 @@ fn run_one_game(
     };
     let mut draft_wall_ms = 0.0;
     let (mut game, draft_record) = if options.draft.enabled() {
-        let setup = fixture_draft_setup(draft_seed)?;
+        let mut setup = fixture_draft_setup(draft_seed)?;
+        // The enforced pick limit is part of the draft's own record, so a
+        // resumed/replayed draft states the same limit the harness enforced.
+        if options.draft_pick_budget_ms > 0 {
+            setup.ruleset = setup
+                .ruleset
+                .clone()
+                .with_decision_time_limit_ms(Some(options.draft_pick_budget_ms));
+            setup.validate()?;
+        }
         let seat_ais = (0..options.players)
             .map(|other| {
                 if other == seat {
@@ -1116,7 +1154,9 @@ fn run_one_game(
             })
             .collect::<Vec<_>>();
         let draft_started = Instant::now();
-        let draft_run = play_draft(&setup, &seat_ais)?;
+        let pick_budget = (options.draft_pick_budget_ms > 0)
+            .then(|| Duration::from_millis(options.draft_pick_budget_ms));
+        let draft_run = play_draft(&setup, &seat_ais, pick_budget)?;
         draft_wall_ms = draft_started.elapsed().as_secs_f64() * 1000.0;
         let state = draft_run.state.clone();
         let game = start_game_from_draft(&state, card_set.clone(), config.clone())?;
@@ -1280,11 +1320,15 @@ fn run_one_game(
                 json!({
                     "focus_pick_max_ms": focus_max_ms,
                     "focus_pick_p95_ms": percentile_ms(focus_ns, 0.95),
-                    "pick_timeout_count": 0,
+                    "pick_timeout_count": draft_run.timeouts_by_seat[seat],
                     "pick_over_budget_ms_count": focus_timeouts,
                     "pick_illegal_fallback_count": draft_run.fallbacks_by_seat[seat],
-                    "draft_pick_budget_enforced": false,
-                    "focus_observed_all_picks_within_budget": Value::Null,
+                    "draft_pick_budget_enforced": options.draft_pick_budget_ms > 0,
+                    "focus_observed_all_picks_within_budget": if options.draft_pick_budget_ms > 0 {
+                        json!(draft_run.timeouts_by_seat[seat] == 0)
+                    } else {
+                        Value::Null
+                    },
                 }),
             )
         }

@@ -75,6 +75,7 @@ fn observation(
         offered_minor: offered_minor.into_iter().map(str::to_owned).collect(),
         own_picked: own_picked.into_iter().map(str::to_owned).collect(),
         own_observation_history: vec![],
+        timeouts: vec![],
         hand_counts: vec![0],
         remaining_to_pick: 7,
         request_token: 0,

@@ -131,3 +131,26 @@
 - 10節の旧E2E条件「職業left・小進歩right」は**2026-11-08時点の履歴**であり、新しいルールの受け入れ記録ではない。最新E2Eはright/rightを要求し、ドラフト前に公開された初回プレイヤーがゲーム開始の`public.start_player`と一致することを検証する。
 - 旧API/構造体の`Direction::Right`が減算方向だった問題を修正し、今後は席番号が増える順序を時計回りとする。意味を変更したため、過去のv1ドラフト状態との機械的互換は保証しない。
 - 新ルールの試験はテスト用フィクスチャを使用可能。ただし4人の正式カードプール40+40は#105/#115が完了するまで受け入れ済みとしない。
+
+## 12. 計測ハーネスからの10-7ドラフトと、時間切れの仮置き（2026-12-04）
+
+### 12.1 着手前に確認した実装状況
+
+10-7同時ドラフトの**手順そのものと、計測ハーネスからの実行は実装済み**だった。重ねて作っていない。
+
+- `DraftMode::Draft10_7Simultaneous`：職業10＋小進歩10を配布し、7巡を各1枚ずつ同時に選び、全員のコミットが揃うまで束を動かさず、右回りに1席ずつ移動する。7巡後は各人7+7、各束の残り3枚は非公開の`discarded`へ。
+- `src/eval_harness.rs` の `fixture_draft_setup` / `play_draft` が4人・10-7を実行し、`src/bin/eval_harness.rs` の `--draft-mode draft_10_7_simultaneous --cards fixture_4p` から使える。
+- 欠けていたのは**制限時間を超えた場合の扱い**だけだった。行は `draft_pick_budget_enforced=false` で、`pick_timeout_count` は常に0、期限は観測のみだった。
+
+### 12.2 時間切れ：「合法手で続行し、記録する」（仮置き）
+
+- `DraftRuleset.decision_time_limit_ms: Option<u64>` を追加（既定`None`）。
+- `DraftState::commit_timeout_pick(seat, token)`：その席の観測だけから `cpu_pick` の決定的合法手を選び、通常のピックとして確定する。同時に `DraftTimeout{seat, round, occupation, minor}` を公開記録へ、`DraftAction::TimeoutPick` を再演ログへ残す。期限超過の判定（壁時計）はコーディネータの責任で、エンジンは時計を読まない。
+- ハーネスは `--draft-pick-budget-ms N`（N>0）で1ピックの期限を強制する。期限を超えた意思決定は破棄し、上記の合法手で続行する。違法手のフォールバック（`pick_illegal_fallback_count`）とは別に `pick_timeout_count` へ数える。既定`0`は従来どおり観測のみ。
+- **これは確定ルールではなく仮置き**。正式な時間切れ規定（失格・強制パス・持ち越し等）は未決定のまま。10-7非ドラフトの一括選択には未適用。
+
+### 12.3 テスト
+
+- `tests/m11_draft.rs`：2/3/4人の10-7で配布に重複がなく、7巡後に各席が7+7、残り3×2×人数が非公開破棄になること。開始前の観測が他人の束を含まず、`packets`/`discarded`/`seed`を直列化しないこと。時間切れフォールバックが公開記録され、再演で同一ハッシュになること。
+- `src/eval_harness.rs`：期限強制（予算0で全ピック期限切れ）でも合法手で完走し、`timeouts_by_seat`が7ずつ、再演ハッシュが一致し、非強制時は記録が空になること。
+- `tests/eval_harness_smoke.rs`：`--draft-pick-budget-ms 1`で行とmanifestが強制を報告すること。

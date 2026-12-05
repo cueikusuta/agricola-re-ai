@@ -3,9 +3,10 @@
 //! All card IDs here are synthetic test fixtures. They are deliberately not
 //! official card IDs and must never be registered as verified cards.
 use agricola_re_ai::draft::{
-    cpu_choice, cpu_pick, CardKind, Direction, DraftMode, DraftPhase, DraftPool, DraftRuleset,
-    DraftSetup, DraftState,
+    cpu_choice, cpu_pick, replay_draft, CardKind, Direction, DraftAction, DraftMode, DraftPhase,
+    DraftPool, DraftRuleset, DraftSetup, DraftState,
 };
+use std::collections::BTreeSet;
 
 fn pool(occ: usize, minor: usize) -> DraftPool {
     DraftPool::new(
@@ -314,4 +315,188 @@ fn draft_starter_is_randomized_by_seed_and_old_direction_is_rejected() {
         forged_direction.validate_invariants().is_err(),
         "a restored draft cannot silently re-enable counterclockwise passing"
     );
+}
+
+/// 10-7 simultaneous: the deal partitions distinct pool cards without a
+/// duplicate, seven picks leave exactly seven of each kind per seat, and the
+/// three unused cards per kind go to a private discard rather than a hand.
+#[test]
+fn simultaneous_deal_has_no_duplicates_and_finishes_with_seven_per_kind() {
+    for players in [2, 3, 4] {
+        let setup = setup(
+            DraftMode::Draft10_7Simultaneous,
+            players,
+            7100 + players as u64,
+        );
+        let mut state = setup.start().unwrap();
+        let mut dealt = Vec::new();
+        for packet in &state.packets {
+            dealt.extend(packet.cards.iter().cloned());
+        }
+        assert_eq!(dealt.len(), 10 * 2 * players);
+        let unique: BTreeSet<&String> = dealt.iter().collect();
+        assert_eq!(
+            unique.len(),
+            dealt.len(),
+            "{players}P deal gave the same card to two seats"
+        );
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let count = state
+                .packets
+                .iter()
+                .filter(|packet| packet.kind == kind)
+                .map(|packet| packet.cards.len())
+                .sum::<usize>();
+            assert_eq!(count, 10 * players, "{players}P {kind:?} deal size");
+        }
+
+        play_to_end(&mut state);
+        assert!(state.is_complete());
+        let mut final_cards = Vec::new();
+        for (seat, (occupations, minors)) in state.final_hands().into_iter().enumerate() {
+            assert_eq!(occupations.len(), 7, "{players}P seat {seat} occupations");
+            assert_eq!(minors.len(), 7, "{players}P seat {seat} minors");
+            final_cards.extend(occupations);
+            final_cards.extend(minors);
+        }
+        let unique_final: BTreeSet<&String> = final_cards.iter().collect();
+        assert_eq!(
+            unique_final.len(),
+            final_cards.len(),
+            "a card reached two final hands"
+        );
+        assert_eq!(state.discarded.len(), 3 * 2 * players);
+        let discarded: BTreeSet<&String> = state.discarded.iter().collect();
+        assert_eq!(
+            discarded.len(),
+            state.discarded.len(),
+            "the private discard repeats a card"
+        );
+        assert!(
+            final_cards.iter().all(|id| !discarded.contains(id)),
+            "a discarded leftover also reached a hand"
+        );
+    }
+}
+
+/// The leftovers are private: no observation serializes the discard pile, and
+/// no seat observes another seat's packet before the simultaneous transfer.
+#[test]
+fn simultaneous_leftovers_are_private_and_other_packets_are_not_observed() {
+    let players = 4;
+    let setup = setup(DraftMode::Draft10_7Simultaneous, players, 7222);
+    let mut state = setup.start().unwrap();
+    for seat in 0..players {
+        let observation = state.observe(seat, state.current_token()).unwrap();
+        let json = serde_json::to_string(&observation).unwrap();
+        assert!(!json.contains("\"packets\""), "raw packets leaked");
+        assert!(!json.contains("\"discarded\""), "discard pile leaked");
+        for packet in state
+            .packets
+            .iter()
+            .filter(|packet| packet.owner_seat != seat)
+        {
+            for id in &packet.cards {
+                assert!(
+                    !json.contains(id.as_str()),
+                    "seat {seat} observed hidden card {id} before any transfer"
+                );
+            }
+        }
+    }
+
+    play_to_end(&mut state);
+    let discarded: BTreeSet<String> = state.discarded.iter().cloned().collect();
+    assert_eq!(discarded.len(), 3 * 2 * players);
+    for seat in 0..players {
+        let observation = state.observe(seat, state.current_token()).unwrap();
+        assert_eq!(observation.hand_counts, vec![14; players]);
+        assert!(observation.timeouts.is_empty());
+        let json = serde_json::to_string(&observation).unwrap();
+        assert!(!json.contains("\"discarded\""));
+        assert!(!json.contains("\"packets\""));
+        assert!(!json.contains("\"seed\""));
+        for id in &discarded {
+            assert!(
+                !observation.own_picked.contains(id),
+                "seat {seat} kept discarded leftover {id}"
+            );
+        }
+    }
+}
+
+/// Placeholder timeout rule: an expired per-pick limit continues with the
+/// deterministic legal fallback and records the timeout publicly. Replay
+/// reproduces both the picks and the records.
+#[test]
+fn timeout_pick_continues_legally_is_public_and_replays() {
+    let mut draft_setup = setup(DraftMode::Draft10_7Simultaneous, 2, 7333);
+    draft_setup.ruleset = draft_setup
+        .ruleset
+        .clone()
+        .with_decision_time_limit_ms(Some(10_000));
+    let mut state = draft_setup.start().unwrap();
+    assert_eq!(state.ruleset.decision_time_limit_ms, Some(10_000));
+    let token = state.current_token();
+    let before = state.observe(0, token).unwrap();
+    state.commit_timeout_pick(0, token).unwrap();
+    let record = state.timeouts.first().expect("timeout recorded");
+    assert_eq!((record.seat, record.round), (0, 1));
+    assert!(before
+        .offered_occupation
+        .contains(record.occupation.as_ref().unwrap()));
+    assert!(before
+        .offered_minor
+        .contains(record.minor.as_ref().unwrap()));
+    assert!(matches!(
+        state.actions.last(),
+        Some(DraftAction::TimeoutPick { seat: 0, .. })
+    ));
+    for seat in 0..2 {
+        assert_eq!(
+            state.observe(seat, token).unwrap().timeouts,
+            state.timeouts,
+            "the timeout record is public"
+        );
+    }
+
+    // The same seat and token again is a duplicate commit: rejected and
+    // transactional (nothing about the draft changes).
+    let hash = state.state_hash();
+    assert!(state.commit_timeout_pick(0, token).is_err());
+    assert_eq!(state.state_hash(), hash);
+
+    // Round 1 still needs seat 1's commit before the packets may move.
+    let obs1 = state.observe(1, token).unwrap();
+    let pick1 = cpu_pick(&obs1).unwrap();
+    state
+        .commit_pick(1, token, pick1.occupation, pick1.minor)
+        .unwrap();
+    play_to_end(&mut state);
+    assert_eq!(state.timeouts.len(), 1);
+    let replay = replay_draft(&draft_setup, &state.actions).unwrap();
+    assert_eq!(replay.state_hash(), state.state_hash());
+    assert_eq!(replay.timeouts, state.timeouts);
+    replay.validate_invariants().unwrap();
+
+    // Modes without timed pick rounds cannot record a timeout.
+    let mut deal = setup(DraftMode::Deal7, 2, 1).start().unwrap();
+    assert!(deal.commit_timeout_pick(0, 0).is_err());
+}
+
+/// The configured per-pick limit is part of the saved ruleset, so a resumed
+/// draft states the same limit it started with.
+#[test]
+fn decision_time_limit_survives_a_save_and_restore() {
+    let mut setup = setup(DraftMode::Draft77, 2, 7444);
+    setup.ruleset = setup
+        .ruleset
+        .clone()
+        .with_decision_time_limit_ms(Some(2500));
+    let state = setup.start().unwrap();
+    let saved = serde_json::to_string(&state).unwrap();
+    let restored: DraftState = serde_json::from_str(&saved).unwrap();
+    assert_eq!(restored.ruleset.decision_time_limit_ms, Some(2500));
+    restored.validate_invariants().unwrap();
+    assert_eq!(restored.state_hash(), state.state_hash());
 }
