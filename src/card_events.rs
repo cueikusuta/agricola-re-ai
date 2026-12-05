@@ -1823,7 +1823,6 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
-<<<<<<< HEAD
         // A120 レンガ大工: the same renovation gate plus the spec's negated
         // `house_is: wood` condition (the house is no longer wooden after
         // the event). A material change implies the new material is clay or
@@ -2687,7 +2686,6 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
-<<<<<<< HEAD
             CardEffect::AfterRenovationPlaceOnRoundSpaces {
                 good,
                 amount,
@@ -3074,6 +3072,7 @@ fn handle_prerequisite(
         }
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumFields(n) => p.fields() >= usize::from(*n),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop

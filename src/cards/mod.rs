@@ -1023,7 +1023,6 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
-<<<<<<< HEAD
     /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
     /// renovation that leaves the house no longer wooden (the spec's
     /// `after_renovation` trigger with the negated `house_is: wood`
@@ -1653,6 +1652,12 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// A070 掘り取り機 / A084 穀物飼料: at least `n` field tiles on the farm
+    /// (both sown and unsown count). This is the "at_least_fields" predicate
+    /// from the spec JSON, distinct from ExactFieldCount which requires
+    /// exactly N fields. Appended as the final variant so existing variants'
+    /// serialized representation is unaffected.
+    MinimumFields(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2575,6 +2580,7 @@ pub fn can_play(
             }
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MinimumFields(n) => player.fields() >= usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
