@@ -106,6 +106,7 @@ fn fence_hints_offer_a_new_pasture_adjacent_to_an_existing_one() {
         cells: vec![1],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
     });
     game.public.players[player].fences = boundary(&[1]);
     game.validate().unwrap();
@@ -191,6 +192,7 @@ fn breeding_hints_list_eligible_species_and_legal_destinations() {
         cells: vec![13],
         animal: Some(Animal::Boar),
         quantity: 2,
+        sown_as_field: false,
     });
     player.farm[13].tile = Tile::Pasture { id: 0 };
     let hints = hints::breeding_hints(&player);
@@ -313,6 +315,7 @@ fn fence_hints_offer_a_legal_split_of_an_empty_pasture() {
         cells: vec![1, 2],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
     });
     game.public.players[player].fences = boundary(&[1, 2]);
     game.validate().unwrap();

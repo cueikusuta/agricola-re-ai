@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -435,6 +435,53 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D025 魔女の踊り場 (Witch's Dance Floor): multi-type card (field + occupation + oven).
+        // Can only be played via minor improvement action.
+        // This is a special multi-role card.
+        CardDefinition {
+            use_limit: None,
+            id: "D025".to_owned(),
+            kind: CardKind::MinorImprovement, // Playable via minor improvement action
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayCreateCardField {
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                sown_like: None,
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D075 樹木畑 (Wood Field): minor improvement, cost 1 food, prereq 1 occupation, 1 VP.
+        // This card is a field that counts as 2 fields for wood.
+        // Wood is sown and harvested like grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Grain], // wood sown like grain
+                    planting_multiplier: 2,           // counts as 2 fields for wood
+                    field_count_for_scoring: 1,
+                    sown_like: Some(crate::model::SownLike::Grain),
+                    resow_opposite_on_empty: false,
+                    gain_food_on_harvest: false,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -517,6 +564,7 @@ mod verified_band_d_tests {
                 cells: vec![10, 11],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
             });
         }
         for (i, cell) in p.farm.iter_mut().enumerate().skip(10).take(4) {
@@ -571,6 +619,7 @@ mod verified_band_d_tests {
                 cells: vec![(10 + i * 2) as usize, (11 + i * 2) as usize],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
             });
         }
         assert_eq!(
@@ -583,6 +632,7 @@ mod verified_band_d_tests {
             cells: vec![16, 17],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         assert_eq!(
             end_game_bonus(&set, &p2),
@@ -672,11 +722,12 @@ mod verified_band_d_tests {
         // Regression test for PR #378 P1: the D032 snapshot must record the
         // goods standing in fields *before* the final-harvest field phase
         // decrements them, not the reduced count afterwards.
+        use crate::cards::CardSet;
         use crate::model::{Config, Game};
 
-        // Build a cardless game, advance to round 14 (final harvest), and
-        // stand 3 grain fields with 3 crops each = 9 goods before harvest.
-        let mut game = Game::new(Config::default());
+        // Build a game with D032 in the card set, advance to round 14 (final harvest),
+        // and stand 3 grain fields with 3 crops each = 9 goods before harvest.
+        let mut game = Game::with_cards(Config::default(), CardSet::default()).unwrap();
         game.public.round = 14;
         let p = &mut game.public.players[0];
         p.played_cards.push("D032".into());

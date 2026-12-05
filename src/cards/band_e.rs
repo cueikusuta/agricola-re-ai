@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Good, Space};
+use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -276,6 +276,125 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     ],
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E068 サクランボ果樹園 (Cherry Orchard): minor improvement, no cost, 0 VP.
+        // This card is a field where wood can be sown like grain.
+        // When last wood is harvested, gain 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "E068".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayCreateCardField {
+                allowed_crops: vec![Crop::Grain], // wood sown like grain
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                sown_like: Some(crate::model::SownLike::Grain),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: true,
+                plow_field_on_last_vegetable: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E069 スイカ畑 (Melon Patch): minor improvement, no cost, prereq 2 occupations, 0 VP.
+        // This card is a field where only vegetables can be sown.
+        // When last vegetable is harvested, plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "E069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Vegetable],
+                    planting_multiplier: 1,
+                    field_count_for_scoring: 1,
+                    sown_like: Some(crate::model::SownLike::Vegetable),
+                    resow_opposite_on_empty: false,
+                    gain_food_on_harvest: false,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E070 輪作畑 (Crop Rotation Field): minor improvement, no cost, prereq 1 occupation, 0 VP.
+        // This card is a field that accepts grain and vegetable.
+        // When last grain/vegetable is removed, immediately sow the opposite type.
+        CardDefinition {
+            use_limit: None,
+            id: "E070".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                    planting_multiplier: 1,
+                    field_count_for_scoring: 1,
+                    sown_like: None,
+                    resow_opposite_on_empty: true,
+                    gain_food_on_harvest: false,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E072 アーティチョーク畑 (Artichoke Field): minor improvement, cost 1 wood, prereq 2 occupations, 1 VP.
+        // This card is a field. During each harvest field phase, if >= 1 good harvested from this card, gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "E072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                    planting_multiplier: 1,
+                    field_count_for_scoring: 1,
+                    sown_like: None,
+                    resow_opposite_on_empty: false,
+                    gain_food_on_harvest: true,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E080 石の庭 (Rock Garden): minor improvement, no cost, no prereq, 0 VP.
+        // Only stone can be planted. Counts as 1 field but plants as 3 fields.
+        // Stone is sown and harvested like vegetables.
+        CardDefinition {
+            use_limit: None,
+            id: "E080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayCreateCardField {
+                allowed_crops: vec![Crop::Vegetable], // stone sown like vegetable (using vegetable crop type for stone)
+                planting_multiplier: 3,               // plants as 3 fields
+                field_count_for_scoring: 1,
+                sown_like: Some(crate::model::SownLike::Vegetable),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -710,7 +829,12 @@ mod verified_band_e_tests {
         Some(crate::engine::Detail::Sow {
             plantings: plantings
                 .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    card_field_id: None,
+                    pasture_id: None,
+                })
                 .collect(),
             bake: 0,
         })
@@ -785,10 +909,14 @@ mod verified_band_e_tests {
                     crate::engine::Plant {
                         cell: 1,
                         crop: Crop::Grain,
+                        card_field_id: None,
+                        pasture_id: None,
                     },
                     crate::engine::Plant {
                         cell: 2,
                         crop: Crop::Vegetable,
+                        card_field_id: None,
+                        pasture_id: None,
                     },
                 ],
             }),

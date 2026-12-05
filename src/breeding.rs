@@ -168,6 +168,7 @@ mod tests {
             cells: vec![12],
             animal: Some(Animal::Boar),
             quantity: 2,
+            sown_as_field: false,
         });
         p.farm[12].tile = Tile::Pasture { id: 0 };
         p
@@ -255,6 +256,7 @@ mod animal_relocation_before_birth {
             cells: vec![13],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         let plan = BreedingPlan {
             before_birth: Some(AnimalRearrangement {
