@@ -1280,8 +1280,13 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+        // Split the real band-C minors so both seats stay within seven: seat 0
+        // takes as many as needed to leave at most seven for seat 1, capped at
+        // six because the focus card already occupies one slot (main keeps
+        // adding band-C cards, e.g. C058, which is why this is computed).
+        let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(5));
+        minors0.extend(minors.by_ref().take(take_minors));
         minors1.extend(minors);
         assert!(
             minors1.len() <= 7,
