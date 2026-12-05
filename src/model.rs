@@ -303,6 +303,11 @@ pub struct Player {
     /// stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub renovation_reed_discount: u32,
+    /// A131 工芸指南 (Craft Teacher): 家具製作所 / 製陶所 / カゴ製作所の建設ごとに
+    /// 付与される、残りの無料職業プレイ回数。職業プレイ時に職業コスト（Lessons /
+    /// ExtraLessons の手数料）を免除し、1 枚につき 1 つ消費する。
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub free_occupation_grants: u32,
     pub begging: u32,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -434,6 +439,7 @@ impl Player {
             has_conservator: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
+            free_occupation_grants: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),

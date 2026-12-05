@@ -13,7 +13,7 @@
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
 use crate::cards::{AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet, OrdinalTier};
 use crate::engine::Detail;
-use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
+use crate::model::{Animal, Crop, Good, House, Improvement, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
@@ -124,6 +124,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
         // Clay construction purchase — After phase
         CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
+        // A131 工芸指南: 進歩建設（粘土建設イベント）の After フェーズ
+        CardEffect::AfterImprovementGrantFreeOccupations { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
@@ -1200,6 +1202,17 @@ fn resolve_phase_scan(
                 CardEffect::AfterClayConstructionGain { good, amount } => {
                     handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
                 }
+                // A131 工芸指南: 家具製作所 / 製陶所 / カゴ製作所の建設ごとに
+                // 最大 max_count 枚の無料職業プレイを付与する。
+                CardEffect::AfterImprovementGrantFreeOccupations { kinds, max_count } => {
+                    handle_after_improvement_grant_free_occupations(
+                        ctx,
+                        player,
+                        kinds,
+                        *max_count,
+                        trigger_data,
+                    )?
+                }
                 // D081 屋根梯子 (Roof Ladder): fixed 1-stone gain after each
                 // renovation; unconditional once the condition holds.
                 CardEffect::AfterRenovationGain { good, amount } => {
@@ -1820,6 +1833,12 @@ fn effect_condition_holds(
                     (prev.house == House::Clay && player.rooms() > prev.rooms())
                         || (prev.house == House::Clay && player.house == House::Stone)
                 })
+        }
+        // A131 工芸指南: 粘土建設イベント（進歩市場購入）で、建設済み進歩が
+        // 家具製作所 / 製陶所 / カゴ製作所のいずれかなら無料職業を付与
+        CardEffect::AfterImprovementGrantFreeOccupations { kinds, .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger.improvement.is_some_and(|imp| kinds.contains(&imp))
         }
         // D081 屋根梯子 / B016 解体ハンマー: a renovation is the clay
         // construction event that moved the house off its previous material
@@ -2692,6 +2711,17 @@ pub fn execute_chosen_triggers(
             )?,
             CardEffect::AfterClayConstructionGain { good, amount } => {
                 handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
+            }
+            // A131 工芸指南: 粘土建設イベントで家具製作所 / 製陶所 / カゴ製作所が
+            // 建設されたら、最大 max_count 枚の無料職業を付与する
+            CardEffect::AfterImprovementGrantFreeOccupations { kinds, max_count } => {
+                handle_after_improvement_grant_free_occupations(
+                    ctx,
+                    player,
+                    kinds,
+                    *max_count,
+                    trigger_data,
+                )?
             }
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
@@ -5612,6 +5642,34 @@ fn handle_after_clay_construction_gain(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+// A131 工芸指南 (Craft Teacher): 粘土建設イベントで家具製作所 / 製陶所 /
+// カゴ製作所が建設されたら、最大 max_count 枚の無料職業を付与する。
+// 付与回数は Player::free_occupation_grants に蓄積され、職業プレイ時に
+// 1 枚ごとに 1 つ消費されて職業コストが免除される。
+fn handle_after_improvement_grant_free_occupations(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    kinds: &[Improvement],
+    max_count: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // 条件スキャンで既に improvement の種類をチェックしているが、
+    // ハンドラ側でも再度ガードして二重付与を防ぐ。
+    let Some(imp) = trigger.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !kinds.contains(&imp) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .free_occupation_grants
+        .checked_add(max_count)
+        .ok_or("free occupation grants overflow")?;
+    p.free_occupation_grants = next;
     Ok(EffectResult::Resolved)
 }
 

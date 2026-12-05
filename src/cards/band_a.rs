@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -160,6 +160,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterImprovementPlayedGain {
                 good: Good::Food,
                 amount: 3,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A131 工芸指南 (Craft Teacher): 家具製作所 / 製陶所 / カゴ製作所の
+        // 建設ごとに、最大 2 枚の職業を職業コストなしで出せる。
+        CardDefinition {
+            use_limit: None,
+            id: "A131".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterImprovementGrantFreeOccupations {
+                kinds: vec![
+                    Improvement::Joinery,
+                    Improvement::Pottery,
+                    Improvement::Basketry,
+                ],
+                max_count: 2,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

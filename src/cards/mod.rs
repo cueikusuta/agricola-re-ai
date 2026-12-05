@@ -1097,6 +1097,16 @@ pub enum CardEffect {
         food: u32,
         points: u32,
     },
+    /// A131 工芸指南 (Craft Teacher): 家具製作所 / 製陶所 / カゴ製作所の
+    /// 建設ごとに、最大 `max_count` 枚の無料職業プレイを付与する。
+    /// 以降の職業プレイで職業コスト（Lessons / ExtraLessons の手数料）を
+    /// 免除し、1 枚につき 1 つの付与を消費する。`EventKind::ClayConstruction`
+    /// の After スキャンで、建設済み進歩の種類が `kinds` に含まれる場合に
+    /// 発火する。1 回の建設イベントあたり最大 `max_count` 枚。
+    AfterImprovementGrantFreeOccupations {
+        kinds: Vec<Improvement>,
+        max_count: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1420,6 +1430,9 @@ impl CardEffect {
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::AfterImprovementGrantFreeOccupations { .. } => {
+                "after_improvement_grant_free_occupations"
+            }
         }
     }
 }
@@ -2034,6 +2047,10 @@ impl CardSet {
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
+                        // A131 工芸指南: 1 回の建設イベントで付与する無料職業の最大枚数
+                        CardEffect::AfterImprovementGrantFreeOccupations { max_count, .. } => {
+                            *max_count
+                        }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2564,6 +2581,13 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
+    // A131 工芸指南: 無料職業付与が残っていれば職業コスト（extra_food の手数料）は
+    // 不要。印刷済みの資源コストは通常どおり判定する。
+    let extra_food = if card.kind == CardKind::Occupation && player.free_occupation_grants > 0 {
+        0
+    } else {
+        extra_food
+    };
     if !affordable(card, player, extra_food) {
         return false;
     }
@@ -2639,14 +2663,24 @@ pub fn play(
     id: &str,
     kind: CardKind,
     round: u8,
-    extra_food: u32,
+    mut extra_food: u32,
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
+    // A131 工芸指南: 無料職業付与が残っていれば職業コスト（extra_food）を免除する。
+    // 印刷済みの資源コストは通常どおり請求し、「職業コスト（Lessons/ExtraLessons の手数料）」
+    // のみを免除する。can_play を pass して初めて 1 枚分の付与を消費する。
+    let free_occupation = kind == CardKind::Occupation && player.free_occupation_grants > 0;
+    if free_occupation {
+        extra_food = 0;
+    }
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    if free_occupation {
+        player.free_occupation_grants -= 1;
     }
     for (good, amount) in card_costs(card, player, extra_food) {
         player.supply.pay(good, amount)?;
@@ -2673,14 +2707,22 @@ pub(crate) fn play_validate_pay(
     id: &str,
     kind: CardKind,
     round: u8,
-    extra_food: u32,
+    mut extra_food: u32,
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
+    // A131 工芸指南: 無料職業付与が残っていれば職業コスト（extra_food）を免除する。
+    let free_occupation = kind == CardKind::Occupation && player.free_occupation_grants > 0;
+    if free_occupation {
+        extra_food = 0;
+    }
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    if free_occupation {
+        player.free_occupation_grants -= 1;
     }
     for (good, amount) in card_costs(card, player, extra_food) {
         player.supply.pay(good, amount)?;

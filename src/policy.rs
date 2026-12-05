@@ -1164,6 +1164,15 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
+                                // A131 工芸指南: 進歩建設ごとに最大 max_count 枚の無料職業。
+                                // 職業コスト（食料手数料）免除の価値を、条件付き発火を
+                                // 考慮して半減して概算する。
+                                CardEffect::AfterImprovementGrantFreeOccupations { max_count, .. } => {
+                                    card_good_value(Good::Food)
+                                        * i64::from(*max_count)
+                                        * horizon
+                                        / 2
+                                }
                             };
     }
     Some(value)

@@ -1262,3 +1262,121 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Grain), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// A131 工芸指南 (Craft Teacher): 家具製作所 / 製陶所 / カゴ製作所のいずれかを
+// 建設するたびに、職業を最大2枚まで職業コストなしで出せる。
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a131_normal_build_joinery_grants_two_free_occupations() {
+    // 3人戦: ExtraLessons スペースを使うために 3人必要
+    let mut s = Scenario::new(3);
+    s.set_family(0, 3)
+        .place_played_card(0, "A131")
+        .reveal_round_card(RoundCard::MajorImprovement)
+        .set_good(0, Good::Wood, 2)
+        .set_good(0, Good::Stone, 2)
+        .set_good(0, Good::Food, 0)
+        .give_hand_card(0, "A112")
+        .give_hand_card(0, "A125");
+    // 家具製作所の建設 -> 無料職業を2枚付与
+    s.must_apply(
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: Improvement::Joinery,
+            instant_bake: 0,
+        },
+    );
+    assert_eq!(s.player(0).free_occupation_grants, 2);
+    // 食料0でも職業コスト（Lessons 手数料）なしで職業を出せる
+    s.game.public.active_player = 0;
+    s.play_occupation("A112").expect("1st occupation is free");
+    assert_eq!(s.player(0).free_occupation_grants, 1);
+    assert_eq!(s.good(0, Good::Food), 0);
+    // 2枚目も無料（ExtraLessons の手数料も免除される）
+    s.game.public.active_player = 0;
+    s.apply(
+        Space::ExtraLessons,
+        Detail::PlayOccupation {
+            card_id: "A125".to_string(),
+        },
+    )
+    .expect("2nd occupation is free");
+    assert_eq!(s.player(0).free_occupation_grants, 0);
+    assert_eq!(s.good(0, Good::Food), 0);
+}
+
+#[test]
+fn a131_incomplete_fireplace_grants_nothing() {
+    // 火口（対象外の大進歩）の建設では付与なし
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A131")
+        .reveal_round_card(RoundCard::MajorImprovement)
+        .set_good(0, Good::Clay, 2)
+        .set_good(0, Good::Food, 0)
+        .give_hand_card(0, "A112");
+    s.must_apply(
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    );
+    assert_eq!(s.player(0).free_occupation_grants, 0);
+    // 付与なし・食料0なら Lessons は使えない（職業コストを払えない）
+    assert!(s.play_occupation("A112").is_err());
+
+    // A131 を出していなければ家具製作所を建てても付与なし
+    let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::MajorImprovement)
+        .set_good(0, Good::Wood, 2)
+        .set_good(0, Good::Stone, 2)
+        .set_good(0, Good::Food, 0)
+        .give_hand_card(0, "A112");
+    s.must_apply(
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: Improvement::Joinery,
+            instant_bake: 0,
+        },
+    );
+    assert_eq!(s.player(0).free_occupation_grants, 0);
+    assert!(s.play_occupation("A112").is_err());
+}
+
+#[test]
+fn a131_pottery_and_basketry_also_trigger() {
+    // 製陶所
+    {
+        let mut s = Scenario::new(2);
+        s.place_played_card(0, "A131")
+            .reveal_round_card(RoundCard::MajorImprovement)
+            .set_good(0, Good::Clay, 2)
+            .set_good(0, Good::Stone, 2);
+        s.must_apply(
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Pottery,
+                instant_bake: 0,
+            },
+        );
+        assert_eq!(s.player(0).free_occupation_grants, 2);
+    }
+    // カゴ製作所
+    {
+        let mut s = Scenario::new(2);
+        s.place_played_card(0, "A131")
+            .reveal_round_card(RoundCard::MajorImprovement)
+            .set_good(0, Good::Reed, 2)
+            .set_good(0, Good::Stone, 2);
+        s.must_apply(
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Basketry,
+                instant_bake: 0,
+            },
+        );
+        assert_eq!(s.player(0).free_occupation_grants, 2);
+    }
+}

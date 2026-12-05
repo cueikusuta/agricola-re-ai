@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "After building Joinery, Pottery and Basketmaker's Workshop: up to 2 free occupations."
+    "implementation_status": "implemented",
+    "notes": "After building Joinery, Pottery and Basketmaker's Workshop: up to 2 free occupations. Implemented as CardEffect::AfterImprovementGrantFreeOccupations on the ClayConstruction site (tests/card_scenarios/band_a.rs a131_*): each build of Joinery/Pottery/Basketry grants up to 2 free occupation plays, stored in Player::free_occupation_grants and consumed one per occupation play, waiving the Lessons/ExtraLessons fee."
   }
 }

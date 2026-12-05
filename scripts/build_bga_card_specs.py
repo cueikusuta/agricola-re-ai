@@ -3955,7 +3955,8 @@ CARDS = {
                    cond=[cond("improvement_built_in", kinds=["joinery", "pottery", "basketmakers_workshop"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After building Joinery, Pottery and Basketmaker's Workshop: up to 2 free occupations.",
+        "notes": "After building Joinery, Pottery and Basketmaker's Workshop: up to 2 free occupations. Implemented as CardEffect::AfterImprovementGrantFreeOccupations on the ClayConstruction site (tests/card_scenarios/band_a.rs a131_*): each build of Joinery/Pottery/Basketry grants up to 2 free occupation plays, stored in Player::free_occupation_grants and consumed one per occupation play, waiving the Lessons/ExtraLessons fee.",
+        "implementation_status": "implemented",
         "tests": [
             case("A131-normal", {}, {"build_improvement": "joinery"}, {"free_occupations": 2}),
             case("A131-incomplete", {}, {"build_improvement": "fireplace"},

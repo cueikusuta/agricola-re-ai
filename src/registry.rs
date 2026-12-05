@@ -451,6 +451,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterClayConstructionGain { .. } => {
                     EventKind::ClayConstruction
                 }
+                // A131 工芸指南: 進歩市場購入（粘土建設イベント）に反応する
+                crate::cards::CardEffect::AfterImprovementGrantFreeOccupations { .. } => {
+                    EventKind::ClayConstruction
+                }
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
@@ -721,6 +725,12 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // A131 工芸指南: 無料職業の付与枚数が上限となる（資源ではないが
+                        // 枚数の健全性チェック用に max_count を返す）。
+                        crate::cards::CardEffect::AfterImprovementGrantFreeOccupations {
+                            max_count,
+                            ..
+                        } => *max_count,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
