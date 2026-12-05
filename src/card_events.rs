@@ -147,6 +147,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
+        CardEffect::BeforeBakeBread { .. } => TriggerPhase::Before,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -725,6 +726,10 @@ fn resolve_phase_scan(
                 CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                     EffectResult::Resolved
                 }
+                // E063/E064 before_bake_bread exchange is applied directly by
+                // the engine's bake path (execute_work), so the generic phase
+                // scan never needs to resolve it.
+                CardEffect::BeforeBakeBread { .. } => EffectResult::Resolved,
                 #[cfg(test)]
                 CardEffect::PendingProbe { options } => {
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
@@ -1846,6 +1851,9 @@ fn effect_condition_holds(
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
+        // E063/E064 before_bake_bread is applied directly by the engine's bake
+        // path (execute_work), never via the generic phase scan.
+        CardEffect::BeforeBakeBread { .. } => false,
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
@@ -2274,6 +2282,9 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                 EffectResult::Resolved
             }
+            // E063/E064 before_bake_bread is applied directly by the engine's
+            // bake path (execute_work), never via the generic phase scan.
+            CardEffect::BeforeBakeBread { .. } => EffectResult::Resolved,
             #[cfg(test)]
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?

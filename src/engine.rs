@@ -784,6 +784,23 @@ fn can_bake(p: &Player) -> bool {
             )
         })
 }
+
+/// If the player has an active "before bake bread" exchange (E063 鉄窯 /
+/// E064 簡易窯) in play, return the food produced per grain baked. The card's
+/// rate replaces the normal bake bread conversion while the card is in play.
+fn before_bake_bread_rate(card_set: &crate::cards::CardSet, p: &Player) -> Option<u32> {
+    for card_id in &p.played_cards {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::BeforeBakeBread { receive_amount, .. } = effect {
+                return Some(*receive_amount);
+            }
+        }
+    }
+    None
+}
 fn can_buy(p: &Player, market: &[Improvement]) -> bool {
     market.iter().any(|&i| {
         affordable(p, i)
@@ -1143,7 +1160,11 @@ impl Game {
                 Space::Farmland => available_field(me),
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
-                Space::GrainUtilization => can_sow(me) || can_bake(me),
+                Space::GrainUtilization => {
+                    can_sow(me)
+                        || can_bake(me)
+                        || before_bake_bread_rate(&self.card_set, me).is_some()
+                }
                 Space::MajorImprovement => {
                     can_buy(me, &self.public.improvement_market) || can_minor
                 }
@@ -3245,7 +3266,16 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
-                    bake_bread(p, *bake)?;
+                    if *bake > 0 {
+                        // E063/E064: before_bake_bread exchange replaces the
+                        // normal bake bread conversion while the card is in play.
+                        if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
+                            p.supply.pay(Good::Grain, *bake)?;
+                            p.supply.gain(Good::Food, *bake * rate);
+                        } else {
+                            bake_bread(p, *bake)?;
+                        }
+                    }
                     // B054 肥料運搬車: the after-sow trigger fires once the
                     // sow resolved (official timing: after each Sow). An
                     // action that only baked never sowed and never fires it.
@@ -3259,7 +3289,15 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
-                    bake_allocated(p, baking)?;
+                    if !baking.is_empty() {
+                        let total_grain: u32 = baking.iter().map(|a| a.grain).sum();
+                        if let Some(rate) = before_bake_bread_rate(&self.card_set, p) {
+                            p.supply.pay(Good::Grain, total_grain)?;
+                            p.supply.gain(Good::Food, total_grain * rate);
+                        } else {
+                            bake_allocated(p, baking)?;
+                        }
+                    }
                     if sowed {
                         self.dispatch_after_sow(id)?;
                     }
