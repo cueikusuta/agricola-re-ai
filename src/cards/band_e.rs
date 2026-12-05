@@ -296,6 +296,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain_food_on_harvest: false,
                 gain_vegetable_on_last_wood: true,
                 plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Wood),
+                harvest_good: Some(Good::Wood),
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -321,6 +323,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     gain_food_on_harvest: false,
                     gain_vegetable_on_last_wood: false,
                     plow_field_on_last_vegetable: true,
+                    sow_good: None,
+                    harvest_good: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -347,6 +351,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     gain_food_on_harvest: false,
                     gain_vegetable_on_last_wood: false,
                     plow_field_on_last_vegetable: false,
+                    sow_good: None,
+                    harvest_good: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -372,6 +378,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     gain_food_on_harvest: true,
                     gain_vegetable_on_last_wood: false,
                     plow_field_on_last_vegetable: false,
+                    sow_good: None,
+                    harvest_good: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -394,6 +402,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain_food_on_harvest: false,
                 gain_vegetable_on_last_wood: false,
                 plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Stone),
+                harvest_good: Some(Good::Stone),
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -403,6 +413,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::*;
+    use crate::model::{CardField, CardFieldCrop, SownLike};
 
     #[test]
     fn e117_wood_per_harvest_with_wheat_field() {
@@ -935,5 +946,293 @@ mod verified_band_e_tests {
         dispatch_sow_action(&set, &mut p, Space::Forest, None);
         after_worker(&set, &mut p, Space::DayLaborer).unwrap();
         assert_eq!(p.supply.food, 0);
+    }
+
+    // ---- E068 サクランボ果樹園 (Cherry Orchard): wood sown/harvested like grain,
+    // last wood -> 1 vegetable ----
+
+    #[test]
+    fn e068_last_wood_gives_vegetable() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E068".to_string());
+        p.card_fields.insert(
+            "E068".to_string(),
+            CardField {
+                card_id: "E068".to_string(),
+                allowed_crops: vec![Crop::Grain], // wood sown like grain
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Grain,
+                    remaining: 1,
+                }),
+                sown_like: Some(SownLike::Grain),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: true,
+                plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Wood),
+                harvest_good: Some(Good::Wood),
+            },
+        );
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.wood, 1, "harvesting last wood yields wood");
+        assert_eq!(p.supply.vegetable, 1, "last wood grants 1 vegetable");
+        assert!(
+            p.card_fields["E068"].crop.is_none(),
+            "field emptied after last harvest"
+        );
+    }
+
+    // ---- E069 スイカ畑 (Melon Patch): vegetable-only field, last vegetable -> plow 1 field ----
+
+    #[test]
+    fn e069_last_vegetable_plows_field() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E069".to_string());
+        p.card_fields.insert(
+            "E069".to_string(),
+            CardField {
+                card_id: "E069".to_string(),
+                allowed_crops: vec![Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Vegetable,
+                    remaining: 1,
+                }),
+                sown_like: Some(SownLike::Vegetable),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: true,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        // An existing empty field adjacent to an empty cell so plow_field has a spot.
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let fields_before = p.fields();
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(
+            p.supply.vegetable, 1,
+            "harvesting last vegetable yields vegetable"
+        );
+        assert_eq!(
+            p.fields(),
+            fields_before + 1,
+            "last vegetable plows 1 field"
+        );
+        assert!(
+            p.card_fields["E069"].crop.is_none(),
+            "field emptied after last harvest"
+        );
+    }
+
+    // ---- E070 輪作畑 (Crop Rotation Field): last crop removed -> resow opposite ----
+
+    #[test]
+    fn e070_last_grain_resows_vegetable() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.supply.grain = 0;
+        p.supply.vegetable = 1;
+        p.played_cards.push("E070".to_string());
+        p.card_fields.insert(
+            "E070".to_string(),
+            CardField {
+                card_id: "E070".to_string(),
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Grain,
+                    remaining: 1,
+                }),
+                sown_like: None,
+                resow_opposite_on_empty: true,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.grain, 1, "harvested 1 grain remains");
+        assert_eq!(p.supply.vegetable, 0, "paid 1 vegetable to resow");
+        assert_eq!(
+            p.card_fields["E070"].crop.as_ref().unwrap().kind,
+            Crop::Vegetable,
+            "resowed opposite type (vegetable)"
+        );
+    }
+
+    #[test]
+    fn e070_partial_removal_no_resow() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E070".to_string());
+        p.card_fields.insert(
+            "E070".to_string(),
+            CardField {
+                card_id: "E070".to_string(),
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Grain,
+                    remaining: 2,
+                }),
+                sown_like: None,
+                resow_opposite_on_empty: true,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(
+            p.card_fields["E070"].crop.as_ref().unwrap().kind,
+            Crop::Grain,
+            "partial removal does not resow"
+        );
+        assert_eq!(
+            p.card_fields["E070"].crop.as_ref().unwrap().remaining,
+            1,
+            "one load remains"
+        );
+    }
+
+    // ---- E072 アーティチョーク畑 (Artichoke Field): >=1 harvested -> 1 food ----
+
+    #[test]
+    fn e072_harvest_gives_food() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E072".to_string());
+        p.card_fields.insert(
+            "E072".to_string(),
+            CardField {
+                card_id: "E072".to_string(),
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Grain,
+                    remaining: 2,
+                }),
+                sown_like: None,
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: true,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.food, 1, ">=1 harvested from this card -> 1 food");
+    }
+
+    #[test]
+    fn e072_no_harvest_no_food() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E072".to_string());
+        p.card_fields.insert(
+            "E072".to_string(),
+            CardField {
+                card_id: "E072".to_string(),
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: None,
+                sown_like: None,
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: true,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.food, 0, "nothing harvested -> no food");
+    }
+
+    // ---- E080 石の庭 (Rock Garden): stone sown/harvested like vegetable,
+    // plants as 3 fields, counts as 1 field ----
+
+    #[test]
+    fn e080_sow_and_harvest_stone() {
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.supply.stone = 1;
+        p.played_cards.push("E080".to_string());
+        p.card_fields.insert(
+            "E080".to_string(),
+            CardField {
+                card_id: "E080".to_string(),
+                allowed_crops: vec![Crop::Vegetable], // stone sown like vegetable
+                planting_multiplier: 3,
+                field_count_for_scoring: 1,
+                crop: None,
+                sown_like: Some(SownLike::Vegetable),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Stone),
+                harvest_good: Some(Good::Stone),
+            },
+        );
+        crate::engine::sow(
+            &mut p,
+            &[crate::engine::Plant {
+                cell: 0,
+                crop: Crop::Vegetable,
+                card_field_id: Some("E080".to_string()),
+                pasture_id: None,
+            }],
+        )
+        .unwrap();
+        assert_eq!(p.supply.stone, 0, "sowing stone pays 1 stone");
+        assert_eq!(
+            p.card_fields["E080"].crop.as_ref().unwrap().remaining,
+            6,
+            "stone field holds 6 (3 fields x 2)"
+        );
+        // Counts as exactly 1 field for scoring.
+        assert_eq!(p.fields(), 1, "E080 counts as 1 field");
+
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.stone, 1, "harvesting stone yields stone");
+        assert_eq!(
+            p.card_fields["E080"].crop.as_ref().unwrap().remaining,
+            5,
+            "one load harvested"
+        );
     }
 }

@@ -4,7 +4,7 @@ use super::{
     CardRequirement, ChoiceGainOption, CountKind, HarvestFieldRule, PostPlayDestination,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -672,7 +672,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     ],
                 },
                 CardEffect::OnPlayCreateCardField {
-                    allowed_crops: vec![],
+                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
                     planting_multiplier: 1,
                     field_count_for_scoring: 1,
                     sown_like: None,
@@ -680,6 +680,8 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     gain_food_on_harvest: false,
                     gain_vegetable_on_last_wood: false,
                     plow_field_on_last_vegetable: false,
+                    sow_good: None,
+                    harvest_good: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -717,7 +719,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     ],
                 },
                 CardEffect::OnPlayCreateCardField {
-                    allowed_crops: vec![],
+                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
                     planting_multiplier: 1,
                     field_count_for_scoring: 1,
                     sown_like: None,
@@ -725,6 +727,8 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     gain_food_on_harvest: false,
                     gain_vegetable_on_last_wood: false,
                     plow_field_on_last_vegetable: false,
+                    sow_good: None,
+                    harvest_good: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1611,6 +1615,7 @@ mod verified_band_b_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
         p.farm[10].tile = crate::model::Tile::Pasture { id: 0 };
         let mut hand = vec!["B072".to_string()];
@@ -1651,6 +1656,7 @@ mod verified_band_b_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
         p.farm[10].tile = crate::model::Tile::Pasture { id: 0 };
         p.farm[11].tile = crate::model::Tile::Pasture { id: 0 };
@@ -1723,6 +1729,8 @@ mod verified_band_b_tests {
                 gain_food_on_harvest,
                 gain_vegetable_on_last_wood,
                 plow_field_on_last_vegetable,
+                sow_good,
+                harvest_good,
             }) = card.effects.get(1).cloned()
             {
                 let cf = crate::model::CardField {
@@ -1736,6 +1744,8 @@ mod verified_band_b_tests {
                     gain_food_on_harvest,
                     gain_vegetable_on_last_wood,
                     plow_field_on_last_vegetable,
+                    sow_good,
+                    harvest_good,
                 };
                 p.card_fields.insert("B113".to_string(), cf);
             }
@@ -2254,6 +2264,7 @@ mod verified_b_afterworker_simple_tests {
             animal: Some(Animal::Boar),
             quantity: 3,
             sown_as_field: false,
+            sown_crop: None,
         });
         after_worker_simple(&s, &mut p, Space::ClayPit);
         assert_eq!(p.supply.food, 3); // 3 boars * 1
@@ -2301,6 +2312,7 @@ mod verified_b_afterworker_simple_tests {
             animal: Some(Animal::Boar),
             quantity: 2,
             sown_as_field: false,
+            sown_crop: None,
         });
         after_worker_simple(&s, &mut p, Space::Forest);
         after_worker_simple(&s, &mut p, Space::Fishing);

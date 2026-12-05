@@ -30,6 +30,7 @@ fn owner(sheep: u32, boar: u32, cattle: u32) -> Player {
                 animal: Some(kind),
                 quantity,
                 sown_as_field: false,
+                sown_crop: None,
             });
         }
     };

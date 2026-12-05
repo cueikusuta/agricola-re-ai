@@ -43,86 +43,39 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "choice_gain",
           "target": "owner",
           "params": {
-            "kind": "choice",
             "options": [
-              {
-                "kind": "exchange",
-                "give": [
-                  {
-                    "good": "clay",
-                    "amount": 0
-                  }
-                ],
-                "receive": [
-                  {
-                    "good": "grain",
-                    "amount": 1
-                  }
-                ]
-              },
-              {
-                "kind": "exchange",
-                "give": [
-                  {
-                    "good": "clay",
-                    "amount": 1
-                  }
-                ],
-                "receive": [
-                  {
-                    "good": "grain",
-                    "amount": 2
-                  }
-                ]
-              },
-              {
-                "kind": "exchange",
-                "give": [
-                  {
-                    "good": "clay",
-                    "amount": 3
-                  }
-                ],
-                "receive": [
-                  {
-                    "good": "grain",
-                    "amount": 3
-                  }
-                ]
-              }
-            ]
+              { "cost": { "clay": 0 }, "gain": { "good": "grain", "amount": 1 } },
+              { "cost": { "clay": 1 }, "gain": { "good": "grain", "amount": 2 } },
+              { "cost": { "clay": 3 }, "gain": { "good": "grain", "amount": 3 } }
+            ],
+            "choose": 1
+          }
+        },
+        {
+          "operation": "create_card_field",
+          "target": "owner",
+          "params": {
+            "crops": [
+              "grain",
+              "vegetable"
+            ],
+            "sown_like": "crop_specific",
+            "harvest_good": "crop_specific",
+            "planting_multiplier": 1,
+            "field_count_for_scoring": 1
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "count_as_field",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
-      "order": 1,
-      "decision_owner": "none"
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "On play: exchange 0/1/3 clay for 1/2/3 grain (player chooses). This card counts as 1 field (sows grain/vegetable)."
     }
   ],
   "post_play": {
@@ -130,15 +83,19 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [],
+    "unresolved_fields": [
+      "Engine does not support optional on-play choice in legacy path; implemented via PlayMinorChoice in engine and auto-selects option 0 in legacy apply_on_play_effects",
+      "Engine does not support optional card field effects; field creation is automatic on play"
+    ],
     "test_case_ids": [
-      "B141-normal",
-      "B141-free",
-      "B141-not-triggered"
+      "B141-free-exchange",
+      "B141-pay-clay",
+      "B141-counts-as-field",
+      "B141-sow-on-card-field"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Exchange 0/1/3 clay for 1/2/3 grain; the card itself counts as 1 field."
+    "implementation_status": "implemented",
+    "notes": "Implemented with OnPlayChoiceGain (cost support added for pay-then-gain) and OnPlayCreateCardField. Card field: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1. Cost: none. Prerequisite: none. Printed points: 0."
   }
 }

@@ -87,6 +87,7 @@ fn pasture_with(animal: Animal, quantity: u32) -> Pasture {
         animal: Some(animal),
         quantity,
         sown_as_field: false,
+        sown_crop: None,
     }
 }
 

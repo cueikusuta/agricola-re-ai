@@ -80,6 +80,7 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             animal: Some(Animal::Sheep),
             quantity: sheep,
             sown_as_field: false,
+            sown_crop: None,
         });
     }
     if wild_boar > 0 {
@@ -89,6 +90,7 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             animal: Some(Animal::Boar),
             quantity: wild_boar,
             sown_as_field: false,
+            sown_crop: None,
         });
     }
     if cattle > 0 {
@@ -98,6 +100,7 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             animal: Some(Animal::Cattle),
             quantity: cattle,
             sown_as_field: false,
+            sown_crop: None,
         });
     }
     player

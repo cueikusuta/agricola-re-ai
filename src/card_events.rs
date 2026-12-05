@@ -9574,6 +9574,7 @@ mod tests {
                     animal: Some(animal),
                     quantity,
                     sown_as_field: false,
+                    sown_crop: None,
                 };
 
             let mut legacy = [Player::new(0, 0)];
@@ -12763,6 +12764,7 @@ mod tests {
             animal: Some(Animal::Sheep),
             quantity: 6,
             sown_as_field: false,
+            sown_crop: None,
         });
         c.players[0].pastures.push(Pasture {
             id: 1,
@@ -12770,6 +12772,7 @@ mod tests {
             animal: Some(Animal::Cattle),
             quantity: 3,
             sown_as_field: false,
+            sown_crop: None,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13158,6 +13161,7 @@ mod tests {
             animal: Some(Animal::Sheep),
             quantity: 6,
             sown_as_field: false,
+            sown_crop: None,
         });
         c.players[0].pastures.push(Pasture {
             id: 1,
@@ -13165,6 +13169,7 @@ mod tests {
             animal: Some(Animal::Cattle),
             quantity: 3,
             sown_as_field: false,
+            sown_crop: None,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13485,6 +13490,7 @@ mod tests {
             animal: Some(Animal::Sheep),
             quantity: 6,
             sown_as_field: false,
+            sown_crop: None,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13528,6 +13534,7 @@ mod tests {
             animal: Some(Animal::Sheep),
             quantity: 6,
             sown_as_field: false,
+            sown_crop: None,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();

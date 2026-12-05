@@ -36,6 +36,7 @@ fn code_kind(card: &agricola_re_ai::cards::CardDefinition) -> &'static str {
     match card.kind {
         CardKind::Occupation => "occupation",
         CardKind::MinorImprovement => "minor_improvement",
+        CardKind::MultiType => "multi_type",
     }
 }
 

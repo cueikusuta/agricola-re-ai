@@ -778,6 +778,7 @@ mod verified_band_a_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(end_game_bonus(&set, &p), 0);
         // 3マス以上の牧場1つにつき2点。
@@ -789,6 +790,7 @@ mod verified_band_a_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(end_game_bonus(&set, &p), 4);
     }

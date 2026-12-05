@@ -106,6 +106,7 @@ mod verified_scoring_card_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(
             end_game_bonus_for_definitions(&set.definitions, &player),
@@ -128,6 +129,7 @@ mod verified_scoring_card_tests {
                 animal: None,
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             })),
             2
         );
@@ -192,6 +194,7 @@ mod verified_scoring_card_tests {
                     animal: Some(Animal::Sheep),
                     quantity: 1,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
                 p.pastures.push(Pasture {
                     id: 1,
@@ -199,6 +202,7 @@ mod verified_scoring_card_tests {
                     animal: None,
                     quantity: 0,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
             }),
             1
@@ -221,6 +225,7 @@ mod verified_scoring_card_tests {
                     animal: None,
                     quantity: 0,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
             }),
             0
@@ -234,6 +239,7 @@ mod verified_scoring_card_tests {
                     animal: Some(Animal::Sheep),
                     quantity: 4,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
             }),
             0
@@ -247,6 +253,7 @@ mod verified_scoring_card_tests {
                     animal: Some(Animal::Sheep),
                     quantity: 1,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
             }),
             1
@@ -260,6 +267,7 @@ mod verified_scoring_card_tests {
                     animal: Some(Animal::Sheep),
                     quantity: 2,
                     sown_as_field: false,
+                    sown_crop: None,
                 });
             }),
             0
@@ -1505,6 +1513,7 @@ mod round_and_harvest_card_tests {
             animal: Some(Animal::Sheep),
             quantity: 6,
             sown_as_field: false,
+            sown_crop: None,
         });
         p.pastures.push(crate::model::Pasture {
             id: 1,
@@ -1512,6 +1521,7 @@ mod round_and_harvest_card_tests {
             animal: Some(Animal::Cattle),
             quantity: 3,
             sown_as_field: false,
+            sown_crop: None,
         });
         harvest_field_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 3);
@@ -2096,6 +2106,7 @@ mod round_and_harvest_card_tests {
                 animal: Some(Animal::Sheep),
                 quantity: sheep,
                 sown_as_field: false,
+                sown_crop: None,
             });
         }
         let used = std::collections::BTreeSet::new();
@@ -2361,6 +2372,7 @@ mod passive_cards_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         };
         activate("A012", &mut p);
         assert_eq!(p.pasture_capacity(&q), 4);
@@ -3150,6 +3162,7 @@ mod verified_exchange_card_tests {
             animal: Some(Animal::Sheep),
             quantity: 2,
             sown_as_field: false,
+            sown_crop: None,
         });
         player.farm[2].stable = true;
         player.farm[3].stable = true;

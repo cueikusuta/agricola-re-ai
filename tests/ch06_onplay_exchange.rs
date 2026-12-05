@@ -40,6 +40,7 @@ fn pasture(id: u8, cells: Vec<usize>, animal: Option<Animal>, quantity: u32) -> 
         animal,
         quantity,
         sown_as_field: false,
+        sown_crop: None,
     }
 }
 

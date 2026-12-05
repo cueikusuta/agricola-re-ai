@@ -201,6 +201,11 @@ pub struct Pasture {
     /// by the number of farm spaces.
     #[serde(default)]
     pub sown_as_field: bool,
+    /// The crop sown on this pasture when it is used as a field (B072).
+    /// Recorded so the crop can be harvested later. `None` for ordinary
+    /// pastures and for pastures not sown as a field.
+    #[serde(default)]
+    pub sown_crop: Option<CardFieldCrop>,
 }
 
 /// A virtual field that lives on a card (not on the farm grid).
@@ -222,6 +227,17 @@ pub struct CardField {
     /// E.g. D075 counts as 1 field (it's a minor improvement), E080 counts as 1 field.
     #[serde(default)]
     pub field_count_for_scoring: u32,
+    /// The good paid to sow one load on this card field. `None` means the
+    /// cost is derived from `allowed_crops`/`sown_like` (grain or vegetable).
+    /// Set to `Some(Good::Wood)`/`Some(Good::Stone)` for wood/stone fields so
+    /// sowing and harvesting deal in the actual material, not grain/vegetable.
+    #[serde(default)]
+    pub sow_good: Option<Good>,
+    /// The good gained when harvesting this card field. `None` means the gain
+    /// is derived from `crop.kind`. Set to `Some(Good::Wood)`/`Some(Good::Stone)`
+    /// for wood/stone fields.
+    #[serde(default)]
+    pub harvest_good: Option<Good>,
     /// Currently planted crop and remaining harvests (like Tile::Field).
     /// None means fallow/empty.
     #[serde(default)]

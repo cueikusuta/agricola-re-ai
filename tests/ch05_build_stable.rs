@@ -28,6 +28,7 @@ fn set_pasture(p: &mut Player, cells: Vec<usize>, id: u8) {
         animal: None,
         quantity: 0,
         sown_as_field: false,
+        sown_crop: None,
     });
 }
 

@@ -78,9 +78,9 @@
       "E080-counts-as-one-field",
       "E080-harvest-stone"
     ],
-    "checked_by": "AI source comparison + human decision (counts_as_fields=1, plants_as_fields=3 confirmed)",
-    "checked_on": "2026-12-06",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prerequisite: none. Printed points: none/0. Effect: only stone can be planted on this card; it is considered 1 field but stone may be planted as if it were 3 fields; stone is sown and harvested as vegetables — already encoded (counts_as_fields=1, plants_as_fields=3, sown_like/harvested_like=vegetable). counts_as_fields=1 and plants_as_fields=3 confirmed by human decision."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-24",
+    "implementation_status": "implemented",
+    "notes": "Cost: none (JA table: コスト=ー). Prerequisite: none (JA table: 条件 blank). Printed points: none/0 (JA table: 勝利点=ー). Effect: only stone can be planted on this card; it is considered 1 field but stone may be planted as if it were 3 fields; stone is sown and harvested as vegetables. Implemented with CardField model: allowed_crops=[Vegetable], planting_multiplier=3, field_count_for_scoring=1, sown_like=Vegetable, sow_good=Stone, harvest_good=Stone."
   }
 }

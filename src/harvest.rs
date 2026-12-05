@@ -1361,6 +1361,7 @@ mod harvest_feeding_tests {
             animal: Some(Animal::Sheep),
             quantity: 1,
             sown_as_field: false,
+            sown_crop: None,
         });
         let plan = FeedingPlan {
             d084_animal: Some(Animal::Sheep),
@@ -1385,6 +1386,7 @@ mod harvest_feeding_tests {
             animal: Some(Animal::Sheep),
             quantity: 1,
             sown_as_field: false,
+            sown_crop: None,
         });
         // Request cow but only own sheep
         let plan = FeedingPlan {
@@ -1411,6 +1413,7 @@ mod harvest_feeding_tests {
             animal: Some(Animal::Sheep),
             quantity: 2,
             sown_as_field: false,
+            sown_crop: None,
         }); // at capacity
         let plan = FeedingPlan {
             d084_animal: Some(Animal::Sheep),

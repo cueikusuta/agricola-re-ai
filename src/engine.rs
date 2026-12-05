@@ -3927,11 +3927,12 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
                 return Err("card field already has a crop".into());
             }
 
-            // Pay the cost (1 grain or 1 vegetable)
-            let good = match a.crop {
+            // Pay the cost (1 grain or 1 vegetable, or the card field's
+            // declared sow good for wood/stone fields).
+            let good = card_field.sow_good.unwrap_or(match a.crop {
                 Crop::Grain => Good::Grain,
                 Crop::Vegetable => Good::Vegetable,
-            };
+            });
             p.supply.pay(good, 1)?;
 
             // Determine remaining harvests based on sown_like behavior
@@ -3987,6 +3988,11 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
 
             // Mark the pasture as sown (becomes a field too; capacity reduced).
             pasture.sown_as_field = true;
+            // Record the sown crop so it can be harvested later (B072).
+            pasture.sown_crop = Some(crate::model::CardFieldCrop {
+                kind: a.crop,
+                remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            });
         } else {
             // Regular farm field sow
             if a.cell >= FARM_CELLS
@@ -4641,6 +4647,7 @@ fn build_pastures(
             animal,
             quantity,
             sown_as_field: false,
+            sown_crop: None,
         });
     }
 
@@ -4697,6 +4704,7 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
         animal: None,
         quantity: 0,
         sown_as_field: false,
+        sown_crop: None,
     });
     p.fences.extend(edges);
     Ok(())
@@ -4799,6 +4807,7 @@ pub fn general_split_candidate(
                 animal: pasture.animal,
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             });
             let second_capacity = player.pasture_capacity(&Pasture {
                 id: pasture.id,
@@ -4806,6 +4815,7 @@ pub fn general_split_candidate(
                 animal: pasture.animal,
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             });
             let a = pasture.quantity.min(first_capacity);
             let b = pasture.quantity - a;
@@ -4858,6 +4868,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 animal: Some(species),
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             };
             let single_area = Pasture {
                 id: pasture.id,
@@ -4865,6 +4876,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 animal: Some(species),
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             };
             let capacity_rest = p.pasture_capacity(&remaining_area);
             let capacity_single = p.pasture_capacity(&single_area);
@@ -5338,6 +5350,7 @@ mod m6_passive_engine_tests {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         };
         assert_eq!(p.pasture_capacity(&pasture), 10);
     }
@@ -6505,6 +6518,7 @@ mod grow_with_minor_regression_tests {
                 animal: None,
                 quantity: 0,
                 sown_as_field: false,
+                sown_crop: None,
             });
             p0.fences = crate::model::pasture_border(&[2usize]);
             // farm layout: rooms [1,6] connected, field [0], pasture [2]
@@ -7883,6 +7897,14 @@ mod audit_p2_1_exhaustive_tests {
                         card_id: card_id.to_string(),
                     },
                 },
+                // MultiType cards (e.g. D025) play through the minor
+                // improvement action.
+                crate::cards::CardKind::MultiType => Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: card_id.to_string(),
+                    },
+                },
             };
             game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
                 .expect("passive card must be playable through the production path");
@@ -8006,6 +8028,12 @@ mod audit_p2_1_exhaustive_tests {
                     },
                 },
                 crate::cards::CardKind::MinorImprovement => Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: case.card.to_string(),
+                    },
+                },
+                crate::cards::CardKind::MultiType => Action {
                     space: Space::MeetingPlace,
                     detail: Detail::PlayMinor {
                         card_id: case.card.to_string(),

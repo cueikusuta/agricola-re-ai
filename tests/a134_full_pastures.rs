@@ -41,6 +41,7 @@ fn full_pasture(id: u8, cells: Vec<usize>) -> Pasture {
         animal: Some(Animal::Sheep),
         quantity,
         sown_as_field: false,
+        sown_crop: None,
     }
 }
 
@@ -92,6 +93,7 @@ fn a134_zero_when_no_pasture_is_full() {
             animal: None,
             quantity: 0,
             sown_as_field: false,
+            sown_crop: None,
         });
     });
     assert_eq!(end_game_bonus(&set, &empty), 0);
@@ -104,6 +106,7 @@ fn a134_zero_when_no_pasture_is_full() {
             animal: Some(Animal::Sheep),
             quantity: 3,
             sown_as_field: false,
+            sown_crop: None,
         });
     });
     assert_eq!(end_game_bonus(&set, &under), 0);
@@ -130,6 +133,7 @@ fn a134_full_judgment_reuses_pasture_capacity_with_stables() {
             animal: Some(Animal::Sheep),
             quantity: 8,
             sown_as_field: false,
+            sown_crop: None,
         });
     });
     assert_eq!(full.pasture_capacity(&full.pastures[0]), 8);
@@ -143,6 +147,7 @@ fn a134_full_judgment_reuses_pasture_capacity_with_stables() {
             animal: Some(Animal::Sheep),
             quantity: 7,
             sown_as_field: false,
+            sown_crop: None,
         });
     });
     assert_eq!(near.pasture_capacity(&near.pastures[0]), 8);

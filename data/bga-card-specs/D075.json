@@ -86,9 +86,9 @@
       "D075-counts-as-2-fields",
       "D075-sow-like-grain"
     ],
-    "checked_by": "AI source comparison + human decision (count_as_field amount=2 for wood confirmed)",
-    "checked_on": "2026-12-06",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 food. Prereq: at least 1 occupation. Printed points: 1. Effect: This card is a field that counts as 2 fields for wood. Wood is sown and harvested like grain. Stage 2: card field. Stays in play area as ongoing field. count_as_field amount=2 confirmed by human decision."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-20",
+    "implementation_status": "implemented",
+    "notes": "Cost: 1 food. Prereq: at least 1 occupation. Printed points: 1. Effect: This card is a field that counts as 2 fields for wood. Wood is sown and harvested like grain. Stage 2: card field. Stays in play area as ongoing field. Implemented with CardField model: allowed_crops=[Grain], planting_multiplier=2, field_count_for_scoring=1, sown_like=Grain, sow_good=Wood, harvest_good=Wood."
   }
 }
