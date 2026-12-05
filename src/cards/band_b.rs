@@ -1,7 +1,7 @@
 //! B-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
-    PostPlayDestination, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -40,6 +40,46 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 gain(Space::Hollow, Good::Stone, 1),
                 gain(Space::WesternQuarry, Good::Clay, 1),
                 gain(Space::EasternQuarry, Good::Clay, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B134 名家録の編纂者 (Housebook Master): after the owner renovates
+        // to the stone house, the round decides the payout — rounds 1-11
+        // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
+        // grants 1/1, later rounds nothing. The stone-house renovation is a
+        // once-per-game event by the wood->clay->stone ladder, so the rows
+        // cannot repeat. Only available at 3+ players (spec eligibility
+        // "2": "no" -> the B142/B144 MinimumPlayers(3) prerequisite).
+        // Spec: data/bga-card-specs/B134.json (after_renovation × house_is
+        // stone × round_in rows -> gain_resource food + gain_points).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 1,
+                    max_round: 11,
+                    food: 3,
+                    points: 3,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 12,
+                    max_round: 12,
+                    food: 2,
+                    points: 2,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 13,
+                    max_round: 13,
+                    food: 1,
+                    points: 1,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -521,6 +561,74 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     adjacent: true,
                     vegetable_only: true,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B161 軟弱者 (Weakling): no cost, 0 points. Each time it is the owner's
+        // turn in the work phase, if some accumulation space held at least 5
+        // goods BEFORE the placement and the owner did not use that space, gain
+        // 1 vegetable (BGA wiki B161 p=3096 and the English list). The
+        // pre-placement snapshot makes "did not use" a comparison against the
+        // just-used space, so using the 5-goods space itself pays nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "B161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerUnusedAccumulationAtLeastGain {
+                min: 5,
+                gains: vec![(Good::Vegetable, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B162 伐採人 (Forest Clearer): no cost, 0 points. Each time the owner
+        // obtains EXACTLY 2/3/4 wood from a wood accumulation space, gain 1
+        // additional wood plus 1/0/1 food (BGA wiki B162 p=3095 and the English
+        // list). Accumulation spaces pay out everything, so the pre-placement
+        // count equals the amount taken.
+        CardDefinition {
+            use_limit: None,
+            id: "B162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
+                matcher: AccumulationMatcher::Wood,
+                mode: AccumulationCountMode::Exact,
+                tiers: vec![
+                    (2, vec![(Good::Wood, 1), (Good::Food, 1)]),
+                    (3, vec![(Good::Wood, 1)]),
+                    (4, vec![(Good::Wood, 1), (Good::Food, 1)]),
+                ],
+                bonus_same_good: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
+        // points, no prerequisites. On play, place a field tile on each of
+        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
+        // and plow one field for each when those rounds start. Source:
+        // agricola.cloudfree.jp ?p=3237 (referenced by
+        // data/bga-card-specs/B020.json): 「現在のラウンドに7、8、9を足す。
+        // それらのラウンドスペースに畑1ずつ置く。各ラウンドのはじめにその畑を
+        // 耕せる。」 The planning document's card table (wood 1 /
+        // rounds=remaining) disagrees with the spec JSON; the spec JSON is the
+        // source of truth (recorded human decision, 2026-11-30).
+        CardDefinition {
+            use_limit: None,
+            id: "B020".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::FieldTile],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

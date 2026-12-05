@@ -1,61 +1,115 @@
 // Worker-movement chapter (束32) tests for the 13 new cards
+// The module name intentionally matches the file name so the tests read as
+// `cards::worker_movement_tests::worker_movement_tests::*` in CI logs.
+#[allow(clippy::module_inception)]
 #[cfg(test)]
 mod worker_movement_tests {
     use super::super::*;
-    use crate::cards::{CardDefinition, CardKind, CardSet};
+    use crate::cards::CardSet;
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Space};
+    use crate::model::{Config, Game, Space};
     use crate::pending::PendingResolution;
 
     /// Combined card set with all worker-movement chapter cards for testing.
-    fn worker_movement_card_set() -> CardSet {
+    /// The raw band catalogs carry player-count guards (e.g. A155 needs 3+
+    /// players, several chapter cards are 3-4 player only), so the set is
+    /// projected for the game's player count before use (union-merge note:
+    /// main's strict set validation rejects a raw set at 2 players).
+    fn worker_movement_card_set(players: usize) -> CardSet {
         let mut definitions = Vec::new();
         definitions.extend(verified_band_a_cards());
         definitions.extend(verified_b_afterworker_simple_cards());
         definitions.extend(verified_band_c_cards());
         definitions.extend(verified_band_d_cards());
         definitions.extend(verified_band_e_cards());
+        // A raw band catalog is not projectable below its smallest guarded
+        // card's player count (A155 is 4-player only; several chapter cards
+        // are 3-4 player only), so drop the out-of-range cards for this
+        // fixture instead of letting `projected_for_players` reject the set.
+        definitions.retain(|card| {
+            !card.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    crate::cards::CardEffect::Prerequisite {
+                        rule: crate::cards::CardRequirement::MinimumPlayers(min)
+                    } if usize::from(*min) > players
+                )
+            })
+        });
         CardSet { definitions }
+            .projected_for_players(players)
+            .expect("band catalogs project for the game's player count")
     }
 
     fn fresh_game_2p() -> Game {
-        Game::with_cards(
+        let mut game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 42,
                 additional_action_space_enabled: false,
             },
-            worker_movement_card_set(),
+            worker_movement_card_set(2),
         )
-        .expect("game creation")
+        .expect("game creation");
+        // The seed decides the start player; the chapter tests always act
+        // for seat 0, so normalise the acting seat before any action.
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Playing an occupation through Lessons spends a worker too, so the
+        // chapter tests can act more than twice per round for seat 0.
+        game.public.players[0].family = 5;
+        game.public.work_quota[0] = 5;
+        game
     }
 
     fn fresh_game_3p() -> Game {
-        Game::with_cards(
+        let mut game = Game::with_cards(
             Config {
                 players: 3,
                 seed: 42,
                 additional_action_space_enabled: false,
             },
-            worker_movement_card_set(),
+            worker_movement_card_set(3),
         )
-        .expect("game creation")
+        .expect("game creation");
+        // The seed decides the start player; the chapter tests always act
+        // for seat 0, so normalise the acting seat before any action.
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Playing an occupation through Lessons spends a worker too, so the
+        // chapter tests can act more than twice per round for seat 0.
+        game.public.players[0].family = 5;
+        game.public.work_quota[0] = 5;
+        game
     }
 
     fn fresh_game_4p() -> Game {
-        Game::with_cards(
+        let mut game = Game::with_cards(
             Config {
                 players: 4,
                 seed: 42,
                 additional_action_space_enabled: false,
             },
-            worker_movement_card_set(),
+            worker_movement_card_set(4),
         )
-        .expect("game creation")
+        .expect("game creation");
+        // The seed decides the start player; the chapter tests always act
+        // for seat 0, so normalise the acting seat before any action.
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Playing an occupation through Lessons spends a worker too, so the
+        // chapter tests can act more than twice per round for seat 0.
+        game.public.players[0].family = 5;
+        game.public.work_quota[0] = 5;
+        game
     }
 
     // Helper to play a card from hand using the engine (Lessons for occupations, MajorImprovement for minors)
     fn play_occupation(game: &mut Game, player: usize, card_id: &str) {
+        // The engine acts for `public.active_player`, and every apply rotates
+        // the seat; force the requested seat so the chapter tests stay
+        // single-actor (seed-42 start player is not seat 0).
+        game.public.active_player = player;
         let action = Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -66,9 +120,11 @@ mod worker_movement_tests {
             .expect("play occupation");
     }
 
+    #[allow(dead_code)]
     fn play_minor(game: &mut Game, player: usize, card_id: &str) {
+        game.public.active_player = player;
         let action = Action {
-            space: Space::MajorImprovement,
+            space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: card_id.to_string(),
             },
@@ -79,6 +135,10 @@ mod worker_movement_tests {
 
     // Helper to place a worker
     fn place_worker(game: &mut Game, player: usize, space: Space) {
+        // The engine acts for `public.active_player`, and every apply rotates
+        // the seat; force the requested seat so the chapter tests stay
+        // single-actor (seed-42 start player is not seat 0).
+        game.public.active_player = player;
         let action = Action {
             space,
             detail: Detail::None,
@@ -87,17 +147,51 @@ mod worker_movement_tests {
             .expect("place worker");
     }
 
+    /// Play any card from hand through a board space (occupations at Lessons,
+    /// minor improvements at Lessons or the Meeting/Major space).
+    fn play_card_via(game: &mut Game, player: usize, space: Space, card_id: &str, minor: bool) {
+        game.public.active_player = player;
+        let detail = if minor {
+            Detail::PlayMinor {
+                card_id: card_id.to_string(),
+            }
+        } else {
+            Detail::PlayOccupation {
+                card_id: card_id.to_string(),
+            }
+        };
+        game.apply_with_plans(
+            Action { space, detail },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("play card via space");
+    }
+
+    /// Build rooms at the given cells through the Farm Expansion action.
+    fn build_rooms(game: &mut Game, player: usize, cells: &[usize]) {
+        game.public.active_player = player;
+        game.apply_with_plans(
+            Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: cells.to_vec(),
+                    stables: vec![],
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("build rooms");
+    }
+
     /// A129 放浪者: After using Farm Expansion or Grain Seeds, may move the same person
     /// to the other space and use it (even if occupied). No cost.
     #[test]
     fn a129_swagman_move_to_other_space() {
         let mut game = fresh_game_3p();
-        // Give player 0 the A129 card
-        let card_def = game
-            .card_set
-            .definition("A129")
-            .expect("A129 exists")
-            .clone();
         // Manually add to hand for testing
         game.cards.hands[0].push("A129".to_string());
 
@@ -107,8 +201,10 @@ mod worker_movement_tests {
             .played_cards
             .contains(&"A129".to_string()));
 
-        // Use Farm Expansion - should offer to move to Grain Seeds
-        place_worker(&mut game, 0, Space::FarmExpansion);
+        // Use Farm Expansion (a room build) - should offer to move to Grain Seeds
+        game.public.players[0].supply.wood = 5;
+        game.public.players[0].supply.reed = 5;
+        build_rooms(&mut game, 0, &[1]);
 
         // The effect should create a pending decision
         assert!(game.has_pending(), "A129 should create pending decision");
@@ -234,6 +330,7 @@ mod worker_movement_tests {
     #[test]
     fn c022_basket_chair_recall_first_person() {
         let mut game = fresh_game_2p();
+        game.public.active_player = 0;
         game.cards.hands[0].push("C022".to_string());
         // Need 1 reed to play
         game.public.players[0].supply.reed = 1;
@@ -241,15 +338,22 @@ mod worker_movement_tests {
         // Place a worker first
         place_worker(&mut game, 0, Space::Forest);
 
-        // Play C022 during work phase
-        let action = Action {
-            space: Space::Lessons,
-            detail: Detail::PlayMinor {
-                card_id: "C022".to_string(),
+        // Play C022 during work phase (minor improvements are played at the
+        // Meeting Place; Lessons takes occupations only). Every apply rotates
+        // the seat, so re-pin the acting seat before the play action (the
+        // chapter fixtures always act for seat 0).
+        game.public.active_player = 0;
+        let result = game.apply_with_plans(
+            Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C022".to_string(),
+                },
             },
-        };
-        let result =
-            game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails);
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        );
 
         // Should create a pending decision for recall
         assert!(matches!(result, Ok(crate::pending::Transition::Paused(_))));
@@ -275,44 +379,77 @@ mod worker_movement_tests {
         assert_eq!(outcome, crate::pending::Transition::Completed);
         assert!(!game.has_pending());
 
-        // The first worker should be recalled (Forest vacated)
-        // The worker should be available for re-placement
-        assert!(
-            !game.public.used.contains(&Space::Forest),
-            "Forest should be vacated"
+        // The first person left Forest, so the space lost its occupant. It
+        // stays in `used`: an action space used this round cannot be used
+        // again by anyone (2016 Lookout p.8), and taking a person home does
+        // not undo the action that was taken there.
+        assert_eq!(
+            game.public.space_occupants.get(&Space::Forest).copied(),
+            None,
+            "the recalled person vacated Forest"
         );
-        // The worker count should allow placing another
+        assert!(
+            game.public.used.contains(&Space::Forest),
+            "Forest was used this round and stays used"
+        );
+        // The recalled person is available for re-placement in the SAME
+        // round (card: 「その後すぐに他の人物を配置できる」), so the placement
+        // quota and the round's placement history are both restored.
+        assert_eq!(
+            game.public.workers_placed[0], 1,
+            "the play action itself still counts as the one placement"
+        );
+        assert!(
+            game.public
+                .worker_space_history
+                .get(&0)
+                .is_none_or(|h| !h.contains(&Space::Forest)),
+            "the recalled person's Forest entry was removed from the history"
+        );
     }
 
     /// C023 雇用契約: With Day Laborer and Lessons both unoccupied, one person uses both
     #[test]
     fn c023_job_contract_two_spaces_one_person() {
         let mut game = fresh_game_2p();
+        game.public.active_player = 0;
         // Prerequisite: no occupations played
         game.cards.hands[0].push("C023".to_string());
+        // A playable occupation for the granted Lessons half (A117 has no
+        // cost or prerequisite, so the first offered option is legal).
+        game.cards.hands[0].push("A117".to_string());
 
-        let action = Action {
-            space: Space::Lessons,
-            detail: Detail::PlayMinor {
-                card_id: "C023".to_string(),
-            },
-        };
-        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
-            .expect("play C023");
+        play_card_via(&mut game, 0, Space::MeetingPlace, "C023", true);
 
         assert!(game.public.players[0]
             .played_cards
             .contains(&"C023".to_string()));
 
-        // Place worker on Day Laborer - should offer Lessons as second space
+        // Place worker on Day Laborer - both spaces unoccupied, so the card
+        // grants the adjacent Lessons space to the SAME person.
         place_worker(&mut game, 0, Space::DayLaborer);
 
-        // Should create pending decision for UseTwoSpacesOnePerson
-        // This requires having a playable occupation in hand
-        // For now, verify the card is playable
+        assert!(game.has_pending(), "C023 should offer the second space");
+        let decision = game.pending().expect("pending exists");
+        match &decision.kind {
+            crate::pending::PendingKind::UseTwoSpacesOnePerson { first, second, .. } => {
+                assert_eq!(*first, Space::DayLaborer);
+                assert_eq!(*second, Space::Lessons);
+            }
+            other => panic!("Expected UseTwoSpacesOnePerson, got: {other:?}"),
+        }
+
+        // Take the granted Lessons action: play the offered occupation.
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::UseTwoSpacesOnePerson {
+                card_id: Some("A117".to_string()),
+            })
+            .expect("resolve");
+        assert_eq!(outcome, crate::pending::Transition::Completed);
+        assert!(!game.has_pending());
         assert!(game.public.players[0]
             .played_cards
-            .contains(&"C023".to_string()));
+            .contains(&"A117".to_string()));
     }
 
     /// C150 オウムブリーダー: Pay 1 grain to reuse right neighbor's last used space
@@ -320,7 +457,7 @@ mod worker_movement_tests {
     fn c150_parrot_breeder_reuse_neighbor() {
         let mut game = fresh_game_4p();
         game.cards.hands[0].push("C150".to_string());
-        play_card(&mut game, 0, "C150");
+        play_occupation(&mut game, 0, "C150");
 
         assert!(game.public.players[0]
             .played_cards
@@ -335,7 +472,7 @@ mod worker_movement_tests {
     fn d093_sheep_inspector_return_person() {
         let mut game = fresh_game_2p();
         game.cards.hands[0].push("D093".to_string());
-        play_card(&mut game, 0, "D093");
+        play_occupation(&mut game, 0, "D093");
 
         // Place a worker
         place_worker(&mut game, 0, Space::Forest);
@@ -356,7 +493,7 @@ mod worker_movement_tests {
     fn d094_henpecked_husband_return_first() {
         let mut game = fresh_game_2p();
         game.cards.hands[0].push("D094".to_string());
-        play_card(&mut game, 0, "D094");
+        play_occupation(&mut game, 0, "D094");
 
         assert!(game.public.players[0]
             .played_cards
@@ -368,7 +505,7 @@ mod worker_movement_tests {
     fn d103_canal_boatman_place_on_card() {
         let mut game = fresh_game_2p();
         game.cards.hands[0].push("D103".to_string());
-        play_card(&mut game, 0, "D103");
+        play_occupation(&mut game, 0, "D103");
 
         assert!(game.public.players[0]
             .played_cards
@@ -380,9 +517,9 @@ mod worker_movement_tests {
     fn d150_godly_spouse_return_first_on_family_growth() {
         let mut game = fresh_game_4p();
         game.cards.hands[0].push("D150".to_string());
-        play_card(&mut game, 0, "D150");
+        play_occupation(&mut game, 0, "D150");
 
-        let card = game.card_set.definition("D150").expect("D150 exists");
+        let _card = game.card_set.definition("D150").expect("D150 exists");
         // Card has OnActionFamilyGrowthReturnFirst with once_per_round: true
         assert!(game.public.players[0]
             .played_cards
@@ -393,11 +530,12 @@ mod worker_movement_tests {
     #[test]
     fn e010_straw_hat_move_or_gain_food() {
         let mut game = fresh_game_2p();
+        game.public.active_player = 0;
         game.cards.hands[0].push("E010".to_string());
         game.public.players[0].supply.reed = 1;
 
         let action = Action {
-            space: Space::Lessons,
+            space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "E010".to_string(),
             },
@@ -429,6 +567,7 @@ mod worker_movement_tests {
     fn all_13_cards_in_verified_sets() {
         let band_a = crate::cards::band_a::verified_band_a_cards();
         let band_b = crate::cards::band_b::verified_band_b_cards();
+        let band_b_afterworker = crate::cards::verified_b_afterworker_simple_cards();
         let band_c = crate::cards::band_c::verified_band_c_cards();
         let band_d = crate::cards::band_d::verified_band_d_cards();
         let band_e = crate::cards::band_e::verified_band_e_cards();
@@ -436,6 +575,7 @@ mod worker_movement_tests {
         let all_cards: Vec<&CardDefinition> = band_a
             .iter()
             .chain(band_b.iter())
+            .chain(band_b_afterworker.iter())
             .chain(band_c.iter())
             .chain(band_d.iter())
             .chain(band_e.iter())

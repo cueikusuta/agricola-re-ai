@@ -1,7 +1,7 @@
 //! C-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
-    FeedingExchangeOption, HarvestFieldRule,
+    AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
+    CountKind, FeedingExchangeOption, HarvestFieldRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -173,6 +173,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
+        // prerequisite 2 occupations, 0 points. At the end of each round
+        // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
+        // unlike A084 穀物飼料 the field grain cannot be used) to breed
+        // exactly one eligible species (1 offspring). This is not a breeding
+        // phase. The engine resolves the printed "may" greedily: it fires
+        // whenever the owner can pay and has at least one breedable species
+        // (>=2 animals and room for one more); species are picked in the
+        // fixed order sheep -> boar -> cattle. The card text lives in
+        // data/bga-card-specs/C084.json.
+        card(
+            "C084",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: false,
+                },
+            ],
+        ),
         // C147 牛の飼育士 (Cowherd): occupation, 0 points, each time owner uses CattleMarket gain 1 cattle.
         card(
             "C147",
@@ -388,6 +412,31 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     pay_good: Good::Grain,
                     pay_amount: 1,
                     allow_occupied: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
+        // the owner uses a wood accumulation space, if immediately afterward
+        // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
+        // C058 p=3031 and the English list). The check reads the owner's stock
+        // AFTER the core action resolved, which is why it is a post-action
+        // judgement inside the handler.
+        CardDefinition {
+            use_limit: None,
+            id: "C058".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerGainIfStockAtMost {
+                    matcher: AccumulationMatcher::Wood,
+                    good: Good::Wood,
+                    max: 5,
+                    gains: vec![(Good::Food, 1)],
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1155,6 +1204,10 @@ mod verified_band_c_tests {
         // 束32カード(C022/C023)追加で母プールが増えたため、seat 1 は最大7枚まで。
         // 余剰分はこのフィクスチャでは配られない（focus は必ず seat 0 に入る）。
         minors1.extend(minors.by_ref().take(7));
+        assert!(
+            minors1.len() <= 7,
+            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
+        );
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(3));
         // seat 1 は最大7枚まで（minor と同じ方針）。

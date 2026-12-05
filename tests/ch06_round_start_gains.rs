@@ -293,6 +293,7 @@ fn round_start_trigger_data_structure() {
         sow_detail: None,
         last_used_space: std::collections::BTreeMap::new(),
         worker_space_history: std::collections::BTreeMap::new(),
+        card_played: None,
     };
 
     // These fields are used by the handlers:
