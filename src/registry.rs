@@ -373,6 +373,12 @@ impl CardRegistryBuilder {
 | crate::cards::CardEffect::OnPlayExchange { .. }
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
+                                // t_92f9a414 chapter: granted-action-on-play
+                                // effects (play-time event like the rest).
+                                | crate::cards::CardEffect::OnPlayRenovate { .. }
+                                | crate::cards::CardEffect::OnPlayBuildFences { .. }
+                                | crate::cards::CardEffect::OnPlayBuildMajorImprovement { .. }
+                                | crate::cards::CardEffect::OnPlayBeneficiaryPlays { .. }
                                 | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
                                 | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
@@ -808,6 +814,17 @@ impl CardRegistryBuilder {
                             *amount
                         }
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
+                        // t_92f9a414 chapter: no gain amount to range-check
+                        // except the extra play's food fee.
+                        crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
+                        crate::cards::CardEffect::OnPlayBuildFences { .. } => 1,
+                        crate::cards::CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
+                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::OnPlayBeneficiaryPlays {
+                            occupation_food_cost,
+                            ..
+                        } => *occupation_food_cost,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
                         }

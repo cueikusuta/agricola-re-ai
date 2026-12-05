@@ -1171,6 +1171,100 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    // =====================================================================
+    // t_92f9a414 chapter: cards that grant an action ON PLAY (2016 Lookout
+    // "immediately after playing this card, ..."). The granted action is
+    // executed as part of the play's Before phase (not stored in
+    // `Player::granted_actions`, not carried to a later turn), resolves in
+    // the spec's order (resource gains first, granted action after — gained
+    // resources may pay the granted action), fires once per play, and
+    // degrades to a no-op without partial state changes when the action
+    // cannot execute or be paid (the play itself never fails). Appended at
+    // the enum tail so existing variants' serialized bytes stay identical.
+    // =====================================================================
+    /// A013 改築事業所 / B001 裕福な生活 / B088 成功者 / E094 預言者: immediately
+    /// take one Renovation action. `free_building_resources` (A013/B088) pays
+    /// nothing — building material and the reed roof fee are both waived.
+    /// Normal-cost renovations (B001/E094) run the existing discounted cost
+    /// path and degrade to a no-op when unaffordable. Optional per the
+    /// printed card; B088 renames the condition into `only_if_room_count`.
+    OnPlayRenovate {
+        free_building_resources: bool,
+        /// B088 成功者: the whole effect fires only while the house has
+        /// exactly this many rooms. `None` = unconditional (A013/B001/E094).
+        only_if_room_count: Option<u8>,
+    },
+    /// B088 成功者 / C016 畑の柵 / E094 預言者: immediately take one Build
+    /// Fences action. The site is picked deterministically (first legal
+    /// single-cell region in farm order, engine pasture legality unchanged);
+    /// the handler degrades to a no-op when no legal/affordable region
+    /// exists. `free_adjacent_to_fields` (C016) waives the wood cost of new
+    /// segments bordering a field tile, before the standing free fence wood.
+    OnPlayBuildFences {
+        free_adjacent_to_fields: bool,
+        /// B088: the same room-count gate as its renovation half.
+        only_if_room_count: Option<u8>,
+    },
+    /// A027 窯置き場 / C095 カゴ編み: immediately build one of `options` from
+    /// the public improvement market, paying the card-specified `cost`
+    /// (A027: 1 clay + 1 stone; C095: 1 stone + 1 reed — NOT
+    /// `Improvement::cost()`, the card grants its own price). The first
+    /// listed affordable option in the market is built; no option present or
+    /// affordable degrades to a no-op (C095's mandatory wording included).
+    OnPlayBuildMajorImprovement {
+        options: Vec<Improvement>,
+        cost: Vec<(Good, u32)>,
+    },
+    /// E097 受益者: the printed effect is ONE conditional effect with two
+    /// independent optional steps, so it is one variant (not two): when
+    /// `only_if_occupation_count` holds, the owner may (a) play one more
+    /// occupation from hand for `occupation_food_cost` food and (b) play one
+    /// minor improvement from hand at its normal (discounted) cost — each
+    /// half only when possible, in that order. The gate is evaluated ONCE on
+    /// the after-play snapshot (`cards::occupation_count` counts the played
+    /// cards including this card itself), so half (a)'s own play cannot
+    /// invalidate half (b) — the printed 「か、あるいは…（両方）」 keeps the
+    /// two halves independent. B003 密造酒's deterministic policy: the
+    /// ID-sorted-first playable card of the kind is chosen; the played
+    /// card's own on-play effects apply through the hand-less projection
+    /// exactly as in `handle_moonshine`.
+    OnPlayBeneficiaryPlays {
+        occupation_food_cost: u32,
+        only_if_occupation_count: Option<u8>,
+    },
+}
+
+/// Improvement class selector for [`CardRequirement::HasImprovement`] and the
+/// `has_improvement` spec predicate: an improvement GROUP, not one exact
+/// improvement (A027 窯置き場 requires "a かまど" and "a 調理場", and the
+/// engine models each as two improvements).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImprovementGroup {
+    /// Any かまど (Fireplace2/Fireplace3).
+    Fireplace,
+    /// Any 調理場 (Hearth4/Hearth5).
+    CookingHearth,
+}
+
+impl ImprovementGroup {
+    /// Whether the player owns at least one improvement of this group.
+    pub fn holds(self, improvements: &[crate::model::Improvement]) -> bool {
+        improvements.iter().any(|i| match self {
+            ImprovementGroup::Fireplace => {
+                matches!(
+                    i,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            }
+            ImprovementGroup::CookingHearth => {
+                matches!(
+                    i,
+                    crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5
+                )
+            }
+        })
+    }
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1383,6 +1477,11 @@ impl CardEffect {
             CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                 "after_worker_space_gain_if_unused_used"
             }
+            // t_92f9a414 chapter: granted-action-on-play effects.
+            CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
+            CardEffect::OnPlayBuildFences { .. } => "on_play_build_fences",
+            CardEffect::OnPlayBuildMajorImprovement { .. } => "on_play_build_major_improvement",
+            CardEffect::OnPlayBeneficiaryPlays { .. } => "on_play_beneficiary_plays",
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -1795,6 +1894,27 @@ pub enum CardRequirement {
     /// `14 - round` (the current round is being played); unused spaces =
     /// empty cells without a stable (`farmyard_all_used`'s complement).
     UnplayedRoundsMoreThanUnusedFarmSpaces,
+    // =====================================================================
+    // t_92f9a414 chapter: exact-state play prerequisites. Appended at the
+    // enum tail so existing variants' serialized shape is unaffected.
+    // =====================================================================
+    /// A013 改築事業所: the printed 「木造家屋」 — the house material must be
+    /// EXACTLY `House::Wood` (unlike [`CardRequirement::HouseAtLeast`], a
+    /// clay or stone house no longer admits the card).
+    HouseIs(House),
+    /// A013 改築事業所 / B088 成功者: the printed 「ちょうど2部屋」 — the house
+    /// has exactly `n` rooms (no fewer and no more).
+    RoomCount(u8),
+    /// A027 窯置き場: the owner owns an improvement of the given group
+    /// (「かまど」 any fireplace / 「調理場」 any cooking hearth — the engine
+    /// models each printed kind as two improvements).
+    HasImprovement(ImprovementGroup),
+    /// E097 受益者's effect condition 「これが3枚目の職業なら」: exactly `n`
+    /// occupations in front. As an effect condition it is evaluated on the
+    /// after-play snapshot (`cards::occupation_count` counts the played cards
+    /// including the card itself); as a play prerequisite it counts the
+    /// occupations played before this card.
+    OccupationCountIs(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2103,6 +2223,19 @@ impl CardSet {
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => *amount,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        // t_92f9a414 chapter: granted-action effects carry no
+                        // gain amount to range-check (the improvement cost is
+                        // validated through the cost list below); the extra
+                        // play's food fee bounds like any other payment.
+                        CardEffect::OnPlayRenovate { .. } => 1,
+                        CardEffect::OnPlayBuildFences { .. } => 1,
+                        CardEffect::OnPlayBuildMajorImprovement { cost, .. } => {
+                            cost.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
+                        CardEffect::OnPlayBeneficiaryPlays {
+                            occupation_food_cost,
+                            ..
+                        } => *occupation_food_cost,
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -2744,6 +2877,72 @@ pub fn c032_play_blocked(players: &[Player]) -> bool {
     players.iter().any(|p| p.played_cards.len() >= 5)
 }
 
+/// Whether one play requirement holds for `player` right now. Shared by the
+/// play-legality gate (`can_play`) and the t_92f9a414 chapter's effect
+/// conditions (B088 成功者's room-count gate, E097 受益者's occupation-count
+/// gate), so a printed condition can never disagree between the two sites.
+/// `set` is needed for the played-cards counts; `round` for the unplayed-round
+/// rule (D037).
+pub(crate) fn requirement_holds(
+    rule: &CardRequirement,
+    set: &CardSet,
+    player: &Player,
+    round: u8,
+) -> bool {
+    let occupations = occupation_count(set, player);
+    match rule {
+        CardRequirement::MinimumOccupations(min) => occupations >= usize::from(*min),
+        CardRequirement::MaximumOccupations(max) => occupations <= usize::from(*max),
+        CardRequirement::MinimumAnimals { animal, number } => {
+            player.animal_count(*animal) >= *number
+        }
+        CardRequirement::MinimumCropFields { crop, number } => {
+            player
+                .farm
+                .iter()
+                .filter(|cell| {
+                    matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
+                        || cell.field_stones > 0
+                })
+                .count()
+                >= usize::from(*number)
+        }
+        CardRequirement::AnimalCountLess { animal, number } => {
+            player.animal_count(*animal) < *number
+        }
+        CardRequirement::HouseAtLeast(minimum) => house_rank(player.house) >= house_rank(*minimum),
+        CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
+            14u8.saturating_sub(round) as usize > unused_farm_space_count(player)
+        }
+        CardRequirement::MinimumImprovements(min) => {
+            improvement_count_in_front(set, player) >= u32::from(*min)
+        }
+        CardRequirement::MinimumRound(min) => round >= *min,
+        CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+        CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
+        CardRequirement::MinimumPlayers(_) => true,
+        CardRequirement::MaximumPlayers(_) => true,
+        CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+        // A068 アスパラガスの贈り物: empty fields are plowed fields with no
+        // crop and no C006 stone (a stone field counts as sown).
+        CardRequirement::MinimumEmptyFields(min) => {
+            player
+                .farm
+                .iter()
+                .filter(|cell| {
+                    matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0
+                })
+                .count()
+                >= usize::from(*min)
+        }
+        // t_92f9a414 chapter: exact-state prerequisites.
+        CardRequirement::HouseIs(house) => player.house == *house,
+        CardRequirement::RoomCount(n) => player.rooms() == usize::from(*n),
+        CardRequirement::HasImprovement(group) => group.holds(&player.improvements),
+        CardRequirement::OccupationCountIs(n) => occupations == usize::from(*n),
+    }
+}
+
 /// Check if a player can play a card (costs and prerequisites).
 pub fn can_play(
     set: &CardSet,
@@ -2755,60 +2954,11 @@ pub fn can_play(
     if !affordable(card, player, round, extra_food) {
         return false;
     }
-    let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
             return true;
         };
-        match rule {
-            CardRequirement::MinimumOccupations(min) => occupations >= usize::from(*min),
-            CardRequirement::MaximumOccupations(max) => occupations <= usize::from(*max),
-            CardRequirement::MinimumAnimals { animal, number } => {
-                player.animal_count(*animal) >= *number
-            }
-            CardRequirement::MinimumCropFields { crop, number } => {
-                player
-                    .farm
-                    .iter()
-                    .filter(|cell| {
-                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
-                            || cell.field_stones > 0
-                    })
-                    .count()
-                    >= usize::from(*number)
-            }
-            CardRequirement::AnimalCountLess { animal, number } => {
-                player.animal_count(*animal) < *number
-            }
-            CardRequirement::HouseAtLeast(minimum) => {
-                house_rank(player.house) >= house_rank(*minimum)
-            }
-            CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
-                14u8.saturating_sub(round) as usize > unused_farm_space_count(player)
-            }
-            CardRequirement::MinimumImprovements(min) => {
-                improvement_count_in_front(set, player) >= u32::from(*min)
-            }
-            CardRequirement::MinimumRound(min) => round >= *min,
-            CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
-            CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
-            CardRequirement::MinimumPlayers(_) => true,
-            CardRequirement::MaximumPlayers(_) => true,
-            CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
-            // A068 アスパラガスの贈り物: empty fields are plowed fields with no
-            // crop and no C006 stone (a stone field counts as sown).
-            CardRequirement::MinimumEmptyFields(min) => {
-                player
-                    .farm
-                    .iter()
-                    .filter(|cell| {
-                        matches!(cell.tile, Tile::Field { crop: None, .. })
-                            && cell.field_stones == 0
-                    })
-                    .count()
-                    >= usize::from(*min)
-            }
-        }
+        requirement_holds(rule, set, player, round)
     })
 }
 

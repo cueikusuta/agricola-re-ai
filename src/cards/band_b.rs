@@ -632,6 +632,56 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood, minor
+        // improvement, 0 points, passes LEFT after play (post_play
+        // LeftNeighborHand — the 2016 printed 「自分の左隣のプレイヤーに
+        // 引き渡す」). On play (ONE effect, two steps in spec order): gain 5
+        // clay, then one Renovation action AT THE NORMAL COST — the gained
+        // clay may pay it; an unpayable renovation is a no-op and the play
+        // still succeeds.
+        // Spec: data/bga-card-specs/B001.json (B001-normal / B001-no-renovate).
+        CardDefinition {
+            use_limit: None,
+            id: "B001".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 5,
+                },
+                CardEffect::OnPlayRenovate {
+                    free_building_resources: false,
+                    only_if_room_count: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // B088 成功者 (Established Person): occupation, cost 0, 0 points.
+        // 「家がちょうど2部屋なら」 — the room-count condition gates BOTH
+        // steps (each carries only_if_room_count): one free renovation (no
+        // building material, no reed), then one optional Build Fences
+        // action. Not exactly 2 rooms: neither step fires (B088-not-triggered).
+        // Spec: data/bga-card-specs/B088.json (B088-normal / B088-not-triggered).
+        CardDefinition {
+            use_limit: None,
+            id: "B088".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayRenovate {
+                    free_building_resources: true,
+                    only_if_room_count: Some(2),
+                },
+                CardEffect::OnPlayBuildFences {
+                    free_adjacent_to_fields: false,
+                    only_if_room_count: Some(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

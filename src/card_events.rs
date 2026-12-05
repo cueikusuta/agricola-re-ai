@@ -87,6 +87,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
+        // t_92f9a414 chapter: the granted action executes as part of the
+        // play's Before phase, after the card's resource gains (the effects
+        // resolve in spec order; see the enum-tail chapter comment).
+        CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayBuildFences { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayBuildMajorImprovement { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayBeneficiaryPlays { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => TriggerPhase::Before,
         // Passive effects are continuous — model as Before (no choices)
         CardEffect::Passive { .. } => TriggerPhase::Before,
@@ -828,6 +835,28 @@ fn resolve_phase_scan(
                         all_players.len(),
                     )?
                 }
+                // t_92f9a414 chapter: granted-action-on-play effects.
+                CardEffect::OnPlayRenovate {
+                    free_building_resources,
+                    only_if_room_count,
+                } => handle_on_play_renovate(ctx, *free_building_resources, *only_if_room_count)?,
+                CardEffect::OnPlayBuildFences {
+                    free_adjacent_to_fields,
+                    only_if_room_count,
+                } => {
+                    handle_on_play_build_fences(ctx, *free_adjacent_to_fields, *only_if_room_count)?
+                }
+                CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
+                    handle_on_play_build_major_improvement(ctx, options, cost)?
+                }
+                CardEffect::OnPlayBeneficiaryPlays {
+                    occupation_food_cost,
+                    only_if_occupation_count,
+                } => handle_on_play_beneficiary_plays(
+                    ctx,
+                    *occupation_food_cost,
+                    *only_if_occupation_count,
+                )?,
                 CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                     handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
                 }
@@ -1865,6 +1894,15 @@ fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
+        // t_92f9a414 chapter: granted-action effects fire on the play event;
+        // their printed conditions (B088's room count, E097's occupation
+        // count) are judged inside the handlers through
+        // `cards::requirement_holds` — the same predicate the play gate
+        // uses — because the occupation count needs the card set.
+        CardEffect::OnPlayRenovate { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayBuildFences { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayBuildMajorImprovement { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayBeneficiaryPlays { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -2408,6 +2446,26 @@ pub fn execute_chosen_triggers(
                     all_players.len(),
                 )?
             }
+            // t_92f9a414 chapter: granted-action-on-play effects.
+            CardEffect::OnPlayRenovate {
+                free_building_resources,
+                only_if_room_count,
+            } => handle_on_play_renovate(ctx, *free_building_resources, *only_if_room_count)?,
+            CardEffect::OnPlayBuildFences {
+                free_adjacent_to_fields,
+                only_if_room_count,
+            } => handle_on_play_build_fences(ctx, *free_adjacent_to_fields, *only_if_room_count)?,
+            CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
+                handle_on_play_build_major_improvement(ctx, options, cost)?
+            }
+            CardEffect::OnPlayBeneficiaryPlays {
+                occupation_food_cost,
+                only_if_occupation_count,
+            } => handle_on_play_beneficiary_plays(
+                ctx,
+                *occupation_food_cost,
+                *only_if_occupation_count,
+            )?,
             CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                 handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
             }
@@ -3244,6 +3302,16 @@ fn handle_prerequisite(
         // D037 彫像: unplayed rounds must outnumber unused farm spaces.
         crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
             14u8.saturating_sub(ctx.round) as usize > crate::cards::unused_farm_space_count(p)
+        }
+        // t_92f9a414 chapter: exact-state prerequisites. The occupation count
+        // here counts the played cards INCLUDING the card being played (the
+        // caller ran the zone move before this Before-phase check), which is
+        // also the snapshot E097 受益者's effect condition reads.
+        crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
+        crate::cards::CardRequirement::RoomCount(n) => p.rooms() == usize::from(*n),
+        crate::cards::CardRequirement::HasImprovement(group) => group.holds(&p.improvements),
+        crate::cards::CardRequirement::OccupationCountIs(n) => {
+            crate::cards::occupation_count(ctx.card_set, p) == usize::from(*n)
         }
     };
 
@@ -4488,6 +4556,234 @@ pub fn handle_moonshine(
             crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
                 .map_err(|e| e.to_string())?;
         }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// =====================================================================
+// t_92f9a414 chapter: granted-action-on-play handlers (A013/B001/B088/
+// C016/C095/E094/E097). Each executes the granted action immediately as
+// part of the play's Before chain, resolves AFTER the card's resource
+// gains (spec order — gained resources may pay the granted action), fires
+// once per play, and degrades to a no-op (Ok(Resolved)) when the action
+// cannot execute or be paid: the play itself never fails and no partial
+// state change survives a failed attempt. Not stored in
+// `Player::granted_actions` and never carried to a later turn.
+// =====================================================================
+
+/// A013 改築事業所 / B001 裕福な生活 / B088 成功者 / E094 預言者: the granted
+/// Renovation action. `engine::renovate` / `engine::renovate_free` are the
+/// only writers of `Player::house`, so the ClayConstruction After scan
+/// (D081/B016/A120/B134, `renovation_qualifies`) sees a card-caused
+/// renovation exactly like a HouseRedevelopment one.
+fn handle_on_play_renovate(
+    ctx: &mut DispatchContext<'_>,
+    free_building_resources: bool,
+    only_if_room_count: Option<u8>,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // B088 成功者: the printed 「家がちょうど2部屋なら」 gates the whole
+    // effect (its build-fences half carries the same field). The play does
+    // not change the room count, so this is the after-play snapshot too.
+    if let Some(rooms) = only_if_room_count {
+        if p.rooms() != usize::from(rooms) {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    if free_building_resources {
+        // A013/B088: nothing is paid — building material AND the reed roof
+        // fee are both waived (「建設資材を払わずに」). A stone house has no
+        // renovation target, so the optional action is simply not taken.
+        if crate::engine::renovation_target(p).is_some() {
+            crate::engine::renovate_free(p)?;
+        }
+    } else {
+        // B001/E094: the existing discounted cost path (rooms × target
+        // material + reed, C013/D081/stone_cost_discount honoured).
+        // `can_renovate` checks exactly what `renovate` pays, so an
+        // unpayable mandatory renovation is a no-op instead of failing the
+        // play with a half-paid state.
+        if crate::engine::can_renovate(p) {
+            crate::engine::renovate(p)?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// B088 成功者 / C016 畑の柵 / E094 預言者: the granted Build Fences action.
+/// The placement is a player decision the play executor cannot pause for
+/// (Issue #268 R2-P0-2), so the site is picked deterministically: the first
+/// legal single-cell region in farm order (the same candidate family the
+/// B002 free pasture uses) and it must stay affordable. Fencing runs through
+/// the ordinary `build_pastures` path, so engine legality, the 15-segment
+/// cap and the wood/clay payment rules are unchanged.
+///
+/// `free_adjacent_to_fields` (C016 畑の柵) waives the wood cost of the new
+/// segments bordering a field tile. Claim order for one segment's wood: the
+/// C016 field-adjacency discount first, then the standing free fence wood
+/// (A088, inside `fence_due`), then the A016 clay substitution on the
+/// remainder — the same order as `pay_fence_segments`'s own split logic.
+fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+    free_adjacent_to_fields: bool,
+    only_if_room_count: Option<u8>,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // B088 成功者: the same room-count gate as its renovation half.
+    if let Some(rooms) = only_if_room_count {
+        if p.rooms() != usize::from(rooms) {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+        .into_iter()
+        .next()
+    else {
+        // No legal fence site: the optional action is simply not taken.
+        return Ok(EffectResult::Resolved);
+    };
+    // New segments of the proposed region = its boundary minus existing
+    // fences (`fence_edges` returns None when the region is illegal).
+    let Some(proposed) = crate::engine::fence_edges(p, &[vec![cell]]) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let new_edges: std::collections::BTreeSet<(u8, u8)> =
+        proposed.difference(&p.fences).copied().collect();
+    let new_segments = new_edges.len() as u32;
+    if new_segments == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let card_free = if free_adjacent_to_fields {
+        crate::engine::fence_segments_adjacent_to_fields(p, &new_edges)
+    } else {
+        0
+    };
+    // Pre-check the payment exactly as `pay_fence_segments` will charge it
+    // (C016 discount first, then A088's free fence wood): an unpayable
+    // granted action is a no-op, never a failed play.
+    if !crate::engine::fence_affordable(p, new_segments.saturating_sub(card_free)) {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::engine::build_pastures(p, &[vec![cell]], None, 0, card_free)
+        .map_err(|e| format!("on-play fence build failed: {e}"))?;
+    Ok(EffectResult::Resolved)
+}
+
+/// A027 窯置き場 / C095 カゴ編み: the granted major improvement build. The
+/// improvement comes from the public market and pays the CARD-specified cost
+/// (A027: 1 clay + 1 stone; C095: 1 stone + 1 reed — Basketry's printed reed
+/// 2 + stone 2 is NOT charged, the card grants its own price). The first
+/// listed option present in the market and affordable at that cost is built;
+/// nothing present or affordable degrades to a no-op (C095's mandatory
+/// wording included — the play never fails). The purchase still rides the
+/// action's ClayConstruction After scan: the post-work chain detects the
+/// longer improvements list and dispatches the event normally.
+fn handle_on_play_build_major_improvement(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::model::Improvement],
+    cost: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    let Some(item) = options.iter().copied().find(|item| {
+        ctx.improvement_market.contains(item)
+            && cost
+                .iter()
+                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+    }) else {
+        // Improvement not in the market / already owned / unpayable: the
+        // granted build is not possible, so it resolves as a no-op.
+        return Ok(EffectResult::Resolved);
+    };
+    for (good, amount) in cost {
+        ctx.player.supply.pay(*good, *amount)?;
+    }
+    let pos = ctx
+        .improvement_market
+        .iter()
+        .position(|&x| x == item)
+        .expect("market presence checked above");
+    ctx.improvement_market.remove(pos);
+    ctx.player.improvements.push(item);
+    Ok(EffectResult::Resolved)
+}
+
+/// E097 受益者: the conditional extra plays. Both halves are optional and
+/// independent; the occupation-count gate is evaluated ONCE on the
+/// after-play snapshot so half (a)'s own play cannot invalidate half (b).
+/// The nested play follows B003 密造酒's `handle_moonshine` shape: zone move
+/// through the canonical `hand_to_played`, then the played card's own
+/// on-play effects via the hand-less projection, then its printed points.
+/// Hand-dependent: the hand-less `cards::apply_on_play_effects` projection
+/// never fires this variant (catch-all no-op).
+fn handle_on_play_beneficiary_plays(
+    ctx: &mut DispatchContext<'_>,
+    occupation_food_cost: u32,
+    only_if_occupation_count: Option<u8>,
+) -> Result<EffectResult, String> {
+    // E097: 「これが3枚目の職業なら」 — the played card is already in
+    // `played_cards` (the caller ran the zone move before the Before phase),
+    // so `cards::occupation_count` includes E097 itself. Not the Nth
+    // occupation: neither half fires.
+    if let Some(n) = only_if_occupation_count {
+        if crate::cards::occupation_count(ctx.card_set, ctx.player) != usize::from(n) {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let actor = ctx.actor;
+    // Half (a): play one more occupation for `occupation_food_cost` food.
+    // Deterministic choice: the ID-sorted-first occupation still in hand
+    // (same policy as `handle_moonshine`'s draw). No occupation or no food:
+    // this half is declined.
+    let mut occupations: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .collect();
+    if !occupations.is_empty() && ctx.player.supply.food >= occupation_food_cost {
+        occupations.sort();
+        let chosen = occupations.remove(0);
+        ctx.player.supply.pay(Good::Food, occupation_food_cost)?;
+        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+            .map_err(|e| e.to_string())?;
+        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        if let Some(card) = ctx.card_set.definition(&chosen) {
+            crate::cards::update_card_points_on_play(ctx.player, card.points)?;
+        }
+    }
+    // Half (b): play one minor improvement at its normal (discounted) cost
+    // (`card_costs` — the same function the ordinary play path charges).
+    // Deterministic choice: the ID-sorted-first minor improvement whose
+    // printed cost the supply can pay right now. No affordable minor: this
+    // half is declined.
+    let mut minors: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::MinorImprovement)
+        })
+        .cloned()
+        .collect();
+    minors.sort();
+    let chosen = minors.into_iter().find(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            crate::cards::card_costs(card, ctx.player, ctx.round, 0)
+                .iter()
+                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+        })
+    });
+    if let Some(id) = chosen {
+        let card = ctx.card_set.definition(&id).expect("filtered above");
+        for (good, amount) in crate::cards::card_costs(card, ctx.player, ctx.round, 0) {
+            ctx.player.supply.pay(good, amount)?;
+        }
+        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &id)
+            .map_err(|e| e.to_string())?;
+        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &id)?;
+        crate::cards::update_card_points_on_play(ctx.player, card.points)?;
     }
     Ok(EffectResult::Resolved)
 }
