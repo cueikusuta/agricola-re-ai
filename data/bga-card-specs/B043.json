@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B043 entry; confirms Grain Seeds -> next 3 round spaces, Vegetable Seeds -> next 2 round spaces"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.4; slash notation defines 1-to-1 positional correlation"
       }
     ]
   },
@@ -45,10 +57,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "grain_seeds",
-              "vegetable_seeds"
-            ]
+            "space": "grain_seeds"
           }
         }
       ],
@@ -60,13 +69,7 @@
             "kind": "place_on_round_spaces",
             "good": "food",
             "amount": 1,
-            "rounds": {
-              "op": "custom",
-              "args": [
-                "three_or_two_rounds_unresolved",
-                "see_review_unresolved"
-              ]
-            }
+            "rounds": 3
           }
         }
       ],
@@ -76,7 +79,37 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use the Grain Seeds or Vegetable Seeds action space, place 1 food on each of the next 3/2 round spaces. The 3/2 mapping (by house type or player count) is not stated on the wiki."
+      "notes": "Using Grain Seeds places 1 food on each of the next 3 round spaces."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "vegetable_seeds"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 1,
+            "rounds": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Using Vegetable Seeds places 1 food on each of the next 2 round spaces."
     }
   ],
   "post_play": {
@@ -85,16 +118,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: the wiki shows only the alternative cost (2 wood / 2 clay); the base resource cost is not stated",
-      "effects.0.rounds: the wiki lists 3/2 next-round spaces with no stated condition (candidates: house type wood 3/clay 2, or player count 2p=3/3-4p=2); the BGA page does not disambiguate"
+      "play.cost: OR-choice cost (2 wood OR 2 clay) cannot be expressed in play.cost schema (effect 3/2 space mapping resolved in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "B043-normal",
       "B043-not-triggered"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each use of Grain/Vegetable Seeds places 1 food on next 3/2 round spaces (3/2 condition unresolved). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Effect resolved (Compendium v4.1 & Appendix p.4): Grain Seeds -> next 3 round spaces, Vegetable Seeds -> next 2 round spaces. Kept needs_resolution only because OR-choice play.cost (2W/2C) lacks schema/vocabulary support."
   }
 }

@@ -34,6 +34,14 @@ fn chapter_cards() -> Vec<CardDefinition> {
 
 /// A two-player game whose first seat starts with `card_id` in hand.
 fn game_with_chapter_card(card_id: &str, seed: u64) -> (Game, Vec<Vec<String>>) {
+    game_with_chapter_card_modifier(card_id, seed, |_| {})
+}
+
+fn game_with_chapter_card_modifier(
+    card_id: &str,
+    seed: u64,
+    modify: impl FnOnce(&mut Vec<CardDefinition>),
+) -> (Game, Vec<Vec<String>>) {
     let mut definitions = verified_basic_card_set(2)
         .expect("basic set")
         .definitions
@@ -41,6 +49,7 @@ fn game_with_chapter_card(card_id: &str, seed: u64) -> (Game, Vec<Vec<String>>) 
         .filter(|c| c.id != card_id)
         .collect::<Vec<_>>();
     definitions.extend(chapter_cards());
+    modify(&mut definitions);
     let card_set = CardSet { definitions };
     let mut occupations = card_set
         .definitions
@@ -67,6 +76,486 @@ fn game_with_chapter_card(card_id: &str, seed: u64) -> (Game, Vec<Vec<String>>) 
     let game = Game::with_cards_and_hands_with_start_player(config, card_set, hands.clone(), 0)
         .expect("chapter game must build");
     (game, hands)
+}
+
+#[test]
+fn fixture_round_space_decision_survives_save_resume_and_replay() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{RoundSpaceAction, RoundSpacePayload};
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |definitions| {
+        let card = definitions.iter_mut().find(|c| c.id == "A019").unwrap();
+        card.cost.clear();
+        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::Offsets(vec![1]),
+            payloads: vec![RoundSpacePayload::FieldTile],
+            action: Some(RoundSpaceAction::Plow { food_cost: 0 }),
+            from_supply: false,
+        }];
+    });
+    apply0(&mut game, Space::MeetingPlace, play_minor("A019"));
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ReedBank, none());
+    let paused = game
+        .apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: none(),
+        })
+        .unwrap();
+    assert!(matches!(paused, Transition::Paused(_)));
+    assert_eq!(game.public.round, 2);
+    assert!(game.public.players[0]
+        .round_space_deliveries
+        .contains_key(&2));
+    let saved = game.save_json().unwrap();
+    let mut loaded = Game::load_json(&saved).unwrap();
+    assert_eq!(loaded.pending(), game.pending());
+    let decision = PendingResolution::RoundSpace {
+        entry: 0,
+        detail: Some(Detail::Plow { cell: 1 }),
+    };
+    assert!(matches!(
+        loaded.resolve_pending_and_resume(decision).unwrap(),
+        Transition::Completed
+    ));
+    assert_eq!(loaded.public.players[0].fields(), 1);
+    let event = loaded.log.events.last().unwrap();
+    assert_eq!(
+        event.payload["PendingResolution"]["round_space"]["round"],
+        2
+    );
+    assert_eq!(
+        event.payload["PendingResolution"]["round_space"]["delivery"]["card_id"],
+        "A019"
+    );
+    let replay = Game::replay_with_setup_and_start_player(
+        loaded.config.clone(),
+        (*loaded.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &loaded.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, loaded.public);
+    assert_eq!(replay.integrity_hash(), loaded.integrity_hash());
+    let mut altered = loaded.log.events.clone();
+    altered.last_mut().unwrap().payload["PendingResolution"]["round_space"]["delivery"]
+        ["card_id"] = serde_json::json!("wrong");
+    assert!(Game::replay_with_setup_and_start_player(
+        loaded.config.clone(),
+        (*loaded.card_set).clone(),
+        loaded.log.initial_hands.clone(),
+        Some(0),
+        &altered,
+    )
+    .is_err());
+}
+
+#[test]
+fn fixture_a089_owner_selects_stables_and_replay_recreates_selection() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{RoundSpaceAction, RoundSpacePayload};
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |definitions| {
+        let card = definitions.iter_mut().find(|c| c.id == "A019").unwrap();
+        card.cost.clear();
+        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::ChooseOffsets {
+                offsets: vec![3, 6, 9],
+                min: 0,
+                max: 3,
+            },
+            payloads: vec![RoundSpacePayload::Stable],
+            action: Some(RoundSpaceAction::BuildStable),
+            from_supply: true,
+        }];
+    });
+    let before = game.state_hash();
+    let selection = |rounds| Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinorWithRoundSpaces {
+            card_id: "A019".into(),
+            rounds,
+        },
+    };
+    assert!(game.apply_with_decisions(selection(vec![4, 4])).is_err());
+    assert_eq!(game.state_hash(), before);
+    assert!(matches!(
+        game.apply_with_decisions(selection(vec![4, 10])).unwrap(),
+        Transition::Completed
+    ));
+    assert_eq!(
+        scheduled_rounds(&game.public.players[0], "A019"),
+        vec![4, 10]
+    );
+    assert_eq!(game.public.players[0].stables_committed(), 2);
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ReedBank, none());
+    apply0(&mut game, Space::ClayPit, none());
+    filler_round(&mut game);
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ClayPit, none());
+    apply0(&mut game, Space::ReedBank, none());
+    assert!(matches!(
+        game.apply_with_decisions(Action {
+            space: Space::GrainSeeds,
+            detail: none()
+        })
+        .unwrap(),
+        Transition::Paused(_)
+    ));
+    assert!(matches!(
+        game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(Detail::Build {
+                rooms: vec![],
+                stables: vec![1]
+            })
+        })
+        .unwrap(),
+        Transition::Completed
+    ));
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
+}
+
+fn fixture_round_space_granted_card(occupation: bool) {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{
+        Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload,
+    };
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |definitions| {
+        for card in definitions.iter_mut() {
+            card.cost.clear();
+            if occupation && card.kind == CardKind::Occupation {
+                card.cost.push((Good::Food, 1));
+            }
+            if card.id != "A019" {
+                card.effects.clear();
+            }
+        }
+        let card = definitions.iter_mut().find(|c| c.id == "A019").unwrap();
+        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::Offsets(if occupation { vec![3] } else { vec![1] }),
+            payloads: vec![if occupation {
+                RoundSpacePayload::Marker
+            } else {
+                RoundSpacePayload::Good {
+                    good: Good::Wood,
+                    amount: 1,
+                }
+            }],
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![if occupation {
+                    RoundSpaceGrantedAction::FreeOccupation
+                } else {
+                    RoundSpaceGrantedAction::MinorImprovement
+                }],
+            }),
+            from_supply: false,
+        }];
+    });
+    let kind = if occupation {
+        CardKind::Occupation
+    } else {
+        CardKind::MinorImprovement
+    };
+    let target = game.cards.hands[0]
+        .iter()
+        .find(|id| {
+            id.as_str() != "A019"
+                && game
+                    .card_set
+                    .definition(id)
+                    .is_some_and(|card| card.kind == kind)
+        })
+        .unwrap()
+        .clone();
+    apply0(&mut game, Space::MeetingPlace, play_minor("A019"));
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ReedBank, none());
+    if occupation {
+        apply0(&mut game, Space::ClayPit, none());
+        filler_round(&mut game);
+        apply0(&mut game, Space::Forest, none());
+        apply0(&mut game, Space::ClayPit, none());
+        apply0(&mut game, Space::ReedBank, none());
+    }
+    assert!(matches!(
+        game.apply_with_decisions(Action {
+            space: if occupation {
+                Space::GrainSeeds
+            } else {
+                Space::ClayPit
+            },
+            detail: none()
+        })
+        .unwrap(),
+        Transition::Paused(_)
+    ));
+    let stock = game.public.players[0].supply.clone();
+    let detail = if occupation {
+        Detail::PlayOccupation {
+            card_id: target.clone(),
+        }
+    } else {
+        Detail::PlayMinor {
+            card_id: target.clone(),
+        }
+    };
+    assert!(matches!(
+        game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(detail)
+        })
+        .unwrap(),
+        Transition::Completed
+    ));
+    assert!(game.public.players[0].played_cards.contains(&target));
+    assert_eq!(
+        game.public.players[0].supply.food,
+        stock.food - u32::from(occupation)
+    );
+    if !occupation {
+        assert_eq!(game.public.players[0].supply.wood, stock.wood + 1);
+    }
+    assert_eq!(game.public.workers_placed, vec![0, 0]);
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
+}
+
+#[test]
+fn fixture_b096_wood_then_minor_improvement() {
+    fixture_round_space_granted_card(false);
+}
+
+#[test]
+fn fixture_e028_free_occupation() {
+    fixture_round_space_granted_card(true);
+}
+
+#[test]
+fn fixture_e028_can_play_an_occupation_with_its_own_round_choice() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |defs| {
+        for card in defs
+            .iter_mut()
+            .filter(|card| card.kind == CardKind::Occupation)
+        {
+            card.cost.clear();
+            card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::ChooseOffsets {
+                    offsets: vec![3],
+                    min: 0,
+                    max: 1,
+                },
+                payloads: vec![RoundSpacePayload::Stable],
+                action: Some(RoundSpaceAction::BuildStable),
+                from_supply: true,
+            }];
+        }
+        let source = defs.iter_mut().find(|c| c.id == "A019").unwrap();
+        source.cost.clear();
+        source.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::Offsets(vec![1]),
+            payloads: vec![RoundSpacePayload::Marker],
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::FreeOccupation],
+            }),
+            from_supply: false,
+        }];
+    });
+    let occupation = hands[0]
+        .iter()
+        .find(|id| {
+            game.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == CardKind::Occupation)
+        })
+        .unwrap()
+        .clone();
+    apply0(&mut game, Space::MeetingPlace, play_minor("A019"));
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ReedBank, none());
+    assert!(matches!(
+        game.apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: none()
+        })
+        .unwrap(),
+        Transition::Paused(_)
+    ));
+    game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+        entry: 0,
+        detail: Some(Detail::PlayOccupationWithRoundSpaces {
+            card_id: occupation.clone(),
+            rounds: vec![5],
+        }),
+    })
+    .unwrap();
+    assert_eq!(
+        scheduled_rounds(&game.public.players[0], &occupation),
+        vec![5]
+    );
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
+}
+
+#[test]
+fn fixture_a089_policy_produces_a_legal_round_selection() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{RoundSpaceAction, RoundSpacePayload};
+    use agricola_re_ai::policy::{DetailPolicy, SimpleDetails};
+    let (mut game, _) = game_with_chapter_card_modifier("A019", 0, |defs| {
+        for card in defs
+            .iter_mut()
+            .filter(|card| card.kind == CardKind::Occupation)
+        {
+            card.cost.clear();
+            card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::ChooseOffsets {
+                    offsets: vec![3, 6, 9],
+                    min: 0,
+                    max: 3,
+                },
+                payloads: vec![RoundSpacePayload::Stable],
+                action: Some(RoundSpaceAction::BuildStable),
+                from_supply: true,
+            }];
+        }
+    });
+    let obs = game.observation(0).unwrap();
+    let action = SimpleDetails.produce(&obs, Space::Lessons).unwrap();
+    assert!(
+        matches!(&action.detail, Detail::PlayOccupationWithRoundSpaces { rounds, .. } if rounds == &[4, 7, 10])
+    );
+    game.apply_with_decisions(action).unwrap();
+    assert_eq!(game.public.players[0].stables_committed(), 3);
+}
+
+#[test]
+fn fixture_b093_consecutive_food_reservations_recover_independently() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{
+        Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload,
+    };
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |defs| {
+        let card = defs.iter_mut().find(|c| c.id == "A019").unwrap();
+        card.cost.clear();
+        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::ChooseConsecutive { min: 2, max: 4 },
+            payloads: vec![RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1,
+            }],
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::Sow, RoundSpaceGrantedAction::Fence],
+            }),
+            from_supply: true,
+        }];
+    });
+    let start_food = game.public.players[0].supply.food;
+    game.apply_with_decisions(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinorWithRoundSpaces {
+            card_id: "A019".into(),
+            rounds: vec![2, 3],
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, start_food - 2);
+    apply0(&mut game, Space::Forest, none());
+    apply0(&mut game, Space::ReedBank, none());
+    assert!(matches!(
+        game.apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: none()
+        })
+        .unwrap(),
+        Transition::Paused(_)
+    ));
+    game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+        entry: 0,
+        detail: None,
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].supply.food, start_food - 1);
+    assert_eq!(scheduled_rounds(&game.public.players[0], "A019"), vec![3]);
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
+}
+
+#[test]
+fn fixture_b096_places_on_next_two_odd_rounds_at_play() {
+    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
+    use agricola_re_ai::model::{
+        Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload,
+    };
+    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |defs| {
+        let card = defs.iter_mut().find(|c| c.id == "A019").unwrap();
+        card.cost.clear();
+        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::NextOdd { count: 2 },
+            payloads: vec![RoundSpacePayload::Good {
+                good: Good::Wood,
+                amount: 1,
+            }],
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::MinorImprovement],
+            }),
+            from_supply: false,
+        }];
+    });
+    game.apply_with_decisions(Action {
+        space: Space::MeetingPlace,
+        detail: play_minor("A019"),
+    })
+    .unwrap();
+    assert_eq!(
+        scheduled_rounds(&game.public.players[0], "A019"),
+        vec![3, 5]
+    );
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
 }
 
 fn apply0(game: &mut Game, space: Space, detail: Detail) {
@@ -274,6 +763,7 @@ fn a047_engine_play_schedules_by_the_fences_built_before_the_play() {
                 Space::Fencing,
                 Detail::Fence {
                     pastures: vec![vec![14]],
+                    clay_segments: 0,
                 },
             ),
             (Space::Forest, none()),
