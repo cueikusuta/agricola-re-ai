@@ -615,7 +615,8 @@ fn e026_round7_offer_resolves_before_the_harvest_and_round_8_is_silent() {
 /// E087-round7-before-harvest (Phase 5 P2, engine side): the round-7 offer
 /// resolves before the harvest-round transition; the acceptance renovates
 /// without a worker and saves exactly one chosen material unit (a 2-room
-/// wooden house costs wood 2 + reed 1, so the discount makes it wood 1).
+/// wooden house renovation costs the TARGET material clay 2 + reed 1, so
+/// the clay choice makes it clay 1).
 #[test]
 fn e087_round7_renovation_accept_pays_one_material_less() {
     let mut game = game_with_card(4, 22, 0, "E087");
@@ -661,6 +662,98 @@ fn e087_round7_renovation_accept_pays_one_material_less() {
         game.public.round, 8,
         "the harvest-round transition completed"
     );
+}
+
+/// Phase 5 refine Round 2 (compose engine_invariants P2): the offer payload
+/// carries the FULL due — the printed discount is the owner's own choice of
+/// ONE material, applied at resolution. With a 2-room wooden house the due
+/// is clay 2 + reed 1, and the payload must show exactly that (never the
+/// pre-baked clay 1 the earlier build displayed). Choosing reed then
+/// discounts exactly the reed unit: clay 2 full, reed 0.
+#[test]
+fn e087_offer_payload_shows_the_full_due_and_reed_choice_discounts_reed() {
+    let mut game = game_with_card(4, 33, 0, "E087");
+    stock_food(&mut game);
+    for _ in 0..6 {
+        game.start_round().expect("round start must succeed");
+    }
+    game.public.players[0].house = House::Wood;
+    game.public.players[0].farm[0].tile = Tile::Room;
+    game.public.players[0].farm[5].tile = Tile::Room;
+    game.public.players[0].supply.clay = 5;
+    game.public.players[0].supply.reed = 3;
+
+    let plan = rotation_plan(&game, &NEUTRAL_SPACES_8);
+    run_plan(&mut game, &plan, true);
+    let pending = game.pending.clone().expect("round 7 must offer E087");
+    let (material_cost, reed_cost) = match &pending.kind {
+        agricola_re_ai::pending::PendingKind::WorkPhaseEndRenovate {
+            material_cost,
+            reed_cost,
+            ..
+        } => (*material_cost, *reed_cost),
+        other => panic!("E087 offers the renovation, got {other:?}"),
+    };
+    assert_eq!(material_cost, 2, "the payload shows the full clay due");
+    assert_eq!(reed_cost, 1, "the payload shows the full reed due");
+
+    game.resolve_pending_and_resume(PendingResolution::WorkPhaseEndRenovate {
+        discount_good: Some(Good::Reed),
+    })
+    .expect("accept the renovation with the reed discount");
+    assert_eq!(game.public.players[0].house, House::Clay);
+    assert_eq!(
+        game.public.players[0].supply.clay, 3,
+        "two clay due paid in full (the reed choice never touches clay)"
+    );
+    assert_eq!(
+        game.public.players[0].supply.reed, 3,
+        "one reed due minus the chosen reed discount"
+    );
+    assert_eq!(game.public.round, 8);
+}
+
+/// Phase 5 refine Round 2 (compose engine_invariants P2): a discount choice
+/// that names a material the renovation does not owe (stone for a
+/// wood->clay renovation) is a LEGAL choice — the frozen contract pins all
+/// four materials in the choice menu — and simply discounts nothing: the
+/// printed due is paid in full, and the payload (the full due) never
+/// promised otherwise.
+#[test]
+fn e087_discount_choice_outside_the_due_pays_the_full_price() {
+    let mut game = game_with_card(4, 34, 0, "E087");
+    stock_food(&mut game);
+    for _ in 0..6 {
+        game.start_round().expect("round start must succeed");
+    }
+    game.public.players[0].house = House::Wood;
+    game.public.players[0].farm[0].tile = Tile::Room;
+    game.public.players[0].farm[5].tile = Tile::Room;
+    game.public.players[0].supply.clay = 5;
+    game.public.players[0].supply.reed = 3;
+
+    let plan = rotation_plan(&game, &NEUTRAL_SPACES_8);
+    run_plan(&mut game, &plan, true);
+    let pending = game.pending.clone().expect("round 7 must offer E087");
+    assert!(matches!(
+        pending.kind,
+        agricola_re_ai::pending::PendingKind::WorkPhaseEndRenovate { .. }
+    ));
+
+    game.resolve_pending_and_resume(PendingResolution::WorkPhaseEndRenovate {
+        discount_good: Some(Good::Stone),
+    })
+    .expect("a stone choice is a legal material choice");
+    assert_eq!(game.public.players[0].house, House::Clay);
+    assert_eq!(
+        game.public.players[0].supply.clay, 3,
+        "no stone is due, so the choice discounts nothing: two clay paid"
+    );
+    assert_eq!(
+        game.public.players[0].supply.reed, 2,
+        "one reed paid in full"
+    );
+    assert_eq!(game.public.round, 8);
 }
 
 /// E143: from round 3 on, every clay accumulation space empty pays stone 1 +

@@ -6102,11 +6102,21 @@ fn resolve_work_phase_end_chapter(
                     if round < *round_min || round > *round_max {
                         continue;
                     }
-                    let Some((_, material, _)) = crate::engine::renovation_target(&players[player])
+                    let Some((_, material, extra_discount)) =
+                        crate::engine::renovation_target(&players[player])
                     else {
                         continue;
                     };
                     let p = &players[player];
+                    // The offer payload carries the FULL due (the rooms-based
+                    // material units after the existing engine discounts:
+                    // stone_cost_discount and C013's extra_discount). E087's
+                    // printed discount is the owner's own choice of ONE
+                    // material, applied at resolution
+                    // (`execute_work_phase_end_offer`), so it can never be
+                    // pre-baked here — otherwise the displayed price would
+                    // contradict what a non-target choice actually pays
+                    // (refine Round 2 P2, engine_invariants).
                     let mut material_cost = (p.rooms() as u32).saturating_sub(
                         if material == crate::model::Good::Stone {
                             p.stone_cost_discount
@@ -6114,7 +6124,7 @@ fn resolve_work_phase_end_chapter(
                             0
                         },
                     );
-                    material_cost = material_cost.saturating_sub(1.min(material_cost));
+                    material_cost = material_cost.saturating_sub(extra_discount);
                     let reed_cost = crate::engine::renovation_reed_cost(p);
                     let decision = PendingDecision::new(
                         0,
