@@ -329,6 +329,7 @@ fn fence(
     p: &mut Player,
     groups: &[Vec<usize>],
     occupancy: Option<&[crate::engine::PastureOccupancy]>,
+    clay_segments: u32,
 ) {
     let affected = groups
         .iter()
@@ -346,10 +347,23 @@ fn fence(
         edges.extend(pasture_boundary(group));
     }
     let added = edges.difference(&p.fences).count() as u32;
-    p.supply.wood = p
-        .supply
-        .wood
-        .saturating_sub(added.saturating_sub(p.free_fence_wood));
+    // Same payment rule as engine::build_pastures: free fence wood first (via
+    // `added`), then the owner's wood/clay split (`clay_segments`). `0` means
+    // the default split: wood first, clay only for the remainder wood cannot
+    // cover — clay is never automatically consumed ahead of wood.
+    let due = added.saturating_sub(p.free_fence_wood);
+    let clay = if p.fence_material_substitution && clay_segments == 0 {
+        due.saturating_sub(p.supply.wood).min(p.supply.clay)
+    } else {
+        clay_segments.min(due)
+    };
+    let wood = due - clay;
+    if p.fence_material_substitution {
+        p.supply.clay = p.supply.clay.saturating_sub(clay);
+        p.supply.wood = p.supply.wood.saturating_sub(wood);
+    } else {
+        p.supply.wood = p.supply.wood.saturating_sub(due);
+    }
 
     let mut next_id = p
         .pastures
@@ -552,14 +566,21 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 p.supply.wood = p.supply.wood.saturating_sub(2);
             }
         }
-        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
+        (
+            Space::Fencing,
+            Detail::Fence {
+                pastures,
+                clay_segments,
+            },
+        ) => fence(&mut p, pastures, None, *clay_segments),
         (
             Space::Fencing,
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
+                clay_segments,
             },
-        ) => fence(&mut p, pastures, Some(occupancy)),
+        ) => fence(&mut p, pastures, Some(occupancy), *clay_segments),
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
@@ -1158,6 +1179,7 @@ mod projection_tests {
                         quantity: 0,
                     },
                 ],
+                clay_segments: 0,
             },
         };
         let next = project_action(&obs, &action).unwrap();

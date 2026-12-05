@@ -44,6 +44,8 @@ fn invariants_check_pasture_boundaries_and_connectedness() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13, 14]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -66,6 +68,8 @@ fn invariants_check_duplicate_pasture_ids() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13], vec![14]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();

@@ -287,6 +287,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of [`PlayerHashMaterialV5`]: v5
+    /// `state_hash` values stay identical and legacy saves load with `false`.
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -432,6 +439,7 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,

@@ -35,6 +35,8 @@ fn livestock_in_an_unfenced_stable_moves_into_the_pasture() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![14]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -98,6 +100,8 @@ fn fencing_rejects_a_no_op_without_spending_a_worker() {
             space: Space::Fencing,
             detail: Detail::Fence {
                 pastures: pasture.clone(),
+
+                clay_segments: 0,
             },
         })
         .unwrap();
@@ -118,7 +122,10 @@ fn fencing_rejects_a_no_op_without_spending_a_worker() {
         let err = g
             .apply(Action {
                 space: Space::Fencing,
-                detail: Detail::Fence { pastures: pasture },
+                detail: Detail::Fence {
+                    pastures: pasture,
+                    clay_segments: 0,
+                },
             })
             .unwrap_err();
         assert!(err.contains("at least one new fence"), "{err}");

@@ -1113,6 +1113,7 @@ mod tests {
             space: Space::Forest,
             detail: Detail::Fence {
                 pastures: vec![vec![0, 5]],
+                clay_segments: 0,
             },
         };
         assert!(failing.apply(bad).is_err());
