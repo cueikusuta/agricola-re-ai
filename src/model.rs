@@ -2132,13 +2132,19 @@ impl Game {
         // Worker-movement chapter (束32): the occupant sum can exceed the
         // placement count by the co-occupied spaces (C023: one person on two
         // spaces), and a used space may hold nobody after a same-turn
-        // relocation vacated it (A129/B130/B150). Subtracting the co-occupied
-        // ledger restores the one-occupant-per-placement identity; a vacated
-        // space simply stays in `used` with no occupant entry.
+        // relocation vacated it (A129/B130/B150). A person standing on a
+        // card (D103) is a placement WITHOUT a space occupant. Subtracting
+        // the co-occupied ledger and adding the on-card ledger restores the
+        // one-occupant-per-placement identity; a vacated space simply stays
+        // in `used` with no occupant entry.
+        let on_cards: usize = p.persons_on_cards.values().map(|&n| n as usize).sum();
         let placements_ok = if p.space_occupants.is_empty() {
-            p.used.len() == placed
+            p.used.len().saturating_add(on_cards) == placed
         } else {
-            occupants.saturating_sub(p.same_person_co_occupied.len()) == placed
+            occupants
+                .saturating_sub(p.same_person_co_occupied.len())
+                .saturating_add(on_cards)
+                == placed
         };
         if !placements_ok {
             return Err("worker placements do not match used spaces".into());
@@ -3614,6 +3620,16 @@ impl Game {
                                 .and_then(|v| v.as_u64())
                                 .unwrap_or(0) as u32;
 
+                            // D103: the extra person must come from the owner's
+                            // UNPLACED family, so the round placement quota must
+                            // have room. Without room the effect fails closed
+                            // and nothing is charged.
+                            if self.public.workers_placed[card_owner]
+                                >= self.public.work_quota[card_owner]
+                            {
+                                return Ok(());
+                            }
+
                             // Pay the cost
                             let player = &mut self.public.players[card_owner];
                             player.supply.pay(pay_good, pay_amount)?;
@@ -3665,6 +3681,13 @@ impl Game {
                                 .and_then(|v| v.as_str())
                                 .ok_or("D103 missing card id in kind payload")?
                                 .to_string();
+                            // The on-card person is ONE placement: it consumes the
+                            // round quota exactly like a board placement (the
+                            // placement invariant counts it through
+                            // `persons_on_cards`) and goes home when the round
+                            // ends (`start_round` resets `workers_placed` and
+                            // clears `persons_on_cards`).
+                            self.public.workers_placed[card_owner] += 1;
                             *self.public.persons_on_cards.entry(card_id).or_default() += 1;
 
                             Ok(())
@@ -4169,13 +4192,19 @@ pub fn validate_search_public(
         .values()
         .map(|&n| usize::from(n))
         .sum();
+    // Worker-movement chapter (束32): co-occupied spaces (C023, one person
+    // on two spaces) add an occupant without a placement, a vacated
+    // space (A129/B130/B150 relocation) stays in `used` with no occupant,
+    // and a person standing on a card (D103) is a placement without an
+    // occupant.
+    let on_cards: usize = public.persons_on_cards.values().map(|&n| n as usize).sum();
     let placements_ok = if public.space_occupants.is_empty() {
-        public.used.len() == placed
+        public.used.len().saturating_add(on_cards) == placed
     } else {
-        // Worker-movement chapter (束32): co-occupied spaces (C023, one person
-        // on two spaces) add an occupant without a placement, and a vacated
-        // space (A129/B130/B150 relocation) stays in `used` with no occupant.
-        occupants.saturating_sub(public.same_person_co_occupied.len()) == placed
+        occupants
+            .saturating_sub(public.same_person_co_occupied.len())
+            .saturating_add(on_cards)
+            == placed
     };
     if !placements_ok {
         return Err("worker placements do not match used spaces".into());

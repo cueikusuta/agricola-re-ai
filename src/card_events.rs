@@ -6708,14 +6708,23 @@ fn handle_after_worker_place_person_on_card_for_resources(
     if ctx.player.supply.get(pay_good) < pay_amount {
         return Ok(EffectResult::Resolved);
     }
+    // D103: the extra person must come from the owner's UNPLACED family.
+    // `worker_ordinal` is the post-placement count this round (0 = the
+    // dispatch path does not know it); without a free person the effect
+    // fails closed instead of offering a decision that cannot resolve.
+    if ctx.worker_ordinal == 0 || usize::from(ctx.worker_ordinal) >= usize::from(ctx.player.family)
+    {
+        return Ok(EffectResult::Resolved);
+    }
     let kind = crate::pending::PendingKind::Custom {
         source_card: card_id.to_string(),
         payload: serde_json::json!({
+            "card": card_id,
             "action": "place_person_on_card_for_resources",
             "card_owner": ctx.card_owner,
             "pay_good": pay_good,
             "pay_amount": pay_amount,
-            "gain_options": gain_options.iter().map(|opt| opt.resources.clone()).collect::<Vec<_>>(),
+            "gain_options": gain_options.iter().map(|opt| serde_json::json!({ "resources": opt.resources })).collect::<Vec<_>>(),
         }),
     };
     let decision = PendingDecision::new(

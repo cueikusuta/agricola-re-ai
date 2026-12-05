@@ -512,6 +512,87 @@ mod worker_movement_tests {
             .contains(&"D103".to_string()));
     }
 
+    /// D103 運河の船頭 E2E: using Fishing offers placing ANOTHER person on the
+    /// card (paying 1 food, gaining the chosen resources); the on-card person
+    /// consumes the round placement quota and is recalled home at the return
+    /// phase (round end).
+    #[test]
+    fn d103_canal_boatman_place_on_card_and_return_phase_recall() {
+        let mut game = fresh_game_2p();
+        // The seeded deal may hold D103 in `undealt` or the hand; move it into
+        // seat 0's hand properly so the location invariant (each card exactly
+        // once) still holds for validate().
+        if let Some(pos) = game.cards.undealt.iter().position(|c| c == "D103") {
+            game.cards.undealt.remove(pos);
+        }
+        game.cards.hands[0].retain(|c| c != "D103");
+        game.cards.hands[0].push("D103".to_string());
+        play_occupation(&mut game, 0, "D103");
+        game.public.players[0].supply.food = 3;
+        let placed_before = game.public.workers_placed[0];
+
+        // Use Fishing — D103 should offer placing another person on the card.
+        place_worker(&mut game, 0, Space::Fishing);
+        assert!(
+            game.has_pending(),
+            "D103 should offer placing a person on the card after Fishing"
+        );
+        let decision = game.pending().expect("pending exists");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom { payload, .. } => {
+                assert_eq!(
+                    payload.get("action").and_then(|v| v.as_str()),
+                    Some("place_person_on_card_for_resources")
+                );
+            }
+            other => panic!("Expected Custom place_person_on_card_for_resources, got: {other:?}"),
+        }
+
+        // Resolve: pay 1 food, take gain option 0 (3 stone).
+        // (Fishing itself paid out its standing food on placement, so
+        // measure the D103 payment as a delta around the resolve.)
+        let food_after_fishing = game.public.players[0].supply.food;
+        let stone_before = game.public.players[0].supply.stone;
+        let outcome = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "chosen_index": 0 }),
+            })
+            .expect("resolve D103 placement");
+        assert_eq!(outcome, crate::pending::Transition::Completed);
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food_after_fishing - 1,
+            "1 food paid"
+        );
+        assert_eq!(
+            game.public.players[0].supply.stone,
+            stone_before + 3,
+            "gain option 0 grants 3 stone"
+        );
+        assert_eq!(
+            game.public.persons_on_cards.get("D103").copied(),
+            Some(1),
+            "one person stands on D103"
+        );
+        assert_eq!(
+            game.public.workers_placed[0],
+            placed_before + 2,
+            "Fishing placement + the on-card person both consume quota"
+        );
+        // The placement invariant holds with the on-card person.
+        game.validate().expect("state valid with on-card person");
+
+        // Return phase (round end): the person on the card comes home —
+        // the ledger is cleared and the quota resets with the new round.
+        game.start_round().expect("start_round");
+        assert!(
+            game.public.persons_on_cards.is_empty(),
+            "on-card person returned home at round start"
+        );
+        assert_eq!(game.public.workers_placed[0], 0);
+    }
+
     /// D150 信仰深い配偶者: When 2nd person uses Family Growth, return 1st person (once per round)
     #[test]
     fn d150_godly_spouse_return_first_on_family_growth() {
