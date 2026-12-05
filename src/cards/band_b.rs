@@ -632,6 +632,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B025 パン焼き棒 (Bread Paddle): minor improvement costing 1 wood,
+        // 0 points, no prerequisites. On play gain 1 food, and each time the
+        // owner plays an occupation after this card, grant an additional
+        // Bake Bread action (exercised immediately when a baking improvement
+        // and grain are available; see the CardEffect variant documentation).
+        // Source: agricola.cloudfree.jp ?p=3232 (referenced by
+        // data/bga-card-specs/B025.json). The task brief's "E031 パン焼き"
+        // note is a catalog mismatch (E031 is 室内装飾品/Upholstery); the
+        // bake integration rides the engine's built-in Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "B025".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationGrantBakeBread,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

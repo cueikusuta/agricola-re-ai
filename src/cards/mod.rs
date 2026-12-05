@@ -1097,6 +1097,15 @@ pub enum CardEffect {
         food: u32,
         points: u32,
     },
+    /// B025 パン焼き棒 (Bread Paddle): each time the owner plays an occupation
+    /// AFTER this card, grant an additional Bake Bread action. Fired from the
+    /// play dispatcher's dedicated after-occupation scan. The grant is
+    /// exercised immediately (deterministically: bake 1 grain at the engine's
+    /// canonical oven rates) when the owner has a baking improvement and grain
+    /// in stock; otherwise the grant cannot be used and is skipped. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterOccupationGrantBakeBread,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1260,6 +1269,7 @@ impl CardEffect {
                 "after_occupation_gain_per_food_cost"
             }
             CardEffect::AfterOccupationGain { .. } => "after_occupation_gain",
+            CardEffect::AfterOccupationGrantBakeBread => "after_occupation_grant_bake_bread",
             CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                 "start_round_gain_if_no_minor_played"
             }
@@ -1905,6 +1915,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
+                        // B025 grants an action, not goods; the resource-amount
+                        // sanity check reports the neutral unit.
+                        CardEffect::AfterOccupationGrantBakeBread => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount

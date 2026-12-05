@@ -3841,7 +3841,7 @@ fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
 }
 /// Compatibility for scalar baking parameters: a deterministic choice of
 /// oven use followed by a cooking card, never used by the new detail policy.
-fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
+pub(crate) fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
     if amount == 0 {
         return Ok(());
     }
