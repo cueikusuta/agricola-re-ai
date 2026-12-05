@@ -5,30 +5,102 @@
     {
       "id": "B158-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_use",
+        "owner_spaces_used": ["forest", "copse"],
+        "space_name_map": {"copse": "小さな森"}
+      },
       "action": {
         "play": "B158",
         "event": "end_of_work_phase",
-        "spaces_used": ["forest", "small_forest"]
+        "spaces_used": ["forest", "copse"],
+        "spaces_used_by_owner": ["forest", "copse"]
       },
       "expected": {
-        "food_delta": 5
+        "food_delta": 5,
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "End of work phase: Forest and Small Forest both used, gain food 5."
+      "notes": "労働フェイズの終わりに累積スペース「森林」と「小さな森」の両方をあなたが使っていれば食料5。所有者スコープ判定（自分の使用のみ）。"
     },
     {
       "id": "B158-not-triggered",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_use",
+        "owner_spaces_used": ["forest"]
+      },
       "action": {
         "play": "B158",
         "event": "end_of_work_phase",
         "spaces_used": ["forest"]
       },
       "expected": {
-        "food_delta": 0
+        "food_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Only Forest used, not Small Forest: no food gained."
+      "notes": "森林のみで小さな森を使っていない -> 不発。"
+    },
+    {
+      "id": "B158-other-player-used-forest",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_use",
+        "owner_spaces_used": ["copse"],
+        "other_player_spaces_used": ["forest"]
+      },
+      "action": {
+        "play": "B158",
+        "event": "end_of_work_phase",
+        "spaces_used": ["forest", "copse"],
+        "spaces_used_by_owner": ["copse"]
+      },
+      "expected": {
+        "food_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "所有者スコープの裏取り: 他人が森林を使用し自分は小さな森のみ -> 不発。space_occupant_owner は最初の占有者しか記録しないため、所有者別の使用記録の新設が判定根拠（統合契約）。A025/A026/B151 による共有入場の2人目の扱いは実装フェイズの spec 確定事項。"
+    },
+    {
+      "id": "B158-round7-before-feeding",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_use",
+        "round": 7,
+        "is_harvest_round": true,
+        "owner_spaces_used": ["forest", "copse"]
+      },
+      "action": {
+        "play": "B158",
+        "event": "end_of_work_phase",
+        "spaces_used": ["forest", "copse"],
+        "spaces_used_by_owner": ["forest", "copse"]
+      },
+      "expected": {
+        "food_delta": 5,
+        "lands_before_feeding": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "ラウンド7は収穫ラウンド: 労働フェイズ終了ディスパッチは self.harvest より前に走り、獲得食料5はその後の給食に反映される。"
     }
   ]
 }

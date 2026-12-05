@@ -673,13 +673,56 @@ pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
     1u32.saturating_sub(p.renovation_reed_discount)
 }
 fn available_room(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && neighbors(i)
+    !available_room_cells(p).is_empty()
+}
+/// The cells where one room may be built right now (empty tile, no stable,
+/// touching an existing room). Shared with the end-of-work-phase offer
+/// chapter (D130 日曜大工), which lists the legal room cells in its pending
+/// decision.
+pub(crate) fn available_room_cells(p: &Player) -> Vec<usize> {
+    p.farm
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| matches!(c.tile, Tile::Empty) && !c.stable)
+        .map(|(i, _)| i)
+        .filter(|&i| {
+            neighbors(i)
                 .iter()
                 .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    })
+        })
+        .collect()
+}
+/// The cells where one field tile may be plowed right now (Farmland
+/// adjacency rule, C017's detached-field exception does not apply at the
+/// work-phase end: the printed plow is the ordinary field action). Shared
+/// with the E020 鉄のくわ offer.
+pub(crate) fn plowable_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && (p.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        })
+        .collect()
+}
+/// The cells where one crop may be planted right now: a plowed field
+/// (`Tile::Field`) with nothing in it. Shared with the E023 養蜂場 / E026
+/// 日時計 sow offers.
+pub(crate) fn sowable_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(
+                p.farm[i].tile,
+                Tile::Field {
+                    crop: None,
+                    remaining: 0
+                }
+            )
+        })
+        .collect()
 }
 fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
@@ -1340,8 +1383,46 @@ impl Game {
             .space_occupant_owner
             .entry(space)
             .or_insert(player);
+        // Owner-wise use record (B158 森林地区管理 / D130 日曜大工 / D142
+        // じゃがいも植え / E020 鉄のくわ): every placement is recorded, so a
+        // shared entry (A025/A026/B151) keeps its second user visible —
+        // exactly the data `space_occupant_owner` cannot provide.
+        self.public
+            .space_used_by
+            .entry(space)
+            .or_default()
+            .insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+    }
+
+    /// B140 農場労働者: bump the per-round farmyard placement ledger when a
+    /// work action placed NEW goods on the player's farm. The spec
+    /// `item_range` covers sowing (crops onto fields), market-animal
+    /// acquisition placement (new livestock), fence/stable/room building
+    /// materials and plowed cultivation tiles. Seeds and animals taken INTO
+    /// the supply are not farmyard placements yet, and a bake-only Grain
+    /// Utilization action places nothing.
+    pub(crate) fn record_farmyard_goods_placed(&mut self, player: usize, detail: &Detail) {
+        let placed = match detail {
+            Detail::Sow { plantings, .. } | Detail::SowDetailed { plantings, .. } => {
+                !plantings.is_empty()
+            }
+            // A Cultivation action places a cultivation tile when it plowed
+            // and crops when it planted; either counts as a new good on the
+            // farmyard.
+            Detail::Cultivate { plow, plantings } => plow.is_some() || !plantings.is_empty(),
+            Detail::Plow { .. } => true,
+            Detail::Build { rooms, stables } => !rooms.is_empty() || !stables.is_empty(),
+            Detail::Fence { .. } | Detail::FenceDetailed { .. } => true,
+            Detail::Animals(plan) => {
+                !plan.to_pastures.is_empty() || !plan.to_stables.is_empty() || plan.pet
+            }
+            _ => false,
+        };
+        if placed {
+            *self.public.farmyard_placements.entry(player).or_default() += 1;
+        }
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1446,11 +1527,28 @@ impl Game {
         Ok(())
     }
 
-    /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
-    /// for every player (`card_events::dispatch_work_phase_end`). Called by
-    /// `next_worker_or_round` once the round's quota is filled, before the
-    /// harvest begins.
-    fn dispatch_work_phase_end(&mut self) -> Result<()> {
+    /// The end-of-work-phase trigger chapter (B117/B160 plus the ten
+    /// t_7b45f356 cards): dispatch `EventKind::WorkPhaseEnd` for every player
+    /// in seat order, then offer the optional additional actions
+    /// (D130/E020/E023/E026/E087) the same way, one pending decision at a
+    /// time. Called by `next_worker_or_round` once the round's quota is
+    /// filled, BEFORE the harvest begins — at this point `public.used` /
+    /// `space_occupants` / `space_used_by` are not yet cleared, so the
+    /// 「人物が置かれた状態で判定」 conditions hold.
+    ///
+    /// A pause (first pending offer) defers the harvest + round advance to
+    /// the `Continuation::WorkPhaseEnd` resume; the frozen harvest plans
+    /// ride inside the continuation.
+    fn dispatch_work_phase_end(
+        &mut self,
+        start_at: usize,
+        skip_first_scan: bool,
+    ) -> Result<Transition> {
+        let facts = crate::card_events::WorkPhaseEndFacts {
+            space_used_by: &self.public.space_used_by,
+            farmyard_placements: &self.public.farmyard_placements,
+            accumulations: &self.public.accumulations,
+        };
         crate::card_events::dispatch_work_phase_end(
             &self.card_set,
             &mut self.cards,
@@ -1459,12 +1557,216 @@ impl Game {
             &mut self.delayed_well,
             self.public.round,
             &self.public.used,
+            &facts,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &mut self.public.card_uses_game,
             &self.card_use_limits,
             &mut self.pending,
-        )?;
+            start_at,
+            skip_first_scan,
+        )
+    }
+
+    /// Stamp an end-of-work-phase pending decision the dispatcher created:
+    /// engine id, pre-decision state hash, and the typed continuation that
+    /// resumes the seat-order offer queue and finishes the round transition.
+    fn stamp_work_phase_end_pause(
+        &mut self,
+        mut pending: Box<crate::pending::PendingDecision>,
+        feeding: Option<&[FeedingPlan]>,
+        breeding: Option<&[BreedingPlan]>,
+    ) -> Transition {
+        let player = pending
+            .context
+            .get("work_phase_end_player")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        let id = self.next_decision_id;
+        self.next_decision_id = id.checked_add(1).expect("decision id overflow");
+        pending.id = id;
+        pending.state_hash_before = self.state_hash();
+        let chapter_resume = pending
+            .context
+            .get("work_phase_end_chapter")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        pending.continuation = crate::pending::Continuation::WorkPhaseEnd {
+            player,
+            chapter_resume,
+            feeding: feeding.map(<[FeedingPlan]>::to_vec),
+            breeding: breeding.map(<[BreedingPlan]>::to_vec),
+        };
+        self.pending = Some((*pending).clone());
+        Transition::Paused(pending)
+    }
+
+    /// Finish the round transition the work-phase-end dispatch deferred:
+    /// harvest (when this round is one) and the round advance.
+    pub(crate) fn finish_work_phase_end_round(
+        &mut self,
+        feeding: Option<Vec<FeedingPlan>>,
+        breeding: Option<Vec<BreedingPlan>>,
+    ) -> Result<Transition> {
+        if HARVEST_ROUNDS.contains(&self.public.round) {
+            self.harvest(
+                feeding.as_deref().ok_or("missing feeding decisions")?,
+                breeding.as_deref().ok_or("missing breeding decisions")?,
+            )?;
+        }
+        if self.public.round == 14 {
+            self.public.finished = true;
+        } else {
+            self.start_round()?;
+        }
+        // A reservation that fell due at the new round's start pauses the
+        // same way the ordinary flow does.
+        Ok(self
+            .pending
+            .as_ref()
+            .map(|p| Transition::Paused(Box::new(p.clone())))
+            .unwrap_or(Transition::Completed))
+    }
+
+    /// Resume the end-of-work-phase offer queue from `start_at` (seat order)
+    /// and finish the round when every offer resolved. `after` re-enters the
+    /// paused player's phase scan strictly after its paused effect.
+    pub(crate) fn resume_work_phase_end_dispatch(
+        &mut self,
+        start_at: usize,
+        chapter_resume: bool,
+        feeding: Option<Vec<FeedingPlan>>,
+        breeding: Option<Vec<BreedingPlan>>,
+    ) -> Result<Transition> {
+        if self.card_set.enabled() {
+            let transition = self.dispatch_work_phase_end(start_at, chapter_resume)?;
+            if let Transition::Paused(pending) = transition {
+                return Ok(self.stamp_work_phase_end_pause(
+                    pending,
+                    feeding.as_deref(),
+                    breeding.as_deref(),
+                ));
+            }
+        }
+        self.finish_work_phase_end_round(feeding, breeding)
+    }
+
+    /// Execute an accepted end-of-work-phase offer (D130/E020/E023/E026/E087)
+    /// with the printed action rules. A decline (empty rooms, `None` cell,
+    /// no plantings and no bake, `None` discount) applies nothing — the
+    /// printed "may" stays cancellable. Every acceptance consumes the
+    /// per-round offer ledger entry (`card_uses`), so the resumed queue
+    /// never re-offers the same card.
+    pub(crate) fn execute_work_phase_end_offer(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        resolution: &crate::pending::PendingResolution,
+    ) -> Result<()> {
+        let (card_id, accepted): (&str, bool) = match (&pending.kind, resolution) {
+            (
+                crate::pending::PendingKind::WorkPhaseEndBuildRooms { source_card, .. },
+                crate::pending::PendingResolution::WorkPhaseEndBuildRooms { rooms },
+            ) => {
+                if rooms.is_empty() {
+                    (source_card.as_str(), false)
+                } else {
+                    for &cell in rooms {
+                        let p = &mut self.public.players[pending.player];
+                        build_room(p, cell)?;
+                    }
+                    let placed = rooms.len() as u32;
+                    *self
+                        .public
+                        .farmyard_placements
+                        .entry(pending.player)
+                        .or_default() += placed;
+                    (source_card, true)
+                }
+            }
+            (
+                crate::pending::PendingKind::WorkPhaseEndPlow { source_card, .. },
+                crate::pending::PendingResolution::WorkPhaseEndPlow { cell },
+            ) => match *cell {
+                None => (source_card.as_str(), false),
+                Some(cell) => {
+                    let p = &mut self.public.players[pending.player];
+                    plow(p, cell)?;
+                    *self
+                        .public
+                        .farmyard_placements
+                        .entry(pending.player)
+                        .or_default() += 1;
+                    (source_card, true)
+                }
+            },
+            (
+                crate::pending::PendingKind::WorkPhaseEndSow { source_card, .. },
+                crate::pending::PendingResolution::WorkPhaseEndSow { plantings, bake },
+            ) => {
+                if plantings.is_empty() && *bake == 0 {
+                    (source_card.as_str(), false)
+                } else {
+                    let p = &mut self.public.players[pending.player];
+                    sow(p, plantings)?;
+                    if *bake > 0 {
+                        bake_bread(p, *bake)?;
+                    }
+                    if !plantings.is_empty() {
+                        *self
+                            .public
+                            .farmyard_placements
+                            .entry(pending.player)
+                            .or_default() += 1;
+                    }
+                    (source_card, true)
+                }
+            }
+            (
+                crate::pending::PendingKind::WorkPhaseEndRenovate {
+                    source_card,
+                    target_material,
+                    ..
+                },
+                crate::pending::PendingResolution::WorkPhaseEndRenovate { discount_good },
+            ) => match discount_good {
+                None => (source_card.as_str(), false),
+                Some(discount) => {
+                    // E087 改築名人: the printed renovation pays the ordinary
+                    // material/reed cost with ONE chosen material discounted
+                    // by 1 — a new mechanism, separate from
+                    // `stone_cost_discount`, `renovation_reed_discount` and
+                    // C013's first-renovation stone discount.
+                    let p = &mut self.public.players[pending.player];
+                    let (new_house, material, extra_discount) =
+                        renovation_target(p).ok_or("stone is final house")?;
+                    let mut material_units =
+                        (p.rooms() as u32).saturating_sub(if material == Good::Stone {
+                            p.stone_cost_discount
+                        } else {
+                            0
+                        });
+                    material_units = material_units.saturating_sub(extra_discount);
+                    let mut reed_units = renovation_reed_cost(p);
+                    if *discount == material {
+                        material_units = material_units.saturating_sub(1);
+                    } else if *discount == Good::Reed {
+                        reed_units = reed_units.saturating_sub(1);
+                    }
+                    p.supply.pay(material, material_units)?;
+                    p.supply.pay(Good::Reed, reed_units)?;
+                    p.house = new_house;
+                    let _ = *target_material;
+                    (source_card.as_str(), true)
+                }
+            },
+            _ => return Err("resolution kind does not match pending decision kind".into()),
+        };
+        // Consume the per-round offer entry whether the owner accepted or
+        // declined: the resumed queue moves on either way. The key is
+        // owner-scoped (two seats may hold the same offer card).
+        let key = crate::card_events::work_phase_end_ledger_key(card_id, pending.player);
+        *self.public.card_uses.entry(key).or_default() += 1;
+        let _ = accepted;
         Ok(())
     }
 
@@ -2742,12 +3044,21 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
-        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
-        // player placed their quota — and the printed trigger resolves
-        // BEFORE the harvest starts. `public.used` still holds this round's
-        // occupied spaces for B160's all-spaces-occupied condition.
+        // End-of-work-phase trigger chapter (B117/B160 plus the ten
+        // t_7b45f356 cards): the work phase ends here — every player placed
+        // their quota — and the printed triggers resolve BEFORE the harvest
+        // starts. `public.used` / `space_used_by` still hold this round's
+        // placements for the all-spaces-occupied and owner-scope conditions.
+        // An optional additional-action offer (D130/E020/E023/E026/E087)
+        // pauses the chain: the harvest + round advance move into the
+        // `Continuation::WorkPhaseEnd` resume, so every granted gain still
+        // lands before the feeding.
         if self.card_set.enabled() {
-            self.dispatch_work_phase_end()?;
+            let transition = self.dispatch_work_phase_end(0, false)?;
+            if let Transition::Paused(pending) = transition {
+                self.stamp_work_phase_end_pause(pending, feeding, breeding);
+                return Ok(());
+            }
         }
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
@@ -3673,6 +3984,12 @@ impl Game {
                 }
             }
         }
+        // B140 農場労働者: record NEW goods placed on the player's farmyard
+        // by this work action (fields/fences/stables/rooms/new livestock/
+        // crops, per the spec `item_range`). Runs once per successful work
+        // action at the single `execute_work` funnel; animal moves within
+        // the farm (`FreeAction::RearrangeAnimals`) never reach this site.
+        self.record_farmyard_goods_placed(id, &act.detail);
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {

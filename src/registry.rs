@@ -363,6 +363,19 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // End-of-work-phase trigger chapter (t_7b45f356, 10 cards):
+                // all ten index under the shared WorkPhaseEnd event.
+                crate::cards::CardEffect::WorkPhaseEndGainIfFarmyardPlacements { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                | crate::cards::CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms
+                | crate::cards::CardEffect::WorkPhaseEndOfferPlow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
@@ -664,6 +677,18 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                // End-of-work-phase trigger chapter (t_7b45f356):
+                                                // automatic gains report their printed amount,
+                                                // offers are actions and report the neutral unit.
+                                                crate::cards::CardEffect::WorkPhaseEndGainIfFarmyardPlacements { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf { amount, .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndGainPerStoneAccumulationSpace { amount, .. } => *amount,
+                                                crate::cards::CardEffect::WorkPhaseEndGainIfClayAccumulationsEmpty { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferBuildRooms
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferPlow { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                                                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }

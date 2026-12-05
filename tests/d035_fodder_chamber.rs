@@ -6,15 +6,31 @@
 //! one run per game, so each test projects the band-D set for its player
 //! count before scoring.
 
-use agricola_re_ai::cards::{end_game_bonus, verified_band_d_cards, CardSet};
+use agricola_re_ai::cards::{end_game_bonus, verified_band_d_cards, CardDefinition, CardSet};
 use agricola_re_ai::model::{Animal, Pasture, Player};
 
 fn d035_set(players: usize) -> CardSet {
-    CardSet {
-        definitions: verified_band_d_cards(),
-    }
-    .projected_for_players(players)
-    .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))
+    // The band-D pool carries whole-card player-count guards since the
+    // work-phase-end chapter (t_7b45f356: D130/D142 are 3+ player cards), so
+    // a raw band projection fails at 2 players exactly like the band-C/E
+    // guard runs (PR #368). Drop the cards whose ENTIRE effect list is
+    // guarded away at this count — the same eligibility filter the registry
+    // pool applies at deal time and the band-D two-player probe uses — while
+    // D035 itself survives: its per-count runs project one active run per
+    // player count.
+    let definitions: Vec<CardDefinition> = verified_band_d_cards()
+        .into_iter()
+        .filter(|card| {
+            CardSet {
+                definitions: vec![card.clone()],
+            }
+            .projected_for_players(players)
+            .is_ok()
+        })
+        .collect();
+    CardSet { definitions }
+        .projected_for_players(players)
+        .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))
 }
 
 /// A player with only D035 in the played area and the given livestock.

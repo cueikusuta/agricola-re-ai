@@ -765,6 +765,14 @@ fn dispatch_work_phase_end_applies_b117_and_b160_conditions() {
     let mut uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
+    let space_used_by = BTreeMap::new();
+    let farmyard_placements = BTreeMap::new();
+    let accumulations = BTreeMap::new();
+    let facts = agricola_re_ai::card_events::WorkPhaseEndFacts {
+        space_used_by: &space_used_by,
+        farmyard_placements: &farmyard_placements,
+        accumulations: &accumulations,
+    };
     dispatch_work_phase_end(
         &set,
         &mut cards,
@@ -773,11 +781,14 @@ fn dispatch_work_phase_end_applies_b117_and_b160_conditions() {
         &mut well,
         1,
         &used,
+        &facts,
         &mut budget,
         &mut uses,
         &mut uses_game,
         &limits,
         &mut pending,
+        0,
+        false,
     )
     .expect("work-phase-end dispatch");
 
