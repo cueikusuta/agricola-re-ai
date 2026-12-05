@@ -570,3 +570,16 @@
 | `on_card_field_harvest` / `on_card_field_last_good_removed` (`trigger`) | 当該カード畑から品物を収穫したとき（`on_card_field_harvest`）、または収穫に限らず最後の品物を取り除いたとき（`on_card_field_last_good_removed`） | `C070` レタス畑（収穫野菜→4食料）、`E068` サクランボ果樹園（最後の木収穫→野菜1）、`E069` スイカ畑（最後の野菜収穫→畑1耕作）、`E070` 輪作畑（最後の小麦/野菜除去→自動再種まき）、`E072` アーティチョーク畑（1品以上収穫→食料1） |
 
 - **この語彙のみで確定可能になるカード（単独3件）**: `C070` レタス畑 / `D075` 樹木畑 / `E080` 石の庭。複合関与を含む全8件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
+
+## 2026-12-05追補：ラウンド境界トリガーの語彙補完（PR #600 レビュー起点）
+
+`data/bga-card-specs/*.json` が既に使っているのに、上の「発動イベント（`effects[].trigger`）」表へ未掲載だった語を追記する。意味は各 spec の `review.notes` / `effects[].notes` の要約であり、**新しいルール解釈の決定ではない**。エンジン側の実装完了を意味しない点も従来どおり。
+
+| trigger | 意味 | 発動主体 |
+|---|---|---|
+| `setup_phase_end` | ラウンド準備フェイズの終わり。累積スペースの補充が済み、労働フェイズが開く直前の時点。`B110` 路面舗装工で使用。 | 所有者 |
+| `reed_bed_cumulative_space_receives_reed` | 累積スペース「葦原」が空の状態から葦を受け取ったとき（準備フェイズの1個補充がこれにあたる）。`B116` 岸辺の林業者で使用。 | 所有者 |
+
+- 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
+- **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
+- `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。

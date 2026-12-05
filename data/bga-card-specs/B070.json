@@ -68,12 +68,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
