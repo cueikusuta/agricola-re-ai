@@ -2923,24 +2923,6 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
-                        // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
-                        // the card to the left neighbor's hand.
-                        {
-                            let num_players = self.public.players.len();
-                            let mut ctx = CardMoveCtx {
-                                cards: &mut self.cards,
-                                players: &mut self.public.players,
-                                improvement_market: &mut self.public.improvement_market,
-                            };
-                            crate::card_zones::handle_post_play_destination(
-                                &mut ctx,
-                                &self.card_set,
-                                id,
-                                card_id,
-                                num_players,
-                            )
-                            .map_err(|e| e.to_string())?;
-                        }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -3240,25 +3222,6 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
-                    // destination rule applies when the minor is played via
-                    // family growth.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -3383,24 +3346,6 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
-                    // card to the left neighbor's hand after the play resolves.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -3466,23 +3411,6 @@ impl Game {
                         &choice_options,
                         *option,
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`).
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
                 }
                 Detail::Buy {
                     improvement,
@@ -7077,6 +7005,21 @@ mod audit_p2_1_exhaustive_tests {
     use crate::model::{Animal, Config, Crop, Game, Improvement, Space, Tile};
     use crate::registry::build_default_registry;
 
+    /// Move `id` into `player`'s hand without breaking the one-zone-per-card
+    /// invariant. The audit fixtures below used to push the card directly,
+    /// which left a second copy in `undealt` (or in the opponent's hand) and
+    /// only surfaced once a pass-left move re-validated the zones.
+    fn give_card_exclusively(game: &mut Game, player: usize, id: &str) {
+        game.cards.undealt.retain(|card| card != id);
+        for hand in &mut game.cards.hands {
+            hand.retain(|card| card != id);
+        }
+        for owner in &mut game.public.players {
+            owner.played_cards.retain(|card| card != id);
+        }
+        game.cards.hands[player].push(id.to_owned());
+    }
+
     /// Test that every card in the default registry can be resolved and driven
     /// through the production paths: apply_with_plans, start_round, harvest_fields.
     #[test]
@@ -7789,7 +7732,7 @@ mod audit_p2_1_exhaustive_tests {
             let mut game =
                 Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
             let p = 0;
-            game.cards.hands[p].push(card_id.to_string());
+            give_card_exclusively(&mut game, p, card_id);
             game.public.players[p].supply.food = 20;
             game.public.players[p].supply.wood = 20;
             game.public.players[p].supply.clay = 20;
@@ -7918,7 +7861,7 @@ mod audit_p2_1_exhaustive_tests {
             let mut game =
                 Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
             let p = 0;
-            game.cards.hands[p].push(case.card.to_string());
+            give_card_exclusively(&mut game, p, case.card);
             game.public.players[p].supply.food = 20;
             game.public.players[p].supply.wood = 20;
             game.public.players[p].supply.clay = 20;
@@ -7941,7 +7884,12 @@ mod audit_p2_1_exhaustive_tests {
                 },
             };
             game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
-                .expect("on-play card must be playable through the production path");
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "on-play card {} must be playable through the production path: {e}",
+                        case.card
+                    )
+                });
             assert!(
                 (case.expect)(&game.public.players[p]),
                 "M2 mutation would kill this: {} (got {:?})",

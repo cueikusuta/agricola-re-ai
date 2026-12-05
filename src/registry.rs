@@ -381,6 +381,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
@@ -818,6 +819,9 @@ impl CardRegistryBuilder {
                             ..
                         } => (*gain_amount).max(*pay_amount),
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields {
                             amount, ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
