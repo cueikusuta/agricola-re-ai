@@ -476,6 +476,7 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::BeforeBakeBread { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
@@ -735,6 +736,13 @@ impl CardRegistryBuilder {
                             // Each receive resource represents 1 unit; validate count
                             receive.len().max(1) as u32
                         }
+                        // E063/E064 before_bake_bread exchange: bound by the
+                        // larger of give/receive amounts.
+                        crate::cards::CardEffect::BeforeBakeBread {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,

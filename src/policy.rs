@@ -750,6 +750,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
                                 | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::BeforeBakeBread { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
                                 | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
