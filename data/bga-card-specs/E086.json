@@ -75,17 +75,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — カード上への木材不可逆配置（card_wood_storage）および配置木材数×2頭の混在可能家畜収容枠（dynamic_mixed_animal_capacity = 2 * wood_on_card）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E086-normal",
       "E086-capacity"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。残課題は動的混在収容基盤不足のみ。"
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。Resolved 2026-12-05: the formerly missing vocabulary now exists in src/card_animal_hold.rs — store_wood() places the discarded wood irreversibly on the card (stored_wood) and SlotCapacity::TwoPerWoodOnCard gives the mixed-species 2x capacity, recomputed from live state; animals on the card count as accommodated on the farm."
   }
 }

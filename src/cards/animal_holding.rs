@@ -12,11 +12,14 @@ use crate::model::{Animal, Crop, Good};
 /// Capacity sources are dynamic (pasture count, completed feeding phases,
 /// occupations in front, grain in supply, room count, wood on the card), so a
 /// shrinking space returns its surplus animals to the general supply — the
-/// engine enforces that at every transaction boundary. A086 調教師 and C089
-/// 厩の親方 are deliberately NOT in this set: their remaining halves need an
-/// on-play player choice (wood or grain / where to build the stable), which the
-/// work executor cannot represent yet, so they stay unimplemented until that
-/// decision path exists.
+/// engine enforces that at every transaction boundary. A086 調教師 IS in this
+/// set; its on-play wood-or-grain choice is resolved as the deterministic
+/// default (first option = wood) because a play-time player interrupt cannot
+/// be represented by the work executor yet. C089 厩の親方 is deliberately NOT
+/// in this set: its "exactly one chosen unfenced stable holds 3 of one
+/// species" needs a per-cell chosen-stable enhancement and its on-play
+/// "build 1 stable for 1 wood" an optional player decision, so it stays
+/// unimplemented until that decision path exists.
 pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
     use crate::card_animal_hold::{SlotCapacity, SlotKind};
     let holding = |id: &str,
