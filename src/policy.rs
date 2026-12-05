@@ -830,6 +830,10 @@ fn card_priority(
                 // it is valued like D081's clay-bonus shape: a single
                 // payload of `amount` at the recurring discount.
                 | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                // t_c25d2ed5: the build-path placement family (A043/A074/
+                // C043) schedules the same one-payload-per-round shape as
+                // A120, so it shares the recurring discount.
+                | CardEffect::AfterBuildPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -1168,6 +1172,12 @@ fn card_priority(
                                         crate::model::RoundSpacePayload::Good { good, amount } => {
                                             card_good_value(*good) * i64::from(*amount) * horizon / 4
                                         }
+                                        crate::model::RoundSpacePayload::Animal { amount, .. } => {
+                                            // Animals are valued at the food
+                                            // proxy; the heuristic has no
+                                            // per-species pricing.
+                                            card_good_value(Good::Food) * i64::from(*amount) * horizon / 4
+                                        }
                                         crate::model::RoundSpacePayload::FieldTile => {
                                             card_good_value(Good::Food) * horizon / 2
                                         }
@@ -1176,6 +1186,23 @@ fn card_priority(
                                         crate::model::RoundSpacePayload::Stable
                                         | crate::model::RoundSpacePayload::Room
                                         | crate::model::RoundSpacePayload::Marker => 0,
+                                    })
+                                    .sum(),
+                                // t_c25d2ed5: the worker-path placement family
+                                // (A046/C045/D147) pays once per used action,
+                                // so its payloads share the on-play map's
+                                // per-payload pricing at the recurring
+                                // discount the A120 shape uses.
+                                CardEffect::AfterWorkerPlaceOnRoundSpaces { payloads, .. } => payloads
+                                    .iter()
+                                    .map(|payload| match payload {
+                                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                        }
+                                        crate::model::RoundSpacePayload::Animal { amount, .. } => {
+                                            card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
+                                        }
+                                        _ => 0,
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,

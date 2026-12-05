@@ -1141,6 +1141,61 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// Trigger-based future round-space placement, worker-path half
+    /// (task t_c25d2ed5): each time the OWNER uses `space`, place
+    /// `payloads` on the next `rounds` round spaces (offsets 1..=rounds
+    /// from the use round; rounds past 14 are dropped by the schedule
+    /// helper). A046 蹄ナイフ (SheepMarket, food, 2 rounds),
+    /// C045 シチュー (DayLaborer, food, 4 rounds), D147
+    /// 罠づくり (DayLaborer, food/food/boar payloads).
+    ///
+    /// `payloads.len()` is either 1 (every target round receives the same
+    /// payload) or equals `rounds` (one payload per target round, the
+    /// D147 順に shape). The placements ride the owner's
+    /// [`crate::model::Player::round_space_deliveries`] schedule, and the
+    /// round-start collection is the shared
+    /// [`CardEffect::StartRoundCollectOwnRoundSpace`] variant. Repeat
+    /// triggers add one entry per placement, so overlapping future
+    /// rounds accumulate (stacking rule). Appended at the enum tail so
+    /// existing serde variants and `CardSet::content_hash` bytes stay
+    /// identical.
+    AfterWorkerPlaceOnRoundSpaces {
+        space: Space,
+        rounds: u8,
+        payloads: Vec<RoundSpacePayload>,
+    },
+    /// Trigger-based future round-space placement, build-path half
+    /// (task t_c25d2ed5): each time the owner's own action builds
+    /// `kind` (A043 堆肥 / A074 厩の木: one or more stables in
+    /// the action 「厩1軒以上」 — building several in one action is
+    /// still one event; C043 農舎: a major improvement), place
+    /// `amount` of `good` on each of the next `rounds` round spaces and
+    /// collect it when each of those rounds starts. The build is
+    /// detected as a pre/post-action snapshot diff the post-work chain
+    /// already threads (`PhaseTriggerData::previous_player`), mirroring
+    /// the A041 fireplace-upgrade detection; dispatchers without a
+    /// snapshot fail closed and place nothing. Collection is the shared
+    /// [`CardEffect::StartRoundCollectOwnRoundSpace`]. Appended at the
+    /// enum tail so existing serde variants and `CardSet::content_hash`
+    /// bytes stay identical.
+    AfterBuildPlaceOnRoundSpaces {
+        kind: BuildTriggerKind,
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+}
+
+/// Which build event an [`CardEffect::AfterBuildPlaceOnRoundSpaces`]
+/// watches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildTriggerKind {
+    /// The action built one or more stables (A043 堆肥 / A074
+    /// 厩の木).
+    Stable,
+    /// The action bought a major improvement (C043 農舎).
+    MajorImprovement,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1473,6 +1528,10 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => {
+                "after_worker_place_on_round_spaces"
+            }
+            CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => "after_build_place_on_round_spaces",
         }
     }
 }
@@ -2092,6 +2151,7 @@ impl CardSet {
                             .iter()
                             .map(|payload| match payload {
                                 RoundSpacePayload::Good { amount, .. } => *amount,
+                                RoundSpacePayload::Animal { amount, .. } => *amount,
                                 RoundSpacePayload::FieldTile
                                 | RoundSpacePayload::Stable
                                 | RoundSpacePayload::Room
@@ -2099,6 +2159,19 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::AfterWorkerPlaceOnRoundSpaces { payloads, .. } => payloads
+                            .iter()
+                            .map(|payload| match payload {
+                                RoundSpacePayload::Good { amount, .. } => *amount,
+                                RoundSpacePayload::Animal { amount, .. } => *amount,
+                                RoundSpacePayload::FieldTile
+                                | RoundSpacePayload::Stable
+                                | RoundSpacePayload::Room
+                                | RoundSpacePayload::Marker => 1,
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::AfterBuildPlaceOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         // A120 レンガ大工: the scheduled clay pays per round,
                         // so the per-round payload amount bounds the check.
