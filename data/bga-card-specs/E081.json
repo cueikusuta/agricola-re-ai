@@ -108,7 +108,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: no established modeling for a card acting as a universal action space usable by every player (not a farmyard space). Source rule text confirmed by JA p=2672 + EN list on the 2026-11-24 re-check; encoding is a design question.",
+      "effects: no established modeling for a card acting as a universal action space usable by every player (V13) [V12 mandatory pre-use 1-food tax primitive provided by B6 SpaceUseTax; BQ-13 waiver vs illegal remains recorded]",
       "effects.1: source confirms non-owner users 'must first pay you 1 food' (mandatory payment, no waiver stated), but neither JA nor EN states what happens when the user cannot pay — use illegal or payment waived is undecided (BQ-13)."
     ],
     "test_case_ids": [

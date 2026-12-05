@@ -46,24 +46,56 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "on_play",
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most fenced stables gains 2 bonus points."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "good": "wood",
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
-      "duration": "permanent",
+      "frequency": "once_per_play",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "all_tied_most",
+          "params": {
+            "metric": "fenced_stables",
+            "require_positive": true,
+            "points": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Each player tied for most fenced stables gains 2 bonus points."
     }
   ],
   "post_play": {
@@ -71,18 +103,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多柵内厩タイ全員2点（most_category_tie_all_score）が語彙に未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D136-on-play-9-rounds-remaining-gain-4-wood",
       "D136-on-play-3-rounds-remaining-gain-2-wood",
       "D136-scoring-most-fenced-stables-bonus"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11 / BGA #111957）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、柵内の厩が最多のプレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。"
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11 / BGA #111957）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、柵内の厩が最多のプレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。 Implemented via B6 CrossPlayerBonus (AllTiedMost fenced_stables) and verified by Rust scenario tests."
   }
 }

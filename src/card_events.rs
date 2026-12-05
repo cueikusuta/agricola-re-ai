@@ -213,6 +213,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPointsPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerTargetedGain { .. } => TriggerPhase::After,
+        CardEffect::SpaceUseTax { .. } => TriggerPhase::Replace,
+        CardEffect::OnPlayAffectedPlayerChoice { .. } => TriggerPhase::After,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
     }
 }
@@ -1506,6 +1509,9 @@ fn resolve_phase_scan(
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
+                CardEffect::AfterWorkerTargetedGain { .. }
+                | CardEffect::SpaceUseTax { .. }
+                | CardEffect::OnPlayAffectedPlayerChoice { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2015,6 +2021,9 @@ fn effect_condition_holds(
         CardEffect::RoundEndPayFoodOrBegging { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        CardEffect::AfterWorkerTargetedGain { .. }
+        | CardEffect::SpaceUseTax { .. }
+        | CardEffect::OnPlayAffectedPlayerChoice { .. } => false,
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
@@ -3028,6 +3037,9 @@ pub fn execute_chosen_triggers(
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }
+            CardEffect::AfterWorkerTargetedGain { .. }
+            | CardEffect::SpaceUseTax { .. }
+            | CardEffect::OnPlayAffectedPlayerChoice { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -7341,6 +7353,58 @@ pub fn dispatch_play(
                 .ok_or("card points underflow on pass-left")?;
         }
     }
+    // B6 (V12): Queue cross-player OnPlayAffectedPlayerChoice effects on the played card.
+    if let Some(card_def) = card_set.definition(new_card_id) {
+        for effect in &card_def.effects {
+            if let CardEffect::OnPlayAffectedPlayerChoice {
+                target,
+                options,
+                owner_extra_animal,
+            } = effect
+            {
+                let target_ctx =
+                    crate::player_scoring::PlayerTargetContext::for_event(player, player, player);
+                let mut recipients =
+                    crate::player_scoring::resolve_players(players, target_ctx, target);
+                if recipients.is_empty() {
+                    if let Some((animal, amount)) = *owner_extra_animal {
+                        if let Some(owner_p) = players.get_mut(player) {
+                            let plan = auto_animal_plan(owner_p, animal, amount);
+                            crate::engine::place_animals(owner_p, &plan, amount)
+                                .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+                            award_animal_acquisition_bonuses(card_set, owner_p)?;
+                        }
+                    }
+                } else {
+                    let first_player = recipients.remove(0);
+                    *pending = Some(PendingDecision {
+                        id: 0,
+                        player: first_player,
+                        kind: crate::pending::PendingKind::AffectedPlayerChoice {
+                            source_card: new_card_id.to_owned(),
+                            options: options.clone(),
+                        },
+                        state_hash_before: String::new(),
+                        context: serde_json::json!({
+                            "source_card": new_card_id,
+                            "owner": player,
+                        }),
+                        continuation: crate::pending::Continuation::AffectedPlayerChoiceQueue(
+                            Box::new(crate::pending::AffectedPlayerChoiceQueueState {
+                                source_card: new_card_id.to_owned(),
+                                remaining_players: recipients,
+                                options: options.clone(),
+                                owner: player,
+                                owner_extra_animal: *owner_extra_animal,
+                                next_continuation: Box::new(crate::pending::Continuation::None),
+                            }),
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -7379,6 +7443,14 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterWorkerTargetedGain {
+                        space, actor_scope, ..
+                    } => {
+                        if !actor_scope.matches(card_owner, actor) {
+                            continue;
+                        }
+                        *space
+                    }
                     _ => continue,
                 };
 
@@ -7441,6 +7513,27 @@ fn dispatch_after_worker_any_player(
                             *extra_4p_amount,
                             trigger,
                         )?;
+                    }
+                    CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                        let target_ctx = crate::player_scoring::PlayerTargetContext::for_event(
+                            card_owner, actor, actor,
+                        );
+                        for grant in grants {
+                            let recipients = crate::player_scoring::resolve_players(
+                                players,
+                                target_ctx,
+                                &grant.target,
+                            );
+                            for pid in recipients {
+                                let p = &mut players[pid];
+                                let next = p
+                                    .supply
+                                    .get(grant.good)
+                                    .checked_add(grant.amount)
+                                    .ok_or("resource overflow")?;
+                                p.supply.set(grant.good, next);
+                            }
+                        }
                     }
                     _ => unreachable!(),
                 }

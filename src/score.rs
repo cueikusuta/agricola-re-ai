@@ -148,10 +148,37 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
     result
 }
 
+/// Full public score for `player_id` across all `players`, including cross-player
+/// end-game bonuses, player-count thresholds, fractional rounding, and unused-space
+/// penalty negations (B6 / V06 + V12).
+pub fn score_with_cards_in_players(
+    players: &[Player],
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    crate::player_scoring::score_player_with_cross_player_bonuses(players, player_id, cards)
+}
+
+/// Full public score evaluated against the complete [`PublicState`]
+/// (compatible with B1 / PR #661 entry points).
+pub fn score_with_cards_in_state(
+    public: &PublicState,
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    score_with_cards_in_players(&public.players, player_id, cards)
+}
+
+pub fn standings_with_cards_in_state(
+    public: &PublicState,
+    cards: &crate::cards::CardSet,
+) -> Standings {
+    standings_with_cards(&public.players, cards)
+}
+
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    let scores = players
-        .iter()
-        .map(|p| score_with_cards(p, cards))
+    let scores = (0..players.len())
+        .map(|pid| score_with_cards_in_players(players, pid, cards))
         .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {

@@ -23,6 +23,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod play_constraint;
+mod player_scoring_cards;
 mod presets;
 
 pub use after_worker_space::*;
@@ -32,6 +33,7 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use play_constraint::*;
+pub use player_scoring_cards::*;
 pub use presets::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1141,6 +1143,29 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B6 (V12): After a worker uses `space` by an actor matching `actor_scope`,
+    /// grant resources to one or more cross-player targets (e.g. `acting_player` + `owner`).
+    AfterWorkerTargetedGain {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        grants: Vec<crate::player_scoring::TargetedGoodGrant>,
+    },
+    /// B6 (V12): Mandatory space-use tax paid from the acting player to the card owner
+    /// before using `space` (illegal if the actor cannot pay and `if_cannot_pay_illegal`).
+    SpaceUseTax {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        cost: Vec<(Good, u32)>,
+        if_cannot_pay_illegal: bool,
+    },
+    /// B6 (V12): On play, each player selected by `target` independently chooses one option
+    /// in turn order (`decision_owner: affected_player`), optionally followed by an extra
+    /// animal grant to the card owner (e.g. E167 Dairy Crier).
+    OnPlayAffectedPlayerChoice {
+        target: crate::player_scoring::PlayerSelector,
+        options: Vec<crate::player_scoring::PlayerChoiceOption>,
+        owner_extra_animal: Option<(Animal, u32)>,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1473,6 +1498,9 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::AfterWorkerTargetedGain { .. } => "after_worker_targeted_gain",
+            CardEffect::SpaceUseTax { .. } => "space_use_tax",
+            CardEffect::OnPlayAffectedPlayerChoice { .. } => "on_play_affected_player_choice",
         }
     }
 }
@@ -1761,7 +1789,7 @@ pub enum CardRequirement {
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoreBonusRule {
     PastureArea,
@@ -1836,6 +1864,8 @@ pub enum ScoreBonusRule {
     /// here the value is computed from the live final state and is never
     /// added to the printed `card_points`.
     FullPastures,
+    /// B6 (V06 + V12): Composable cross-player / extended end-game scoring bonus.
+    CrossPlayerBonus(crate::player_scoring::CrossPlayerScoringBonus),
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2128,6 +2158,19 @@ impl CardSet {
                         CardEffect::OnPlayGainPointsPerRemainingRound { .. } => 1,
                         CardEffect::OnPlayGainIfRoundAtMost { amount, .. }
                         | CardEffect::OnPlayGainAnimalIfRoundAtMost { amount, .. } => *amount,
+                        CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
@@ -3163,6 +3206,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {}
             CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {}
+            CardEffect::AfterWorkerTargetedGain { .. }
+            | CardEffect::SpaceUseTax { .. }
+            | CardEffect::OnPlayAffectedPlayerChoice { .. } => {}
             // A054 信用貸し: the per-round payment rides the round-end
             // dispatcher, never the play-time projection.
             CardEffect::RoundEndPayFoodOrBegging { .. } => {}
@@ -3472,6 +3518,12 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         capacity > 0 && pasture.quantity == capacity
                     })
                     .count() as i32,
+                ScoreBonusRule::CrossPlayerBonus(spec) => {
+                    let temp_set = CardSet {
+                        definitions: definitions.to_vec(),
+                    };
+                    crate::player_scoring::evaluate_single_player_fallback(player, &temp_set, spec)
+                }
             },
             _ => 0,
         })

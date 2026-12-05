@@ -50,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーが次に5人目に到達した際の1回限りトリガー（+8食料）および終了時の単独5人条件（sole_5_people -> +3点）が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — 他プレイヤーが次に5人目に到達した際の1回限りトリガー（+8食料、V01/V02）が未定義 [V06 終了時の単独5人条件ボーナスはB6 SoleMost(FamilySize)で解消]"
     ],
     "test_case_ids": [
       "D157-other-player-5th-person",

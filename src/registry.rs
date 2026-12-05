@@ -485,6 +485,13 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::AfterWorkerTargetedGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::SpaceUseTax { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayAffectedPlayerChoice { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::RoundEndPayFoodOrBegging { .. } => EventKind::RoundEnd,
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
@@ -801,6 +808,15 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGainIfRoundAtMost { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { amount, .. } => {
                             *amount
+                        }
+                        crate::cards::CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() { 0 } else { 1 }
                         }
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
@@ -1264,6 +1280,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // t_8614b22b: play-time constraint / variable-cost /
         // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155).
         crate::cards::verified_play_constraint_cards(),
+        // B6 (V12 + V06): cross-player targeting, aggregation, and extended scoring cards.
+        crate::cards::verified_player_scoring_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

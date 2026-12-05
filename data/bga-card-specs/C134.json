@@ -45,42 +45,45 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "source": "farm_spaces_with_cattle",
-            "points_per_space": 1
+            "points": {
+              "op": "per",
+              "args": [
+                "farm_spaces_with_cattle",
+                1
+              ]
+            }
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
+      "frequency": "end_of_game",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At scoring, gain 1 bonus point per farm space (including rooms) that contains at least 1 cattle"
+      "notes": "At scoring, gain 1 bonus point per farmyard space (out of 15, including rooms) holding at least 1 cattle."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: count source 'farmyard spaces (including rooms) containing at least 1 cattle' is not in docs/bga-card-effect-vocabulary.md (rule semantics confirmed in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C134-normal",
       "C134-scoring"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). Kept needs_resolution due to missing count source."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). Kept needs_resolution due to missing count source. Implemented via B6 CrossPlayerBonus (FarmSpacesWithCattle) and verified by Rust scenario tests."
   }
 }

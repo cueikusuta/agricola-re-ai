@@ -51,9 +51,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"柵で囲われていない厩ちょうど1に羊ちょうど1\" - unfenced-stable and exactly-1-animal conditions need formalization",
-      "effects: applies separately to boar and cattle in other unfenced stables; max 3 points - threshold counting needs definition",
-      "effects[0].steps: gain_points formula needs formalization"
+      "effects: unfenced-stable exact-1-animal per-species counting predicate (V02) needs formalization [V06 PerEntityThresholdSum scoring with cap=3 resolved by B6]"
     ],
     "test_case_ids": [
       "D029-sheep-stable",

@@ -89,7 +89,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの会合場所使用のアクション解決前トリガー（before_other_player_worker_space）および双方同時食料1獲得が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — 他プレイヤーの会合場所使用のアクション解決前トリガー（before_other_player_worker_space、V01/V03）が未定義 [V12 行動者・所有者双方への同時食料1付与はB6 AfterWorkerTargetedGainで解消]"
     ],
     "test_case_ids": [
       "D139-other-player-meeting",

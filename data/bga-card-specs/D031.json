@@ -47,25 +47,53 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "ceil_div",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "grain_vegetable_pairs"
+                  ]
+                },
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "0.5 bonus point (rounded up) per grain+vegetable pair counting supply and fields."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game grain/vegetable pair bonus"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"小麦と野菜のペアごとにボーナス0.5点（切り上げ）\" - pair counting (min of grain and vegetable totals) and half-point rounding up need formalization",
-      "effects: \"ストックと畑の上にある全ての農作物を数える\" - stock + field crops both counted; scope definition needed",
-      "effects[0].steps: gain_points fractional amount with ceiling not directly in expression vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D031-pairs",
       "D031-no-crops"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood1 stone2. Effect: end-game scoring: 0.5 bonus point (rounded up) per grain+vegetable pair, counting all crops in stock and on fields. Fractional rounding and pair scope need resolution."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Cost wood1 stone2. Effect: end-game scoring: 0.5 bonus point (rounded up) per grain+vegetable pair, counting all crops in stock and on fields. Fractional rounding and pair scope need resolution. Implemented via B6 CrossPlayerBonus (PerMetric GrainVegetablePairs ceil_div 2) and verified by Rust scenario tests."
   }
 }

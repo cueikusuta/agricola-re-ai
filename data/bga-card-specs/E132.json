@@ -104,7 +104,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 収穫時の1小麦+1野菜→6食料変換および終了時の非累積段階ボーナス（1/2/3組→2/4/6点）が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — 収穫時の1小麦+1野菜→6食料変換（V04/N01）が未定義 [V06 終了時非累積段階ボーナス計算枠はB6で解消]"
     ],
     "test_case_ids": [
       "E132-harvest",

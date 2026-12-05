@@ -2349,6 +2349,89 @@ impl Game {
                     Ok(t) => t,
                 }
             }
+            crate::pending::Continuation::AffectedPlayerChoiceQueue(queue) => {
+                let crate::pending::AffectedPlayerChoiceQueueState {
+                    source_card,
+                    mut remaining_players,
+                    options,
+                    owner,
+                    owner_extra_animal,
+                    next_continuation,
+                } = *queue;
+                if !remaining_players.is_empty() {
+                    let next_player = remaining_players.remove(0);
+                    let decision_id = self.next_decision_id;
+                    self.next_decision_id += 1;
+                    let next_pending = crate::pending::PendingDecision {
+                        id: decision_id,
+                        player: next_player,
+                        kind: crate::pending::PendingKind::AffectedPlayerChoice {
+                            source_card: source_card.clone(),
+                            options: options.clone(),
+                        },
+                        state_hash_before: self.state_hash(),
+                        context: serde_json::json!({
+                            "source_card": source_card,
+                            "owner": owner,
+                        }),
+                        continuation: crate::pending::Continuation::AffectedPlayerChoiceQueue(
+                            Box::new(crate::pending::AffectedPlayerChoiceQueueState {
+                                source_card,
+                                remaining_players,
+                                options,
+                                owner,
+                                owner_extra_animal,
+                                next_continuation,
+                            }),
+                        ),
+                    };
+                    self.pending = Some(next_pending.clone());
+                    Transition::Paused(Box::new(next_pending))
+                } else {
+                    if let Some((animal, amount)) = owner_extra_animal {
+                        if let Some(p) = self.public.players.get_mut(owner) {
+                            let plan = crate::card_events::auto_animal_plan(p, animal, amount);
+                            if let Err(err) = crate::engine::place_animals(p, &plan, amount)
+                                .and_then(|_| {
+                                    crate::card_events::award_animal_acquisition_bonuses(
+                                        &self.card_set,
+                                        p,
+                                    )
+                                })
+                            {
+                                *self = state_snapshot;
+                                return Err(err);
+                            }
+                        }
+                    }
+                    match *next_continuation {
+                        crate::pending::Continuation::None => Transition::Completed,
+                        crate::pending::Continuation::RoundSpace => {
+                            match self.queue_due_round_space() {
+                                Ok(t) => t,
+                                Err(err) => {
+                                    *self = state_snapshot;
+                                    return Err(err);
+                                }
+                            }
+                        }
+                        crate::pending::Continuation::PostWork {
+                            player,
+                            resume,
+                            completion,
+                        } => match self.resume_post_work(player, resume, *completion) {
+                            Err(err) => {
+                                *self = state_snapshot;
+                                return Err(err);
+                            }
+                            Ok(t) => t,
+                        },
+                        crate::pending::Continuation::AffectedPlayerChoiceQueue(_) => {
+                            Transition::Completed
+                        }
+                    }
+                }
+            }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -3075,6 +3158,35 @@ impl Game {
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(chosen.good, next);
+                Ok(())
+            }
+            (
+                PendingKind::AffectedPlayerChoice { options, .. },
+                PendingResolution::AffectedPlayerChoice { option_index },
+            ) => {
+                let option = options
+                    .get(*option_index)
+                    .copied()
+                    .ok_or("chosen affected-player option index out of range")?;
+                let player = &mut self.public.players[pending.player];
+                match option {
+                    crate::player_scoring::PlayerChoiceOption::GainGood { good, amount } => {
+                        let next = player
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(good, next);
+                    }
+                    crate::player_scoring::PlayerChoiceOption::GainAnimal { animal, amount } => {
+                        let plan = crate::card_events::auto_animal_plan(player, animal, amount);
+                        crate::engine::place_animals(player, &plan, amount)?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            player,
+                        )?;
+                    }
+                }
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {

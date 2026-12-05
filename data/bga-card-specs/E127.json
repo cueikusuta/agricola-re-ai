@@ -79,7 +79,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 得点カテゴリ3つ以上で最大4点到達（柵内厩を独立カテゴリ扱い）の条件判定および無料部屋建設付与が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — プレイ時条件での無料部屋建設付与（V05/N01）が未定義 [V06 最大4点到達カテゴリ数カウントはB6 MaxScoringCategoriesCountで解消]"
     ],
     "test_case_ids": [
       "E127-normal"

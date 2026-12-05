@@ -748,6 +748,9 @@ fn card_priority(
                                 // round-end dispatch).
                                 | CardEffect::OnPlayGainIfRoundAtMost { .. }
                                 | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+                                | CardEffect::AfterWorkerTargetedGain { .. }
+                                | CardEffect::SpaceUseTax { .. }
+                                | CardEffect::OnPlayAffectedPlayerChoice { .. }
                                 | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,

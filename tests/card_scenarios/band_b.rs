@@ -901,3 +901,75 @@ fn b160_on_play_and_work_phase_end_three_spaces() {
         assert_eq!(s.good(0, Good::Grain), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// B035 装蹄刀 (Hook Knife): cost 1 wood, 0 VP; at scoring, +2 bonus points
+//   if sheep >= threshold (1p:9, 2p:8, 3p:7, 4p:6, 5p:5, 6p:5).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b035_player_count_sheep_thresholds() {
+    // 2-player game: threshold is 8 sheep (7 -> 0 pts, 8 -> +2 pts)
+    for (sheep, expected) in [(7u32, 0i32), (8u32, 2i32)] {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .add_pasture(0, 0, vec![2, 3, 4, 7], Some(Animal::Sheep), sheep)
+            .give_hand_card(0, "B035");
+        s.play_minor("B035").expect("B035 plays for 1 wood");
+        let sc = s.score_in_state(0);
+        assert_eq!(sc.categories["card_bonus"], expected, "2p sheep={sheep}");
+    }
+
+    // 4-player game: threshold is 6 sheep (5 -> 0 pts, 6 -> +2 pts)
+    for (sheep, expected) in [(5u32, 0i32), (6u32, 2i32)] {
+        let mut s = Scenario::new(4);
+        s.place_played_card(0, "B035")
+            .add_pasture(0, 0, vec![2, 3, 4], Some(Animal::Sheep), sheep);
+        let sc = s.score_in_state(0);
+        assert_eq!(sc.categories["card_bonus"], expected, "4p sheep={sheep}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// B136 執事 (House Steward): 3+ players; on_play wood 1/2/3/4 for 1/3/6/9
+//   complete rounds left; at scoring, all players tied for most rooms get +3.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b136_on_play_wood_and_most_rooms_tie_and_sole() {
+    // On play at round 8 (6 complete rounds left -> +3 wood)
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(9)
+            .set_good(0, Good::Wood, 0)
+            .give_hand_card(0, "B136");
+        s.play_occupation("B136").expect("B136 plays in 3p");
+        assert_eq!(s.good(0, Good::Wood), 3);
+    }
+
+    // Tie between player 0 and player 2 (4 rooms each) vs player 1 (3 rooms)
+    {
+        let mut s = Scenario::new(3);
+        s.place_played_card(0, "B136")
+            .set_rooms(0, 4)
+            .set_rooms(1, 3)
+            .set_rooms(2, 4);
+        let st = s.standings();
+        assert_eq!(st.scores[0].categories["card_bonus"], 3);
+        assert_eq!(st.scores[1].categories["card_bonus"], 0);
+        assert_eq!(st.scores[2].categories["card_bonus"], 3);
+    }
+
+    // Sole winner (non-owner player 1 has 5 rooms)
+    {
+        let mut s = Scenario::new(3);
+        s.place_played_card(0, "B136")
+            .set_rooms(0, 2)
+            .set_rooms(1, 5)
+            .set_rooms(2, 3);
+        let st = s.standings();
+        assert_eq!(st.scores[0].categories["card_bonus"], 0);
+        assert_eq!(st.scores[1].categories["card_bonus"], 3);
+        assert_eq!(st.scores[2].categories["card_bonus"], 0);
+    }
+}

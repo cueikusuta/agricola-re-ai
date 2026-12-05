@@ -111,7 +111,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.tax: mandatory pre-use 1-food tax paid by another player to owner (blocking use if 0 food) has no established vocabulary (same gap as C051; interpretation documented in docs/rule-decisions.md)"
+      "effects.1.condition: wood accumulation space with >=5 wood threshold selector (V03) is pending [V12 mandatory pre-use 1-food tax resolved by B6 SpaceUseTax]"
     ],
     "test_case_ids": [
       "B138-on-play",

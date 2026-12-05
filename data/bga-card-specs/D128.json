@@ -67,9 +67,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: reaction to opponent's build with immediate build action needs trigger formalization",
-      "effects: payment to specific player (not supply) and 'exactly 1 room' limit needs transfer/action params",
-      "effects: normal room cost still paid by you in addition to 1 food to opponent"
+      "effects: reaction to opponent's build with immediate build action needs trigger and turn-flow formalization (V01/V05) [V12 player-to-player 1-food transfer resolved by B6 transfer_resource]"
     ],
     "test_case_ids": [
       "D128-opponent-builds-react-build-room",
