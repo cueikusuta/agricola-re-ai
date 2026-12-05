@@ -4436,14 +4436,20 @@ CARDS = {
     "A165": {
         "post": "played_area",
         "effects": [
-            effect("on_play", [gain("food", 1)]),
+            effect("on_play", [gain("wild_boar", 1)]),
             effect("round_end", [special("free_breeding_if_room")],
                    cond=[cond("round_in", values=[12])],
                    freq="once_per_game", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 food on play; at the end of round 12 breed for free if there is room.",
+        "notes": (
+            "Gain 1 wild boar on play; at the end of round 12 the wild boars breed for free "
+            "when there is room. Corrected from an earlier food 1 transcription, which "
+            "contradicted the card's printed good (a boar) and the base ledger card_text/goods "
+            "columns."
+        ),
         "tests": [
-            case("A165-normal", {"food": 0}, {"play": "A165"}, {"food_delta": 1}),
+            case("A165-normal", {"wild_boar": 0}, {"play": "A165"},
+                 {"wild_boar_delta": 1, "food_delta": 0}),
             case("A165-breed", {"round": 12, "empty_pasture": True}, {"run_round": True},
                  {"breeding_granted": True}),
             case("A165-not-triggered", {"round": 11}, {"run_round": True},
