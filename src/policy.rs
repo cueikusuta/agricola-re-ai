@@ -753,6 +753,16 @@ fn card_priority(
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
                                 | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                // t_92f9a414 chapter: granted-action effects.
+                                // The granted action's value is realized by the
+                                // action it runs (a renovation's worth, an oven's
+                                // bake, an extra card), not by a direct good
+                                // grant the simulated deltas can see; value 0
+                                // keeps the heuristic from double counting.
+                                CardEffect::OnPlayRenovate { .. } => 0,
+                                CardEffect::OnPlayBuildFences { .. } => 0,
+                                CardEffect::OnPlayBuildMajorImprovement { .. } => 0,
+                                CardEffect::OnPlayBeneficiaryPlays { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

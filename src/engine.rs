@@ -658,7 +658,7 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     }
     Some((target.0, target.1, extra_discount))
 }
-fn can_renovate(p: &Player) -> bool {
+pub(crate) fn can_renovate(p: &Player) -> bool {
     let Some((_, g, extra_discount)) = renovation_target(p) else {
         return false;
     };
@@ -3158,12 +3158,12 @@ impl Game {
                 Detail::Fence {
                     pastures,
                     clay_segments,
-                } => build_pastures(p, pastures, None, *clay_segments)?,
+                } => build_pastures(p, pastures, None, *clay_segments, 0)?,
                 Detail::FenceDetailed {
                     pastures,
                     occupancy,
                     clay_segments,
-                } => build_pastures(p, pastures, Some(occupancy), *clay_segments)?,
+                } => build_pastures(p, pastures, Some(occupancy), *clay_segments, 0)?,
                 _ => return Err("pasture details required".into()),
             },
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
@@ -3550,7 +3550,7 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, None, 0)?;
+                        build_pastures(p, pastures, None, 0, 0)?;
                     }
                 }
                 Detail::RenovateDetailed {
@@ -3569,7 +3569,7 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, occupancy.as_deref(), 0)?;
+                        build_pastures(p, pastures, occupancy.as_deref(), 0, 0)?;
                     }
                 }
                 _ => return Err("renovation details required".into()),
@@ -3875,18 +3875,35 @@ fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     p.newborns += 1;
     Ok(())
 }
-fn renovate(p: &mut Player) -> Result<()> {
+pub(crate) fn renovate(p: &mut Player) -> Result<()> {
+    renovate_inner(p, true)
+}
+
+/// Card-granted free renovation (A013 改築事業所 / B088 成功者): the house
+/// moves up the wood->clay->stone ladder while paying nothing — no building
+/// material and no reed roof fee. `engine::renovate` remains the only writer
+/// of `Player::house`: both entries share this inner body, so the
+/// ClayConstruction After scan (`renovation_qualifies`) sees a card-caused
+/// renovation exactly like a HouseRedevelopment one.
+pub(crate) fn renovate_free(p: &mut Player) -> Result<()> {
+    renovate_inner(p, false)
+}
+
+fn renovate_inner(p: &mut Player, pay: bool) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
-    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
-        p.stone_cost_discount
-    } else {
-        0
-    });
-    cost = cost.saturating_sub(extra_discount);
-    p.supply.pay(g, cost)?;
-    // D081 屋根梯子's printed discount is consumed here, so the legality gate
-    // (`can_renovate`) and the payment can never disagree about the reed due.
-    p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    if pay {
+        let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
+            p.stone_cost_discount
+        } else {
+            0
+        });
+        cost = cost.saturating_sub(extra_discount);
+        p.supply.pay(g, cost)?;
+        // D081 屋根梯子's printed discount is consumed here, so the legality
+        // gate (`can_renovate`) and the payment can never disagree about the
+        // reed due.
+        p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    }
     p.house = new;
     Ok(())
 }
@@ -4219,6 +4236,30 @@ pub(crate) fn fence_due(p: &Player, segments: u32) -> u32 {
     segments.saturating_sub(p.free_fence_wood)
 }
 
+/// C016 畑の柵 (Field Fences): how many of `new_edges` border a field tile.
+/// A fence segment is "adjacent to a field" when at least one of the one or
+/// two farm cells it separates holds a `Tile::Field` (sown or not). Only NEW
+/// segments of the granted action are counted; existing fences are never
+/// charged again, so re-fencing next to a field is free only once.
+pub(crate) fn fence_segments_adjacent_to_fields(p: &Player, new_edges: &BTreeSet<(u8, u8)>) -> u32 {
+    let mut edge_cells: BTreeMap<(u8, u8), Vec<usize>> = BTreeMap::new();
+    for i in 0..FARM_CELLS {
+        for edge in border(i) {
+            edge_cells.entry(edge).or_default().push(i);
+        }
+    }
+    new_edges
+        .iter()
+        .filter(|edge| {
+            edge_cells.get(*edge).is_some_and(|cells| {
+                cells
+                    .iter()
+                    .any(|&i| matches!(p.farm[i].tile, Tile::Field { .. }))
+            })
+        })
+        .count() as u32
+}
+
 /// Whether the player can pay for `segments` NEW fence segments right now.
 /// `fence_due` already subtracts `free_fence_wood` (A088). Without A016 the
 /// due must be covered by wood alone; with the substitution the due may be
@@ -4352,11 +4393,14 @@ fn connected(cells: &[usize]) -> bool {
 /// A fencing action supplies the *complete new regions* of every affected
 /// pasture, not merely the newly fenced cells. Existing fence segments cannot
 /// be removed. A split with animals requires explicit occupancy decisions.
-fn build_pastures(
+pub(crate) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
     clay_segments: u32,
+    // C016 畑の柵: fence segments adjacent to a field tile are granted free
+    // by the card before the standing free fence wood (A088) is applied.
+    card_free_segments: u32,
 ) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
@@ -4482,7 +4526,11 @@ fn build_pastures(
     // Pay for the NEW segments only: free fence wood first (via `fence_due`),
     // then the owner's chosen wood/clay split (`clay_segments`). Existing
     // fences are never charged again.
-    pay_fence_segments(p, cost as u32, clay_segments)?;
+    pay_fence_segments(
+        p,
+        (cost as u32).saturating_sub(card_free_segments),
+        clay_segments,
+    )?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();
@@ -4961,11 +5009,11 @@ mod advanced_fencing_and_baking_tests {
     fn fence_split_adds_internal_segment_without_removing_outer_fences() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![13, 14]], None, 0, 0).unwrap();
         let original = player.fences.clone();
         assert_eq!(original.len(), 6);
         assert!(split_candidate(&player).is_some());
-        build_pastures(&mut player, &[vec![13], vec![14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![13], vec![14]], None, 0, 0).unwrap();
         assert_eq!(player.pastures.len(), 2);
         assert_eq!(player.fences.len(), 7);
         assert!(original.is_subset(&player.fences));
@@ -4976,10 +5024,10 @@ mod advanced_fencing_and_baking_tests {
     fn occupied_pasture_split_requires_explicit_conserving_allocation() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![13, 14]], None, 0, 0).unwrap();
         player.pastures[0].animal = Some(Animal::Sheep);
         player.pastures[0].quantity = 3;
-        assert!(build_pastures(&mut player, &[vec![13], vec![14]], None, 0).is_err());
+        assert!(build_pastures(&mut player, &[vec![13], vec![14]], None, 0, 0).is_err());
         build_pastures(
             &mut player,
             &[vec![13], vec![14]],
@@ -4994,6 +5042,7 @@ mod advanced_fencing_and_baking_tests {
                 },
             ]),
             0,
+            0,
         )
         .unwrap();
         assert_eq!(player.animal_count(Animal::Sheep), 3);
@@ -5004,10 +5053,10 @@ mod advanced_fencing_and_baking_tests {
     fn removing_old_fence_during_pasture_extension_is_illegal() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
-        assert!(build_pastures(&mut player, &[vec![12, 13, 14]], None, 0).is_err());
+        build_pastures(&mut player, &[vec![13, 14]], None, 0, 0).unwrap();
+        assert!(build_pastures(&mut player, &[vec![12, 13, 14]], None, 0, 0).is_err());
         // Adjacent new pastures *without* removing fences remain legal.
-        build_pastures(&mut player, &[vec![12]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![12]], None, 0, 0).unwrap();
         assert_eq!(player.pastures.len(), 2);
     }
 
@@ -5075,7 +5124,7 @@ mod stable_building_rule_tests {
     fn farm_expansion_can_build_stable_in_existing_pasture() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![14]], None, 0, 0).unwrap();
         player.pastures[0].animal = Some(Animal::Sheep);
         player.pastures[0].quantity = 2;
         let pasture_id = player.pastures[0].id;
@@ -5100,7 +5149,7 @@ mod stable_building_rule_tests {
     fn two_pasture_stables_double_capacity_twice_and_survive_split() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![13, 14]], None, 0, 0).unwrap();
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
         build_stable(&mut player, 13).unwrap();
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 8);
@@ -5122,6 +5171,7 @@ mod stable_building_rule_tests {
                     quantity: 3,
                 },
             ]),
+            0,
             0,
         )
         .unwrap();
@@ -5156,7 +5206,7 @@ mod stable_building_rule_tests {
         let mut game = Game::new(Config::default());
         let active = game.public.active_player;
         game.public.players[active].supply.wood = 20;
-        build_pastures(&mut game.public.players[active], &[vec![14]], None, 0).unwrap();
+        build_pastures(&mut game.public.players[active], &[vec![14]], None, 0, 0).unwrap();
         game.public.players[active].supply.wood = 2;
         let action = Action {
             space: Space::FarmExpansion,
@@ -5185,7 +5235,7 @@ mod stable_building_rule_tests {
         player.supply.wood = 20;
         build_stable(&mut player, 14).unwrap();
         assert_eq!(player.occupied_stables(), 1);
-        build_pastures(&mut player, &[vec![14]], None, 0).unwrap();
+        build_pastures(&mut player, &[vec![14]], None, 0, 0).unwrap();
         assert!(player.farm[14].stable);
         assert!(matches!(player.farm[14].tile, Tile::Pasture { .. }));
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
@@ -5263,7 +5313,7 @@ mod m6_passive_engine_tests {
         activate("A088", &mut p);
         p.supply.wood = 1;
         assert!(single_cell_pasture(&p).is_some());
-        build_pastures(&mut p, &[vec![14]], None, 0).unwrap();
+        build_pastures(&mut p, &[vec![14]], None, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 0);
     }
     #[test]

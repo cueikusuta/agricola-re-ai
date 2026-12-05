@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -427,6 +427,46 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     gains: vec![(Good::Food, 1)],
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C016 畑の柵 (Field Fences): cost 2 food, minor improvement, 0
+        // points. On play: one OPTIONAL Build Fences action. New fence
+        // segments bordering a field tile (Tile::Field) cost no wood; the
+        // rest cost the normal 1 wood each (C016 discount first, then A088's
+        // free fence wood, then the A016 clay split). No legal or affordable
+        // region: the optional action is not taken and the play succeeds.
+        // Spec: data/bga-card-specs/C016.json (C016-normal / C016-zero-adjacent
+        // / C016-cost).
+        CardDefinition {
+            use_limit: None,
+            id: "C016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayBuildFences {
+                free_adjacent_to_fields: true,
+                only_if_room_count: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C095 カゴ編み (Basket Weaver): occupation, cost 0, 0 points. On
+        // play: immediately build the カゴ製作所 (Improvement::Basketry) from
+        // the public market for 1 stone + 1 reed — the card's own price (a
+        // discount off Basketry's printed reed 2 + stone 2, NOT
+        // Improvement::cost()). Missing resource or improvement already gone
+        // from the market: the mandatory build degrades to a no-op and the
+        // play still succeeds (C095-not-triggered is the engine precedent).
+        // Spec: data/bga-card-specs/C095.json (C095-normal / C095-not-triggered).
+        CardDefinition {
+            use_limit: None,
+            id: "C095".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayBuildMajorImprovement {
+                options: vec![Improvement::Basketry],
+                cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

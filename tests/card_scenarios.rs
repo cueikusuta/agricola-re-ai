@@ -15,4 +15,5 @@ mod card_scenarios {
     mod band_c;
     mod band_d;
     pub mod harness;
+    mod play_grants;
 }

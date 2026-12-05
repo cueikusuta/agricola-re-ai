@@ -1,9 +1,9 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ImprovementGroup, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -752,6 +752,70 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     rounds: 5,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A013 改築事業所 (Renovation Company): cost 4 wood, minor
+        // improvement, 0 points. Prerequisites: 木造家屋 + ちょうど2部屋 (a
+        // WOOD house with EXACTLY 2 rooms — HouseIs is exact, unlike
+        // HouseAtLeast). On play: gain 3 clay (order 0), then one OPTIONAL
+        // free Renovation action (order 1) — no building material and no
+        // reed roof fee; the deterministic policy takes the renovation
+        // whenever a target exists, and the play never fails.
+        // Spec: data/bga-card-specs/A013.json (A013-normal / A013-no-renovate).
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    free_building_resources: true,
+                    only_if_room_count: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A027 窯置き場 (Oven Site): cost 0, minor improvement, 0 points.
+        // Prerequisites: a かまど AND a 調理場 in front (both improvements of
+        // each printed kind qualify). On play: gain 2 wood (order 0), then
+        // one OPTIONAL major-improvement build from the market — Clay Oven
+        // or Stone Oven for 1 clay + 1 stone (order 1; the card's own price,
+        // not Improvement::cost()). Not affordable / not in the market: the
+        // optional build is declined and the play still succeeds.
+        // Spec: data/bga-card-specs/A027.json (A027-normal / A027-declined).
+        CardDefinition {
+            use_limit: None,
+            id: "A027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(ImprovementGroup::Fireplace),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(ImprovementGroup::CookingHearth),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayBuildMajorImprovement {
+                    options: vec![Improvement::ClayOven, Improvement::StoneOven],
+                    cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

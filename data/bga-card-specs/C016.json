@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Immediate Build Fences action; fences adjacent to a field tile are free."
   }
 }

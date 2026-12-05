@@ -278,6 +278,53 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E094 預言者 (Prophet): occupation, cost 0, 0 points. On play (two
+        // effects in spec order): one MANDATORY Renovation action at the
+        // normal cost (「すぐに「改築」アクションを行う」; unpayable or no target
+        // -> no-op, the play never fails), then one OPTIONAL Build Fences
+        // action at the normal cost.
+        // Spec: data/bga-card-specs/E094.json (E094-renovate-only / E094-both).
+        CardDefinition {
+            use_limit: None,
+            id: "E094".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayRenovate {
+                    free_building_resources: false,
+                    only_if_room_count: None,
+                },
+                CardEffect::OnPlayBuildFences {
+                    free_adjacent_to_fields: false,
+                    only_if_room_count: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E097 受益者 (Beneficiary): occupation, cost 0, 0 points.
+        // 「これが3枚目の職業なら」 — the occupation-count condition is
+        // evaluated ONCE on the after-play snapshot (the played card is
+        // already in played_cards, so `cards::occupation_count` includes
+        // E097 itself; not the 3rd -> both halves stay silent). When it
+        // holds, the two INDEPENDENT optional steps run in printed order:
+        // (a) play one more occupation from hand for 1 food, (b) play one
+        // minor improvement from hand at its normal cost. A card already
+        // counted at 3 stays eligible for (b) even after (a) succeeded.
+        // Spec: data/bga-card-specs/E097.json (E097-3rd-occupation /
+        // E097-not-3rd / E097-both).
+        CardDefinition {
+            use_limit: None,
+            id: "E097".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayBeneficiaryPlays {
+                occupation_food_cost: 1,
+                only_if_occupation_count: Some(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

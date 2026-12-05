@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "When played, immediately do renovation action at normal cost, then may do fence building action at normal cost. Stays in played area."
   }
 }

@@ -634,6 +634,7 @@ CARDS = {
                                action("renovation", must_pay_cost=True)]),
         ],
         "notes": "Gain 5 clay and a Renovation action; the renovation cost must still be paid.",
+        "implementation_status": "implemented",
         "tests": [
             case("B001-normal", {"clay": 0}, {"play": "B001", "renovate": True},
                  {"clay_delta": 5, "renovation_granted": True, "post_play": "left_neighbor_hand"}),
@@ -873,6 +874,7 @@ CARDS = {
                    optional=True, decision="owner"),
         ],
         "notes": "If the house has exactly 2 rooms: renovate without building resources, then Build Fences.",
+        "implementation_status": "implemented",
         "tests": [
             case("B088-normal", {"house": "wood", "rooms": 2}, {"play": "B088"},
                  {"house": "clay", "building_resources_spent": 0,
@@ -928,6 +930,7 @@ CARDS = {
                    optional=True, order=1, decision="owner"),
         ],
         "notes": "Gain 3 clay; immediately after, may renovate without paying building resources.",
+        "implementation_status": "implemented",
         "tests": [
             case("A013-normal", {"clay": 0}, {"play": "A013", "renovate": True},
                  {"clay_delta": 3, "house": "clay", "building_resources_spent": 0}),
@@ -963,6 +966,7 @@ CARDS = {
                    optional=True, order=1, decision="owner"),
         ],
         "notes": "Gain 2 wood; may immediately build Clay Oven or Stone Oven for 1 clay and 1 stone.",
+        "implementation_status": "implemented",
         "tests": [
             case("A027-normal", {"wood": 0, "clay": 1, "stone": 1},
                  {"play": "A027", "build": "clay_oven"},
@@ -1347,6 +1351,7 @@ CARDS = {
                                              {"good": "reed", "amount": 1}])]),
         ],
         "notes": "Immediately build the Basketmaker's Workshop major improvement for 1 stone and 1 reed.",
+        "implementation_status": "implemented",
         "tests": [
             case("C095-normal", {"stone": 1, "reed": 1}, {"play": "C095"},
                  {"stone_delta": -1, "reed_delta": -1,
