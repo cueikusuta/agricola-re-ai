@@ -3,7 +3,7 @@
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
-    RoundSpacePayload, Space, Tile,
+    RoundSpacePayload, SownLike, Space, Tile,
 };
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -1171,6 +1171,34 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// On-play: create a virtual field on this card (card-as-field).
+    /// Used by E068 Cherry Orchard, E069 Melon Patch, E070 Crop Rotation Field,
+    /// E072 Artichoke Field, E080 Rock Garden, D075 Wood Field.
+    /// The field is created in `Player::card_fields` and participates in
+    /// sowing/harvest with special rules.
+    OnPlayCreateCardField {
+        /// Crops that can be sown on this field.
+        allowed_crops: Vec<Crop>,
+        /// For wood/stone: how many fields this counts as for planting capacity.
+        planting_multiplier: u32,
+        /// For scoring: how many fields this counts as.
+        field_count_for_scoring: u32,
+        /// How non-standard crops are sown/harvested (grain-like or vegetable-like).
+        sown_like: Option<SownLike>,
+        /// E070: when last crop removed, immediately sow opposite type.
+        resow_opposite_on_empty: bool,
+        /// E072: gain 1 food when >= 1 good harvested from this field.
+        gain_food_on_harvest: bool,
+        /// E068: when last wood harvested, gain 1 vegetable.
+        gain_vegetable_on_last_wood: bool,
+        /// E069: when last vegetable harvested, plow 1 field.
+        plow_field_on_last_vegetable: bool,
+    },
+    /// B072 農業愛: allow sowing on pastures (1-2 farm spaces each).
+    /// Sown pastures become fields; animal capacity reduced by 1 per farm space.
+    OnPlayAllowSowOnPastures {
+        max_pastures: u8,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1510,6 +1538,8 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::OnPlayCreateCardField { .. } => "on_play_create_card_field",
+            CardEffect::OnPlayAllowSowOnPastures { .. } => "on_play_allow_sow_on_pastures",
         }
     }
 }
@@ -1593,6 +1623,9 @@ pub struct ChoiceGainOption {
     pub good: Good,
     pub amount: u32,
     pub per_animal: Option<Animal>,
+    /// Resources that must be paid before the gain. Empty means a pure gain.
+    #[serde(default)]
+    pub cost: Vec<(Good, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2184,6 +2217,9 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // New card field effects: no direct resource grant (neutral unit)
+                        CardEffect::OnPlayCreateCardField { .. } => 1,
+                        CardEffect::OnPlayAllowSowOnPastures { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3214,6 +3250,39 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // A054 信用貸し: the per-round payment rides the round-end
             // dispatcher, never the play-time projection.
             CardEffect::RoundEndPayFoodOrBegging { .. } => {}
+            // On-play: create a virtual field on this card (card-as-field).
+            // The field is created in Player::card_fields and participates in
+            // sowing/harvest with special rules.
+            CardEffect::OnPlayCreateCardField {
+                allowed_crops,
+                planting_multiplier,
+                field_count_for_scoring,
+                sown_like,
+                resow_opposite_on_empty,
+                gain_food_on_harvest,
+                gain_vegetable_on_last_wood,
+                plow_field_on_last_vegetable,
+            } => {
+                let card_field = crate::model::CardField {
+                    card_id: id.to_string(),
+                    allowed_crops: allowed_crops.clone(),
+                    planting_multiplier: *planting_multiplier,
+                    field_count_for_scoring: *field_count_for_scoring,
+                    crop: None,
+                    sown_like: *sown_like,
+                    resow_opposite_on_empty: *resow_opposite_on_empty,
+                    gain_food_on_harvest: *gain_food_on_harvest,
+                    gain_vegetable_on_last_wood: *gain_vegetable_on_last_wood,
+                    plow_field_on_last_vegetable: *plow_field_on_last_vegetable,
+                };
+                player.card_fields.insert(id.to_string(), card_field);
+            }
+            // B072 農業愛: allow sowing on pastures (1-2 farm spaces each).
+            // Sown pastures become fields; animal capacity reduced by 1 per farm space.
+            CardEffect::OnPlayAllowSowOnPastures { max_pastures } => {
+                player.pasture_sow_allowance = *max_pastures;
+                // The actual pasture modification happens when the player sows on a pasture.
+            }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -3222,13 +3291,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                if let Some(opt) = options.first() {
-                    let amount = match opt.per_animal {
-                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
-                        None => opt.amount,
-                    };
-                    safe_gain(player, opt.good, amount)?;
-                }
+                apply_choice_gain(player, options, 0)?;
             }
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
@@ -3585,6 +3648,7 @@ mod card_prerequisite_tests {
             cells: vec![2, 3, 4],
             animal: Some(Animal::Sheep),
             quantity: 4,
+            sown_as_field: false,
         });
         assert!(can_play(&set, card, &p, 1, 0));
     }
@@ -3970,6 +4034,10 @@ pub fn apply_choice_gain(
     let opt = options
         .get(chosen)
         .ok_or("choice index out of range for OnPlayChoiceGain")?;
+    // Pay any cost before gaining. Fail closed if the player cannot afford it.
+    for (good, amount) in &opt.cost {
+        player.supply.pay(*good, *amount)?;
+    }
     let amount = match opt.per_animal {
         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
         None => opt.amount,
@@ -3993,6 +4061,169 @@ pub fn harvest_field_stones(_set: &CardSet, player: &mut Player) -> Result<(), S
     }
     for stones in stones_to_harvest {
         safe_gain(player, Good::Stone, stones)?;
+    }
+    Ok(())
+}
+
+/// Harvest virtual card fields (e.g. E068 Cherry Orchard, E069 Melon Patch,
+/// E070 Crop Rotation Field, E072 Artichoke Field, E080 Rock Garden, D075 Wood Field).
+/// This handles special card field effects like:
+/// - E068: when last wood harvested, gain 1 vegetable
+/// - E069: when last vegetable harvested, plow 1 field
+/// - E070: when last crop removed, immediately sow opposite type
+/// - E072: gain 1 food when >= 1 good harvested from this field
+pub fn harvest_card_fields(set: &CardSet, player: &mut Player) -> Result<(), String> {
+    // First, check for HarvestFieldGain effects that apply to card fields
+    // (e.g. E072's gain_food_on_harvest)
+    for id in player.played_cards.clone() {
+        let card = set.definition(&id).ok_or("unknown played card")?;
+        for effect in &card.effects {
+            if let CardEffect::OnPlayCreateCardField {
+                gain_food_on_harvest: true,
+                ..
+            } = effect
+            {
+                // Check if this card field has a crop that was harvested this phase
+                if let Some(card_field) = player.card_fields.get(&id) {
+                    if card_field.crop.is_some() {
+                        // The card field had a crop before harvest, so it yielded goods
+                        safe_gain(player, Good::Food, 1)?;
+                    }
+                }
+            }
+        }
+    }
+
+    // Now actually harvest the card fields
+    // Collect card field IDs first to avoid borrow issues
+    let card_field_ids: Vec<String> = player.card_fields.keys().cloned().collect();
+
+    for card_field_id in card_field_ids {
+        // Get the card field data we need before mutating
+        let (crop_kind, _was_last_harvest, sown_like, allowed_crops, planting_multiplier) = {
+            let card_field = player.card_fields.get(&card_field_id).unwrap();
+            let mut was_last = false;
+            let crop_kind = if let Some(ref crop) = card_field.crop {
+                if crop.remaining > 0 {
+                    was_last = crop.remaining == 1;
+                    Some(crop.kind)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            (
+                crop_kind,
+                was_last,
+                card_field.sown_like,
+                card_field.allowed_crops.clone(),
+                card_field.planting_multiplier,
+            )
+        };
+
+        if let Some(kind) = crop_kind {
+            // Harvest 1 good
+            let good = match kind {
+                Crop::Grain => Good::Grain,
+                Crop::Vegetable => Good::Vegetable,
+            };
+            player.supply.gain(good, 1);
+
+            // Decrement remaining and check if this was the last harvest
+            let mut crop_remaining = {
+                let card_field = player.card_fields.get(&card_field_id).unwrap();
+                if let Some(ref crop) = card_field.crop {
+                    crop.remaining
+                } else {
+                    0
+                }
+            };
+            crop_remaining = crop_remaining.saturating_sub(1);
+
+            // Update the card field's crop
+            {
+                let card_field = player.card_fields.get_mut(&card_field_id).unwrap();
+                if crop_remaining == 0 {
+                    card_field.crop = None;
+                } else if let Some(ref mut crop) = card_field.crop {
+                    crop.remaining = crop_remaining;
+                }
+            }
+
+            // Handle special card field effects on last harvest
+            if crop_remaining == 0 {
+                if let Some(card_def) = set.definition(&card_field_id) {
+                    for effect in &card_def.effects {
+                        if let CardEffect::OnPlayCreateCardField {
+                            gain_vegetable_on_last_wood: true,
+                            ..
+                        } = effect
+                        {
+                            // E068: when last wood harvested, gain 1 vegetable
+                            // Note: this only applies if the harvested crop was wood (sown like grain)
+                            if matches!(kind, Crop::Grain)
+                                && sown_like == Some(crate::model::SownLike::Grain)
+                            {
+                                safe_gain(player, Good::Vegetable, 1)?;
+                            }
+                        }
+                        if let CardEffect::OnPlayCreateCardField {
+                            plow_field_on_last_vegetable: true,
+                            ..
+                        } = effect
+                        {
+                            // E069: when last vegetable harvested, plow 1 field
+                            if matches!(kind, Crop::Vegetable) {
+                                player.plow_field()?;
+                            }
+                        }
+                        if let CardEffect::OnPlayCreateCardField {
+                            resow_opposite_on_empty: true,
+                            ..
+                        } = effect
+                        {
+                            // E070: when last crop removed, immediately sow opposite type
+                            // This is optional (player may choose to resow)
+                            // For now, auto-resow the opposite type
+                            let opposite_crop = if kind == Crop::Grain {
+                                Crop::Vegetable
+                            } else {
+                                Crop::Grain
+                            };
+                            // Check if the opposite crop is allowed
+                            if allowed_crops.contains(&opposite_crop) {
+                                let good = match opposite_crop {
+                                    Crop::Grain => Good::Grain,
+                                    Crop::Vegetable => Good::Vegetable,
+                                };
+                                if player.supply.get(good) >= 1 {
+                                    player.supply.pay(good, 1)?;
+                                    let remaining = match sown_like {
+                                        Some(crate::model::SownLike::Grain) => 3,
+                                        Some(crate::model::SownLike::Vegetable) => 2,
+                                        None => {
+                                            if opposite_crop == Crop::Grain {
+                                                3
+                                            } else {
+                                                2
+                                            }
+                                        }
+                                    };
+                                    let multiplier = planting_multiplier.max(1);
+                                    let card_field =
+                                        player.card_fields.get_mut(&card_field_id).unwrap();
+                                    card_field.crop = Some(crate::model::CardFieldCrop {
+                                        kind: opposite_crop,
+                                        remaining: remaining * multiplier as u8,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }

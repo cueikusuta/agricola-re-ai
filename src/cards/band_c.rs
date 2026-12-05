@@ -361,11 +361,13 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                             good: Good::Food,
                             amount: 3,
                             per_animal: None,
+                            cost: vec![],
                         },
                         ChoiceGainOption {
                             good: Good::Food,
                             amount: 1,
                             per_animal: Some(Animal::Sheep),
+                            cost: vec![],
                         },
                     ],
                 },
@@ -758,6 +760,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         assert!(can_play(&set, card, &p, 1, 0));
     }
@@ -771,6 +774,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         p.supply.wood = 1;
         p.pastures.push(Pasture {
@@ -778,6 +782,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: Some(Animal::Sheep),
             quantity: 1,
+            sown_as_field: false,
         });
         let mut hand = vec!["C007".to_string()];
         play(
@@ -817,11 +822,13 @@ mod verified_band_c_tests {
                             good: Good::Food,
                             amount: 1,
                             per_animal: Some(Animal::Sheep),
+                            cost: vec![],
                         },
                         ChoiceGainOption {
                             good: Good::Food,
                             amount: 3,
                             per_animal: None,
+                            cost: vec![],
                         },
                     ],
                 },
@@ -834,6 +841,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         p.supply.wood = 1;
         p.pastures.push(Pasture {
@@ -841,6 +849,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: Some(Animal::Sheep),
             quantity: 4,
+            sown_as_field: false,
         });
         let mut hand = vec!["C007".to_string()];
         play(
@@ -879,11 +888,13 @@ mod verified_band_c_tests {
                             good: Good::Food,
                             amount: 1,
                             per_animal: Some(Animal::Sheep),
+                            cost: vec![],
                         },
                         ChoiceGainOption {
                             good: Good::Food,
                             amount: 3,
                             per_animal: None,
+                            cost: vec![],
                         },
                     ],
                 },
@@ -896,6 +907,7 @@ mod verified_band_c_tests {
             cells: vec![],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
         });
         p.supply.wood = 1;
         // No sheep — zero-sheep case
@@ -1498,6 +1510,7 @@ mod verified_band_c_tests {
                 cells: vec![10],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
             });
             p.supply.wood = 1;
             // Contract case C007-flat setup: 1 sheep.
@@ -1506,6 +1519,7 @@ mod verified_band_c_tests {
                 cells: vec![12],
                 animal: Some(Animal::Sheep),
                 quantity: 1,
+                sown_as_field: false,
             });
             let mut fences = crate::model::pasture_border(&[10]);
             fences.extend(crate::model::pasture_border(&[12]));
@@ -1571,6 +1585,7 @@ mod verified_band_c_tests {
                 cells: vec![10, 11],
                 animal: Some(Animal::Sheep),
                 quantity: 4,
+                sown_as_field: false,
             });
             p.fences = crate::model::pasture_border(&[10, 11]);
         }
@@ -1608,6 +1623,7 @@ mod verified_band_c_tests {
                 cells: vec![10],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
             });
             p.fences = crate::model::pasture_border(&[10]);
             p.supply.wood = 1;
@@ -1642,6 +1658,7 @@ mod verified_band_c_tests {
                 cells: vec![10],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
             });
             p.fences = crate::model::pasture_border(&[10]);
             p.supply.wood = 1;

@@ -190,12 +190,74 @@ impl Default for Cell {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pasture {
     pub id: u8,
     pub cells: Vec<usize>,
     pub animal: Option<Animal>,
     pub quantity: u32,
+    /// When true (B072 農業愛), this pasture is also treated as a field:
+    /// it counts toward field count and its animal capacity is reduced
+    /// by the number of farm spaces.
+    #[serde(default)]
+    pub sown_as_field: bool,
+}
+
+/// A virtual field that lives on a card (not on the farm grid).
+/// Used by cards like E068 Cherry Orchard, E069 Melon Patch, E070 Crop Rotation Field,
+/// E072 Artichoke Field, E080 Rock Garden, D075 Wood Field.
+/// These fields can hold crops (grain, vegetable, wood, stone) and participate
+/// in harvest, but have special sowing/harvesting rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardField {
+    /// The card ID that created this field (e.g. "E068").
+    pub card_id: String,
+    /// The type of crop that can be sown on this field.
+    pub allowed_crops: Vec<Crop>,
+    /// For wood/stone fields: how many fields this counts as for planting capacity.
+    /// E.g. D075 counts as 2 fields for wood, E080 counts as 3 fields for stone.
+    #[serde(default)]
+    pub planting_multiplier: u32,
+    /// For wood/stone fields: how many fields this counts as for scoring.
+    /// E.g. D075 counts as 1 field (it's a minor improvement), E080 counts as 1 field.
+    #[serde(default)]
+    pub field_count_for_scoring: u32,
+    /// Currently planted crop and remaining harvests (like Tile::Field).
+    /// None means fallow/empty.
+    #[serde(default)]
+    pub crop: Option<CardFieldCrop>,
+    /// Special sowing/harvesting behavior:
+    /// - "grain": wood/stone sown/harvested like grain (3 per field)
+    /// - "vegetable": wood/stone sown/harvested like vegetable (2 per field)
+    #[serde(default)]
+    pub sown_like: Option<SownLike>,
+    /// For E070: when last crop is removed, immediately sow the opposite type.
+    #[serde(default)]
+    pub resow_opposite_on_empty: bool,
+    /// For E072: gain 1 food when at least 1 good is harvested from this field.
+    #[serde(default)]
+    pub gain_food_on_harvest: bool,
+    /// For E068: when last wood is harvested, gain 1 vegetable.
+    #[serde(default)]
+    pub gain_vegetable_on_last_wood: bool,
+    /// For E069: when last vegetable is harvested, plow 1 field.
+    #[serde(default)]
+    pub plow_field_on_last_vegetable: bool,
+}
+
+/// Crop state on a card field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardFieldCrop {
+    pub kind: Crop,
+    pub remaining: u8,
+}
+
+/// How a non-standard crop (wood/stone) is sown and harvested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SownLike {
+    Grain,
+    Vegetable,
 }
 
 /// C013 木製スライドハンマー (Wood Slide Hammer): on the owner's first
@@ -228,6 +290,9 @@ pub struct Player {
     pub supply: Supply,
     pub farm: Vec<Cell>,
     pub pastures: Vec<Pasture>,
+    /// B072 農業愛: このプレイヤーが種まき可能な牧場の残り枠数（既定0）。
+    #[serde(default)]
+    pub pasture_sow_allowance: u8,
     pub pet: Option<Animal>,
     pub fences: BTreeSet<(u8, u8)>,
     pub improvements: Vec<Improvement>,
@@ -327,6 +392,13 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// Virtual fields created by cards that act as fields (e.g. E068 サクランボ果樹園,
+    /// E069 スイカ畑, E070 輪作畑, E072 アーティチョーク畑, E080 石の庭,
+    /// D075 樹木畑). These are NOT farm grid cells — they live on the card itself.
+    /// Keyed by card_id. Serialization skipped when empty to keep legacy saves
+    /// byte-identical (PR #327/#371 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_fields: BTreeMap<String, CardField>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
     /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
@@ -469,8 +541,10 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            card_fields: BTreeMap::new(),
             round_space_deliveries: BTreeMap::new(),
             granted_actions: Vec::new(),
+            pasture_sow_allowance: 0,
         }
     }
 
@@ -628,10 +702,19 @@ impl Player {
             .count()
     }
     pub fn fields(&self) -> usize {
-        self.farm
+        let farm_fields = self
+            .farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
-            .count()
+            .count();
+        let card_field_count: u32 = self
+            .card_fields
+            .values()
+            .map(|cf| cf.field_count_for_scoring.max(1))
+            .sum();
+        // B072: sown pastures also count as fields.
+        let sown_pastures = self.pastures.iter().filter(|p| p.sown_as_field).count();
+        farm_fields + card_field_count as usize + sown_pastures
     }
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
@@ -695,8 +778,14 @@ impl Player {
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
-        (2 * p.cells.len() as u32)
-            .saturating_mul(1u32 << stables)
+        let base = (2 * p.cells.len() as u32).saturating_mul(1u32 << stables);
+        // B072: a pasture sown as a field loses capacity equal to its farm spaces.
+        let reduction = if p.sown_as_field {
+            p.cells.len() as u32
+        } else {
+            0
+        };
+        base.saturating_sub(reduction)
             .saturating_add(self.pasture_capacity_bonus)
     }
     pub fn total_crop(&self, kind: Crop) -> u32 {

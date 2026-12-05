@@ -70,6 +70,7 @@ fn farm_renovation_can_split_an_occupied_pasture_with_explicit_conserving_alloca
             cells: vec![13, 14],
             animal: Some(Animal::Sheep),
             quantity: 3,
+            sown_as_field: false,
         }];
         player.fences =
             BTreeSet::from([(15, 16), (16, 17), (15, 21), (17, 23), (21, 22), (22, 23)]);

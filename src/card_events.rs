@@ -216,6 +216,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPointsPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayCreateCardField { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayAllowSowOnPastures { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
     }
 }
@@ -1523,6 +1525,9 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
                     handle_on_play_gain_animal(ctx, animal, *amount)?
                 }
+                // On-play effects handled in apply_on_play_effects (Before phase).
+                CardEffect::OnPlayCreateCardField { .. } => EffectResult::Resolved,
+                CardEffect::OnPlayAllowSowOnPastures { .. } => EffectResult::Resolved,
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
@@ -2032,6 +2037,9 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
             trigger.site == EventKind::CardPlayed && round <= *max_round
         }
+        // On-play effects handled in apply_on_play_effects.
+        CardEffect::OnPlayCreateCardField { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayAllowSowOnPastures { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::RoundEndPayFoodOrBegging { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
@@ -3084,6 +3092,9 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
                 handle_on_play_gain_animal(ctx, animal, *amount)?
             }
+            // On-play effects handled in apply_on_play_effects.
+            CardEffect::OnPlayCreateCardField { .. } => EffectResult::Resolved,
+            CardEffect::OnPlayAllowSowOnPastures { .. } => EffectResult::Resolved,
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }
@@ -8855,6 +8866,8 @@ mod tests {
             plantings: vec![crate::engine::Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
             }],
             bake: 0,
         });
@@ -9560,6 +9573,7 @@ mod tests {
                     cells: vec![1],
                     animal: Some(animal),
                     quantity,
+                    sown_as_field: false,
                 };
 
             let mut legacy = [Player::new(0, 0)];
@@ -12748,12 +12762,14 @@ mod tests {
             cells: vec![2, 3, 4, 5, 6],
             animal: Some(Animal::Sheep),
             quantity: 6,
+            sown_as_field: false,
         });
         c.players[0].pastures.push(Pasture {
             id: 1,
             cells: vec![7, 8],
             animal: Some(Animal::Cattle),
             quantity: 3,
+            sown_as_field: false,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13141,12 +13157,14 @@ mod tests {
             cells: vec![2, 3, 4, 5, 6],
             animal: Some(Animal::Sheep),
             quantity: 6,
+            sown_as_field: false,
         });
         c.players[0].pastures.push(Pasture {
             id: 1,
             cells: vec![7, 8],
             animal: Some(Animal::Cattle),
             quantity: 3,
+            sown_as_field: false,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13466,6 +13484,7 @@ mod tests {
             cells: vec![2, 3, 4, 5, 6],
             animal: Some(Animal::Sheep),
             quantity: 6,
+            sown_as_field: false,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -13508,6 +13527,7 @@ mod tests {
             cells: vec![2, 3, 4, 5, 6],
             animal: Some(Animal::Sheep),
             quantity: 6,
+            sown_as_field: false,
         });
         let mut market = vec![];
         let mut well = BTreeMap::new();
@@ -15245,6 +15265,8 @@ mod a052_throwing_axe_tests {
             &[crate::engine::Plant {
                 cell: veg_cell,
                 crop: crate::model::Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
             }],
         );
         assert!(res.is_err(), "grain sow on vegetable-only field must fail");
@@ -15257,6 +15279,8 @@ mod a052_throwing_axe_tests {
             &[crate::engine::Plant {
                 cell: veg_cell,
                 crop: crate::model::Crop::Vegetable,
+                card_field_id: None,
+                pasture_id: None,
             }],
         )
         .unwrap();

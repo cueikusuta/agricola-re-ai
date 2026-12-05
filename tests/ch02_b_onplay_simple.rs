@@ -163,6 +163,7 @@ fn b002_adjacent_to_existing_pasture() {
         cells: vec![0],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
     });
     apply_on_play_effects(&set, &mut player, "B002").expect("apply B002");
     assert_eq!(player.pastures.len(), 2, "B002 must create another pasture");

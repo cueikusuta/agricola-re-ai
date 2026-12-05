@@ -415,6 +415,7 @@ fn fence(
             cells: group.clone(),
             animal,
             quantity,
+            sown_as_field: false,
         });
         for &cell in group {
             p.farm[cell].tile = Tile::Pasture { id };
@@ -1161,6 +1162,7 @@ mod projection_tests {
                 cells: vec![1, 2],
                 animal: Some(Animal::Sheep),
                 quantity: 2,
+                sown_as_field: false,
             });
             p.fences = pasture_boundary(&[1, 2]);
         });
