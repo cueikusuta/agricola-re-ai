@@ -55,3 +55,41 @@
 6. CIでID結合・スキーマ・参照・テストケースの整合性を検証し、`840基本台帳`、`仕様レコード数`、`bga_checked枚数`、`実装枚数`、`公式照合枚数`を**別々に**表示する。
 
 公式ルール（ゲーム全体の基礎仕様）の正本は従来の `AGENTS.md` 方針を維持するが、カード固有のBGA相当挙動は本Issueの独立照合ステータスを使う。BGAと公式で相違が見つかった場合、データ上で両者の区分と影響を記録し、黙って片方を上書きしない。
+
+## 台帳スナップショット・ゲートの範囲（2026-12-05補足）
+
+`scripts/validate_bga_card_specs.py` は spec が台帳から**ずれていないか**を見るゲートであり、効果意味の正しさを保証しない。比較している列は次のとおり。
+
+| 台帳の列 | spec 側の比較対象 | 備考 |
+|---|---|---|
+| `name_ja` / `name_en` | `identity.name_ja` / `identity.name_en` | 名前の取り違えを止める |
+| `card_type_normalized` | `identity.kind` | `multi_type` を含む |
+| `action` | `play.action` | 2026-12-05 に追加（下記） |
+| `cost` | `play.cost` | `unknown` は比較しない |
+| `printed_points` | `play.printed_points` | `null` は比較しない |
+| `eligible_2/3/4` | `bga.eligibility` | `tests/test_bga_card_eligibility.py` にも同じ検査がある |
+| `bga_listed` / `bga_playable` / `ban` / `base_2016` | `bga.*` | |
+
+### `play.action` の比較を追加した理由
+
+`multi_type` の4枚（A060 / D025 / D059 / D060）は台帳で `action: special`、`cost` / `printed_points` は `unknown`。
+一方、コスト比較は台帳が `unknown` のとき比較を飛ばし、得点比較は spec が `null` のとき比較を飛ばす。
+そのため `play.action` を `minor_improvement` に書き換えても、従来のゲートは通ってしまった
+（D025 を「小さい進歩アクションで出す小進歩」として扱う候補specで実際に通過した）。
+
+`action` は台帳自身の列であり、`special`（複合種別・特殊な出し方）と `minor_improvement`（小進歩アクションで出す）は
+同じではない。`special` のカードを小進歩として登録すると、コスト・前提・得点がいずれも未確定のまま
+「通常の小進歩」として扱われ得るため、台帳の `action` と一致しない spec は `errors` に落とす。
+回帰は `tests/test_bga_card_spec_cost_gate.py::test_play_action_mismatch_fails` が固定する。
+
+### ゲートが検出しないもの（誤読しないための注記）
+
+- **効果の意味**: 効果の `optional` / `decision_owner` は台帳と突き合わせていない。台帳に列がなく、
+  カード原文の「〜できる」を読んで判断するしかない。E069 の「畑1を耕す**ことができる**」のように
+  任意効果を必須として書いた spec は、このゲートでは落ちない（2026-12-05 に E069 を `optional: true` /
+  `decision_owner: owner` へ修正したが、それは原文根拠による手作業の修正であってゲートの保証ではない）。
+- **`implementation_status`**: `review.implementation_status` は台帳の `implementation_status` 列と自動照合していない。
+  現時点でコードに定義がある149枚のうち132枚が台帳で `not_started` のままである。
+- **効果の意味の語彙**: `docs/bga-card-effect-vocabulary.md` の条件predicate表は全網羅ではない。
+  実データで使われているpredicateの多く（`occupation_count_is`、`action_space_name`、`harvested_from` など）は
+  表に載っていないため、語彙表への掲載の有無を「語彙として未定義」の証拠に使わない。
