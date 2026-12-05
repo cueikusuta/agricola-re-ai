@@ -285,10 +285,10 @@ fn a073_no_grant_when_cannot_sow() {
 
     // Cells 1..4 all become used -> diff = 4 >= 2, but no empty field.
     let mut previous = game.public.players[owner].clone();
-    for i in 1..=4 {
-        previous.farm[i].tile = Tile::Empty;
-        previous.farm[i].stable = false;
-    }
+    previous.farm[1..=4].iter_mut().for_each(|cell| {
+        cell.tile = Tile::Empty;
+        cell.stable = false;
+    });
 
     dispatch_aw_with_previous(&mut game, owner, Space::Farmland, 0, &previous).unwrap();
 
