@@ -1,7 +1,8 @@
 //! B-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RoundEndExchangeOption,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -630,6 +631,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B053 彫刻学科 (Sculpture Course): minor improvement, cost 1 grain,
+        // 0 points, post_play=played_area. At the end of each round without a
+        // harvest, may exchange 1 wood for 2 food or 1 stone for 4 food
+        // (choose one), in spec options order: wood first.
+        // Spec: data/bga-card-specs/B053.json (round_end x choice exchange).
+        // Not base_2016: kept out of the A/B two-player preset.
+        CardDefinition {
+            use_limit: None,
+            id: "B053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Grain, 1)],
+            points: 0,
+            effects: vec![CardEffect::RoundEndOptionalExchange {
+                options: vec![
+                    RoundEndExchangeOption {
+                        give_supply: vec![(Good::Wood, 1)],
+                        take_field_crop: None,
+                        receive_food: 2,
+                        receive_points: 0,
+                    },
+                    RoundEndExchangeOption {
+                        give_supply: vec![(Good::Stone, 1)],
+                        take_field_crop: None,
+                        receive_food: 4,
+                        receive_points: 0,
+                    },
+                ],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

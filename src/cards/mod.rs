@@ -1171,6 +1171,39 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// ラウンド終了時任意交換 (Round End Optional Exchange): at the end of
+    /// a round WITHOUT a harvest, the owner may execute ONE of the listed
+    /// exchanges, in spec options order. Each option pays `give_supply` from
+    /// the owner's supply and/or takes 1 unit of `take_field_crop` from a
+    /// standing field, then grants `receive_food` food and
+    /// `receive_points` bonus points. This is NOT a feeding/breeding phase:
+    /// no feeding or breeding trigger fires from it. Resolved greedily — the
+    /// first fully-payable option in spec order wins; if none is payable, a
+    /// silent no-op. The round-end dispatcher cannot represent a player
+    /// decision, so the printed "may" is resolved greedily, exactly like the
+    /// C084 ライ麦飼料 round-end precedent (PR #675).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    RoundEndOptionalExchange {
+        options: Vec<RoundEndExchangeOption>,
+    },
+}
+
+/// One option of [`CardEffect::RoundEndOptionalExchange`].
+/// `give_supply` are goods paid from the owner's supply; `take_field_crop`,
+/// when set, takes 1 unit of that crop from a standing field instead of
+/// from supply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RoundEndExchangeOption {
+    /// Goods paid from the owner's supply.
+    pub give_supply: Vec<(Good, u32)>,
+    /// Take 1 unit of this crop from a standing field (instead of supply).
+    pub take_field_crop: Option<Crop>,
+    /// Food granted.
+    pub receive_food: u32,
+    /// Bonus points granted.
+    pub receive_points: i32,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1510,6 +1543,7 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::RoundEndOptionalExchange { .. } => "round_end_optional_exchange",
         }
     }
 }
@@ -2169,6 +2203,14 @@ impl CardSet {
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
+                        // Round-end optional exchange: the grant bound is the
+                        // largest food payout across options (neutral 1 when
+                        // there are no options).
+                        CardEffect::RoundEndOptionalExchange { options, .. } => options
+                            .iter()
+                            .map(|option| option.receive_food)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

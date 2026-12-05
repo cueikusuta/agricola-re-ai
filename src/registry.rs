@@ -544,6 +544,10 @@ impl CardRegistryBuilder {
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
+                // B053 彫刻学科 / A058 アスパラガスナイフ: fire at the round-end
+                // dispatch (`EventKind::RoundEnd`), gated to non-harvest rounds
+                // by the condition scan.
+                crate::cards::CardEffect::RoundEndOptionalExchange { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
@@ -740,6 +744,13 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        // Round-end optional exchange: bound by the largest
+                        // food payout across options (neutral 1 when empty).
+                        crate::cards::CardEffect::RoundEndOptionalExchange { options, .. } => options
+                            .iter()
+                            .map(|option| option.receive_food)
+                            .max()
+                            .unwrap_or(1),
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
