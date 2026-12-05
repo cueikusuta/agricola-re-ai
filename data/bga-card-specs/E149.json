@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,14 +45,12 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "post_play.destination"
+      "effects: 語彙・基盤不足 — 最終収穫開始時に他プレイヤーの未建設柵を各最大2本取得し無料建設（上限15本超過可）する操作が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E149-play"
@@ -54,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.00. Goods hint: none. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "解釈確定（Compendium v4.1）: 最終収穫の開始時、他の各プレイヤーの個人ストックから未建設の柵を最大2本ずつ受け取り無料で建設できる（上限15本を超過可）。残課題は他プレイヤー柵移動・上限超過基盤不足のみ。"
   }
 }

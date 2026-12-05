@@ -193,8 +193,11 @@ fn engine_game_with_b134() -> Game {
     let mut game = Game::with_cards(config, card_set_for_game(3, true))
         .expect("3p game with the registry set");
     // Zone surgery that keeps the location invariant (undealt | hand |
-    // played area): B134 moves from the undealt deck straight into seat 0's
-    // played area, exactly one zone.
+    // played area): B134 moves from wherever the deal put it (undealt deck or
+    // a hand) into seat 0's played area, exactly one zone.
+    for hand in game.cards.hands.iter_mut() {
+        hand.retain(|id| id != "B134");
+    }
     game.cards.undealt.retain(|id| id != "B134");
     game.public.players[0].played_cards.push("B134".to_string());
     game

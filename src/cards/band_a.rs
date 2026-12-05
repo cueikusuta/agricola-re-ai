@@ -17,6 +17,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A073 農業用肥料 (Agricultural Fertilizers): cost 0, minor improvement,
+        // 0 points. Prerequisite: 1+ pasture. After any action that makes >= 2
+        // unused farmyard spaces used in the same action, grant an extra "sow"
+        // action to the owner's granted-action store (executed later as a free
+        // action, not a PendingDecision). Grant only when can_sow holds.
+        CardDefinition {
+            use_limit: None,
+            id: "A073".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::AfterWorkerSpaceGrantSow { n: 2 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -477,6 +496,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A016 踏み粘土 (Rammed Clay): cost none, no prerequisites, 0 points,
+        // post_play played_area. Spec: data/bga-card-specs/A016.json —
+        // on_play gain clay 1, plus a permanent "clay may replace wood when
+        // building fences" substitution. The immediate half reuses the existing
+        // OnPlayGain; the continuous half is PassiveRule::
+        // FenceMaterialSubstitution, consumed by engine::build_pastures /
+        // evaluation / the fence detail policies for the NEW segments of one
+        // fencing action only.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FenceMaterialSubstitution,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
         // Each time the owner's 1st/2nd/3rd person of the round is placed on a
         // building-material accumulation space that held EXACTLY 5/4/3 goods
@@ -633,6 +677,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
+        // 1 wood, 0 printed points, no prerequisites. Each time the owner
+        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
+        // retroactive: a hearth already owned when this card is played does
+        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
+        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
+        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
+        // The gain fires from the clay-construction After scan; the handler
+        // detects the upgrade by diffing the pre-action player snapshot's
+        // improvements against the post-action set.
+        CardDefinition {
+            use_limit: None,
+            id: "A041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFireplaceUpgradeGain {
+                wood: 2,
+                vegetable: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
