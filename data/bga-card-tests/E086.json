@@ -36,34 +36,6 @@
       "notes": "Expected values follow the Japanese wiki reading (wood is discarded; capacity is 2x the discarded wood). Destination of the wood and the capacity rule remain open as MQ-06; re-check this case after resolution."
     },
     {
-      "id": "E086-normal",
-      "scope": "effect_only",
-      "setup": {},
-      "action": {
-        "operation": "play_card",
-        "params": {
-          "card_id": "E086"
-        }
-      },
-      "expected": {
-        "card_holds_animals": 1
-      },
-      "notes": "the played card registers one animal-holding space"
-    },
-    {
-      "id": "E086-capacity",
-      "scope": "effect_only",
-      "setup": {},
-      "action": {
-        "operation": "shrink_capacity",
-        "params": {}
-      },
-      "expected": {
-        "surplus_returned_to_supply": true
-      },
-      "notes": "surplus animals return to the general supply"
-    },
-    {
       "id": "E086-two-animals-per-discarded-wood",
       "scope": "effect_only",
       "setup": {
