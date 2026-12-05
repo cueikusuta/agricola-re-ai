@@ -797,9 +797,14 @@ fn identity_kinds_and_eligibility_match_the_base_ledger() {
     assert_eq!(b141["2"].as_str(), Some("no"));
     assert_eq!(b141["3"].as_str(), Some("yes"));
     assert_eq!(b141["4"].as_str(), Some("yes"));
-    // E070/E072/E080 keep spec-level unknown; engine convention
-    // unknown -> MinimumPlayers(4) is a Phase 3 decision.
-    for card in ["E070", "E072", "E080"] {
+    // E068/E069/E070/E072/E080 keep spec-level unknown: the base ledger
+    // records eligibility_basis=unknown with no official source for these
+    // cards, so the spec must not claim a player-count eligibility the
+    // ledger does not carry (spec == ledger gate). E068/E069 previously
+    // asserted yes/yes/yes without an official basis; aligned to the
+    // ledger here. Engine convention unknown -> MinimumPlayers(4) is a
+    // Phase 3 decision.
+    for card in ["E068", "E069", "E070", "E072", "E080"] {
         let elig = spec(card)["bga"]["eligibility"].clone();
         for n in ["2", "3", "4"] {
             assert_eq!(elig[n].as_str(), Some("unknown"), "{card}: eligibility {n}");
