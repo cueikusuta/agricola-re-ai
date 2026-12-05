@@ -281,6 +281,131 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     ]
 }
 
+/// Special field cards (E068, E069, E070, E072, E080) with typed effects.
+/// E068: Cherry Orchard - plants wood like grain, gain veg on last wood
+/// E069: Melon Patch - vegetable only, plow field on last veg
+/// E070: Crop Rotation Field - rotate grain/veg on last harvest
+/// E072: Artichoke Field - gain food on any harvest
+/// E080: Rock Garden - plants stone as if 3 fields (6 stone total)
+pub fn special_field_band_e_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    vec![
+        // E068 サクランボ果樹園 (Cherry Orchard): Minor improvement.
+        // Plants wood like grain (3 wood per sow, 1 per harvest). When last wood harvested, gain 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "E068".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddCardField {
+                name: "Cherry Orchard".to_owned(),
+                allowed_goods: vec![crate::model::SowableGood::Wood],
+                multiplier: 1,
+                counts_as_field: true,
+                on_last_harvest: Some(crate::model::CardFieldHook::GainVegetableOnLastWood),
+                on_any_harvest: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E069 スイカ畑 (Melon Patch): Minor improvement.
+        // Vegetable only (2 veg per sow, 1 per harvest). When last vegetable harvested, plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "E069".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AddCardField {
+                    name: "Melon Patch".to_owned(),
+                    allowed_goods: vec![crate::model::SowableGood::Vegetable],
+                    multiplier: 1,
+                    counts_as_field: true,
+                    on_last_harvest: Some(crate::model::CardFieldHook::PlowFieldOnLastVegetable),
+                    on_any_harvest: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E070 輪作畑 (Crop Rotation Field): Minor improvement.
+        // Grain or vegetable. When last grain harvested, gain 1 veg and sow it. When last veg harvested, gain 1 grain and sow it.
+        // Wiki cardlist_742 / base ledger: free, 職業1, 0 points.
+        CardDefinition {
+            use_limit: None,
+            id: "E070".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AddCardField {
+                    name: "Crop Rotation Field".to_owned(),
+                    allowed_goods: vec![
+                        crate::model::SowableGood::Grain,
+                        crate::model::SowableGood::Vegetable,
+                    ],
+                    multiplier: 1,
+                    counts_as_field: true,
+                    on_last_harvest: Some(crate::model::CardFieldHook::RotateCropOnLastHarvest),
+                    on_any_harvest: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E072 アーティチョーク畑 (Artichoke Field): Minor improvement.
+        // Grain or vegetable. During each harvest field phase, if 1+ goods harvested, gain 1 food.
+        // Wiki cardlist_744 / base ledger: cost wood 1, 職業2, 1 point.
+        CardDefinition {
+            use_limit: None,
+            id: "E072".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AddCardField {
+                    name: "Artichoke Field".to_owned(),
+                    allowed_goods: vec![
+                        crate::model::SowableGood::Grain,
+                        crate::model::SowableGood::Vegetable,
+                    ],
+                    multiplier: 1,
+                    counts_as_field: true,
+                    on_last_harvest: None,
+                    on_any_harvest: Some(crate::model::CardFieldHook::GainFoodOnAnyHarvest),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E080 石の庭 (Rock Garden): Minor improvement.
+        // Stone only. Counts as 1 field but plants stone as if 3 fields (6 stone total). Stone sown/harvested like vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "E080".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddCardField {
+                name: "Rock Garden".to_owned(),
+                allowed_goods: vec![crate::model::SowableGood::Stone],
+                multiplier: 3,
+                counts_as_field: true,
+                on_last_harvest: None,
+                on_any_harvest: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::*;

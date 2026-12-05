@@ -438,6 +438,63 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
 }
 
+/// Special field cards (D025, D075) with typed effects.
+/// D025: Witch's Dance Floor - field, occupation, and oven (Fireplace2)
+/// D075: Wood Field - plants wood as if 2 fields (6 wood total)
+pub fn special_field_band_d_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    vec![
+        // D025 魔女の踊り場 (Witch's Dance Floor): Multi-type card (field, occupation, major improvement oven).
+        // Playable only via minor improvement action. Counts as 1 field, 1 occupation, and 1 Fireplace2 oven (no effect).
+        CardDefinition {
+            use_limit: None,
+            id: "D025".to_owned(),
+            kind: minor, // Played via minor improvement action
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddCardField {
+                name: "Witch's Dance Floor".to_owned(),
+                allowed_goods: vec![
+                    crate::model::SowableGood::Grain,
+                    crate::model::SowableGood::Vegetable,
+                ],
+                multiplier: 1,
+                counts_as_field: true,
+                on_last_harvest: None,
+                on_any_harvest: None,
+            }],
+            // D025 counts +1 occupation (see occupation_count) and behaves
+            // as a no-effect Fireplace2; no housing is granted (the
+            // HousingSpace placeholder is deliberately absent).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D075 樹木畑 (Wood Field): Minor improvement.
+        // Counts as 1 field but plants wood as if 2 fields (6 wood total). Wood sown/harvested like grain.
+        // Wiki cardlist_579 / base ledger: cost food 1, 職業1, 1 point.
+        CardDefinition {
+            use_limit: None,
+            id: "D075".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AddCardField {
+                    name: "Wood Field".to_owned(),
+                    allowed_goods: vec![crate::model::SowableGood::Wood],
+                    multiplier: 2,
+                    counts_as_field: true,
+                    on_last_harvest: None,
+                    on_any_harvest: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod verified_band_d_tests {
     use super::super::*;
