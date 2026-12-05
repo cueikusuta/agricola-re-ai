@@ -192,9 +192,19 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         // flow advances the round inside the same apply; the one legitimate
         // alternative terminal state is a paused end-of-work-phase offer
         // (t_7b45f356): the round transition (harvest + advance) waits
-        // behind the pending decision. Downgrade to Unsure so the full
-        // validator arbitrates — anything else here is a broken invariant.
-        if post.pending.is_some() {
+        // behind the pending decision. ONLY that continuation is legitimate
+        // here — the chapter's offer queue. Any other pending decision in a
+        // filled-quota state is a genuinely broken invariant and stays a
+        // definite Fail (refine Round 2 P2, engine_invariants: the blanket
+        // `pending.is_some()` downgrade hid unrelated tampering behind
+        // Unsure and permanently lowered detection precision).
+        let work_phase_end_paused = post.pending.as_ref().is_some_and(|decision| {
+            matches!(
+                decision.continuation,
+                crate::pending::Continuation::WorkPhaseEnd { .. }
+            )
+        });
+        if work_phase_end_paused {
             return Verdict::Unsure;
         }
         return Verdict::Fail("all workers placed but round not advanced".into());
@@ -1925,6 +1935,92 @@ mod tests {
                     && post.public.workers_placed != post.public.work_quota
             })
             .expect("no plain mid-round move sampled")
+    }
+
+    /// Refine Round 2 P2 (engine_invariants) helper: a (pre, post) pair where
+    /// `post` has the whole work quota filled while the round has NOT
+    /// advanced (round unchanged), carrying the given pending decision. The
+    /// actor keeps exactly the +1 worker delta the plain-move expectations
+    /// require; the other seats' filled counts are mirrored into `pre`
+    /// (check_incremental reads pre but does not re-validate it).
+    fn filled_quota_pair_with_pending(
+        pending: Option<crate::pending::PendingDecision>,
+    ) -> (Game, Game) {
+        let (mut pre, mut post) = transitions(2, 7, 24)
+            .into_iter()
+            .next()
+            .expect("at least one transition");
+        let actor = pre.public.active_player;
+        pre.public.workers_placed[actor] = pre.public.work_quota[actor] - 1;
+        post.public.workers_placed[actor] = post.public.work_quota[actor];
+        for i in 0..pre.public.workers_placed.len() {
+            if i != actor {
+                pre.public.workers_placed[i] = pre.public.work_quota[i];
+                post.public.workers_placed[i] = post.public.work_quota[i];
+            }
+        }
+        post.pending = pending;
+        (pre, post)
+    }
+
+    /// Refine Round 2 P2 regression: a filled-quota state paused on an
+    /// UNRELATED pending decision (no `Continuation::WorkPhaseEnd`) is a
+    /// definite Fail — the blanket `pending.is_some()` downgrade used to hide
+    /// such genuinely broken states behind Unsure.
+    #[test]
+    fn filled_quota_with_an_unrelated_pending_stays_a_definite_fail() {
+        let mut decision = crate::pending::PendingDecision::new(
+            0,
+            0,
+            crate::pending::PendingKind::ChooseGain {
+                source_card: "PROBE".into(),
+                options: vec![crate::pending::GainOption {
+                    good: crate::model::Good::Food,
+                    amount: 1,
+                }],
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        decision.continuation = crate::pending::Continuation::None;
+        let (pre, post) = filled_quota_pair_with_pending(Some(decision));
+        let verdict = check_incremental(&post, &pre);
+        assert!(
+            matches!(verdict, Verdict::Fail(_)),
+            "an unrelated pending decision in a filled-quota state must be a \
+             definite Fail (got {verdict:?})"
+        );
+    }
+
+    /// Refine Round 2 P2 regression: the chapter's offer pause
+    /// (`Continuation::WorkPhaseEnd`) remains the ONE legitimate
+    /// filled-quota terminal state, still declining to Unsure so the full
+    /// validator arbitrates.
+    #[test]
+    fn filled_quota_with_a_work_phase_end_offer_still_declines_to_unsure() {
+        let mut decision = crate::pending::PendingDecision::new(
+            0,
+            0,
+            crate::pending::PendingKind::WorkPhaseEndBuildRooms {
+                source_card: "D130".into(),
+                cells: vec![1, 2],
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        decision.continuation = crate::pending::Continuation::WorkPhaseEnd {
+            player: 0,
+            chapter_resume: true,
+            feeding: None,
+            breeding: None,
+        };
+        let (pre, post) = filled_quota_pair_with_pending(Some(decision));
+        let verdict = check_incremental(&post, &pre);
+        assert!(
+            matches!(verdict, Verdict::Unsure),
+            "the chapter's offer pause is the legitimate filled-quota terminal \
+             state (got {verdict:?})"
+        );
     }
 
     /// Reproduction test: using an unrevealed round-card space (WesternQuarry)

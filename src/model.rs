@@ -1055,6 +1055,11 @@ pub struct PublicState {
     /// boundary; `serde(default)` keeps pre-aggregation saves loading.
     /// Key format: "card_id:EventKind" (e.g., "TEST_LIMITED:WorkerPlaced"),
     /// allowing per-(card, event_kind) limits within the same round period.
+    /// The end-of-work-phase offer chapter (t_7b45f356: D130/E020/E023/
+    /// E026/E087) additionally writes owner-scoped keys
+    /// "card_id:owner:EventKind" (`card_events::work_phase_end_ledger_key`),
+    /// so two seats holding the same card each keep one offer entry per
+    /// work phase.
     #[serde(default)]
     pub card_uses: BTreeMap<String, u32>,
     /// Per-card use counts for the entire game. Used for "once_per_game"
