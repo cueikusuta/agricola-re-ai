@@ -22,6 +22,83 @@
         "place_person_on_target_round": true
       },
       "notes": "D022 costs food1, requires 1+ building materials in stock; current round + materials = target round; place 1 person on that round (arithmetic formalization unresolved)"
+    },
+    {
+      "id": "D022-target-exceeds-14",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "current_round": 14,
+        "building_materials": 2
+      },
+      "action": {
+        "play": "D022"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "marker_created": false,
+        "temporary_worker_granted": false,
+        "target_round_clamp": "unresolved_forbidden_or_clamp"
+      },
+      "notes": "A target round beyond 14 must not be marked; whether the play is forbidden or clamped to 14 stays unresolved and fail-closed."
+    },
+    {
+      "id": "D022-temporary-worker-lifecycle",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "current_round": 3,
+        "building_materials": 2
+      },
+      "action": {
+        "play": "D022",
+        "place_in_target_round": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "target_round": 5,
+        "temporary_worker_placed_in_round": 5,
+        "grant_round_only": true,
+        "returns_to_stock_at_homecoming": true,
+        "counts_in_family": false,
+        "counts_in_feeding": false,
+        "counts_toward_family_cap_5": false,
+        "next_round_quota_excludes": true
+      },
+      "notes": "Same stock-derived temporary worker contract as A022: placeable only in the marked round, back to stock at homecoming, invisible to family, feeding, cap-5 and next-round quota."
+    },
+    {
+      "id": "D022-zero-materials-current-round",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "current_round": 5,
+        "building_materials": 0
+      },
+      "action": {
+        "play": "D022"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "target_round": 5,
+        "temporary_worker_granted": true
+      },
+      "notes": "With no building materials the marked round is the current round, so the temporary worker is granted immediately for this round."
     }
   ]
 }

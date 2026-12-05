@@ -27,6 +27,92 @@
       "expected": {
         "bake_bread_granted": false
       }
+    },
+    {
+      "id": "E062-owner-included-in-condition",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "others_have_unplaced": true,
+        "owner_unplaced": 0
+      },
+      "action": {
+        "attempt_skip": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "bake_bread_granted": false
+      },
+      "notes": "The condition includes the OWNER: with the owner having 0 unplaced persons the skip is not granted even when everyone else still has one."
+    },
+    {
+      "id": "E062-once-per-round",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "others_have_unplaced": true,
+        "owner_unplaced": 1,
+        "already_skipped_this_round": true
+      },
+      "action": {
+        "attempt_skip": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "bake_bread_granted": false,
+        "skip_rejected": true
+      },
+      "notes": "The skip-for-bread exchange is once per round."
+    },
+    {
+      "id": "E062-skip-completes-round",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "board_state",
+        "others_have_unplaced": true,
+        "owner_unplaced": 1
+      },
+      "action": {
+        "skip": true,
+        "place_skipped_worker_later": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "bake_bread_granted": true,
+        "delayed_placement_same_round": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "Deadlock prevention: the skipped worker is placeable in a later own turn of the same round and the round still ends balanced."
+    },
+    {
+      "id": "E062-prereq-not-met",
+      "scope": "legal_play",
+      "setup": {
+        "owner_occupations": 2,
+        "has_bake_bread_improvement": true
+      },
+      "action": {
+        "play_occupation": "E062"
+      },
+      "expected": {
+        "legal": false
+      },
+      "notes": "The 3-occupation prerequisite is not met."
     }
   ]
 }

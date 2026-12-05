@@ -30,6 +30,76 @@
       "expected": {
         "extra_person_granted": true
       }
+    },
+    {
+      "id": "A022-boundary-round-14",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "current_round": 14,
+        "fences_in_supply": 2
+      },
+      "action": {
+        "play": "A022"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "marker_created": false,
+        "target_round_exceeds_14": true
+      },
+      "notes": "Playing in round 14 must not mark a round beyond 14."
+    },
+    {
+      "id": "A022-temporary-worker-lifecycle",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "round_start",
+        "frequency": "every_round",
+        "round_gate": "marked_round_only",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "marked_round": 6
+      },
+      "action": {
+        "place_stock_person": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "temporary_worker_placed": 1,
+        "counts_in_family": false,
+        "counts_in_work_quota": false,
+        "counts_in_feeding": false,
+        "counts_toward_family_cap_5": false,
+        "returns_to_stock_at_homecoming": true
+      },
+      "notes": "Stock-derived temporary worker: placeable in the marked round only; excluded from family, feeding, cap-5 and next-round quota; returns to stock at homecoming."
+    },
+    {
+      "id": "A022-round-end-accounting",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "round_start",
+        "frequency": "every_round",
+        "round_gate": "marked_round_only",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "marked_round": 6
+      },
+      "action": {
+        "complete_marked_round": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "workers_placed_equals_quota_at_round_end": true,
+        "next_round_quota_excludes_temporary": true
+      }
     }
   ]
 }

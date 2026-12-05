@@ -73,7 +73,10 @@
     "test_case_ids": [
       "E093-normal",
       "E093-spaces-available",
-      "E093-multiple-rounds"
+      "E093-multiple-rounds",
+      "E093-not-first-turn",
+      "E093-quota-accounting",
+      "E093-condition-timing"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",

@@ -6,17 +6,124 @@
       "id": "B024-valid-placement",
       "scope": "effect_only",
       "setup": {},
-      "action": { "place_family": ["sheep_market", "day_laborer"] },
-      "expected": { "placements_allowed": true },
+      "action": {
+        "place_family": [
+          "sheep_market",
+          "day_laborer"
+        ]
+      },
+      "expected": {
+        "placements_allowed": true
+      },
       "notes": "1 on sheep market (livestock market), 1 on day laborer - valid"
     },
     {
       "id": "B024-invalid-placement",
       "scope": "legal_play",
       "setup": {},
-      "action": { "place_family": ["day_laborer", "fishing"] },
-      "expected": { "placements_allowed": false },
+      "action": {
+        "place_family": [
+          "day_laborer",
+          "fishing"
+        ]
+      },
+      "expected": {
+        "placements_allowed": false
+      },
       "notes": "Neither on livestock market - invalid"
+    },
+    {
+      "id": "B024-both-markets",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only"
+      },
+      "action": {
+        "place_family": [
+          "sheep_market",
+          "pig_market"
+        ]
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "placements_allowed": true
+      },
+      "notes": "Both placements on livestock markets is legal."
+    },
+    {
+      "id": "B024-consecutive-turn",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only"
+      },
+      "action": {
+        "place_family": [
+          "cattle_market",
+          "day_laborer"
+        ]
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "placements_allowed": true,
+        "placements_within_one_turn": true,
+        "other_players_do_not_interleave": true
+      },
+      "notes": "The two placements resolve consecutively inside one turn; no other player acts between them."
+    },
+    {
+      "id": "B024-max-two",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only"
+      },
+      "action": {
+        "place_family": [
+          "sheep_market",
+          "day_laborer",
+          "fishing"
+        ]
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "placements_allowed": false
+      },
+      "notes": "Exactly two placements are granted; a third is illegal."
+    },
+    {
+      "id": "B024-turn-progress",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only"
+      },
+      "action": {
+        "complete_work_phase": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "workers_placed_equals_quota_at_round_end": true,
+        "next_player_turns_normally": true
+      },
+      "notes": "Deadlock prevention: after the pair of placements the turn order continues normally and the round still ends with workers_placed == work_quota."
     }
   ]
 }

@@ -27,6 +27,77 @@
       "expected": {
         "action_allowed": false
       }
+    },
+    {
+      "id": "E021-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "space": "family_growth_with_room",
+        "occupied_by": "owner"
+      },
+      "action": {
+        "use_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "A025/A026 precedent: only another player's occupancy is exempted; a space the owner's own worker occupies stays unusable."
+    },
+    {
+      "id": "E021-all-wish-spaces-covered",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "occupied_by": "other"
+      },
+      "action": {
+        "enumerate_all_child_wish_spaces": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "covered_spaces": [
+          "family_growth_with_room",
+          "family_growth_no_room",
+          "modest_family_growth"
+        ],
+        "all_covered": true
+      },
+      "notes": "Every Wish for Children action space is covered, including Urgent Wish (rounds 12-13) and the modest variant."
+    },
+    {
+      "id": "E021-cost-unresolved",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "sheep": 1
+      },
+      "action": {
+        "play": "E021"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "alternative_cost": "1_sheep",
+        "base_cost": "unresolved",
+        "play_with_alternative_cost_allowed": true
+      },
+      "notes": "The sources state only the alternative cost of 1 sheep; the base resource cost stays unresolved and the alternative cost must stay playable."
     }
   ]
 }

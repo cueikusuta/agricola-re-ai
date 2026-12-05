@@ -77,7 +77,13 @@
     "test_case_ids": [
       "C125-normal",
       "C125-wood-accumulation",
-      "C125-clay-accumulation"
+      "C125-clay-accumulation",
+      "C125-reed-not-building-material",
+      "C125-stone-quarry",
+      "C125-material-in-supply-not-allowed",
+      "C125-empty-accumulation-not-allowed",
+      "C125-once-per-phase",
+      "C125-preemptive-turn-integrity"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",

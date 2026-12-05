@@ -69,6 +69,79 @@
         "automatic_effect_execution_allowed": false
       },
       "notes": "The published effect does not determine the exact payment and action window; guard against an unverified automatic action."
+    },
+    {
+      "id": "A092-feeding-unchanged",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "family_growth",
+        "frequency": "per_growth",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "owner_food": 2,
+        "family_grown_this_round": 1
+      },
+      "action": {
+        "apply_card_on_family_growth": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "member_acts_this_round": true,
+        "counts_as_newborn": false,
+        "additional_feeding_food": 0
+      },
+      "notes": "The early-acting member is not counted as a newborn and the food supply never owes extra food for it."
+    },
+    {
+      "id": "A092-decline",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "family_growth",
+        "frequency": "per_growth",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "owner_food": 2,
+        "family_grown_this_round": 1
+      },
+      "action": {
+        "decline": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "member_acts_this_round": false,
+        "counts_as_newborn": true
+      },
+      "notes": "Declining leaves the normal newborn rule untouched."
+    },
+    {
+      "id": "A092-per-growth",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "family_growth",
+        "frequency": "per_growth",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "owner_food": 2,
+        "family_grown_this_round": 2
+      },
+      "action": {
+        "apply_for_each_growth": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "applications_allowed": 2,
+        "once_per_growth": true
+      },
+      "notes": "One application per family growth; two growths in a round may each apply once."
     }
   ]
 }

@@ -91,7 +91,11 @@
     ],
     "test_case_ids": [
       "E062-use",
-      "E062-not-all"
+      "E062-not-all",
+      "E062-owner-included-in-condition",
+      "E062-once-per-round",
+      "E062-skip-completes-round",
+      "E062-prereq-not-met"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

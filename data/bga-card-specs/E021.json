@@ -79,7 +79,10 @@
     ],
     "test_case_ids": [
       "E021-occupied",
-      "E021-other-space"
+      "E021-other-space",
+      "E021-self-occupied-not-allowed",
+      "E021-all-wish-spaces-covered",
+      "E021-cost-unresolved"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

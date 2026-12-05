@@ -5,18 +5,86 @@
     {
       "id": "B022-eligible",
       "scope": "effect_only",
-      "setup": { "family_size": 3, "food": 0 },
-      "action": { "play": "B022" },
-      "expected": { "food": 2, "family_size": 4, "post_play": "left_neighbor_hand" },
+      "setup": {
+        "family_size": 3,
+        "food": 0
+      },
+      "action": {
+        "play": "B022"
+      },
+      "expected": {
+        "food": 2,
+        "family_size": 4,
+        "post_play": "left_neighbor_hand"
+      },
       "notes": "With 3 family members, can play: gain 2 food + 1 family growth"
     },
     {
       "id": "B022-not-eligible",
       "scope": "legal_play",
-      "setup": { "family_size": 5 },
-      "action": { "play": "B022" },
-      "expected": { "legal": false },
+      "setup": {
+        "family_size": 5
+      },
+      "action": {
+        "play": "B022"
+      },
+      "expected": {
+        "legal": false
+      },
       "notes": "With 5 family members, cannot play (prereq: 4 or fewer)"
+    },
+    {
+      "id": "B022-grant-not-a-newborn",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 3
+      },
+      "action": {
+        "play": "B022"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "food_gained": 2,
+        "stock_person_placement_granted": 1,
+        "counts_as_newborn": false,
+        "newborns_delta": 0,
+        "family_delta_at_grant": 0,
+        "work_quota_this_round_delta": 0,
+        "feeding_owed_at_grant_delta": 0
+      },
+      "notes": "The placement is of an existing stock person: no newborn, no family/quota/feeding movement at grant time."
+    },
+    {
+      "id": "B022-temporary-worker-removal",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "homecoming",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 3,
+        "placed_this_round": "fishing"
+      },
+      "action": {
+        "homecoming": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "removed_from_game": true,
+        "returned_to_stock": false,
+        "family_delta_at_removal": -1,
+        "next_round_quota_delta": -1,
+        "placement_ledger_consistent": true
+      },
+      "notes": "At the next homecoming the placed person leaves the game permanently: never returned to stock, family and the following round's quota drop by one, and no feeding debt remains."
     }
   ]
 }

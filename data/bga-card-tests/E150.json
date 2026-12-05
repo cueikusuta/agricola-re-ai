@@ -17,6 +17,96 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E150-occupied-stone-space-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "space": "western_quarry",
+        "occupied_by": "other"
+      },
+      "action": {
+        "use_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": true
+      },
+      "notes": "An action space yielding stone plus another building material stays usable when another player occupies it."
+    },
+    {
+      "id": "E150-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "space": "western_quarry",
+        "occupied_by": "owner"
+      },
+      "action": {
+        "use_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "A025/A026 precedent: the exemption never covers a space the owner's own worker occupies."
+    },
+    {
+      "id": "E150-stone-room-discount-only",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only"
+      },
+      "action": {
+        "build_stone_room": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "stone_room_cost_discount": 2,
+        "applies_to": "stone_room_build",
+        "renovation_discounted": false
+      },
+      "notes": "The 2-stone discount applies to building stone rooms only; the renovation itself never gets it."
+    },
+    {
+      "id": "E150-space-coverage-unresolved",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "other_players_only"
+      },
+      "action": {
+        "enumerate_stone_and_other_material_spaces": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "candidates": [
+          "western_quarry",
+          "eastern_quarry"
+        ],
+        "full_enumeration": "unresolved"
+      },
+      "notes": "The exact set of spaces granting stone plus another building material stays unresolved; the quarries are the current candidates and the record stays fail-closed."
     }
   ]
 }

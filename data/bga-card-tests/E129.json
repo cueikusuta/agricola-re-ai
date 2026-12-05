@@ -19,6 +19,98 @@
         "can_use_space": true
       },
       "notes": "If person on Day Laborer, may use occupied non-accumulating spaces in rounds 1-9"
+    },
+    {
+      "id": "E129-requires-day-laborer-person",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_1_9",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "person_on_day_laborer": false,
+        "round": 5,
+        "target_space_occupied_by": "other"
+      },
+      "action": {
+        "use_space": "farmland"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "can_use_space": false
+      },
+      "notes": "Without a person on Day Laborer the exemption is inactive entirely."
+    },
+    {
+      "id": "E129-round-10-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_1_9",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "person_on_day_laborer": true,
+        "round": 10,
+        "target_space_occupied_by": "other"
+      },
+      "action": {
+        "use_space": "farmland"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "can_use_space": false
+      },
+      "notes": "The exemption only covers rounds 1-9; from round 10 occupied spaces follow the base rule again."
+    },
+    {
+      "id": "E129-accumulating-not-exempt",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_1_9",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "person_on_day_laborer": true,
+        "round": 5,
+        "target_space_occupied_by": "other"
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "can_use_space": false
+      },
+      "notes": "Accumulating spaces are never exempted, even when occupied by another player."
+    },
+    {
+      "id": "E129-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_1_9",
+        "min_players": 4,
+        "owner_scope": "other_players_only",
+        "person_on_day_laborer": true,
+        "round": 5,
+        "target_space_occupied_by": "owner"
+      },
+      "action": {
+        "use_space": "farmland"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "can_use_space": false
+      },
+      "notes": "A025/A026 precedent: the exemption never covers a space the owner's own worker occupies."
     }
   ]
 }

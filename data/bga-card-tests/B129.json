@@ -1,28 +1,145 @@
 {
- "schema_version": 1,
- "card_id": "B129",
- "cases": [
-  {
-   "id": "B129-timing-pending",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B129"
-    ],
-    "round": 13
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "none"
-     }
-    ]
-   },
-   "expected": {
-    "note": "Round-space-13 identity varies by shuffle; neighbor-only exemption not in established vocabulary; marked needs_resolution"
-   },
-   "notes": "Round-space-13 neighbor occupancy exemption needs engine support (fail-closed)"
-  }
- ]
+  "schema_version": 1,
+  "card_id": "B129",
+  "cases": [
+    {
+      "id": "B129-timing-pending",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B129"
+        ],
+        "round": 13
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "none"
+          }
+        ]
+      },
+      "expected": {
+        "note": "Round-space-13 identity varies by shuffle; neighbor-only exemption not in established vocabulary; marked needs_resolution"
+      },
+      "notes": "Round-space-13 neighbor occupancy exemption needs engine support (fail-closed)"
+    },
+    {
+      "id": "B129-neighbor-occupied-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "neighbor_only",
+        "players": 4,
+        "round_space": 13,
+        "occupied_by": "left_neighbor"
+      },
+      "action": {
+        "use_round_13_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": true
+      },
+      "notes": "The round-space-13 action space stays usable when a left or right neighbor's worker occupies it."
+    },
+    {
+      "id": "B129-opposite-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "neighbor_only",
+        "players": 4,
+        "round_space": 13,
+        "occupied_by": "opposite_player"
+      },
+      "action": {
+        "use_round_13_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "In a 4-player game the seating opposite player is not a neighbor: their occupancy blocks the space."
+    },
+    {
+      "id": "B129-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "neighbor_only",
+        "players": 3,
+        "round_space": 13,
+        "occupied_by": "owner"
+      },
+      "action": {
+        "use_round_13_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "A025/A026 precedent: the exemption never covers a space the owner's own worker occupies (base double-use rule)."
+    },
+    {
+      "id": "B129-three-player-all-neighbors",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "neighbor_only",
+        "players": 3,
+        "round_space": 13,
+        "occupied_by": "other_player"
+      },
+      "action": {
+        "use_round_13_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": true
+      },
+      "notes": "In a 3-player game both other players are left or right neighbors, so either occupancy is exempted."
+    },
+    {
+      "id": "B129-seat-order-fixed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "neighbor_only",
+        "players": 4,
+        "round_space": 13,
+        "start_player_rotation": true,
+        "occupied_by": "left_neighbor"
+      },
+      "action": {
+        "use_round_13_space": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": true,
+        "neighbor_identity": "fixed_seat_order"
+      },
+      "notes": "Neighbor identity follows the fixed seat order; rotating the start player must not change who counts as a neighbor."
+    }
+  ]
 }

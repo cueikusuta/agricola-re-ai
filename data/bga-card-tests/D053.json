@@ -13,6 +13,102 @@
         "can_play": true
       },
       "notes": "Verify cost and prerequisite for D053"
+    },
+    {
+      "id": "D053-skip-second-placement",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "round": 6,
+        "placement_ordinal": 2
+      },
+      "action": {
+        "skip_placement": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "food_gained": 1,
+        "worker_unplaced": 1,
+        "skipped_ordinal": "second"
+      },
+      "notes": "The skippable placement is the round's SECOND placement of that player; skipping pays 1 food and leaves the worker unplaced."
+    },
+    {
+      "id": "D053-delayed-placement-completes",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "round": 6,
+        "skipped_earlier": true,
+        "family_size": 2
+      },
+      "action": {
+        "place_skipped_worker": "day_laborer"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "delayed_placement_same_round": true,
+        "family_2_delayed_placement_completes": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "Deadlock prevention: even with only 2 family members the skipped worker must still be placeable in a later turn of the same round, and the round ends with workers_placed == work_quota."
+    },
+    {
+      "id": "D053-once-per-round",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "round": 6,
+        "already_skipped_this_round": true,
+        "placement_ordinal": 2
+      },
+      "action": {
+        "skip_placement": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "food_gained": 0,
+        "skip_rejected": true
+      },
+      "notes": "The skip is once per round; a second attempt grants nothing."
+    },
+    {
+      "id": "D053-first-placement-not-skippable",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "round": 6,
+        "placement_ordinal": 1
+      },
+      "action": {
+        "skip_placement": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "food_gained": 0,
+        "skip_rejected": true
+      },
+      "notes": "The round's FIRST placement cannot be skipped; only the second one qualifies."
     }
   ]
 }

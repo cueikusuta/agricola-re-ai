@@ -37,6 +37,168 @@
         "play_allowed": true
       },
       "notes": "Test case for D134: Each time Fishing accumulation space is used: gain 1 bonus point, but must skip next person placement that round (that person can be placed later)."
+    },
+    {
+      "id": "D134-opponent-fishing-vp-and-skip",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "space": "fishing",
+        "used_by": "opponent"
+      },
+      "action": {
+        "opponent_uses_fishing": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "bonus_points_gained": 1,
+        "skip_debt_created": 1
+      },
+      "notes": "Any player's Fishing use grants the owner 1 bonus point AND creates a mandatory skip of the owner's next placement this round."
+    },
+    {
+      "id": "D134-self-fishing-triggers",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "space": "fishing",
+        "used_by": "owner"
+      },
+      "action": {
+        "owner_uses_fishing": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "bonus_points_gained": 1,
+        "skip_debt_created": 1
+      },
+      "notes": "The owner's own Fishing use triggers the effect as well."
+    },
+    {
+      "id": "D134-debt-skip-next-own-placement",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "skip_debt": 1
+      },
+      "action": {
+        "next_own_turn": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "placement_must_be_skipped": true,
+        "worker_stays_unplaced": true,
+        "skip_consumes_turn": true
+      },
+      "notes": "The debt forces the owner's very next placement to be skipped: the turn passes without a placement and the worker stays unplaced."
+    },
+    {
+      "id": "D134-debts-accumulate",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "space": "fishing",
+        "fishing_uses": 2
+      },
+      "action": {
+        "fishing_used_twice": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "bonus_points_gained": 2,
+        "skip_debts_created": 2
+      },
+      "notes": "Multiple Fishing uses in one round stack: 2 points and 2 placement skips."
+    },
+    {
+      "id": "D134-zero-unplaced-no-crash",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "space": "fishing",
+        "unplaced_persons": 0
+      },
+      "action": {
+        "fishing_used": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "bonus_points_gained": 1,
+        "crash": false,
+        "debt_settles_noop": true
+      },
+      "notes": "With 0 unplaced persons the debt cannot force a skip and must settle as a no-op without crashing the engine."
+    },
+    {
+      "id": "D134-debt-expires-at-round-end",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "skip_debt": 1,
+        "round_about_to_end": true
+      },
+      "action": {
+        "advance_to_next_round": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "debt_cleared": true,
+        "forced_skip_next_round": false
+      },
+      "notes": "The skip debt never carries across the round boundary: a new round starts without a forced skip."
+    },
+    {
+      "id": "D134-deferred-placement-completes",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "any_player_use",
+        "skip_debt": 1,
+        "skipped_earlier": true
+      },
+      "action": {
+        "place_skipped_worker": "fishing"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "delayed_placement_same_round": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "Deadlock prevention: the skipped worker is placeable in a later own turn of the same round and the round still ends balanced."
     }
   ]
 }

@@ -38,6 +38,97 @@
         "action_allowed": true
       },
       "notes": "Can use Urgent Child Wish even if occupied by another's first person"
+    },
+    {
+      "id": "C129-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner_only",
+        "owner_food": 1
+      },
+      "action": {
+        "play": "C129"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "family_members_gained": 0,
+        "food_spent": 0,
+        "growth_requires_2_food": true
+      },
+      "notes": "The on-play growth costs exactly 2 food; with less, no family member is gained."
+    },
+    {
+      "id": "C129-family-cap-5",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner_only",
+        "owner_food": 2,
+        "family_size": 5
+      },
+      "action": {
+        "play": "C129"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "family_members_gained": 0,
+        "family_cap_respected": true
+      },
+      "notes": "The family cap of 5 still applies to the on-play growth."
+    },
+    {
+      "id": "C129-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_12_13",
+        "min_players": 3,
+        "owner_scope": "other_players_only",
+        "space": "urgent_child_wish",
+        "occupied_by": "owner"
+      },
+      "action": {
+        "use_space": "urgent_child_wish"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "The exemption covers only another player's occupancy; the owner's own worker on the space keeps the base double-use rule."
+    },
+    {
+      "id": "C129-round-gate-11",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "rounds_12_13",
+        "min_players": 3,
+        "owner_scope": "other_players_only",
+        "round": 11,
+        "space": "urgent_child_wish",
+        "occupied_by": "other"
+      },
+      "action": {
+        "use_space": "urgent_child_wish"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "space_not_available": true
+      },
+      "notes": "Urgent Wish for Children only exists in rounds 12-13; in round 11 the space is not on the table at all."
     }
   ]
 }

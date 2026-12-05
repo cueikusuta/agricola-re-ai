@@ -98,7 +98,10 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A022-normal",
-      "A022-round"
+      "A022-round",
+      "A022-boundary-round-14",
+      "A022-temporary-worker-lifecycle",
+      "A022-round-end-accounting"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

@@ -61,7 +61,11 @@
     ],
     "test_case_ids": [
       "D024-four-people",
-      "D024-not-four-people"
+      "D024-not-four-people",
+      "D024-same-space-two",
+      "D024-condition-reevaluated",
+      "D024-turn-progress",
+      "D024-family-five-no-pairing"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

@@ -103,7 +103,11 @@
     ],
     "test_case_ids": [
       "C129-normal",
-      "C129-urgent-child-wish"
+      "C129-urgent-child-wish",
+      "C129-insufficient-food",
+      "C129-family-cap-5",
+      "C129-self-occupied-not-allowed",
+      "C129-round-gate-11"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",

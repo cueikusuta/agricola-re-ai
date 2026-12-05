@@ -94,7 +94,11 @@
       "effects: 語彙・基盤不足 — 日雇い労働者に自分の人物がある条件で、R1〜9の既占有非累積スペースを使用許可するルール上書き（allow_occupied_non_accum_r1_9）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
-      "E129-normal"
+      "E129-normal",
+      "E129-requires-day-laborer-person",
+      "E129-round-10-not-allowed",
+      "E129-accumulating-not-exempt",
+      "E129-self-occupied-not-allowed"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

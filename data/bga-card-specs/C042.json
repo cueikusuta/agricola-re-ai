@@ -97,7 +97,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C042-vegetable-seeds-bonus",
-      "C042-legal-play"
+      "C042-legal-play",
+      "C042-decline-both",
+      "C042-gain-matches-placement-type",
+      "C042-deadlock-progress",
+      "C042-other-seeds-no-trigger"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-12-04",

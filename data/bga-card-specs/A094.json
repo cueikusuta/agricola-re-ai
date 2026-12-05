@@ -90,7 +90,8 @@
       "A094-normal",
       "A094-not-triggered",
       "A094-boundary",
-      "A094-card-granted-sow"
+      "A094-card-granted-sow",
+      "A094-deadlock-progress"
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",

@@ -55,6 +55,172 @@
         "worker_placed_on": "clay_accumulation"
       },
       "notes": "With 0 clay, can place on clay accumulation space before Work Phase"
+    },
+    {
+      "id": "C125-reed-not-building-material",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 0,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        }
+      },
+      "action": {
+        "choose_accumulation_space": "reed_bank"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "worker_placed": false,
+        "reed_not_building_material": true
+      },
+      "notes": "Building materials are wood, clay and stone; the reed accumulation space is not eligible."
+    },
+    {
+      "id": "C125-stone-quarry",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 0,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        }
+      },
+      "action": {
+        "choose_accumulation_space": "western_quarry"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "worker_placed": true
+      },
+      "notes": "With no stone in supply, a quarry accumulation space is an eligible target."
+    },
+    {
+      "id": "C125-material-in-supply-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 3,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        }
+      },
+      "action": {
+        "choose_accumulation_space": "forest"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "worker_placed": false,
+        "material_in_supply_blocks_space": true
+      },
+      "notes": "Only spaces accumulating a material NOT in the owner's supply are eligible."
+    },
+    {
+      "id": "C125-empty-accumulation-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 0,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        },
+        "accumulation_on_space": 0
+      },
+      "action": {
+        "choose_accumulation_space": "clay_pit"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "worker_placed": false,
+        "empty_accumulation_not_eligible": true
+      },
+      "notes": "A space whose accumulation stands at 0 is not a legal target."
+    },
+    {
+      "id": "C125-once-per-phase",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 0,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        },
+        "already_placed_this_phase": true
+      },
+      "action": {
+        "choose_accumulation_space": "forest"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "worker_placed": false,
+        "second_placement_rejected": true
+      },
+      "notes": "One placement per work phase; the next work phase may grant again."
+    },
+    {
+      "id": "C125-preemptive-turn-integrity",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_start",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "owned_materials": {
+          "wood": 0,
+          "clay": 0,
+          "stone": 0,
+          "reed": 0
+        }
+      },
+      "action": {
+        "choose_accumulation_space": "forest",
+        "then_run_work_phase": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "consumes_normal_turn": false,
+        "start_player_still_starts": true,
+        "quota_counted_against_owner": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "The preemptive placement happens before the start player's normal first turn, does not consume a normal turn slot, counts against the owner's quota, and never deadlocks the round."
     }
   ]
 }

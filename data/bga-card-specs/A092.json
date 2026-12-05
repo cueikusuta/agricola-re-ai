@@ -68,7 +68,10 @@
       "A092-normal",
       "A092-not-triggered",
       "A092-boundary",
-      "A092-timing-contract-pending"
+      "A092-timing-contract-pending",
+      "A092-feeding-unchanged",
+      "A092-decline",
+      "A092-per-growth"
     ],
     "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",

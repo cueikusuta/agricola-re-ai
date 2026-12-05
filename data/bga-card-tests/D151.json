@@ -9,8 +9,12 @@
         "card_played": true,
         "available_people": 1,
         "action_spaces": {
-          "small_theater": { "occupied": false },
-          "day_laborer": { "occupied": true }
+          "small_theater": {
+            "occupied": false
+          },
+          "day_laborer": {
+            "occupied": true
+          }
         }
       },
       "action": {
@@ -25,8 +29,13 @@
       "expected": {
         "available_people": 0,
         "action_spaces": {
-          "small_theater": { "occupied": true },
-          "day_laborer": { "occupied": true, "extra_person": true }
+          "small_theater": {
+            "occupied": true
+          },
+          "day_laborer": {
+            "occupied": true,
+            "extra_person": true
+          }
         }
       },
       "notes": "Use Small Theater, then place person on occupied Day Laborer. Both spaces now have people."
@@ -38,8 +47,12 @@
         "card_played": true,
         "available_people": 1,
         "action_spaces": {
-          "small_theater": { "occupied": false },
-          "fishing": { "occupied": false }
+          "small_theater": {
+            "occupied": false
+          },
+          "fishing": {
+            "occupied": false
+          }
         }
       },
       "action": {
@@ -54,8 +67,12 @@
       "expected": {
         "available_people": 0,
         "action_spaces": {
-          "small_theater": { "occupied": true },
-          "fishing": { "occupied": true }
+          "small_theater": {
+            "occupied": true
+          },
+          "fishing": {
+            "occupied": true
+          }
         }
       },
       "notes": "Use Small Theater, then place person on free Fishing. Both spaces now have people."
@@ -67,7 +84,9 @@
         "card_played": true,
         "available_people": 1,
         "action_spaces": {
-          "small_theater": { "occupied": false }
+          "small_theater": {
+            "occupied": false
+          }
         }
       },
       "action": {
@@ -79,7 +98,9 @@
       "expected": {
         "available_people": 0,
         "action_spaces": {
-          "small_theater": { "occupied": true }
+          "small_theater": {
+            "occupied": true
+          }
         }
       },
       "notes": "Use Small Theater, decline to place additional person. Only Small Theater occupied."
@@ -100,6 +121,76 @@
         "available_people": 0
       },
       "notes": "Using Day Laborer, not Small Theater. No extra placement."
+    },
+    {
+      "id": "D151-per-use-frequency",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "small_theater",
+        "extra_placement": "day_laborer"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placement": 1,
+        "occupied_target_allowed": true
+      },
+      "notes": "Each Small Theater use may immediately place one more person on any action space, even an occupied one."
+    },
+    {
+      "id": "D151-second-use-grants-again",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "small_theater_uses": 2
+      },
+      "action": {
+        "use_small_theater_twice": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placements_total": 2,
+        "per_use_frequency": true
+      },
+      "notes": "The effect fires per use: a second Small Theater use in the same round grants another placement."
+    },
+    {
+      "id": "D151-deadlock-progress",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "small_theater",
+        "extra_placement": "day_laborer",
+        "complete_work_phase": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "turn_progress_continues": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "Deadlock prevention: the extra placement consumes quota normally and the round still ends balanced."
     }
   ]
 }

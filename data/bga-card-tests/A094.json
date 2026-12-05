@@ -68,6 +68,32 @@
         "occupied_meeting_place_allowed": false
       },
       "notes": "Card-granted unconditional sow on own turn qualifies per Official Appendix p.5; occupied Meeting Place is excluded per Compendium v4.1 errata."
+    },
+    {
+      "id": "A094-deadlock-progress",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "sow_declined",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "obtained_sow": "unconditional",
+        "persons_unplaced": 1
+      },
+      "action": {
+        "decline_sow": true,
+        "place": "day_laborer"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "place_unplaced_person": 1,
+        "turn_progress_continues": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "The additional placement right must not break next_worker_or_round: the turn proceeds and the round still ends with workers_placed == work_quota."
     }
   ]
 }

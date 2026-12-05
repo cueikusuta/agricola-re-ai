@@ -63,7 +63,10 @@
       "play.prerequisites: predicate uses raw_text; formal building-materials count predicate not in vocabulary"
     ],
     "test_case_ids": [
-      "D022-normal"
+      "D022-normal",
+      "D022-target-exceeds-14",
+      "D022-temporary-worker-lifecycle",
+      "D022-zero-materials-current-round"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

@@ -31,6 +31,52 @@
         "food_spent": 0,
         "wood_spent": 2
       }
+    },
+    {
+      "id": "A028-self-occupied-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "other_players_only",
+        "space_occupied_by": "owner"
+      },
+      "action": {
+        "use_space": "lessons"
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "action_allowed": false
+      },
+      "notes": "A025/A026 precedent: the exemption covers another player's occupancy only; a space the owner's own worker occupies stays unusable."
+    },
+    {
+      "id": "A028-substitute-scope-occupation-only",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "passive",
+        "frequency": "always",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "minor_cost": {
+          "food": 2
+        },
+        "wood": 2
+      },
+      "action": {
+        "play_minor_improvement": true
+      },
+      "expected": {
+        "optional": false,
+        "decision_owner": "none",
+        "wood_substitution_applies": false,
+        "food_spent": 2
+      },
+      "notes": "The wood-for-food substitution is scoped to occupation costs; minor improvement costs pay food normally."
     }
   ]
 }

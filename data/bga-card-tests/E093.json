@@ -46,13 +46,84 @@
         "play": "E093",
         "round_1_first_turn": true,
         "place_person": true,
-        "round_2_first_turn": true,
-        "place_person": true
+        "round_2_first_turn": true
       },
       "expected": {
         "people_in_supply": 1,
         "total_placed": 2
       }
+    },
+    {
+      "id": "E093-not-first-turn",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "first_turn_of_round",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "turn_ordinal": 2,
+        "unused_farm_spaces": 0
+      },
+      "action": {
+        "attempt_place": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "person_placed": 0
+      },
+      "notes": "Only the round's FIRST own turn qualifies; on later turns the placement is not granted."
+    },
+    {
+      "id": "E093-quota-accounting",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "first_turn_of_round",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "turn_ordinal": 1,
+        "unused_farm_spaces": 0
+      },
+      "action": {
+        "place_person": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "person_placed": 1,
+        "placement_right_delta": 1,
+        "family_delta": 0,
+        "feeding_delta": 0,
+        "next_round_quota_delta": 0,
+        "returns_to_stock_at_homecoming": true
+      },
+      "notes": "The grant is an extra placement right: quota accounting stays consistent (grant and placement move together), family, feeding and the next round's quota are untouched."
+    },
+    {
+      "id": "E093-condition-timing",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "first_turn_of_round",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "turn_ordinal": 1,
+        "unused_farm_spaces_judged_at": "first_turn"
+      },
+      "action": {
+        "place_person": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "condition_timing": "first_turn",
+        "person_placed": 1
+      },
+      "notes": "The no-unused-farm-spaces condition is judged at the owner's first turn of the round, not when the card was played."
     }
   ]
 }

@@ -107,7 +107,11 @@
     "test_case_ids": [
       "E022-normal",
       "E022-use",
-      "E022-empty"
+      "E022-empty",
+      "E022-timing-contract-pending",
+      "E022-once-per-round",
+      "E022-delayed-placement-completes",
+      "E022-food-on-card-ledger"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

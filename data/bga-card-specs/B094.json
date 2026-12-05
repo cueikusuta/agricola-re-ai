@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "柵の建設" }
+          "params": {
+            "space_name": "柵の建設"
+          }
         }
       ],
       "steps": [
@@ -80,7 +82,10 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B094-build-fences-wood-and-extra-worker"
+      "B094-build-fences-wood-and-extra-worker",
+      "B094-wood-before-fence-cost",
+      "B094-extra-placement-deadlock",
+      "B094-other-spaces-no-effect"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

@@ -86,7 +86,10 @@
       "D151-small-theater-place-on-occupied",
       "D151-small-theater-place-on-free",
       "D151-small-theater-decline",
-      "D151-other-action-no-effect"
+      "D151-other-action-no-effect",
+      "D151-per-use-frequency",
+      "D151-second-use-grants-again",
+      "D151-deadlock-progress"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

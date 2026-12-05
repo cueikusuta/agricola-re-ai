@@ -74,7 +74,14 @@
     "test_case_ids": [
       "D134-opponent-uses-fishing-gain-point",
       "D134-skip-next-placement",
-      "D134-multiple-fishing-combo"
+      "D134-multiple-fishing-combo",
+      "D134-opponent-fishing-vp-and-skip",
+      "D134-self-fishing-triggers",
+      "D134-debt-skip-next-own-placement",
+      "D134-debts-accumulate",
+      "D134-zero-unplaced-no-crash",
+      "D134-debt-expires-at-round-end",
+      "D134-deferred-placement-completes"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

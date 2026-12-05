@@ -53,7 +53,11 @@
       "effects: 語彙・基盤不足 — 「石と別の建築資材を与えるアクションスペース」での既占有無視配置（ignore_occupied_on_stone_and_other_resource）と石の部屋コスト2石軽減が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
-      "E150-play"
+      "E150-play",
+      "E150-occupied-stone-space-allowed",
+      "E150-self-occupied-not-allowed",
+      "E150-stone-room-discount-only",
+      "E150-space-coverage-unresolved"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

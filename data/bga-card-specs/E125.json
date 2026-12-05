@@ -101,7 +101,11 @@
     ],
     "test_case_ids": [
       "E125-normal",
-      "E125-extra-person"
+      "E125-extra-person",
+      "E125-resource-choice-set",
+      "E125-delayed-placement-order",
+      "E125-quota-accounting",
+      "E125-all-placed-scope-unresolved"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

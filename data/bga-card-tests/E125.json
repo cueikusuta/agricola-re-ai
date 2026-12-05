@@ -35,6 +35,109 @@
         "persons_in_stock_delta": -1
       },
       "notes": "After all persons placed, may place 1 person from stock"
+    },
+    {
+      "id": "E125-resource-choice-set",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "card_played",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "play_occupation": "E125",
+        "choose_resource": "wood"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "wood_delta": 1,
+        "allowed_building_resources": [
+          "wood",
+          "clay",
+          "stone",
+          "reed"
+        ]
+      },
+      "notes": "On play the owner gains exactly 1 building resource of choice from wood, clay, stone or reed."
+    },
+    {
+      "id": "E125-delayed-placement-order",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_all_placed",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "persons_in_stock": 1
+      },
+      "action": {
+        "place_stock_person": "fishing"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "placement_after_quota_filled": true,
+        "before_harvest_and_round_advance": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "The extra placement happens only after every person is placed, still before the harvest and the round advance; quota accounting stays consistent."
+    },
+    {
+      "id": "E125-quota-accounting",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_all_placed",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "place_stock_person": "fishing"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "placement_right_delta": 1,
+        "family_delta": 0,
+        "feeding_delta": 0,
+        "next_round_quota_delta": 0,
+        "returns_to_stock_at_homecoming": true
+      },
+      "notes": "The stock person is not family: family, feeding, cap-5 and the next round's quota stay untouched while the placement ledger stays consistent."
+    },
+    {
+      "id": "E125-all-placed-scope-unresolved",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_all_placed",
+        "frequency": "once_per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "owner_only",
+        "card_played": true,
+        "owner_persons_all_placed": true,
+        "opponent_unplaced": 1
+      },
+      "action": {
+        "attempt_place": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "scope": "unresolved",
+        "engine_interpretation": "all_players",
+        "bga_english_reading": "own_persons",
+        "granted_under_engine_interpretation": false
+      },
+      "notes": "Whether all persons means the owner's own persons (official BGA English) or every player's is unresolved; the engine reads ALL players and the spec records the ambiguity fail-closed."
     }
   ]
 }

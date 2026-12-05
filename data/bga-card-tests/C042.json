@@ -41,6 +41,101 @@
         "notes": "Card should be playable when cost/prerequisites met"
       },
       "notes": "Primary source verified test case for C042"
+    },
+    {
+      "id": "C042-decline-both",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "vegetable_seeds",
+        "decline_extra": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placement": 0,
+        "goods_gained": 0,
+        "state_unchanged": true
+      },
+      "notes": "Both the extra placement and the additional good are declinable; declining changes nothing."
+    },
+    {
+      "id": "C042-gain-matches-placement-type",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "vegetable_seeds",
+        "extra_placement": "hollow"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placement": 1,
+        "goods_gained": 1,
+        "gained_good": "clay",
+        "gained_good_matches_placement_space": true
+      },
+      "notes": "The extra good is 1 of the accumulating type of the space the extra worker was placed on."
+    },
+    {
+      "id": "C042-deadlock-progress",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "vegetable_seeds",
+        "extra_placement": "forest"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placement": 1,
+        "turn_progress_continues": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "Deadlock prevention: the extra placement consumes quota normally and the round still ends balanced."
+    },
+    {
+      "id": "C042-other-seeds-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "after_worker_space",
+        "frequency": "per_use",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "card_played": true
+      },
+      "action": {
+        "use_space": "grain_seeds"
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "extra_placement": 0,
+        "goods_gained": 0
+      },
+      "notes": "Only the Vegetable Seeds space triggers the effect; Grain Seeds does not."
     }
   ]
 }

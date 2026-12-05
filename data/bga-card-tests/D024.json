@@ -41,6 +41,104 @@
         "note": "Effect only active while exactly 4 people"
       },
       "notes": "The simultaneous-placement effect is conditional on exactly 4 people"
+    },
+    {
+      "id": "D024-same-space-two",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 4
+      },
+      "action": {
+        "place": [
+          "day_laborer",
+          "day_laborer"
+        ]
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "simultaneous_placement": true,
+        "same_action_space_allowed": true,
+        "space_occupants_reaches_2": true
+      },
+      "notes": "The 3rd and 4th person may go to the same action space; the shared occupancy ledger must record both placements."
+    },
+    {
+      "id": "D024-condition-reevaluated",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 4,
+        "family_grows_mid_round_to": 5
+      },
+      "action": {
+        "place_third_person": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "pairing_active": false,
+        "third_person_placed_normally": true,
+        "fifth_person_not_paired": true
+      },
+      "notes": "The exactly-4 condition is re-evaluated at placement time: once the family grew to 5 mid-round, no further pairing happens."
+    },
+    {
+      "id": "D024-turn-progress",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 4
+      },
+      "action": {
+        "place": [
+          "day_laborer",
+          "fishing"
+        ],
+        "complete_work_phase": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "quota_consumed": 2,
+        "next_player_turns_normally": true,
+        "workers_placed_equals_quota_at_round_end": true
+      },
+      "notes": "The pair counts as exactly 2 placements against the quota and the round still ends balanced."
+    },
+    {
+      "id": "D024-family-five-no-pairing",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "own_turn_work_phase",
+        "frequency": "per_phase",
+        "round_gate": "always",
+        "min_players": 2,
+        "owner_scope": "owner_only",
+        "family_size": 5
+      },
+      "action": {
+        "place_third_person": true
+      },
+      "expected": {
+        "optional": true,
+        "decision_owner": "owner",
+        "simultaneous_placement": false
+      },
+      "notes": "With 5 family members the pairing effect is off; every person is placed normally."
     }
   ]
 }

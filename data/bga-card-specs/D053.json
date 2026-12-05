@@ -70,7 +70,11 @@
       "effects: 語彙・基盤不足 — 2人目の人物配置スキップ（skip_nth_worker_placement: n=2）と後続手番での再配置維持（Appendix p.5 Skipping）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
-      "D053-cost-prereq"
+      "D053-cost-prereq",
+      "D053-skip-second-placement",
+      "D053-delayed-placement-completes",
+      "D053-once-per-round",
+      "D053-first-placement-not-skippable"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
