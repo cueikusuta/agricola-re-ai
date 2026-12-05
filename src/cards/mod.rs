@@ -1088,14 +1088,16 @@ pub enum CardEffect {
         spaces: Vec<Space>,
     },
     /// E023 養蜂場 (Apiary): at the end of each work phase, the owner MAY sow
-    /// exactly one crop on one field without a worker (needs an empty
-    /// plowed field and a crop; the card's 4-occupation prerequisite rides
-    /// `CardRequirement::MinimumOccupations(4)`). `max_plantings` 1 and no
-    /// baking.
-    WorkPhaseEndOfferSow {
-        max_plantings: u32,
-        allow_bake: bool,
-    },
+        /// exactly one crop on one field without a worker (needs an empty
+        /// plowed field and a crop; the card's 4-occupation prerequisite rides
+        /// `CardRequirement::MinimumOccupations(4)`). `max_plantings` 1 and no
+        /// baking.
+        WorkPhaseEndOfferSow {
+            max_plantings: u32,
+            allow_bake: bool,
+            round_min: Option<u8>,
+            round_max: Option<u8>,
+        },
     /// E087 改築名人 (Master Renovator): in rounds 7 and 9, at the end of the
     /// work phase, the owner MAY renovate without a worker and pay exactly
     /// one material unit less (chosen among wood/clay/reed/stone; a stone
