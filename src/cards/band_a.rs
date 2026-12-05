@@ -16,6 +16,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A073 農業用肥料 (Agricultural Fertilizers): cost 0, minor improvement,
+        // 0 points. Prerequisite: 1+ pasture. After any action that makes >= 2
+        // unused farmyard spaces used in the same action, grant an extra "sow"
+        // action to the owner's granted-action store (executed later as a free
+        // action, not a PendingDecision). Grant only when can_sow holds.
+        CardDefinition {
+            use_limit: None,
+            id: "A073".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::AfterWorkerSpaceGrantSow { n: 2 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
