@@ -1569,6 +1569,16 @@ pub enum PassiveRule {
     MajorStoneDiscountByRooms,
     StoneDiscount(u32),
     HousingSpace(u8),
+    /// A016 踏み粘土 (Rammed Clay): while played, the owner may pay the
+    /// fence-building wood cost in clay instead (printed: "clay may replace
+    /// wood when building fences"). Stamped onto `Player` at play time by the
+    /// same passive paths as [`PassiveRule::FenceWoodDiscount`]; the engine,
+    /// evaluation and fence detail policies read the flag and apply the
+    /// substitution only to the NEW fence segments of one action, never to
+    /// existing fences, and never deducting from both wood and
+    /// clay. Appended at the enum tail so existing serde variants and
+    /// saved-game bytes are unchanged.
+    FenceMaterialSubstitution,
     /// D026 大工の敷地 / E024 野心: allows building major improvements
     /// when taking a Minor Improvement action (MeetingPlace).
     /// If `joinery_and_well_only` is true (D026), only Joinery and Well are allowed.
@@ -3082,6 +3092,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                PassiveRule::FenceMaterialSubstitution => player.fence_material_substitution = true,
                 PassiveRule::AllowMajorViaMinor { .. } => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,

@@ -504,24 +504,51 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
+                // A016 踏み粘土: the owner chooses the wood/clay split of the
+                // fence due. The default policy keeps wood first and uses clay
+                // only for the remainder wood cannot cover — clay is never
+                // automatically consumed ahead of wood (mixed payments remain
+                // legal via the explicit `clay_segments` detail input).
+                let fence_clay = |pastures: &[Vec<usize>]| -> u32 {
+                    let new_segments = crate::engine::fence_edges(p, pastures)
+                        .map(|edges| edges.difference(&p.fences).count() as u32)
+                        .unwrap_or(0);
+                    let due = new_segments.saturating_sub(p.free_fence_wood);
+                    if p.fence_material_substitution {
+                        due.saturating_sub(p.supply.wood).min(p.supply.clay)
+                    } else {
+                        0
+                    }
+                };
                 if let Some(group) = small_pasture(p) {
+                    let pastures = vec![group];
+                    let clay_segments = fence_clay(&pastures);
                     Detail::Fence {
-                        pastures: vec![group],
+                        pastures,
+                        clay_segments,
                     }
                 } else if let Some(pastures) = crate::engine::split_candidate(p) {
-                    Detail::Fence { pastures }
+                    let clay_segments = fence_clay(&pastures);
+                    Detail::Fence {
+                        pastures,
+                        clay_segments,
+                    }
                 } else if let Some((pastures, occupancy)) =
                     crate::engine::split_occupied_candidate(p)
                 {
+                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments,
                     }
                 } else {
                     let (pastures, occupancy) = crate::engine::general_split_candidate(p)?;
+                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments,
                     }
                 }
             }

@@ -679,6 +679,7 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
+                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 3);
@@ -693,6 +694,7 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
+                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
@@ -709,6 +711,7 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2], vec![3]],
+                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
