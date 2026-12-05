@@ -820,6 +820,9 @@ fn grid_field_scoring_and_crop_totals_the_batch_extends() {
         },
         stable: false,
         stable_animal: None,
+        // main merge (C006 石取り作業): the field became required; these pinned
+        // grid fields carry no stones.
+        field_stones: 0,
     };
     p.farm[7] = Cell {
         tile: Tile::Field {
@@ -828,6 +831,7 @@ fn grid_field_scoring_and_crop_totals_the_batch_extends() {
         },
         stable: false,
         stable_animal: None,
+        field_stones: 0,
     };
     assert_eq!(p.fields(), 2, "fields() counts grid Tile::Field cells");
     assert_eq!(
