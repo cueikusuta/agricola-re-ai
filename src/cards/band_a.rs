@@ -602,6 +602,81 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A043 堆肥 (Farmyard Manure): minor improvement, no cost, 0
+        // points. Each time the owner's own action builds one or more
+        // stables (あなたの手番に厩1軒以上建設するたびに —
+        // building several in one action is still one event), place 1 food
+        // on each of the next 3 round spaces and gain it when each of
+        // those rounds starts. Spec: data/bga-card-specs/A043.json
+        // (trigger after_stable_construction, frequency every_use). The
+        // placement half is AfterBuildPlaceOnRoundSpaces; the round-start
+        // collection is the shared StartRoundCollectOwnRoundSpace.
+        CardDefinition {
+            use_limit: None,
+            id: "A043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterBuildPlaceOnRoundSpaces {
+                    kind: crate::cards::BuildTriggerKind::Stable,
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A046 蹄ナイフ (Claw Knife): minor improvement costing 1 wood,
+        // 0 points. Each time the owner uses the Sheep Market
+        // accumulation space, place 1 food on each of the next 2 round
+        // spaces and gain it when each of those rounds starts. Spec:
+        // data/bga-card-specs/A046.json (trigger after_worker_space,
+        // worker_space_used sheep_market, frequency every_use — every
+        // use of the space, not once per round).
+        CardDefinition {
+            use_limit: None,
+            id: "A046".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerPlaceOnRoundSpaces {
+                    space: Space::SheepMarket,
+                    rounds: 2,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A074 厩の木 (Stable Tree): minor improvement costing 1 wood, 0
+        // points. Same trigger as A043 (あなたの手番に厩1軒以上建設するたびに)
+        // but places 1 WOOD on each of the next 3 round spaces. Spec:
+        // data/bga-card-specs/A074.json (trigger after_stables_built with
+        // stables_built_on_own_turn min 1, plus the round_start
+        // round_space_has_placed_good collection half).
+        CardDefinition {
+            use_limit: None,
+            id: "A074".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterBuildPlaceOnRoundSpaces {
+                    kind: crate::cards::BuildTriggerKind::Stable,
+                    good: Good::Wood,
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
         // point, no prerequisites (the source page's 条件 column reads "ちょうど
         // 職業2" while spec JSON records prerequisites: [] — tracked as a

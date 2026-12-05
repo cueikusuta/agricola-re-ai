@@ -352,6 +352,14 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
+                // t_c25d2ed5: trigger-based round-space placement fires
+                // from the post-work after-worker scan.
+                crate::cards::CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -666,6 +674,25 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
+                        // t_c25d2ed5: the placement payoff is per payload
+                        // (worker path) or per round (build path).
+                        crate::cards::CardEffect::AfterWorkerPlaceOnRoundSpaces { payloads, .. } => {
+                            payloads
+                                .iter()
+                                .map(|payload| match payload {
+                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::FieldTile
+                                    | crate::model::RoundSpacePayload::Stable
+                                    | crate::model::RoundSpacePayload::Room
+                                    | crate::model::RoundSpacePayload::Marker => 1,
+                                })
+                                .max()
+                                .unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::AfterBuildPlaceOnRoundSpaces { amount, .. } => {
+                            *amount
+                        }
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -854,6 +881,7 @@ impl CardRegistryBuilder {
                                 .iter()
                                 .map(|payload| match payload {
                                     crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
                                     crate::model::RoundSpacePayload::FieldTile
                                     | crate::model::RoundSpacePayload::Stable
                                     | crate::model::RoundSpacePayload::Room

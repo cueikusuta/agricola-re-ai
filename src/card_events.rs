@@ -214,6 +214,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
+        // t_c25d2ed5 trigger-based round-space placement — After phase of
+        // the worker-placement site (the placement writes the owner's
+        // schedule; the collection is the shared
+        // StartRoundCollectOwnRoundSpace variant).
+        CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => TriggerPhase::After,
+        CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => TriggerPhase::After,
     }
 }
 
@@ -1506,6 +1512,34 @@ fn resolve_phase_scan(
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
+                // t_c25d2ed5: trigger-based round-space placement
+                // (worker path and build path share the schedule writer).
+                CardEffect::AfterWorkerPlaceOnRoundSpaces {
+                    space,
+                    rounds,
+                    payloads,
+                } => handle_after_worker_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    space,
+                    *rounds,
+                    payloads,
+                    trigger_data,
+                )?,
+                CardEffect::AfterBuildPlaceOnRoundSpaces {
+                    kind,
+                    good,
+                    amount,
+                    rounds,
+                } => handle_after_build_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    kind,
+                    good,
+                    *amount,
+                    *rounds,
+                    trigger_data,
+                )?,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2014,6 +2048,27 @@ fn effect_condition_holds(
         }
         CardEffect::RoundEndPayFoodOrBegging { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // t_c25d2ed5: the worker-path variant gates on the owner's own
+        // use of the named space (AfterWorkerGain semantics). The
+        // build-path variant gates on the built-count delta against the
+        // pre-action snapshot (A041 detection pattern); dispatchers
+        // without a snapshot fail closed here AND in the handler.
+        CardEffect::AfterWorkerPlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterBuildPlaceOnRoundSpaces { kind, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && match kind {
+                    crate::cards::BuildTriggerKind::Stable => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.occupied_stables() > prev.occupied_stables()),
+                    crate::cards::BuildTriggerKind::MajorImprovement => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.improvements.len() > prev.improvements.len()),
+                }
         }
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
@@ -3028,6 +3083,34 @@ pub fn execute_chosen_triggers(
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }
+            // t_c25d2ed5: the same handlers the generic scan uses, so a
+            // chosen-order replay resolves them identically.
+            CardEffect::AfterWorkerPlaceOnRoundSpaces {
+                space,
+                rounds,
+                payloads,
+            } => handle_after_worker_place_on_round_spaces(
+                ctx,
+                card_id,
+                space,
+                *rounds,
+                payloads,
+                trigger_data,
+            )?,
+            CardEffect::AfterBuildPlaceOnRoundSpaces {
+                kind,
+                good,
+                amount,
+                rounds,
+            } => handle_after_build_place_on_round_spaces(
+                ctx,
+                card_id,
+                kind,
+                good,
+                *amount,
+                *rounds,
+                trigger_data,
+            )?,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5886,6 +5969,97 @@ fn handle_after_renovation_place_on_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
+// t_c25d2ed5 trigger-based round-space placement, worker-path half
+// (A046 蹄ナイフ / C045 シチュー / D147 罠づくり): each time the
+// OWNER uses `space`, place `payloads` on the next `rounds` round
+// spaces (その先Nラウンドのスペースに). A single payload
+// repeats for every target round; a payload list as long as `rounds`
+// places one payload per round (the D147 順に shape). Offsets past
+// the last round (14) are dropped by the schedule helper, and repeat
+// triggers append one entry per placement so the same future round
+// accumulates. The goods come from the bank (nothing is reserved from
+// the owner's stock), so the plain schedule helper is used.
+fn handle_after_worker_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    rounds: u8,
+    payloads: &[crate::model::RoundSpacePayload],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the
+    // chosen-order executor).
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if payloads.is_empty() {
+        return Err("after-worker round-space placement needs a payload".into());
+    }
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        let payload = if payloads.len() == 1 {
+            payloads[0]
+        } else {
+            match payloads.get(offset as usize - 1) {
+                Some(payload) => *payload,
+                // A payload list shorter than the offset list: the card
+                // definition is malformed, so place nothing rather than
+                // guessing a payload for a round it never named.
+                None => continue,
+            }
+        };
+        ctx.player
+            .schedule_round_space_delivery(current + offset, card_id, payload);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// t_c25d2ed5 trigger-based round-space placement, build-path half
+// (A043 堆肥 / A074 厩の木 / C043 農舎): each time the owner's own
+// action builds `kind`, place `amount` of `good` on each of the next
+// `rounds` round spaces. The build is a pre/post-action snapshot diff
+// (the engine's post-work chain threads `previous_player`), so building
+// several stables in one action is still ONE event (複数建てても1回).
+// Dispatchers without a snapshot fail closed and place nothing.
+fn handle_after_build_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    kind: &crate::cards::BuildTriggerKind,
+    good: &Good,
+    amount: u32,
+    rounds: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the
+    // chosen-order executor): a missing snapshot must never schedule.
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let built = match kind {
+        crate::cards::BuildTriggerKind::Stable => {
+            ctx.player.occupied_stables() > previous.occupied_stables()
+        }
+        crate::cards::BuildTriggerKind::MajorImprovement => {
+            ctx.player.improvements.len() > previous.improvements.len()
+        }
+    };
+    if !built {
+        return Ok(EffectResult::Resolved);
+    }
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        ctx.player.schedule_round_space_delivery(
+            current + offset,
+            card_id,
+            crate::model::RoundSpacePayload::Good {
+                good: *good,
+                amount,
+            },
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B054 肥料運搬車 (Tumbrel): the after-sow per-stable gain. The condition
 // scan already gated the site to `EventKind::AfterSow`; this handler counts
 // the owner's standing stables (fenced or not — the printed card pays per
@@ -6977,6 +7151,12 @@ fn handle_start_round_collect_own_round_space(
                 // permissive (置ける / 耕せる) and a full farm must not fail
                 // the round-start dispatch.
                 let _ = ctx.player.plow_field();
+            }
+            crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                let plan = auto_animal_plan(ctx.player, animal, amount);
+                crate::engine::place_animals(ctx.player, &plan, amount)
+                    .map_err(|e| format!("round-space animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
