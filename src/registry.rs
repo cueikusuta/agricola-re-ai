@@ -419,6 +419,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                     EventKind::WorkerPlaced
                 }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -890,6 +894,8 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
+                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })

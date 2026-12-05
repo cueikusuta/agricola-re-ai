@@ -146,6 +146,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGrantSow { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
@@ -993,6 +995,20 @@ fn resolve_phase_scan(
                 // A024 脱穀板
                 CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                     handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+                }
+                // A073 農業用肥料: 未使用→使用済み n 以上なら granted-action ストアに "sow" を追加。
+                CardEffect::AfterWorkerSpaceGrantSow { n } => {
+                    handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
+                }
+                // C048 農園: 未使用農場スペース使用後に food 1。
+                CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+                    handle_after_worker_space_gain_if_unused_used(
+                        ctx,
+                        player,
+                        *good,
+                        *amount,
+                        trigger_data,
+                    )?
                 }
                 // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
                 CardEffect::AfterWorkerGainIfOwnsAnimal {
@@ -2080,6 +2096,27 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // A073 農業用肥料: after any action that made >= n unused farmyard
+        // spaces used. The differential is read from the pre-action player
+        // snapshot threaded through `PhaseTriggerData::previous_player`.
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    let became_used = crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player));
+                    became_used >= *n
+                })
+        }
+        // C048 農園: after any action that made at least one unused farmyard
+        // space used.
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player))
+                        >= 1
+                })
+        }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -2536,6 +2573,20 @@ pub fn execute_chosen_triggers(
             // A024 脱穀板
             CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                 handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            }
+            // A073 農業用肥料: 未使用→使用済み n 以上なら granted-action ストアに "sow" を追加。
+            CardEffect::AfterWorkerSpaceGrantSow { n } => {
+                handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
+            }
+            // C048 農園: 未使用農場スペース使用後に food 1。
+            CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+                handle_after_worker_space_gain_if_unused_used(
+                    ctx,
+                    player,
+                    *good,
+                    *amount,
+                    trigger_data,
+                )?
             }
             // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
             CardEffect::AfterWorkerGainIfOwnsAnimal {
@@ -5209,6 +5260,40 @@ fn handle_after_worker_space_bake_bread(
         serde_json::json!({ "card": "A024", "space": space }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+// A073 農業用肥料: 同一アクションで未使用→使用済みになった農場マスが
+// n 以上なら、オーナーの granted-action ストアに "sow" を 1 つ追加する。
+// pending decision にはせず、後続の手番で free action として実行する。
+// 付与条件は can_sow（空の畑と穀物/野菜在庫）を満たす場合のみ。
+fn handle_after_worker_space_grant_sow(
+    ctx: &mut DispatchContext<'_>,
+    _n: usize,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // can_sow ゲートを満たす場合のみ付与する（headless 適用のため pause しない）。
+    if !crate::engine::can_sow(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".to_string(),
+            source_card: "A073".to_string(),
+        });
+    Ok(EffectResult::Resolved)
+}
+
+// C048 農園: 未使用農場スペースを使用した各アクション後に food 1。
+fn handle_after_worker_space_gain_if_unused_used(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: Good,
+    amount: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    ctx.player.supply.gain(good, amount);
+    Ok(EffectResult::Resolved)
 }
 
 // A153 豚持ち / B154 羊持ち: dedicated acquisition scan.

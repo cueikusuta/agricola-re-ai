@@ -34,6 +34,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
+        // Prerequisite: 1+ occupation played. After each action that uses at
+        // least one unused farmyard space, gain 1 food.
+        card(
+            "C048",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
