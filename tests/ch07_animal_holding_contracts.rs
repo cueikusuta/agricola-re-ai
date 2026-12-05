@@ -1037,9 +1037,9 @@ fn e084_lowers_only_the_sheep_breeding_threshold() {
 /// starting rooms (cells 0 and 5) are cleared first so the layout is
 /// explicit.
 fn rooms_at(player: &mut Player, cells: &[usize]) {
-    for cell in 0..agricola_re_ai::model::FARM_CELLS {
-        if matches!(player.farm[cell].tile, Tile::Room) {
-            player.farm[cell].tile = Tile::Empty;
+    for farm_cell in player.farm.iter_mut() {
+        if matches!(farm_cell.tile, Tile::Room) {
+            farm_cell.tile = Tile::Empty;
         }
     }
     for &cell in cells {
