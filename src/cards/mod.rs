@@ -17,22 +17,22 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 mod after_worker_space;
+mod animal_holding;
 mod band_a;
 mod band_b;
 mod band_c;
 mod band_d;
 mod band_e;
 mod presets;
-mod animal_holding;
 
 pub use after_worker_space::*;
+pub use animal_holding::*;
 pub use band_a::*;
 pub use band_b::*;
 pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use presets::*;
-pub use animal_holding::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2981,9 +2981,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         }
                         ExchangeResource::Animal(a) => {
                             let plan = crate::card_events::auto_animal_plan(player, *a, units);
-                            crate::engine::place_animals(player, &plan, units).map_err(|e| {
-                                format!("on-play exchange animal placement failed: {e}")
-                            })?;
+                            crate::engine::place_animals(player, &plan, units, &set.definitions)
+                                .map_err(|e| {
+                                    format!("on-play exchange animal placement failed: {e}")
+                                })?;
                         }
                         ExchangeResource::Points => {
                             player.card_points = player
@@ -3007,7 +3008,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 if player.supply.get(*pay_good) >= *pay_amount {
                     player.supply.pay(*pay_good, *pay_amount)?;
                     let plan = crate::card_events::auto_animal_plan(player, *animal, 1);
-                    crate::engine::place_animals(player, &plan, 1)
+                    crate::engine::place_animals(player, &plan, 1, &set.definitions)
                         .map_err(|e| format!("on-play animal placement failed: {e}"))?;
                 } else {
                     safe_gain(player, *gain_good, *gain_amount)?;
@@ -4520,7 +4521,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 14] = [
+        let count_independent: [Vec<CardDefinition>; 15] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -4541,6 +4542,9 @@ mod p1_2_repro_tests {
             // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009)
             verified_b_onplay_simple_cards(),
             verified_after_worker_space_cards(),
+            // Common animal-holding infrastructure (see card_animal_hold) —
+            // mirrors build_default_registry's independent_cards collection.
+            verified_animal_holding_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {

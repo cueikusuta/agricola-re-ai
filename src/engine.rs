@@ -234,6 +234,7 @@ mod future_round_reservation_tests {
                     plantings: vec![Plant {
                         cell: 1,
                         crop: Crop::Grain,
+                        extra: false,
                     }],
                     bake: 0,
                 }
@@ -340,6 +341,7 @@ mod future_round_reservation_tests {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             }),

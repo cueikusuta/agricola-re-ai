@@ -712,6 +712,7 @@ impl Player {
         // Clean up empty pastures
         self.pastures.retain(|p| p.quantity > 0);
         Ok(())
+    }
     /// Total animals on this farm, all species combined (card holdings,
     /// pastures, unfenced stables and the pet).
     pub fn animal_total(&self) -> u32 {
@@ -1193,9 +1194,7 @@ pub(crate) struct PublicStateHashMaterialV5<'a> {
 
 impl PublicState {
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
-    fn hash_material_v5(&self) -> PublicStateHashMaterialV5 {
-        let players_v5: Vec<PlayerV5Hash> =
-            self.players.iter().map(PlayerV5Hash::from_player).collect();
+    fn hash_material_v5(&self) -> PublicStateHashMaterialV5<'_> {
         PublicStateHashMaterialV5 {
             round: &self.round,
             active_player: &self.active_player,
@@ -3500,7 +3499,9 @@ impl Game {
                         + plan.to_stables.len() as u32
                         + u32::from(plan.pet)
                         + plan.cook
-                        + plan.discard,
+                        + plan.discard
+                        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>(),
+                    &self.card_set.definitions,
                 )
                 .map_err(|e| format!("animal placement failed: {e}"))?;
                 // A153/B154: pending-resolution placement completed — the spec

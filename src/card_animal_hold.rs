@@ -568,6 +568,7 @@ mod tests {
             kind: crate::cards::CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![],
         });
         let mut player = holding_player(
@@ -593,6 +594,7 @@ mod tests {
             kind: crate::cards::CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![],
         });
         let mut player = holding_player(

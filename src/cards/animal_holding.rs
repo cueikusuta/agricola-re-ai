@@ -1,7 +1,7 @@
 //! カード上・特殊場所での家畜収容カード (common card-holding infrastructure,
 //! `crate::card_animal_hold`) のカード定義とテスト.
-use super::{play, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet, PassiveRule};
-use crate::model::{Animal, Crop, Good, Player, Tile};
+use super::{CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule};
+use crate::model::{Animal, Crop, Good};
 
 /// The 18 implemented animal-holding cards (stable CardId assignments and
 /// validated definitions; the pasture/stable/breeding rule modifiers B115,
@@ -30,6 +30,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
         kind,
         cost,
         points,
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
         effects: vec![CardEffect::AnimalHolding {
             kind: kind_slot,
             capacity,
@@ -45,6 +46,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::OnPlayGainAnimal {
                     animal: Animal::Boar,
@@ -64,6 +66,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::OnPlayGainChoice {
                     options: vec![(Good::Wood, 1), (Good::Grain, 1)],
@@ -93,6 +96,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Clay, 1), (Good::Grain, 1)],
             points: 1,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![CardEffect::AnimalHolding {
                 kind: SlotKind::Mixed,
                 capacity: SlotCapacity::PerPasture,
@@ -126,6 +130,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::Passive {
                     rule: PassiveRule::PastureWithoutStableBonus(1),
@@ -143,6 +148,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::OnPlayGainAnimal {
                     animal: Animal::Sheep,
@@ -181,6 +187,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::OnPlayGain {
                     good: Good::Grain,
@@ -201,6 +208,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![CardEffect::Passive {
                 rule: PassiveRule::LawnFertilizerSizeOne,
             }],
@@ -243,6 +251,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 1,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumCropFields {
@@ -266,6 +275,7 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 1,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
                 CardEffect::Passive {
                     rule: PassiveRule::SheepBreedingRequirement(1),
@@ -293,6 +303,8 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
 mod animal_holding_card_tests {
     use super::*;
     use crate::card_animal_hold::{self, SlotCapacity, SlotKind};
+    use crate::cards::{play, CardSet};
+    use crate::model::{Player, Tile};
     fn set() -> CardSet {
         CardSet {
             definitions: verified_animal_holding_cards(),

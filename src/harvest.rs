@@ -391,6 +391,8 @@ impl Game {
                     &mut self.pending,
                     take_food_instead,
                 )?;
+            }
+        }
         // After the breeding phase, a shrinking space has already returned its
         // surplus animals (feed/breeding can spend grain), and B011 畝 pays
         // one food per unused spot on its card.
@@ -1246,6 +1248,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1273,6 +1276,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1311,6 +1315,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {

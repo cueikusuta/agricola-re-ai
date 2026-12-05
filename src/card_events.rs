@@ -66,10 +66,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
-        // On-play animal gain is an instantaneous play-time effect — Before
-        // phase. Its placement plan is derived and applied via place_animals
-        // (the play executor cannot represent a play-time pause).
-        CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
@@ -729,9 +725,6 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
-                CardEffect::OnPlayGainAnimal { .. } => {
-                    handle_on_play_gain_animal(ctx, player, card_id, effect)?
-                }
                 CardEffect::OnPlayGainChoice { options } => {
                     // Deterministic default: grant the first option.
                     if let Some((good, amount)) = options.first() {
@@ -808,7 +801,7 @@ fn resolve_phase_scan(
                     vegetable_only,
                 } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
-                    handle_on_play_gain_animal(ctx, animal, *amount)?
+                    handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
                 }
                 // D007: effect_condition_holds selected the current round's
                 // single exact-match row, so grant that row unconditionally.
@@ -1988,7 +1981,6 @@ fn effect_condition_holds(
         CardEffect::OnPlayBuildStable { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
@@ -2254,9 +2246,6 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
-            CardEffect::OnPlayGainAnimal { .. } => {
-                handle_on_play_gain_animal(ctx, player, &trigger.card_id, effect)?
-            }
             CardEffect::OnPlayGainChoice { options } => {
                 // Deterministic default: grant the first option.
                 if let Some((good, amount)) = options.first() {
@@ -2329,7 +2318,7 @@ pub fn execute_chosen_triggers(
                 )?
             }
             CardEffect::OnPlayGainAnimal { animal, amount } => {
-                handle_on_play_gain_animal(ctx, animal, *amount)?
+                handle_on_play_gain_animal(ctx, &trigger.card_id, animal, *amount)?
             }
             // D007: effect_condition_holds selected the current round's
             // single exact-match row, so grant that row unconditionally.
@@ -3393,7 +3382,7 @@ fn handle_on_play_exchange(
                 // never manufacture a pasture with no farm cells (capacity 0),
                 // which would violate the pasture invariant (Round 1 review P2).
                 let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
-                crate::engine::place_animals(p, &plan, total_receive)
+                crate::engine::place_animals(p, &plan, total_receive, &ctx.card_set.definitions)
                     .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
             }
             crate::cards::ExchangeResource::Points => {
@@ -3607,56 +3596,6 @@ fn handle_animal_holding(
     holding.unused_food_yield = unused_food_yield;
     crate::card_animal_hold::register(ctx.player, holding);
     EffectResult::Resolved
-}
-
-/// Accommodate the animal an on-play animal gain grants (A011, B148):
-/// the granting card's own holding space first, then a pasture, then an
-/// unfenced stable, then the pet slot. Deterministic, like the legacy
-/// `cards::apply_on_play_effects` twin.
-fn handle_on_play_gain_animal(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    card_id: &str,
-    effect: &CardEffect,
-) -> Result<EffectResult, String> {
-    let CardEffect::OnPlayGainAnimal { animal } = effect else {
-        return Ok(EffectResult::Resolved);
-    };
-    let p = &mut ctx.player;
-    if crate::card_animal_hold::place(p, card_id, *animal, &ctx.card_set.definitions).is_ok() {
-        return Ok(EffectResult::Resolved);
-    }
-    let pasture_id = p
-        .pastures
-        .iter()
-        .find(|pasture| {
-            (pasture.animal.is_none() || pasture.animal == Some(*animal))
-                && pasture.quantity < p.pasture_capacity(pasture)
-        })
-        .map(|pasture| pasture.id);
-    if let Some(id) = pasture_id {
-        let pasture = p
-            .pastures
-            .iter_mut()
-            .find(|pasture| pasture.id == id)
-            .expect("pasture found above");
-        pasture.animal = Some(*animal);
-        pasture.quantity += 1;
-        return Ok(EffectResult::Resolved);
-    }
-    let stable = (0..crate::model::FARM_CELLS).find(|&i| {
-        p.farm[i].stable
-            && matches!(p.farm[i].tile, crate::model::Tile::Empty)
-            && p.farm[i].stable_animal.is_none()
-    });
-    if let Some(index) = stable {
-        p.farm[index].stable_animal = Some(*animal);
-        return Ok(EffectResult::Resolved);
-    }
-    if p.pet.is_none() {
-        p.pet = Some(*animal);
-    }
-    Ok(EffectResult::Resolved)
 }
 
 fn handle_after_worker_gain(
@@ -3962,7 +3901,7 @@ fn handle_after_worker_gain_animal_if_home_empty(
         return Ok(EffectResult::Resolved);
     }
     let plan = auto_animal_plan(ctx.player, animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
+    crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)
         .map_err(|e| format!("pet grower placement failed: {e}"))?;
     // A153/B154: an animal acquisition is an acquisition on every route.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
@@ -4203,6 +4142,7 @@ pub(crate) fn auto_animal_plan(
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     let mut remaining = amount;
     // 1. Pastures that already hold this species (or are empty), up to capacity.
@@ -4247,12 +4187,24 @@ pub(crate) fn auto_animal_plan(
 // plan is derived from the board: free capacity first, overflow discarded.
 fn handle_on_play_gain_animal(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     animal: &Animal,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    let plan = auto_animal_plan(ctx.player, *animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
-        .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    // The granting card's own holding space first (A011, B148), then the
+    // derived plan for the remainder.
+    let mut remaining = amount;
+    while remaining > 0
+        && crate::card_animal_hold::place(ctx.player, card_id, *animal, &ctx.card_set.definitions)
+            .is_ok()
+    {
+        remaining -= 1;
+    }
+    if remaining > 0 {
+        let plan = auto_animal_plan(ctx.player, *animal, remaining);
+        crate::engine::place_animals(ctx.player, &plan, remaining, &ctx.card_set.definitions)
+            .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    }
     // A153/B154: an on-play animal acquisition is an acquisition too — the
     // spec trigger evaluates after every `place_animals` completion.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
@@ -4515,7 +4467,7 @@ fn handle_on_play_gain_or_exchange_animal(
     if p.supply.get(*pay_good) >= pay_amount {
         p.supply.pay(*pay_good, pay_amount)?;
         let plan = auto_animal_plan(p, *animal, 1);
-        crate::engine::place_animals(p, &plan, 1)
+        crate::engine::place_animals(p, &plan, 1, &ctx.card_set.definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     } else {
         let next = p
@@ -8270,6 +8222,7 @@ pub mod legacy {
                     crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
+                    }
                     crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                         player.pasture_without_stable_bonus += n
                     }
@@ -8702,7 +8655,7 @@ mod tests {
                 cell: 1,
                 crop: Crop::Grain,
                 extra: false,
-}],
+            }],
             bake: 0,
         });
         let transition = dispatch_after_worker(
@@ -15093,7 +15046,7 @@ mod a052_throwing_axe_tests {
                 cell: veg_cell,
                 crop: crate::model::Crop::Grain,
                 extra: false,
-}],
+            }],
         );
         assert!(res.is_err(), "grain sow on vegetable-only field must fail");
 
@@ -15106,7 +15059,7 @@ mod a052_throwing_axe_tests {
                 cell: veg_cell,
                 crop: crate::model::Crop::Vegetable,
                 extra: false,
-}],
+            }],
         )
         .unwrap();
         assert!(
