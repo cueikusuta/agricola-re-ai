@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/C140/",
+        "language": "ja",
+        "checked_on": "2026-12-05",
+        "note": "AgricolaDB card entry cross-check (3+ players occupation)"
       }
     ]
   },
@@ -74,11 +80,11 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time you take the Minor Improvement action, you may take a Bake Bread action instead (substitution mechanic flagged in unresolved)."
+      "notes": "Ongoing optional substitution: whenever owner receives a Minor Improvement action (not limited to worker spaces), may take a Bake Bread action instead. Trigger token remains flagged in unresolved_fields pending V05 vocabulary alignment."
     }
   ],
   "post_play": {
@@ -87,15 +93,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences)"
+      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences; see V05 replace_action)",
+      "effects.1.trigger: 'on_use_minor_improvement_space' is outside docs/bga-card-effect-vocabulary.md (sole occurrence across 840 specs) and narrower than the rule scope (applies to any Minor Improvement action, including card-granted actions)"
     ],
     "test_case_ids": [
       "C140-on-play",
       "C140-substitution-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; each time you get a Minor Improvement action, you can take a Bake Bread action instead."
+    "notes": "Summary: gain 1 grain when played; ongoing optional replacement of any Minor Improvement action with Bake Bread. Fixed effects[1].duration from instant to permanent and recorded the off-vocabulary/overly-narrow trigger token (PR #681 review follow-up; see Issue #714)."
   }
 }
