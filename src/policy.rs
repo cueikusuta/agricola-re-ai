@@ -750,7 +750,9 @@ fn card_priority(
                                 | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
                                 | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
+                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

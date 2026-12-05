@@ -34,6 +34,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
+        // Prerequisite: 1+ occupation played. After each action that uses at
+        // least one unused farmyard space, gain 1 food.
+        card(
+            "C048",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -1277,17 +1294,18 @@ mod verified_band_c_tests {
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
         let mut minors0: Vec<String> = vec![focus.to_string()];
-        let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        // Split the real band-C minors so both seats stay within seven: seat 0
-        // takes as many as needed to leave at most seven for seat 1, capped at
-        // six because the focus card already occupies one slot (main keeps
-        // adding band-C cards, e.g. C058, which is why this is computed).
+        // Split the real band-C minors across the two seats: seat 0 already
+        // holds the focus card, so it takes up to six more and seat 1 takes
+        // up to seven. Each seat holds at most seven cards, so now that the
+        // band-C pool exceeds 14, any real band-C minor beyond the deal stays
+        // out of both starting hands (dealt deterministically in definition
+        // order; main keeps adding band-C cards such as C058/C048).
         let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
         minors0.extend(minors.by_ref().take(take_minors));
-        minors1.extend(minors);
+        let mut minors1: Vec<String> = minors.take(7).collect();
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"

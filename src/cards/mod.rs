@@ -1152,6 +1152,25 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// A073 農業用肥料: after the owner uses an action space and `n` or more
+    /// unused farmyard spaces became used in that same action, grant an extra
+    /// "sow" action to the owner's granted-action store. The granted action is
+    /// executed later through a free action (not a PendingDecision), so the
+    /// post-work chain never pauses on it. Granted only when `can_sow` holds
+    /// (an empty field and grain/vegetable in supply). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceGrantSow {
+        n: usize,
+    },
+    /// C048 農園: after the owner uses an action space and at least one unused
+    /// farmyard space became used, gain `amount` of `good`. Fires once per such
+    /// action. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceGainIfUnusedUsed {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1360,6 +1379,10 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::AfterWorkerSpaceGrantSow { .. } => "after_worker_space_grant_sow",
+            CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+                "after_worker_space_gain_if_unused_used"
+            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -2151,6 +2174,8 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
+                        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
