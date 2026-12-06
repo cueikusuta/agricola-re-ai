@@ -128,6 +128,9 @@ fn to_draft_kind(kind: DefinitionKind) -> CardKind {
     match kind {
         DefinitionKind::Occupation => CardKind::Occupation,
         DefinitionKind::MinorImprovement => CardKind::MinorImprovement,
+        // MultiType cards (e.g. D025) are not drafted through the normal
+        // occupation/minor-improvement pools; map defensively.
+        _ => CardKind::MinorImprovement,
     }
 }
 
