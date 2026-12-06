@@ -8805,6 +8805,7 @@ pub fn dispatch_work_phase_start(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
 
         let trigger = PhaseTriggerData {
