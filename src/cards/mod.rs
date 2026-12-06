@@ -3367,13 +3367,14 @@ mod p1_2_repro_tests {
         );
         }
 
-        // 2p プリセットのハッシュは D054（main 側 +1 minor）と D026/E024（本 PR +2 minors）
-        // の追加により 39 -> 41 defs（content_hash 再計測済み、意図的変更）。
+        // 2p プリセットのハッシュは D054（main 側 +1 minor）と D026/E024（本 PR +2 minors）の
+        // 追加により 39 -> 41 defs、C141 除外（eligible_2=no）で 41 -> 40 defs
+        // （content_hash 再計測済み、意図的変更）。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "2a78347a92fd2a940a5ca7258ddc3a4971378cde3d74f730c41602b0313b26fa",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only)"
+            "23805240d055199ac135624c2c177a80ac540617225c60c746b876e0633f8326",
+            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; C141 moved to 3+ pool)"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。

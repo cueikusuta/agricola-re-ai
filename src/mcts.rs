@@ -1194,10 +1194,10 @@ mod tests {
         // preset (spec eligibility "2": "no"), pool size 38->37.
         // Updated: StartRoundGainIf* wave — B114/A049/C067/D054 joined the
         // two-player preset (A157 stays out, 4 players only), pool size 37->41.
-        // Updated: D026 大工の敷地 / E024 野心 added to the preset
-        // (PR #501, intentional pool change: 45 -> 47 total cards).
+        // Updated: C141 羊の世話人 moved to 3+ player pool only (eligible_2=no),
+        // reducing two-player preset from 47 to 46 cards (occupations 19->18).
         assert_eq!(
-            digest, "7d23492da17c57c1210c5f90a19ca6f1c5c7a142a25d6913f951f3589391993b",
+            digest, "916c3a421e58689f8e3264a378e92fe386fb3fe0686b1f901f649827764b0ce6",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
