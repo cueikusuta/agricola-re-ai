@@ -2515,6 +2515,7 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            fields_gained_this_event: 0,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -2665,6 +2666,7 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -2792,6 +2794,7 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3211,6 +3214,7 @@ impl Game {
                     previous_accumulations: None,
                     previous_animal_accumulations: None,
                     worker_ordinal: 0,
+                    fields_gained_this_event: 0,
                 };
 
                 // Execute in chosen order
