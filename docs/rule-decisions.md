@@ -626,6 +626,35 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
   - `https://note.com/maki_agricola/n/ne007bbe5a30e`（4人戦・10-7ドラフト同時、開始時に1R手番順を確認し各巡目で職業＋小進歩をピック）
   - `https://note.com/luck_higucho/n/n7b5cb142b2c6` / `https://note.com/luck_higucho/n/n83565427ade8`（4人戦・10-7ドラフトで各巡目1+1枚ピックし1周する進行の記録）
 
+## 2026-12-06 未確定（`needs_resolution`）カードの効果解釈確定（`B131`・`D107`）と対象外棚卸し
+
+`main`（`cb95acf` 時点）で台帳（`data/bga-card-base-ledger.csv`）が未着手（`not_started`）かつ仕様JSONが `review.status == "needs_resolution"` の母集団 **308枚**（全 `needs_resolution` 323枚から台帳 `implemented` の15枚を除いた母集団）を精査し、進行中PR（基盤PR `#660`/`#661`/`#662`/`#681`/`#682`/`#726`・Hermes束・台帳同期PR `#704` 等）との重複およびエンジン基盤・語彙不足（`V01`〜`V14`）を除いた結果、「効果の解釈が確定していない」ことのみで停止していた **2枚（`B131`・`D107`）** を一次出典とBGA実機挙動で確定し、仕様JSONを `bga_checked` へ更新した。
+
+- エンジン基盤・語彙不足により対象外とした **306枚** の基盤種類別・理由つき一覧は [`docs/needs-resolution-exclusion-list-2026-12-06.md`](needs-resolution-exclusion-list-2026-12-06.md) に記録した。
+- なお `B043`（料理店）・`B048`（森の石）は効果解釈自体は確定済みだが、OR プレイコストを含むため `docs/bga-card-effect-vocabulary.md` §V08-3（PR #723）の fail-closed 規定（Rust エンジン実装 PR #662 と回帰テストのマージまで `bga_checked` へ上げない）に従い `V08_PLAY_COST` 対象外として据え置いた。
+
+### 確定したカード（2枚）
+
+1. **B131 装備品揃え（Equipper）— 確定：「小さい進歩」アクションではなく手札からの小進歩プレイ（`counts_as_action: false`）**
+   - **未確定だった論点**：Unofficial Compendium v4.1 に「この効果は『小さい進歩』アクションではない（This effect is not a 'Minor Improvement' action.）」との裁定がある一方、仕様JSONは `grant_action(minor_improvement)` としてモデル化されており、引用符付きの「小さい進歩」アクション扱いか・他カードと連鎖するかが未確定だった。
+   - **確定内容**：木材の累積スペース（森林・雑木林・林）を使用するたびに、その直後に任意で手札から小進歩1枚を通常コストでプレイできる。ただしこれは引用符付きの「小さい進歩」アクションではない（`counts_as_action: false`）ため、「小さい進歩アクション」に連動・置換する他カード（例：`C027` 建築設計図による大進歩建設）は発火しない。
+   - **根拠**：
+     - BGA アグリコラカード情報 wiki（`B131`）：`https://agricola.cloudfree.jp/?p=3126`（「木材の累積スペースを使うたびに、その直後に小さい進歩を1枚出せる。」）
+     - Agricola Revised Edition Unofficial Compendium v4.1（`B131`）：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`（`"Immediately after each time you use a wood accumulation space, you can play a minor improvement. ○ 《This effect is not a 'Minor Improvement' action.》"`）
+     - BGA フォーラム実機挙動報告（`Equipper` + `Blueprint`）：`https://hu.boardgamearena.com/forum/viewtopic.php?t=30446`、`https://hu.boardgamearena.com/forum/viewtopic.php?t=26857`（BGA 実機上で「林」使用後に `C027` 建築設計図の大進歩は選べず手札の小進歩のみプレイ可能であることを確認）
+   - **仕様JSON反映**：`data/bga-card-specs/B131.json` の `effects[0].steps[0].params` に `"counts_as_action": false` を追加し、`bga.references` に BGA フォーラムURLを追記、`review.status` を `bga_checked`、`review.unresolved_fields` を `[]` に更新。
+
+2. **D107 釣鐘鋳造師（Bellfounder）— 確定：カード上保管（STACK）なし・個人ストックのレンガすべてを破棄**
+   - **未確定だった論点**：仕様JSONに「破棄対象の『レンガすべて』にこのカード上のレンガ（STACK）が含まれるか未解決」との注記が残っていた。
+   - **確定内容**：`D107` 自身はカード上にレンガを保管する効果を一切持たない。毎ラウンドの帰宅フェイズに、個人ストックにレンガ（`clay` / 仕様・テストJSON上のトークン `brick`）が1個以上ある場合、任意で個人ストックのレンガすべてを一般ストックへ破棄し、食料3またはボーナス1点のいずれかを得られる。他カード上に保管されているレンガは公式付録 p.3 の「Supply（個人ストック）」定義により個人ストック外であり破棄対象に含まれない。
+   - **根拠**：
+     - BGA アグリコラカード情報 wiki（`D107`）：`https://agricola.cloudfree.jp/?p=2814`（「毎ラウンドの帰宅フェイズで、レンガ1以上を持っているなら、レンガ全てを破棄して食料3かボーナス1点を得てもよい。」）
+     - PlayAgricola カードデータベース（`id=6713`）：`http://play-agricola.com/Agricola/Cards/index.php?id=6713`（`"In the returning home phase of each round, if you have at least 1 clay, you can use this card to discard all of your clay and get your choice of 3 food or 1 bonus point."`）
+     - Agricola Revised Edition Unofficial Compendium v4.1（`D107`）：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`（同文面）
+     - Lookout Games 公式付録（2016年改訂版・p.3「Supply」）：`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`（カード上の品物は個人ストックに含まれない）
+     - BGA フォーラム実機運用報告：`https://hu.boardgamearena.com/forum/viewtopic.php?p=123389`（毎ラウンド帰宅フェイズに個人ストックのレンガを破棄して食料3または1点を得る実機挙動）
+   - **仕様JSON反映**：`data/bga-card-specs/D107.json` の `bga.references` に PlayAgricola DB・Compendium v4.1・公式付録・BGA フォーラムURLを追記、`review.status` を `bga_checked`、`review.unresolved_fields` を `[]` に更新。
+
 ## 2026-12-06 未判断・未確定事項の出典照合による確定記録
 
 本ファイルおよび関連する判断記録（`docs/impl-source-check.md`、Issue #623 §C）に「未判断」「未確定」「未解決」として残っていた事項を、Lookout Games 2016年改訂版公式ルールブック・公式付録、Unofficial Compendium v4.1、PlayAgricola カードデータベース、BGA アグリコラカード情報 wiki、BGA フォーラム・バグ報告と1件ずつ照合した結果を記録する（出典間が食い違う場合は 2026-12-04 人間決定に従い BGA を優先）。`AGENTS.md` §6 に従い、カード原文や公式 PDF 本文の転記は行わず、確定内容と出典 URL のみを記す。
