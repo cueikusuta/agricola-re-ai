@@ -1739,6 +1739,14 @@ pub enum HarvestFieldRule {
     /// variants so existing variants' serialized representation is
     /// unaffected.
     WoodAccumThreeOrMore,
+    /// D038 搾乳台 (Milking Stool): at each harvest's field phase the number
+    /// of own cattle 0/1/2/3/4/5/6+ pays 0/1/1/2/2/3/3 food — the tier
+    /// reached at 1/3/5 cattle, highest reached tier only (never cumulative).
+    /// The count is [`Player::animal_count`] for cattle at the pre-harvest
+    /// dispatch, so sheep, boar and a cattle pet count exactly as the printed
+    /// 牛 count does. Appended at the enum tail so existing variants'
+    /// serialized representation and saved-game bytes are unchanged.
+    CattleThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1873,6 +1881,13 @@ pub enum ScoreBonusRule {
     /// here the value is computed from the live final state and is never
     /// added to the printed `card_points`.
     FullPastures,
+    /// D038 搾乳台 (Milking Stool): at end scoring, 1 bonus point per 2 own
+    /// cattle (`animal_count(Cattle) / 2`, truncated; an odd leftover scores
+    /// nothing). Sheep, boar and a non-cattle pet are never mixed in, and the
+    /// value is read from the live final state — it never joins the printed
+    /// `card_points`. Appended at the enum tail so existing variants'
+    /// serialized representation and saved-game bytes are unchanged.
+    CattlePairs,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3520,6 +3535,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         capacity > 0 && pasture.quantity == capacity
                     })
                     .count() as i32,
+                ScoreBonusRule::CattlePairs => {
+                    // D038: 1 point per 2 own cattle, truncated; sheep, boar
+                    // and other species stay out of the count.
+                    player.animal_count(Animal::Cattle) as i32 / 2
+                }
             },
             _ => 0,
         })
@@ -3759,6 +3779,22 @@ pub fn vegetable_yield(player: &Player) -> u32 {
         .count() as u32
 }
 
+/// D038 搾乳台 (Milking Stool): the single tier multiplier for `cattle` own
+/// cattle — 0 at none, 1 at 1-2, 2 at 3-4, 3 at 5 or more. The printed card
+/// pays the HIGHEST reached tier only (never the sum of tiers), and the
+/// multiplier is later scaled by the effect's `amount` (1 on the printed
+/// card). Shared by the legacy projection ([`harvest_field_rewards`]) and the
+/// production dispatcher (`card_events::handle_harvest_field_gain`) so the
+/// two paths cannot drift.
+pub(crate) fn cattle_threshold_steps(cattle: u32) -> u32 {
+    match cattle {
+        0 => 0,
+        1 | 2 => 1,
+        3 | 4 => 2,
+        _ => 3,
+    }
+}
+
 /// Grain fields the field phase is about to harvest: fields planted with
 /// grain whose crop is still growing (one grain per field). Read pre-harvest
 /// state, before any crops are removed. Supply grain and empty fields are
@@ -3907,6 +3943,11 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // through `dispatch_harvest_field` (production path).
                     HarvestFieldRule::WoodAccumExactlyTwo
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
+                    // reached tier only (0/1/2/3 food for 0/1-2/3-4/5+).
+                    HarvestFieldRule::CattleThresholds => cattle_threshold_steps(
+                        player.animal_count(Animal::Cattle),
+                    ),
                 };
                 safe_gain(
                     player,
