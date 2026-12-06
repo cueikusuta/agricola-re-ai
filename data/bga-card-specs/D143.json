@@ -45,7 +45,16 @@
         {
           "predicate": "accumulation_has_at_least_3_of_non_wood_resource",
           "params": {
-            "resources": ["clay", "reed", "stone", "sheep", "boar", "cattle", "fish", "small_theater"]
+            "resources": [
+              "clay",
+              "reed",
+              "stone",
+              "sheep",
+              "boar",
+              "cattle",
+              "fish",
+              "small_theater"
+            ]
           }
         }
       ],
@@ -87,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking from accumulation space with 3+ of any non-wood resource (clay/reed/stone/sheep/boar/cattle/fish/small_theater/food), gain 1 wood. Effect formalization needs resolution."
   }
 }
