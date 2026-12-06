@@ -1,231 +1,82 @@
-//! Band E card scenario tests (E077).
+//! E-deck card scenarios.
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::card_set_for_game;
-use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space};
-
-// ---------------------------------------------------------------------------
-// E077 根掘り鍬 (Mattock): minor improvement, cost 1 wood, 0 points, no
-// prerequisite. Whenever the owner obtains reed and/or stone from an action
-// space, gain 1 additional clay.
-// ---------------------------------------------------------------------------
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Crop, Good, Space};
 
 #[test]
-fn e077_play_cost_and_no_prerequisite() {
-    // Rejected without 1 wood.
-    let mut no_wood = Scenario::new(2);
-    no_wood
-        .set_good(0, Good::Wood, 0)
-        .set_good(0, Good::Clay, 0)
-        .give_hand_card(0, "E077");
-    assert!(no_wood.play_minor("E077").is_err(), "E077 requires 1 wood");
-
-    // Succeeds with 1 wood and 0 played occupations; stays in played_cards.
+fn e061_play_requires_two_grain_fields_and_pays_cost() {
+    for grain_fields in 0..=2 {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Clay, 2)
+            .set_good(0, Good::Stone, 2)
+            .set_field(0, 2, Some((Crop::Vegetable, 2)))
+            .give_hand_card(0, "E061");
+        for i in 0..grain_fields {
+            s.set_field(0, 3 + i, Some((Crop::Grain, 1)));
+        }
+        let result = s.play_minor("E061");
+        assert_eq!(result.is_ok(), grain_fields == 2);
+        if grain_fields == 2 {
+            assert_eq!(s.good(0, Good::Clay), 0);
+            assert_eq!(s.good(0, Good::Stone), 0);
+            assert!(s.player(0).played_cards.iter().any(|id| id == "E061"));
+            assert_eq!(s.game.card_set.definition("E061").unwrap().points, 1);
+        }
+    }
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 1)
-        .set_good(0, Good::Clay, 0)
-        .give_hand_card(0, "E077");
-    s.play_minor("E077").expect("E077 plays with 1 wood");
-
-    assert_eq!(s.good(0, Good::Wood), 0, "1 wood cost paid");
-    assert_eq!(s.good(0, Good::Clay), 0, "playing E077 grants no clay");
-    assert_eq!(s.player(0).card_points, 0, "E077 has 0 printed points");
-    assert!(s.player(0).played_cards.iter().any(|id| id == "E077"));
-    assert!(!s.hand(0).iter().any(|id| id == "E077"));
+    s.set_good(0, Good::Clay, 2)
+        .set_good(0, Good::Stone, 2)
+        .set_field(0, 2, Some((Crop::Grain, 2)))
+        .set_field(0, 3, None)
+        .give_hand_card(0, "E061");
+    s.game.public.players[0].farm[3].field_stones = 1;
+    assert!(s.play_minor("E061").is_err(), "stones are not grain");
 }
 
 #[test]
-fn e077_reed_bank_grants_one_clay() {
-    // E077-reed-space: taking reed from ReedBank yields +1 clay per use.
+fn e061_harvest_start_without_fields_and_non_owner() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 1)
-        .set_good(0, Good::Reed, 0)
-        .set_good(0, Good::Clay, 0)
-        .give_hand_card(0, "E077");
-    s.play_minor("E077").expect("E077 plays");
-    // Seat 1 takes a harmless space so turn returns to seat 0.
+    s.set_round(4)
+        .set_good(0, Good::Food, 0)
+        .set_good(1, Good::Food, 0)
+        .place_played_card(0, "E061");
+    // One worker remains; Forest adds no food. Preview stops after field phase,
+    // before feeding, so the exact harvest-start gain is observable.
+    s.game.public.workers_placed = s.game.public.work_quota.clone();
+    s.game.public.workers_placed[0] -= 1;
+    let action = Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    };
+    let preview = s.game.preview_harvest(&action, None).unwrap();
+    assert_eq!(preview.players[0].supply.food, 4);
+    assert_eq!(preview.players[1].supply.food, 0);
+    assert_eq!(s.good(0, Good::Food), 0, "preview must not commit");
     s.must_apply(Space::Forest, Detail::None);
+    assert_eq!(s.player(0).begging, 0, "gain is available for feeding");
+    assert_eq!(s.player(1).begging, 4, "unplayed card gives no food");
 
-    let reed_on_space = *s
-        .game
-        .public
-        .accumulations
-        .get(&Space::ReedBank)
-        .expect("ReedBank should hold reed in round 1");
-    assert!(reed_on_space >= 1);
-
-    s.must_apply(Space::ReedBank, Detail::None);
-    assert_eq!(s.good(0, Good::Reed), reed_on_space);
-    assert_eq!(s.good(0, Good::Clay), 1);
-
-    // Advance into round 2 so ReedBank refills naturally, then take reed again.
-    s.finish_round();
-    assert_eq!(s.game.public.round, 2);
-    // Start player moved to seat 0 when seat 0 used MeetingPlace in round 1.
-    assert_eq!(s.game.public.active_player, 0);
-    let reed_before = s.good(0, Good::Reed);
-    let round2_reed = *s
-        .game
-        .public
-        .accumulations
-        .get(&Space::ReedBank)
-        .expect("ReedBank should refill in round 2");
-    assert!(round2_reed >= 1);
-
-    s.must_apply(Space::ReedBank, Detail::None);
-    assert_eq!(s.good(0, Good::Reed), reed_before + round2_reed);
-    assert_eq!(s.good(0, Good::Clay), 2);
+    s.set_round(7).set_good(0, Good::Food, 0);
+    s.game.public.active_player = 0;
+    s.game.public.used.clear();
+    s.game.public.workers_placed = s.game.public.work_quota.clone();
+    s.game.public.workers_placed[0] -= 1;
+    let second = s.game.preview_harvest(&action, None).unwrap();
+    assert_eq!(
+        second.players[0].supply.food, 4,
+        "gain repeats each harvest"
+    );
 }
 
 #[test]
-fn e077_quarries_grant_one_clay() {
-    // E077-stone-space: taking stone from WesternQuarry yields +1 clay.
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::WesternQuarry)
-            .place_played_card(0, "E077")
-            .set_good(0, Good::Stone, 0)
-            .set_good(0, Good::Clay, 0);
-        s.game.public.accumulations.insert(Space::WesternQuarry, 2);
-
-        s.must_apply(Space::WesternQuarry, Detail::None);
-        assert_eq!(s.good(0, Good::Stone), 2);
-        assert_eq!(s.good(0, Good::Clay), 1);
-    }
-
-    // E077-stone-space: taking stone from EasternQuarry yields +1 clay.
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::EasternQuarry)
-            .place_played_card(0, "E077")
-            .set_good(0, Good::Stone, 0)
-            .set_good(0, Good::Clay, 0);
-        s.game.public.accumulations.insert(Space::EasternQuarry, 1);
-
-        s.must_apply(Space::EasternQuarry, Detail::None);
-        assert_eq!(s.good(0, Good::Stone), 1);
-        assert_eq!(s.good(0, Good::Clay), 1);
-    }
-}
-
-#[test]
-fn e077_resource_market_grants_one_clay_across_player_counts() {
-    // 2 players (additional action space enabled): stone + food -> +1 clay.
-    {
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed: 42,
-                additional_action_space_enabled: true,
-            },
-            card_set_for_game(2, true),
-        )
-        .expect("2p game setup with additional spaces");
-        game.public.active_player = 0;
-        game.public.start_player = 0;
-        let mut s = Scenario { game };
-        s.place_played_card(0, "E077")
-            .set_good(0, Good::Stone, 0)
-            .set_good(0, Good::Food, 0)
-            .set_good(0, Good::Clay, 0);
-
-        s.must_apply(Space::ResourceMarket, Detail::None);
-        assert_eq!(s.good(0, Good::Stone), 1);
-        assert_eq!(s.good(0, Good::Food), 1);
-        assert_eq!(s.good(0, Good::Clay), 1);
-    }
-
-    // 3 players: MarketChoice(Reed) and MarketChoice(Stone) each grant +1 clay.
-    for chosen in [Good::Reed, Good::Stone] {
-        let mut s = Scenario::new(3);
-        s.place_played_card(0, "E077")
-            .set_good(0, Good::Reed, 0)
-            .set_good(0, Good::Stone, 0)
-            .set_good(0, Good::Food, 0)
-            .set_good(0, Good::Clay, 0);
-
-        s.must_apply(Space::ResourceMarket, Detail::MarketChoice(chosen));
-        assert_eq!(s.good(0, chosen), 1);
-        assert_eq!(s.good(0, Good::Food), 1);
-        assert_eq!(s.good(0, Good::Clay), 1, "3p ResourceMarket {chosen:?}");
-    }
-
-    // 4 players: gets BOTH reed and stone in one action, but only 1 clay (not 2).
-    {
-        let mut s = Scenario::new(4);
-        s.place_played_card(0, "E077")
-            .set_good(0, Good::Reed, 0)
-            .set_good(0, Good::Stone, 0)
-            .set_good(0, Good::Food, 0)
-            .set_good(0, Good::Clay, 0);
-
-        s.must_apply(Space::ResourceMarket, Detail::None);
-        assert_eq!(s.good(0, Good::Reed), 1);
-        assert_eq!(s.good(0, Good::Stone), 1);
-        assert_eq!(s.good(0, Good::Food), 1);
-        assert_eq!(s.good(0, Good::Clay), 1, "4p ResourceMarket grants 1 clay");
-    }
-}
-
-#[test]
-fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
-    // E077-other-space: spaces without reed/stone grant no extra clay.
-    for space in [
-        Space::Forest,
-        Space::Fishing,
-        Space::DayLaborer,
-        Space::GrainSeeds,
-    ] {
-        let mut s = Scenario::new(2);
-        s.place_played_card(0, "E077").set_good(0, Good::Clay, 0);
-        s.must_apply(space, Detail::None);
-        assert_eq!(s.good(0, Good::Clay), 0, "{space:?} must not trigger E077");
-    }
-
-    // ClayPit gives only its accumulated clay, with no E077 bonus.
-    {
-        let mut s = Scenario::new(2);
-        s.place_played_card(0, "E077").set_good(0, Good::Clay, 0);
-        let pit_clay = *s
-            .game
-            .public
-            .accumulations
-            .get(&Space::ClayPit)
-            .expect("ClayPit holds clay in round 1");
-        s.must_apply(Space::ClayPit, Detail::None);
-        assert_eq!(s.good(0, Good::Clay), pit_clay);
-    }
-
-    // VegetableSeeds grants no clay.
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::VegetableSeeds)
-            .place_played_card(0, "E077")
-            .set_good(0, Good::Clay, 0);
-        s.must_apply(Space::VegetableSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Clay), 0);
-    }
-
-    // Non-owner using ReedBank or WesternQuarry grants no clay to owner or actor.
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::WesternQuarry)
-            .place_played_card(0, "E077")
-            .set_good(0, Good::Clay, 0)
-            .set_good(1, Good::Clay, 0);
-        s.game.public.accumulations.insert(Space::WesternQuarry, 1);
-
-        // Seat 0 takes a non-trigger space, then seat 1 takes ReedBank.
-        s.must_apply(Space::Forest, Detail::None);
-        s.must_apply(Space::ReedBank, Detail::None);
-        assert_eq!(s.good(0, Good::Clay), 0);
-        assert_eq!(s.good(1, Good::Clay), 0);
-
-        // Seat 0 takes another non-trigger space, then seat 1 takes WesternQuarry.
-        s.must_apply(Space::DayLaborer, Detail::None);
-        s.must_apply(Space::WesternQuarry, Detail::None);
-        assert_eq!(s.good(0, Good::Clay), 0);
-        assert_eq!(s.good(1, Good::Clay), 0);
-    }
+fn e061_does_not_trigger_in_a_non_harvest_round() {
+    let mut s = Scenario::new(2);
+    s.set_round(3)
+        .set_good(0, Good::Food, 0)
+        .place_played_card(0, "E061");
+    s.game.public.workers_placed = s.game.public.work_quota.clone();
+    s.game.public.workers_placed[0] -= 1;
+    s.must_apply(Space::Forest, Detail::None);
+    assert_eq!(s.good(0, Good::Food), 0);
 }

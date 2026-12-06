@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost: 2 clay + 2 stone ('レンガ' in Japanese Agricola corresponds directly to 'clay'; no discrepancy). Prereq: 2 grain fields (grain_field_count). 1 VP. At start of each harvest, gain 4 food. Verified against Compendium v4.1."
   }
 }

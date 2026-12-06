@@ -208,19 +208,6 @@ pub enum EventKind {
     /// does anything. Appended at the enum tail for the same serde
     /// stability reason as `WorkPhaseEnd`.
     RoundEnd,
-    /// A field tile was gained on a farm (by plowing or by a card effect
-    /// placing a field/card field). Fires once per field-gaining event after
-    /// all fields in that event have been placed. `DispatchContext::
-    /// fields_gained_this_event` holds the count for this event. This is the
-    /// `after_field_gained` trigger site (A105 猫車押し、C080 岩石地帯、
-    /// D104 耕作者など). Appended at the enum tail for serde stability.
-    FieldGained,
-    /// A field tile was plowed specifically (Farmland action, Cultivate plow
-    /// half, or an on-play plow effect). Distinguished from non-plowing field
-    /// gains such as card-created fields. This is the `after_field_plowed`
-    /// trigger site (E164 山の耕作者). Appended at the enum tail for serde
-    /// stability.
-    FieldPlowed,
 }
 
 impl EventKind {
@@ -237,8 +224,6 @@ impl EventKind {
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
-            EventKind::FieldGained,
-            EventKind::FieldPlowed,
         ]
     }
 }
@@ -367,8 +352,6 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
-                #[cfg(test)]
-                crate::cards::CardEffect::FieldGainedProbe { .. } => EventKind::CardPlayed,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -561,7 +544,8 @@ impl CardRegistryBuilder {
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
-                crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::HarvestStartGainIfFields { .. }
+                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -688,8 +672,6 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
-                                                #[cfg(test)]
-                                                crate::cards::CardEffect::FieldGainedProbe { .. } => 0,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -774,6 +756,7 @@ impl CardRegistryBuilder {
                             base_amount: amount, ..
                         }
                         | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
+                        | crate::cards::CardEffect::HarvestStartGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
                             amount, ..
                         }

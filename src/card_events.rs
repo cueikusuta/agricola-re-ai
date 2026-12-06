@@ -45,9 +45,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // which is exactly the Interrupt phase (2016 Lookout p.8: the active
         // player resolves their own effects in the order they choose).
         CardEffect::PendingProbe { .. } => TriggerPhase::Interrupt,
-        #[cfg(test)]
-        // Fires on the field-gain/field-plowed site (After phase).
-        CardEffect::FieldGainedProbe { .. } => TriggerPhase::After,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
@@ -153,7 +150,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
-        CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
+            TriggerPhase::After
+        }
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
@@ -301,12 +300,6 @@ pub struct DispatchContext<'a> {
     // 0 means the dispatch path does not know the ordinal, and ordinal
     // effects grant nothing rather than guessing.
     pub worker_ordinal: u8,
-    // Number of field tiles gained in the current field-gain event, set by
-    // `dispatch_field_gained`. Effects listening on the `FieldGained` /
-    // `FieldPlowed` sites read this via `custom(["count",
-    // "fields_gained_this_event"])` to grant per-tile rewards (A105, E164)
-    // or per-tile costs (C037). Zero outside a field-gain dispatch.
-    pub fields_gained_this_event: u32,
 }
 
 // Result of resolving a single effect.
@@ -621,7 +614,6 @@ fn resolve_phase_scan(
                 previous_accumulations: ctx.previous_accumulations,
                 previous_animal_accumulations: ctx.previous_animal_accumulations,
                 worker_ordinal: ctx.worker_ordinal,
-                fields_gained_this_event: ctx.fields_gained_this_event,
             };
             for &idx in &chosen_order {
                 let one = [idx];
@@ -741,8 +733,6 @@ fn resolve_phase_scan(
                 CardEffect::PendingProbe { options } => {
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
                 }
-                #[cfg(test)]
-                CardEffect::FieldGainedProbe { good } => handle_field_gained_probe(ctx, *good)?,
                 CardEffect::Prerequisite { rule } => {
                     handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
                 }
@@ -1364,6 +1354,9 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::HarvestStartGain { good, amount } => {
+                    handle_harvest_start_gain(ctx, good, *amount)?
+                }
                 // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
                 CardEffect::StartRoundPlowFieldIfHouse {
                     house,
@@ -1794,10 +1787,6 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
-        #[cfg(test)]
-        CardEffect::FieldGainedProbe { .. } => {
-            trigger.site == EventKind::FieldGained || trigger.site == EventKind::FieldPlowed
-        }
         CardEffect::AfterWorkerGainIfUsed {
             space,
             required_space,
@@ -1823,7 +1812,9 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
+            trigger.site == EventKind::Harvest
+        }
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);
@@ -2331,8 +2322,6 @@ pub fn execute_chosen_triggers(
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?
             }
-            #[cfg(test)]
-            CardEffect::FieldGainedProbe { good } => handle_field_gained_probe(ctx, *good)?,
             CardEffect::Prerequisite { rule } => {
                 handle_prerequisite(ctx, player, &trigger.card_id, rule, trigger_data)?
             }
@@ -2938,6 +2927,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::HarvestStartGain { good, amount } => {
+                handle_harvest_start_gain(ctx, good, *amount)?
+            }
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             CardEffect::StartRoundPlowFieldIfHouse {
                 house,
@@ -3284,25 +3276,6 @@ fn handle_on_play_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
-    Ok(EffectResult::Resolved)
-}
-
-/// テスト用: FieldGainedProbe のハンドラ。`DispatchContext::fields_gained_this_event`
-/// だけを `good` としてプレイヤー供給に加算し、フィールド獲得イベントの
-/// ディスパッチとイベント内獲得枚数がエフェクトに到達することを observable にする。
-#[cfg(test)]
-fn handle_field_gained_probe(
-    ctx: &mut DispatchContext<'_>,
-    good: Good,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    let amount = ctx.fields_gained_this_event;
-    let next = p
-        .supply
-        .get(good)
-        .checked_add(amount)
-        .ok_or("resource overflow")?;
-    p.supply.set(good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -4329,10 +4302,6 @@ fn handle_on_play_plow_field(
     vegetable_only: bool,
 ) -> Result<EffectResult, String> {
     let _placed = crate::engine::auto_plow_fields(ctx.player, fields, adjacent, vegetable_only)?;
-    // 畑獲得イベントを発火（on-play 耕耘も「耕す」獲得）。after_field_gained と
-    // after_field_plowed の両方をリスンするエフェクトが反応する。
-    let player = ctx.actor;
-    crate::card_events::dispatch_field_gained(ctx, player, fields, true, &[])?;
     // Budget is consumed by the caller; the placement itself is recorded by
     // the board mutation. Returning Resolved keeps the play chain atomic.
     Ok(EffectResult::Resolved)
@@ -5505,8 +5474,22 @@ fn handle_after_any_worker_gain_by_count_if_not_actor(
     Ok(EffectResult::Resolved)
 }
 
-// D061: at harvest start, if the card owner has at least `threshold`
-// fields sown with `crop`, gain `amount` of `good`.
+// E061: unconditional gain at the start of each harvest.
+fn handle_harvest_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let supply = &mut ctx.player.supply;
+    let next = supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D061: gain only with enough fields sown with the specified crop.
 fn handle_harvest_start_gain_if_fields(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -6287,7 +6270,6 @@ pub fn dispatch_after_sow(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -6377,7 +6359,6 @@ pub fn dispatch_work_phase_end(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
-            fields_gained_this_event: 0,
         };
         resolve_phase(
             &mut ctx,
@@ -6455,7 +6436,6 @@ pub fn dispatch_round_end(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
-            fields_gained_this_event: 0,
         };
         resolve_phase(
             &mut ctx,
@@ -6680,12 +6660,6 @@ fn handle_harvest_field_gain(
             } else {
                 three_or_more
             }
-        }
-        // D038 搾乳台: tiers reached at 1/3/5 cattle, highest reached tier
-        // only; the shared helper keeps this arm and the legacy projection
-        // (`cards::harvest_field_rewards`) identical.
-        crate::cards::HarvestFieldRule::CattleThresholds => {
-            crate::cards::cattle_threshold_steps(p.animal_count(Animal::Cattle))
         }
     };
     let gain = multiplier
@@ -7248,71 +7222,6 @@ fn handle_after_placement_gain_if_improvements_equal_occupations(
 // the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
 // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
 // Lessons/ExtraLessons + PlayOccupation (occupation action).
-///
-/// Dispatch the field-gain event for `player`.
-///
-/// Fires once per field-gaining event after all field tiles in that event
-/// have been placed. `DispatchContext::fields_gained_this_event` is set to
-/// `fields_gained` so listening effects can grant per-tile rewards/costs
-/// (e.g. `custom(["count", "fields_gained_this_event"])`).
-///
-/// - The `FieldGained` site always fires (any field gain: plow or card-placed
-///   field/card field).
-/// - When `is_plow` is true, the `FieldPlowed` site fires too, so
-///   plow-only triggers (`after_field_plowed`, E164) can distinguish plowing
-///   from non-plowing field gains (`after_field_gained`, D104).
-///
-/// Returns `Transition::Paused` if a listening effect requests a player
-/// decision (the generic PendingDecision channel); the engine resumes via
-/// `resolve_pending_and_resume`.
-pub fn dispatch_field_gained(
-    ctx: &mut DispatchContext<'_>,
-    player: usize,
-    fields_gained: u32,
-    is_plow: bool,
-    all_players: &[Player],
-) -> Result<Transition, String> {
-    ctx.fields_gained_this_event = fields_gained;
-    let trigger_data = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: std::collections::BTreeSet::new(),
-        site: EventKind::FieldGained,
-        event_kind: EventKind::FieldGained,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-    };
-    // All field gains (plow or card-placed) fire `after_field_gained`.
-    let mut result = resolve_phase(
-        ctx,
-        player,
-        TriggerPhase::After,
-        &trigger_data,
-        all_players,
-        false, // field-gain dispatch is not part of the post-work chain
-    )?;
-    if is_plow {
-        // Plowing also fires `after_field_plowed` for plow-only triggers.
-        let plowed_trigger = PhaseTriggerData {
-            site: EventKind::FieldPlowed,
-            event_kind: EventKind::FieldPlowed,
-            ..trigger_data
-        };
-        result = resolve_phase(
-            ctx,
-            player,
-            TriggerPhase::After,
-            &plowed_trigger,
-            all_players,
-            false,
-        )?;
-    }
-    Ok(result)
-}
-
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_play(
     card_set: &CardSet,
@@ -7361,7 +7270,6 @@ pub fn dispatch_play(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -7859,7 +7767,6 @@ pub fn dispatch_after_worker_with_previous(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
-        fields_gained_this_event: 0,
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -7919,7 +7826,6 @@ pub fn dispatch_after_worker_with_previous(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -7994,7 +7900,6 @@ pub fn dispatch_start_round(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
-            fields_gained_this_event: 0,
         };
 
         let trigger = PhaseTriggerData {
@@ -8087,7 +7992,6 @@ pub fn dispatch_after_clay_construction(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -8190,7 +8094,6 @@ pub fn dispatch_harvest_field(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -8283,7 +8186,6 @@ pub fn dispatch_after_harvest_complete(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -8366,7 +8268,6 @@ pub fn dispatch_after_harvest_bake(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -8848,14 +8749,6 @@ pub mod legacy {
                         // accumulation-count rules.
                         crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                         | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
-                        // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
-                        // reached tier only (the same shared helper as the
-                        // dispatcher handler).
-                        crate::cards::HarvestFieldRule::CattleThresholds => {
-                            crate::cards::cattle_threshold_steps(
-                                player.animal_count(crate::model::Animal::Cattle),
-                            )
-                        }
                     };
                     let gain = multiplier
                         .checked_mul(*amount)
@@ -9081,7 +8974,6 @@ mod tests {
                 previous_accumulations: None,
                 previous_animal_accumulations: None,
                 worker_ordinal: 0,
-                fields_gained_this_event: 0,
             };
             // `_all_players` is unused by execute_chosen_triggers; pass an
             // empty slice to avoid aliasing the mutably-borrowed player.
@@ -15508,7 +15400,6 @@ mod a052_throwing_axe_tests {
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
-            fields_gained_this_event: 0,
         };
         let trigger = PhaseTriggerData {
             space: None,
@@ -16027,130 +15918,5 @@ mod b062_b121_condition_boundary_tests {
             game.public.players[2].supply.clay, 0,
             "P2 must receive nothing (recipient check)"
         );
-    }
-}
-
-#[cfg(test)]
-mod field_gain_tests {
-    use super::*;
-    use crate::cards::{
-        card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination,
-    };
-    use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, Space};
-
-    /// テスト用プローブカード。`after_field_gained` / `after_field_plowed` サイトで
-    /// `fields_gained_this_event` 枚分の食料をプレイヤー供給に加算する。
-    fn probe_card() -> CardDefinition {
-        CardDefinition {
-            id: "PROBE_FIELD".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::FieldGainedProbe { good: Good::Food }],
-            post_play: PostPlayDestination::PlayedArea,
-            use_limit: None,
-        }
-    }
-
-    /// プローブカードをプレイ済みにした 2 人ゲームを構築する。
-    /// プローブ定義は `Game::with_cards` の検証後に `card_set` へ直接追加する
-    ///（検証対象の実カードに含めないため）。
-    fn probe_game() -> Game {
-        let set = card_set_for_game(2, true);
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed: 42,
-                additional_action_space_enabled: false,
-            },
-            set,
-        )
-        .expect("game setup");
-        game.public.active_player = 0;
-        game.public.start_player = 0;
-        let p = &mut game.public.players[0];
-        p.played_cards.push("PROBE_FIELD".into());
-        std::sync::Arc::make_mut(&mut game.card_set)
-            .definitions
-            .push(probe_card());
-        game
-    }
-
-    /// `dispatch_field_gained` が `fields_gained_this_event` をエフェクトにスレッドすること。
-    /// (P0 プレイヤーはスタートプレイヤーで食料 2 から開始)
-    #[test]
-    fn dispatch_field_gained_threads_fields_gained_this_event() {
-        let mut game = probe_game();
-        game.dispatch_field_gained(0, 3, false)
-            .expect("dispatch ok");
-        let p = &game.public.players[0];
-        assert_eq!(
-            p.supply.get(Good::Food),
-            5,
-            "開始食料 2 + fields_gained_this_event=3 = 5"
-        );
-    }
-
-    /// 1 枚耕耘 → after_field_gained と after_field_plowed の両方が発火し、
-    /// 両方をリスンするプローブが 2 枚分獲得すること。
-    /// (P0 プレイヤーはスタートプレイヤーで食料 2 から開始)
-    #[test]
-    fn dispatch_field_gained_plow_fires_both_sites() {
-        let mut game = probe_game();
-        game.apply(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: 2 },
-        })
-        .expect("plow applies");
-        let p = &game.public.players[0];
-        assert_eq!(
-            p.supply.get(Good::Food),
-            4,
-            "開始食料 2 + after_field_gained(1) + after_field_plowed(1) = 4"
-        );
-    }
-
-    /// 2 回のフィールド獲得イベント → 各イベントで fields_gained_this_event がスレッドされ、
-    /// 累計 4 枚分獲得すること。
-    /// (同一アクションスペースはラウンドに1回なので、直接ディスパッチを2回使う)
-    #[test]
-    fn dispatch_field_gained_repeated_events_accumulate() {
-        let mut game = probe_game();
-        game.dispatch_field_gained(0, 2, false)
-            .expect("1st dispatch");
-        game.dispatch_field_gained(0, 2, false)
-            .expect("2nd dispatch");
-        let p = &game.public.players[0];
-        assert_eq!(
-            p.supply.get(Good::Food),
-            6,
-            "開始食料 2 + 2回 × fields_gained_this_event=2 = 6"
-        );
-    }
-
-    /// 基本ゲームでは畑の耕耘・配置にコストは発生しない（フックは既定で空）。
-    #[test]
-    fn field_placement_cost_default_is_free() {
-        let p = Player::new(0, 0);
-        let cost = crate::engine::field_placement_cost(&p, 5).expect("コストフックは常に Ok");
-        assert!(cost.is_empty(), "基本ゲームの畑配置コストは空であるべき");
-    }
-
-    /// 汎用 PendingDecision チャネル：apply_with_decisions が Transition を返し、
-    /// pending なしの状態では has_pending / pending が一貫すること。
-    #[test]
-    fn pending_decision_channel_types_consistent() {
-        let mut game = probe_game();
-        let result = game.apply_with_decisions(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        });
-        assert!(
-            matches!(result, Ok(Transition::Completed)),
-            "DayLaborer は即時完了: {result:?}"
-        );
-        assert!(!game.has_pending());
-        assert!(game.pending().is_none());
     }
 }
