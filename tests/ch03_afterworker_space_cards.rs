@@ -1600,3 +1600,62 @@ mod mutation_verification {
         );
     }
 }
+
+#[test]
+fn c026_play_cost_and_food_gain() {
+    use agricola_re_ai::cards::{play, verified_band_c_cards};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: verified_band_c_cards(),
+    };
+    let mut hand = vec!["C026".to_owned()];
+    let mut player = Player::new(0, 0);
+    player.supply.wood = 1;
+    let food = player.supply.food;
+    play(
+        &set,
+        &mut hand,
+        &mut player,
+        "C026",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.food, food + 2);
+    assert!(hand.is_empty());
+    assert!(player.played_cards.contains(&"C026".to_owned()));
+}
+
+#[test]
+fn c026_bakes_after_both_field_spaces_and_not_other_spaces() {
+    for space in [Space::Farmland, Space::Cultivation] {
+        let (mut game, owner) = dispatch_setup("C026", 2);
+        game.public.players[owner]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[owner].supply.grain = 1;
+        let food = game.public.players[owner].supply.food;
+        assert!(matches!(
+            dispatch_aw(&mut game, owner, space, 0).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            stamp_and_resolve(&mut game, PendingResolution::BakeBread { confirmed: true }).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].supply.food, food + 2);
+    }
+    let (mut game, owner) = dispatch_setup("C026", 2);
+    game.public.players[owner]
+        .improvements
+        .push(Improvement::Fireplace2);
+    game.public.players[owner].supply.grain = 1;
+    assert_eq!(
+        dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap(),
+        Transition::Completed
+    );
+    assert!(game.pending.is_none());
+}
