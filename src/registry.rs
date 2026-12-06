@@ -370,6 +370,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
+                // B059 食料箱: fires on the card-play event, like the other
+                // on-play gains (the amount depends on the play space).
+                | crate::cards::CardEffect::OnPlayGainByImprovementActionSpace { .. }
 | crate::cards::CardEffect::OnPlayExchange { .. }
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
@@ -694,6 +697,12 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed {
                             amount, ..
+                        }
+                        // B059 食料箱: the larger printed branch bounds the
+                        // resource sanity check.
+                        | crate::cards::CardEffect::OnPlayGainByImprovementActionSpace {
+                            major_amount: amount,
+                            ..
                         }
                         | crate::cards::CardEffect::AfterOccupationGainPerFoodCost {
                             amount, ..

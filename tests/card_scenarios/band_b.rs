@@ -1,6 +1,6 @@
-//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
-//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
-//! B118, B121, B126, B142, B151, B160).
+//! Band B card scenario tests (25 cards: B006, B007, B010, B013, B037, B049,
+//! B050, B054, B057, B059, B061, B062, B077, B095, B098, B099, B102, B107,
+//! B117, B118, B121, B126, B142, B151, B160).
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::{Detail, Plant};
@@ -322,6 +322,51 @@ fn b054_on_play_and_after_sow_per_stable() {
         );
         assert_eq!(s.good(0, Good::Food), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// B059 食料箱 (Food Chest): on play +4 food when the card is played through the
+// Major Improvement action space, +2 food through every other space. The space
+// — not the card kind (B059 is a minor improvement) — decides the amount.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b059_major_improvement_space_grants_four_food_other_spaces_two() {
+    // (1) Played with the Major Improvement action: 4 food.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 0)
+        .set_good(0, Good::Wood, 1)
+        .give_hand_card(0, "B059");
+    s.must_apply(
+        Space::MajorImprovement,
+        Detail::PlayMinor {
+            card_id: "B059".to_owned(),
+        },
+    );
+    assert_eq!(
+        s.good(0, Good::Food),
+        4,
+        "the Major Improvement action space grants 4 food"
+    );
+    assert_eq!(s.good(0, Good::Wood), 0, "the wood 1 cost is paid");
+    assert_eq!(s.player(0).played_cards, vec!["B059".to_owned()]);
+
+    // (2) Played with the Meeting Place minor-improvement action: 2 food. A
+    // card-enabled game replaces the Meeting Place food accumulation, so the
+    // only food here is B059's other branch.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 0)
+        .set_good(0, Good::Wood, 1)
+        .give_hand_card(0, "B059");
+    s.play_minor("B059")
+        .expect("B059 plays via the Meeting Place minor-improvement action");
+    assert_eq!(
+        s.good(0, Good::Food),
+        2,
+        "a non-major play space grants the other branch (2 food)"
+    );
+    assert_eq!(s.good(0, Good::Wood), 0, "the wood 1 cost is paid");
+    assert_eq!(s.player(0).played_cards, vec!["B059".to_owned()]);
 }
 
 // ---------------------------------------------------------------------------

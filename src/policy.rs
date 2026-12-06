@@ -737,6 +737,10 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
+                                // B059 食料箱: cards::play above already applied
+                                // the space-less branch (other_amount), so the
+                                // forecast adds nothing.
+                                | CardEffect::OnPlayGainByImprovementActionSpace { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.

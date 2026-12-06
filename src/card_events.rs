@@ -49,6 +49,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        // B059 食料箱: an instantaneous play-time gain like the other on-play
+        // gains — Before phase. The amount is decided inside the handler from
+        // the play space the dispatcher received.
+        CardEffect::OnPlayGainByImprovementActionSpace { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -736,6 +740,24 @@ fn resolve_phase_scan(
                 }
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
+                }
+                CardEffect::OnPlayGainByImprovementActionSpace {
+                    good,
+                    major_amount,
+                    other_amount,
+                } => {
+                    // B059 食料箱: the amount depends on the action space this
+                    // play went through (Major Improvement -> major_amount,
+                    // every other space -> other_amount), read from the real
+                    // play space the dispatcher received (trigger_data.space).
+                    // B059 being a minor improvement does not force the smaller
+                    // amount, and having no space at all is the "other" branch.
+                    let amount = if trigger_data.space == Some(Space::MajorImprovement) {
+                        *major_amount
+                    } else {
+                        *other_amount
+                    };
+                    handle_on_play_gain(ctx, player, good, amount)?
                 }
                 CardEffect::OnPlayGainPerStored {
                     stored,
@@ -1982,6 +2004,10 @@ fn effect_condition_holds(
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
         CardEffect::OnPlayGain { .. } => true,
+        // B059 食料箱: the gain always fires on play; the play space only
+        // decides which amount the handler grants, so the condition holds
+        // unconditionally.
+        CardEffect::OnPlayGainByImprovementActionSpace { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -2320,6 +2346,22 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
+            }
+            CardEffect::OnPlayGainByImprovementActionSpace {
+                good,
+                major_amount,
+                other_amount,
+            } => {
+                // B059 食料箱: same space-based decision as the scan arm above
+                // (Major Improvement -> major_amount, every other space or no
+                // space -> other_amount), read from the play space the
+                // dispatcher received.
+                let amount = if trigger_data.space == Some(Space::MajorImprovement) {
+                    *major_amount
+                } else {
+                    *other_amount
+                };
+                handle_on_play_gain(ctx, player, good, amount)?
             }
             CardEffect::OnPlayGainPerStored {
                 stored,
@@ -7198,6 +7240,11 @@ fn handle_after_placement_gain_if_improvements_equal_occupations(
 // the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
 // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
 // Lessons/ExtraLessons + PlayOccupation (occupation action).
+//
+// Space-less form: the play has no known action space, so space-dependent
+// on-play effects (B059 食料箱) resolve their "every other space" branch. The
+// engine's play arms call [`dispatch_play_with_space`] and state the real
+// space.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_play(
     card_set: &CardSet,
@@ -7215,6 +7262,53 @@ pub fn dispatch_play(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
+) -> Result<(), String> {
+    dispatch_play_with_space(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        None, // play_space: the caller has no action space
+    )
+}
+
+// Same dispatch with the action space the play went through stated by the
+// caller (`None` only when no space is known, e.g. an API simulation).
+//
+// `play_space` becomes the trigger's `space`, so space-dependent on-play
+// effects (B059 食料箱: Major Improvement -> 4 food, every other space -> 2
+// food) decide from the real space. Other phases read `space` only for
+// after-worker effects, which are gated on `site == WorkerPlaced` and are
+// therefore unaffected by a play-time value.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+pub fn dispatch_play_with_space(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    play_space: Option<Space>,
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -7249,7 +7343,7 @@ pub fn dispatch_play(
     };
 
     let trigger = PhaseTriggerData {
-        space: None,
+        space: play_space,
         improvement: None,
         baked: false,
         previous_player: None,
@@ -8316,6 +8410,22 @@ pub mod legacy {
                         .supply
                         .get(*good)
                         .checked_add(*amount)
+                        .ok_or("card resource overflow")?;
+                    player.supply.set(*good, next);
+                }
+                // B059 食料箱: this legacy loop has no play-space input (the
+                // `cards::play` chain it mirrors is space-less), so it resolves
+                // the non-major branch exactly like
+                // `cards::apply_on_play_effects` — the two space-less paths
+                // stay equivalent, and the space-carrying dispatcher is the
+                // only path that can grant the major amount.
+                CardEffect::OnPlayGainByImprovementActionSpace {
+                    good, other_amount, ..
+                } => {
+                    let next = player
+                        .supply
+                        .get(*good)
+                        .checked_add(*other_amount)
                         .ok_or("card resource overflow")?;
                     player.supply.set(*good, next);
                 }
