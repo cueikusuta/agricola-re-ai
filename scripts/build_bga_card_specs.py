@@ -1229,13 +1229,11 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
-                               gain("clay", per(count("improvement"), 1))]),
+                               gain("clay", per(count("major_improvement"), 1))]),
         ],
-        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left.",
-        "status": "partial",
-        "unresolved": [
-            "count[improvement] の語義が spec notes「1 clay per major improvement owned」と実装（improvement_count_in_front = プレイ済み小進歩カード + 所有大進歩、A117 木材調達人 先行）で不一致。語義確定まで実装は improvement_count_in_front に固定（AGENTS §3・人間決定待ち、Issue #349）"
-        ],
+        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. Printed text counts CLAY rooms (a stone house has stone rooms) and MAJOR improvements only (not played minor-improvement cards); count[major_improvement] replaces the earlier count[improvement] (2026-12-06 C/D/E audit, supersedes the Issue #349 note).",
+        "status": "bga_checked",
+        "unresolved": [],
         "tests": [
             case("C005-normal", {"clay_rooms": 2, "major_improvements": 1},
                  {"play": "C005"}, {"clay_delta": 3}),

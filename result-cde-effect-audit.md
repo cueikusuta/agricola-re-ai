@@ -104,6 +104,8 @@
   - `C004` / `C005`: `CardEffect::PostPlayPassLeft` を追加（C006/C007 と同じ符号化。`card_zones::card_passes_left` が両符号化を扱う）。
   - `C005`: 「粘土の部屋」を粘土の家のみに限定（`clay_room_count`）、「大きい進歩」を数える `CountKind::MajorImprovements` を追加（`model::Player::improvements` の長さ）。`CountKind` の全 match（`cards::mod`、`card_events`、`policy` の見積り）を更新。語彙表のカウント源に `major_improvement` を追記。
   - `D035`: 2/3/4人を 5/4/3頭ごとに修正（`band_d.rs` と、registry の突合テストが参照する互換テーブル `cards::mod`）。
+- 仕様生成スクリプト
+  - `scripts/build_bga_card_specs.py`: C005 の `count[major_improvement]`・`bga_checked`・notes を生成側にも反映（`CI` の `bga-spec-contract` が builder 出力とコミット済みJSONの一致を検査するため）。
 - 仕様JSON
   - `C005`: `count[improvement]` → `count[major_improvement]`、未解決メモ（Issue #349 由来）を解消し監査メモに置換。
   - `D035`: `player_count_table` を 5/4/3 に、notes を更新。

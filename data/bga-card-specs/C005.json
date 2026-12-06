@@ -107,6 +107,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. 2026-12-06 C/D/E audit: printed text counts CLAY rooms (not stone rooms) and MAJOR improvements only (not minor-improvement cards); the spec's count[improvement] token was replaced by count[major_improvement] and the engine now uses CountKind::MajorImprovements. The earlier note about improvement_count_in_front (Issue #349) is superseded by the printed text."
+    "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. Printed text counts CLAY rooms (a stone house has stone rooms) and MAJOR improvements only (not played minor-improvement cards); count[major_improvement] replaces the earlier count[improvement] (2026-12-06 C/D/E audit, supersedes the Issue #349 note)."
   }
 }
