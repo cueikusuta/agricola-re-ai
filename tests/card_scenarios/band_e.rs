@@ -1,4 +1,4 @@
-//! Band E card scenario tests (E077).
+//! Band E card scenario tests (E077, E102).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::card_set_for_game;
@@ -228,4 +228,52 @@ fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
         assert_eq!(s.good(0, Good::Clay), 0);
         assert_eq!(s.good(1, Good::Clay), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// E102 獲得者 (Acquirer): at the start of each round, pay food equal to the
+// family size to buy 1 good of choice from the general supply (printed order:
+// wood, clay, reed, stone, sheep, wild boar, cattle, grain, vegetable; food
+// is not purchasable). An unaffordable payment spends nothing (PR #490's
+// E102 reading). The round-start point has no player-decision channel, so
+// the fixed engine policy buys the FIRST printed option.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn e102_buys_first_option_paying_family_food() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "E102");
+    s.set_family(0, 2);
+    s.set_good(0, Good::Food, 2).set_good(0, Good::Wood, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 0, "paid family-size food 2");
+    assert_eq!(s.good(0, Good::Wood), 1, "bought the first printed option");
+}
+
+#[test]
+fn e102_cannot_pay_spends_nothing() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "E102");
+    s.set_family(0, 2);
+    s.set_good(0, Good::Food, 1).set_good(0, Good::Wood, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 1, "支払不可時は食料を消費しない");
+    assert_eq!(s.good(0, Good::Wood), 0);
+}
+
+#[test]
+fn e102_pays_family_size_each_round_start() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "E102");
+    s.set_family(0, 3);
+    s.set_good(0, Good::Food, 8).set_good(0, Good::Wood, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 5, "paid 3");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    s.game.start_round().expect("round 2 opens");
+    assert_eq!(s.good(0, Good::Food), 2, "paid 3 again");
+    assert_eq!(s.good(0, Good::Wood), 2);
+    s.game.start_round().expect("round 3 opens");
+    assert_eq!(s.good(0, Good::Food), 2, "2 < family 3: no purchase");
+    assert_eq!(s.good(0, Good::Wood), 2);
 }

@@ -43,7 +43,16 @@
       "conditions": [
         {
           "predicate": "has_stone_in_stock",
-          "params": { "minimum": 1 }
+          "params": {
+            "minimum": 1
+          }
+        },
+        {
+          "predicate": "round_is",
+          "params": {
+            "round": 14
+          },
+          "negate": true
         }
       ],
       "steps": [
@@ -62,18 +71,22 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each setup phase end: if 1+ stone in stock, gain 1 food"
+      "notes": "Each setup phase end: if 1+ stone in stock, gain 1 food (round 14 excluded: the printed card grants vegetable instead)"
     },
     {
       "trigger": "setup_phase_end",
       "conditions": [
         {
           "predicate": "round_is",
-          "params": { "round": 14 }
+          "params": {
+            "round": 14
+          }
         },
         {
           "predicate": "has_stone_in_stock",
-          "params": { "minimum": 1 }
+          "params": {
+            "minimum": 1
+          }
         }
       ],
       "steps": [
@@ -107,7 +120,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each setup phase end with stone: gain 1 food. Round 14: gain 1 vegetable instead."
+    "implementation_status": "implemented",
+    "notes": "Verified against BGA wiki card page. Each setup phase end with stone: gain 1 food. Round 14: gain 1 vegetable instead. [2026-12-06 spec-fix] effect 0 gains the negate round_is 14 condition so the food row cannot fire in round 14 (「食料の代わりに」, ledger card_text is the norm; same edit as PR #713). [2026-12-06 impl] Judged at the round-start dispatch, which runs right after the accumulation refill completed the preparation phase (the setup_phase_end reading); round 14 grants vegetable instead of food in one handler step. Rust scenario tests: b110_stone_stock_grants_food_at_preparation_end / b110_round_14_grants_vegetable_instead_of_food / b110_no_stone_no_gain."
   }
 }

@@ -131,7 +131,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
-    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area."
+    "implementation_status": "implemented",
+    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. [2026-12-06 impl] Implemented at the round-start dispatch; an unaffordable payment spends nothing (PR #490 reading). Fixed engine policy (Issue #712 §1): the engine buys the FIRST printed option (wood) whenever family-size food is payable. The player-choice purchase (including the animal options) needs the round-boundary decision channel — the test contract E102-buy-animal-with-three-people stays unfulfilled until then. Rust scenario tests: e102_buys_first_option_paying_family_food / e102_cannot_pay_spends_nothing / e102_pays_family_size_each_round_start."
   }
 }

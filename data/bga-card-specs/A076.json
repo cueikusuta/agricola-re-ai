@@ -100,7 +100,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Optional exchange of exactly 1 grain for 2 clay + 1 food at each work-phase start when the supply holds at least 1 clay."
+    "implementation_status": "implemented",
+    "notes": "Optional exchange of exactly 1 grain for 2 clay + 1 food at each work-phase start when the supply holds at least 1 clay. [2026-12-06 impl] Implemented on the WorkPhaseStart dispatch (Game::start_round -> dispatch_work_phase_start, after the round-start family). Fixed engine policy (no decision channel at work-phase start; Issue #712 §1, PR #600 precedent): the exchange runs whenever stock clay >= 1 and grain >= 1, declined otherwise. Rust scenario tests: a076_normal_exchange_at_work_phase_start / a076_not_triggered_without_clay_or_grain / a076_exchange_repeats_each_work_phase / a076_plays_as_minor_for_food."
   }
 }

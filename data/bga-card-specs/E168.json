@@ -106,7 +106,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — ラウンド開始時の空き部屋（unoccupied_room）材質に応じた家畜獲得（木→羊、レンガ→猪、石→牛）が語彙・エンジンに未定義"
+      "V02/custom: empty-room count sources (empty_wood_rooms / empty_clay_rooms / empty_stone_rooms) and room-material gain rows are unregistered vocabulary — the 2026-12-04追補 keeps them 保留",
+      "Needed: human adoption of the empty-room count vocabulary (the interpretation itself — rooms - family of the single house material — is confirmed from the game rules)"
     ],
     "test_case_ids": [
       "E168-wood-clay",
@@ -116,6 +117,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始時、人物が住んでいない空き部屋があれば、家の材質に応じて木=羊1・レンガ=猪1・石=牛1を得る。残課題は空き部屋判定＋材質別家畜獲得の語彙不足のみ。"
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始時、人物が住んでいない空き部屋があれば、家の材質に応じて木=羊1・レンガ=猪1・石=牛1を得る。残課題は空き部屋判定＋材質別家畜獲得の語彙不足のみ。 [2026-12-06 verify] Collated against ledger card_text: the existing custom count encoding (empty_<material>_rooms per printed row) matches 「家族のいない...部屋1つごとに」. Confirmed from the game rules: a house is always of ONE material (renovation changes the whole house), so the per-material empty-room count is rooms - family of the house material and 0 otherwise — no ambiguity remains on which room is 「家族のいない」. Still needs_resolution on the vocabulary side only (custom count sources empty_wood_rooms / empty_clay_rooms / empty_stone_rooms and the animal gains from 「empty rooms」 are unregistered words; the 2026-12-04追補 keeps them 保留). Not implemented per instruction."
   }
 }

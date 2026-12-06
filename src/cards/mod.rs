@@ -1199,6 +1199,164 @@ pub enum CardEffect {
         good: Good,
         rows: Vec<(u8, u32)>,
     },
+    /// B070 新規購入 (New Purchase): before each round that has a harvest
+    /// starts (printed: 「収穫のある各ラウンドがはじまる前に」 — the ledger
+    /// `card_text` is the norm, so this is the round start of harvest rounds
+    /// 4/7/9/11/13/14, not the harvest's field phase), the owner may buy each
+    /// printed crop offer at most once (2 food -> 1 grain, 4 food -> 1
+    /// vegetable). The offers are a list so the printed table stays a
+    /// definition fact; the harvest-round gate is judged inside the handler
+    /// against `crate::model::HARVEST_ROUNDS`. The round-start dispatch has
+    /// no player-decision channel (`Game::start_round` discards the dispatch
+    /// Transition and refuses to carry a decision across the round boundary),
+    /// so — like B009 むち / A001 雨除け — the engine applies every offer the
+    /// owner can pay for and skips the rest (an unaffordable offer spends
+    /// nothing). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    StartRoundBuyCropsIfHarvestRound {
+        offers: Vec<StartRoundPurchaseOffer>,
+    },
+    /// B110 路面舗装工 (Pavior): at the end of each preparation phase — the
+    /// engine's round-start dispatch runs right after the accumulation
+    /// refill, which completes the preparation phase — if the owner holds at
+    /// least 1 stone in stock, gain `amount` of `good` (printed: 1 food). In
+    /// round 14 the printed card grants `round14_amount` of `round14_good`
+    /// (1 vegetable) INSTEAD of the food, so the handler pays exactly one of
+    /// the two rows. Appended at the enum tail.
+    StartRoundGainIfStoneStock {
+        good: Good,
+        amount: u32,
+        round14_good: Good,
+        round14_amount: u32,
+    },
+    /// A096 受注生産職人 (Task Artisan), preparation half: each time a NEW
+    /// stone accumulation space (the Western/Eastern Quarry round card)
+    /// appears in a preparation phase, gain `amount` of `good` (printed: 1
+    /// wood, plus one Minor Improvement action on the printed card). The
+    /// preparation half is judged at the round-start dispatch: the space
+    /// appears with the round card revealed this round, so the handler reads
+    /// `PhaseTriggerData::revealed_round_cards`. The printed action-grant
+    /// half has no engine slot at this dispatch point (and the on-play
+    /// action-grant mechanism is in flight in other PRs) — the material gain
+    /// is carried here and the action grant is a recorded limitation.
+    /// Appended at the enum tail.
+    StartRoundGainIfStoneSpaceRevealed {
+        good: Good,
+        amount: u32,
+    },
+    /// B116 岸辺の林業者 (Shoreforester), preparation half: each time the
+    /// EMPTY Reed Bank accumulation space receives 1 reed in the preparation
+    /// phase, gain `amount` of `good` (printed: 1 wood). The engine refills
+    /// every accumulation space once per round at `Game::start_round` before
+    /// the dispatch, and the Reed Bank refill is exactly 1 reed at every
+    /// player count, so a standing count of exactly 1 is precisely "the
+    /// space was empty and received its reed this round" (the same
+    /// grew-this-round reading A049 営巣地 uses). Appended at the enum tail.
+    StartRoundGainIfReedBedReceivedReed {
+        good: Good,
+        amount: u32,
+    },
+    /// B089 馬手 (Groom), round half: once the owner lives in a stone house,
+    /// at the start of each round they may build exactly 1 stable for
+    /// `wood_cost` wood (printed: 「厩1（だけ）」 — one stable, never more).
+    /// The round-start dispatch has no player-decision channel, so — like
+    /// B009 むち / A001 雨除け — the engine applies the printed build
+    /// deterministically when the owner can pay and a legal site exists
+    /// (first legal site in farm order), and does nothing otherwise.
+    /// Appended at the enum tail.
+    StartRoundBuildStableIfStoneHouse {
+        wood_cost: u32,
+    },
+    /// C103 青果商 (Green Grocer): at the start of each round the owner may
+    /// carry out exactly ONE of the printed exchanges (cattle 1 / vegetable
+    /// 1 in both directions, 2 sheep against 1 vegetable in both directions,
+    /// 2 food against 1 grain in both directions). An option is only
+    /// available while the owner holds the goods/animals it gives. The
+    /// round-start point has no player-decision channel, so the engine
+    /// resolves the first executable option in printed order (a fixed engine
+    /// policy, same family as B009 むち); "no option executable" represents
+    /// declining. Animal sides resolve through the established
+    /// `auto_animal_plan` / `place_animals` / `take_animals` machinery (the
+    /// C083 若牛 on-play precedent). Appended at the enum tail.
+    StartRoundChooseExchange {
+        options: Vec<StartRoundExchangeOption>,
+    },
+    /// E102 獲得者 (Acquirer): at the start of each round the owner may pay
+    /// food equal to their family size to buy 1 good of their choice from
+    /// the general supply (options in printed order; food is NOT on the
+    /// card's list — the BGA card page lists wood, clay, reed, stone, sheep,
+    /// wild boar, cattle, grain, vegetable). The purchase only happens while
+    /// the owner can pay — an unaffordable payment spends nothing (PR #490's
+    /// E102 reading) — and a chosen animal is placed through the established
+    /// `auto_animal_plan` / `place_animals` machinery (overflow discarded,
+    /// the C083 若牛 on-play precedent). The round-start point has no
+    /// player-decision channel, so the engine buys the first printed option
+    /// (a fixed engine policy, same family as B009 むち). Appended at the
+    /// enum tail.
+    StartRoundBuyGoodForFamilyFood {
+        options: Vec<StartRoundBuyOption>,
+    },
+    /// A076 わら粘土 (Cob): at the start of each WORK phase (a distinct,
+    /// later point than the round-start dispatch: the work phase opens once
+    /// the preparation phase is over and before the first worker of the
+    /// round is placed), while the owner holds at least `require_amount` of
+    /// `require_good` (printed: 1 clay), exchange `give_amount` of `give`
+    /// (printed: exactly 1 grain) for the printed `receive` goods (2 clay +
+    /// 1 food). Optional, and the work-phase-start dispatch has no
+    /// player-decision channel either, so the engine exchanges
+    /// deterministically when the exchange is possible (fixed engine policy,
+    /// B009 むち family) and applies it atomically. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    WorkPhaseStartOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Vec<(Good, u32)>,
+        require_good: Good,
+        require_amount: u32,
+    },
+}
+
+/// One printed purchase offer of B070 新規購入 (New Purchase): pay
+/// `cost_food` food from the owner's stock to gain `gain_amount` of
+/// `gain_good`, at most once per harvest round (printed: 各種類1つまで).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundPurchaseOffer {
+    pub cost_food: u32,
+    pub gain_good: Good,
+    pub gain_amount: u32,
+}
+
+/// One purchasable option of E102 獲得者 (Acquirer): a material/crop good or
+/// an animal from the general supply. A dedicated type (rather than
+/// [`ExchangeResource`]) so the definition cannot carry a points "purchase".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartRoundBuyOption {
+    Good(Good),
+    Animal(Animal),
+}
+
+/// One printed exchange option of C103 青果商 (Green Grocer).
+///
+/// The animal sides of the printed card are carried here too (cattle <->
+/// vegetable 1:1, 2 sheep <-> 1 vegetable, both directions) so the
+/// definition describes the printed card in printed order. The handler
+/// resolves all six options: goods sides pay from / grant to the supply, and
+/// animal sides run through the established `auto_animal_plan` /
+/// `place_animals` (receive) and `take_animals` (give) machinery — the same
+/// deterministic placement the on-play animal gains use (C083 若牛).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundExchangeOption {
+    /// Goods the owner pays from their own supply.
+    pub give: Vec<(Good, u32)>,
+    /// Animals the owner pays from their own farm.
+    pub give_animals: Vec<(Animal, u32)>,
+    /// Goods the owner receives.
+    pub receive: Vec<(Good, u32)>,
+    /// Animals the owner receives (placed through `auto_animal_plan`,
+    /// overflow discarded like the on-play animal gains).
+    pub receive_animals: Vec<(Animal, u32)>,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1545,6 +1703,27 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
+            }
+            // ch07 round-start / preparation-phase / work-phase-start family
+            CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
+                "start_round_buy_crops_if_harvest_round"
+            }
+            CardEffect::StartRoundGainIfStoneStock { .. } => "start_round_gain_if_stone_stock",
+            CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => {
+                "start_round_gain_if_stone_space_revealed"
+            }
+            CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => {
+                "start_round_gain_if_reed_bed_received_reed"
+            }
+            CardEffect::StartRoundBuildStableIfStoneHouse { .. } => {
+                "start_round_build_stable_if_stone_house"
+            }
+            CardEffect::StartRoundChooseExchange { .. } => "start_round_choose_exchange",
+            CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+                "start_round_buy_good_for_family_food"
+            }
+            CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                "work_phase_start_optional_exchange"
             }
         }
     }
@@ -2268,6 +2447,43 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // ch07 round-start / preparation-phase /
+                        // work-phase-start family: fixed printed amounts, so
+                        // the sanity check reports them directly.
+                        CardEffect::StartRoundGainIfStoneStock {
+                            amount,
+                            round14_amount,
+                            ..
+                        } => (*amount).max(*round14_amount),
+                        CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. }
+                        | CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
+                        CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => offers
+                            .iter()
+                            .map(|offer| offer.gain_amount.max(offer.cost_food))
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::StartRoundChooseExchange { options } => options
+                            .iter()
+                            .flat_map(|option| {
+                                option
+                                    .give
+                                    .iter()
+                                    .chain(option.receive.iter())
+                                    .map(|(_, amount)| *amount)
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
+                        CardEffect::WorkPhaseStartOptionalExchange {
+                            give_amount,
+                            receive,
+                            ..
+                        } => receive
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(*give_amount),
                     };
                     amount == 0 || amount > 30
                 })
@@ -4784,13 +5000,17 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 15] = [
+        let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
             verified_extra_simple_cards(),
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             verified_round_start_cards(),
+            // Chapter 2 round-start / preparation-phase / work-phase-start
+            // cards (A076/A096/B070/B089/B110/B116/C103/E102) — mirrors
+            // build_default_registry's independent_cards collection.
+            verified_round_start_phase_cards(),
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),

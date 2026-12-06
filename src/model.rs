@@ -2033,6 +2033,37 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
+        // Work-phase start (A076 わら粘土 「各労働フェイズのはじめに」): the
+        // preparation phase — round card reveal, accumulation refill, the
+        // round-start dispatch above, and the delayed-well distribution — is
+        // now over and the work phase opens, before the first worker of the
+        // round is placed. It is its own event site (`EventKind::WorkPhaseStart`),
+        // dispatched after the round-start family so the two trigger points
+        // stay distinct. Like the round-start dispatch it cannot carry a
+        // decision; the Transition is checked and discarded the same way.
+        if self.card_set.enabled() {
+            self.event_budget = default_event_budget();
+            let _ = crate::card_events::dispatch_work_phase_start(
+                &self.card_set,
+                &mut self.public.players,
+                &mut self.cards,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.public.accumulations,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                &self.public.revealed,
+            )
+            .unwrap_or_else(|err| {
+                debug_assert!(false, "work-phase-start card reward failed: {err}");
+                Transition::Completed
+            });
+        }
         self.queue_due_round_space()?;
         Ok(())
     }

@@ -4920,6 +4920,49 @@ fn take_animals(
     }
     Ok(())
 }
+
+/// Remove `count` animals of `animal` from the player's farm wherever they
+/// live, in a deterministic order: pastures first (lowest id), then stables
+/// holding the species (cell order), then the pet slot. Used by card-driven
+/// payments in animals (C103 青果商's give-side exchanges), where the printed
+/// card does not care which location the animal leaves. Errors without
+/// partial removal only when fewer than `count` animals of the species are
+/// held at all — callers pre-check `Player::animal_count`, so the mutation
+/// half cannot fail halfway (the removals themselves cannot overflow).
+pub(crate) fn remove_animals(p: &mut Player, animal: Animal, count: u32) -> Result<()> {
+    let mut remaining = count;
+    for past in p.pastures.iter_mut() {
+        if remaining == 0 {
+            break;
+        }
+        if past.animal != Some(animal) {
+            continue;
+        }
+        let take = past.quantity.min(remaining);
+        past.quantity -= take;
+        if past.quantity == 0 {
+            past.animal = None;
+        }
+        remaining -= take;
+    }
+    for cell in p.farm.iter_mut() {
+        if remaining == 0 {
+            break;
+        }
+        if cell.stable_animal == Some(animal) {
+            cell.stable_animal = None;
+            remaining -= 1;
+        }
+    }
+    if remaining > 0 && p.pet == Some(animal) {
+        p.pet = None;
+        remaining -= 1;
+    }
+    if remaining > 0 {
+        return Err("not enough animals to remove".into());
+    }
+    Ok(())
+}
 pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
     let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
         + plan.to_stables.len() as u32

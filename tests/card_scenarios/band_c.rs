@@ -1,9 +1,9 @@
-//! Band C card scenario tests (5 cards: C004, C005, C013, C066, C076).
+//! Band C card scenario tests (6 cards: C004, C005, C013, C066, C076, C103).
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::Detail;
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Crop, Good, House, Improvement, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
 // C004 筆記板 (Writing Boards): cost 1 food; gain 1 wood per occupation; pass left.
@@ -587,4 +587,106 @@ fn a021_growth_uses_the_shared_rule_and_grants_food() {
     assert_eq!(s.player(0).family, 3);
     assert_eq!(s.player(0).newborns, 1);
     assert_eq!(s.good(0, Good::Food), food_before + 1);
+}
+
+// ---------------------------------------------------------------------------
+// C103 青果商 (Green Grocer): at the start of each round, exactly one of the
+// printed exchanges, once: cattle 1 / vegetable 1 in both directions,
+// 2 sheep against 1 vegetable in both directions, 2 food against 1 grain in
+// both directions. The round-start point has no player-decision channel, so
+// the fixed engine policy resolves the FIRST EXECUTABLE option in printed
+// order (「実行不能＝辞退」). Animal sides run through the established
+// auto-placement / removal machinery (the C083 若牛 on-play precedent).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn c103_cattle_for_vegetable() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.add_pasture(0, 1, vec![1], Some(Animal::Cattle), 1);
+    s.set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Printed option 1: 牛1→野菜1.
+    assert_eq!(s.good(0, Good::Vegetable), 1);
+    assert_eq!(s.player(0).animal_count(Animal::Cattle), 0, "cattle paid");
+}
+
+#[test]
+fn c103_sheep_for_vegetable() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.add_pasture(0, 1, vec![1, 2], Some(Animal::Sheep), 2);
+    s.set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Options 1-2 need cattle/vegetable; printed option 3: 羊2→野菜1.
+    assert_eq!(s.good(0, Good::Vegetable), 1);
+    assert_eq!(s.player(0).animal_count(Animal::Sheep), 0, "2 sheep paid");
+}
+
+#[test]
+fn c103_food_for_grain() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.set_good(0, Good::Food, 2)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Options 1-4 need animals/vegetable; printed option 5: 食料2→小麦1.
+    assert_eq!(s.good(0, Good::Food), 0);
+    assert_eq!(s.good(0, Good::Grain), 1);
+}
+
+#[test]
+fn c103_grain_for_food() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.set_good(0, Good::Food, 0)
+        .set_good(0, Good::Grain, 1)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Printed option 6: 小麦1→食料2.
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Food), 2);
+}
+
+#[test]
+fn c103_vegetable_for_cattle() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.set_good(0, Good::Vegetable, 1);
+    s.game.start_round().expect("round 1 opens");
+    // Option 1 (cattle held) is unavailable; printed option 2: 野菜1→牛1.
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+    assert_eq!(
+        s.player(0).animal_count(Animal::Cattle),
+        1,
+        "the received cattle is placed through the derived plan"
+    );
+}
+
+#[test]
+fn c103_declines_when_nothing_executable() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.set_good(0, Good::Food, 0)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 0);
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+}
+
+#[test]
+fn c103_once_per_round_start() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "C103");
+    s.set_good(0, Good::Food, 4)
+        .set_good(0, Good::Grain, 2)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Both goods-side exchanges are executable; 「1度だけ」 allows exactly one
+    // (printed-order option 5: food 2 -> grain 1).
+    assert_eq!(s.good(0, Good::Food), 2, "only one exchange ran");
+    assert_eq!(s.good(0, Good::Grain), 3);
 }

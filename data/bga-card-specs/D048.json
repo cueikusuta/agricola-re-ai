@@ -56,14 +56,44 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "手札の職業カードの枚数が、手札の小さい進歩カードの枚数を上回っている（原文: 「手札の進歩よりも職業のほうが多ければ」）"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "per_round",
+      "duration": "persistent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "「毎ラウンドの開始前に」— judged at the round-start dispatch (the B070 timing reading). The hand-count comparison predicate is unregistered vocabulary — raw_text until V02 is extended."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 手札の未プレイ職業枚数 > 未プレイ小進歩枚数（hand_occupation_count > hand_minor_improvement_count）の比較述語が語彙に未定義"
+      "V02: hand-card-kind count comparison predicate (unplayed occupation count > unplayed minor count) is unregistered vocabulary — the condition is carried as raw_text",
+      "Needed: human decision on the AI-observation treatment (the engine may judge from hidden hands; the observable is only the food gain — same as the physical card)"
     ],
     "test_case_ids": [
       "D048-cost-prereq"
@@ -71,6 +101,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足のみ。"
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足のみ。 [2026-12-06 verify] Collated against ledger card_text (text is the norm): the hand-side reading (both counts are the owner's own HAND: occupations vs minor improvements) is settled by 「手札の進歩よりも職業のほうが」; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution (no engine implementation). Not implemented per instruction."
   }
 }

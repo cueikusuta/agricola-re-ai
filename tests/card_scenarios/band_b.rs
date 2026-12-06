@@ -1,6 +1,6 @@
-//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
-//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
-//! B118, B121, B126, B142, B151, B160).
+//! Band B card scenario tests (28 cards: B006, B007, B010, B013, B037, B049,
+//! B050, B054, B057, B061, B062, B070, B077, B089, B095, B098, B099, B102,
+//! B107, B110, B116, B117, B118, B121, B126, B142, B151, B160).
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::{AnimalPlan, Detail, Plant};
@@ -1102,4 +1102,214 @@ fn b092_is_free_and_playable_at_two_players() {
     assert!(s.player(0).played_cards.iter().any(|id| id == "B092"));
     assert_eq!(s.good(0, Good::Food), food_before, "B092 costs nothing");
     assert_eq!(s.player(0).family, 2, "playing the card does not grow");
+}
+
+// ---------------------------------------------------------------------------
+// B070 新規購入 (New Purchase): before each round that has a harvest starts
+// (printed 「収穫のある各ラウンドがはじまる前に」 — the round starts of harvest
+// rounds 4/7/9/11/13/14), buy up to 1 of each printed crop kind:
+// 2 food -> 1 grain, 4 food -> 1 vegetable. Fixed engine policy: each offer
+// the owner can pay is bought, each unaffordable offer is skipped with
+// nothing spent. The printed BGA rule adds the minor to the left neighbour's
+// hand after play (post_play), which the play path carries; the round-start
+// purchase half is pinned here.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b070_buys_each_crop_before_harvest_rounds() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B070");
+    s.set_good(0, Good::Food, 6)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0);
+    while s.game.public.round < 3 {
+        s.game.start_round().expect("round opens");
+    }
+    assert_eq!(
+        s.good(0, Good::Food),
+        6,
+        "rounds 1-3 have no harvest: no purchase"
+    );
+    s.game.start_round().expect("round 4 opens");
+    assert_eq!(s.good(0, Good::Food), 0, "paid 2 + 4");
+    assert_eq!(s.good(0, Good::Grain), 1, "食料2→小麦1");
+    assert_eq!(s.good(0, Good::Vegetable), 1, "食料4→野菜1");
+}
+
+#[test]
+fn b070_skips_unaffordable_offers_without_spending() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B070");
+    s.set_good(0, Good::Food, 2)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0);
+    while s.game.public.round < 3 {
+        s.game.start_round().expect("round opens");
+    }
+    s.game.start_round().expect("round 4 opens");
+    assert_eq!(s.good(0, Good::Food), 0, "only the grain offer is payable");
+    assert_eq!(s.good(0, Good::Grain), 1);
+    assert_eq!(s.good(0, Good::Vegetable), 0, "4-food offer skipped");
+}
+
+#[test]
+fn b070_no_purchase_without_food() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B070");
+    s.set_good(0, Good::Food, 1)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0);
+    while s.game.public.round < 3 {
+        s.game.start_round().expect("round opens");
+    }
+    s.game.start_round().expect("round 4 opens");
+    assert_eq!(
+        s.good(0, Good::Food),
+        1,
+        "unaffordable offers spend nothing"
+    );
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+}
+
+// ---------------------------------------------------------------------------
+// B089 馬手 (Groom): when played, gain 1 wood; once the owner lives in a stone
+// house, at the start of each round build exactly 1 stable (「厩1（だけ）」)
+// for 1 wood. Fixed engine policy: built when payable with a legal site
+// (first legal site in farm order), declined otherwise.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b089_on_play_grants_wood() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0);
+    s.give_hand_card(0, "B089");
+    s.play_occupation("B089").expect("B089 plays");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "B089"));
+}
+
+#[test]
+fn b089_stone_house_builds_exactly_one_stable_per_round_start() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B089");
+    s.set_house(0, House::Stone);
+    s.set_good(0, Good::Wood, 5);
+    s.game.start_round().expect("round 1 opens");
+    let stables = s.player(0).farm.iter().filter(|c| c.stable).count();
+    assert_eq!(stables, 1, "厩1（だけ）— one stable, never more");
+    assert_eq!(s.good(0, Good::Wood), 4, "paid wood 1");
+    s.game.start_round().expect("round 2 opens");
+    let stables = s.player(0).farm.iter().filter(|c| c.stable).count();
+    assert_eq!(stables, 2, "one more at the next round start");
+    assert_eq!(s.good(0, Good::Wood), 3);
+}
+
+#[test]
+fn b089_declines_without_stone_house_or_wood() {
+    // Not a stone house: no build even with wood.
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B089");
+    s.set_good(0, Good::Wood, 5);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.player(0).farm.iter().filter(|c| c.stable).count(), 0);
+    assert_eq!(s.good(0, Good::Wood), 5);
+
+    // Stone house but no wood: no build.
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B089");
+    s.set_house(0, House::Stone);
+    s.set_good(0, Good::Wood, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.player(0).farm.iter().filter(|c| c.stable).count(), 0);
+}
+
+// ---------------------------------------------------------------------------
+// B110 路面舗装工 (Pavior): at the end of each preparation phase (the engine's
+// round-start dispatch runs right after the accumulation refill completed the
+// preparation phase), stone 1+ in stock grants 1 food; round 14 grants
+// 1 vegetable INSTEAD of the food (「食料の代わりに」).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b110_stone_stock_grants_food_at_preparation_end() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B110");
+    s.set_good(0, Good::Stone, 1).set_good(0, Good::Food, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 1);
+    s.game.start_round().expect("round 2 opens");
+    assert_eq!(s.good(0, Good::Food), 2, "each preparation phase end");
+}
+
+#[test]
+fn b110_round_14_grants_vegetable_instead_of_food() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B110");
+    while s.game.public.round < 13 {
+        s.game.start_round().expect("round opens");
+    }
+    s.set_good(0, Good::Stone, 1)
+        .set_good(0, Good::Food, 5)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 14 opens");
+    assert_eq!(s.good(0, Good::Vegetable), 1, "ラウンド14では野菜1");
+    assert_eq!(
+        s.good(0, Good::Food),
+        5,
+        "食料の代わりに — round 14 grants no food"
+    );
+}
+
+#[test]
+fn b110_no_stone_no_gain() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B110");
+    s.set_good(0, Good::Stone, 0)
+        .set_good(0, Good::Food, 3)
+        .set_good(0, Good::Vegetable, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Food), 3);
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+}
+
+// ---------------------------------------------------------------------------
+// B116 岸辺の林業者 (Shoreforester): when played, gain 1 wood; and each time
+// the EMPTY Reed Bank accumulation space receives 1 reed in the preparation
+// phase, gain 1 wood. The engine refills the bank by exactly 1 per round, so
+// a standing count of exactly 1 at the round-start dispatch is precisely
+// "the empty space received its reed this round" (the A049 reading).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b116_on_play_grants_wood() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0);
+    s.give_hand_card(0, "B116");
+    s.play_occupation("B116").expect("B116 plays");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "B116"));
+}
+
+#[test]
+fn b116_empty_reed_bed_refill_grants_wood() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B116");
+    s.set_good(0, Good::Wood, 0);
+    // The bank is empty before the refill, so this round's +1 reed lands on
+    // the empty accumulation space 「葦原」.
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Wood), 1);
+}
+
+#[test]
+fn b116_no_gain_when_reed_bed_not_empty() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B116");
+    s.set_good(0, Good::Wood, 0);
+    // A leftover reed stands on the bank (not 「空の累積スペース」), so this
+    // round's refill raises it to 2 and the printed trigger does not fire.
+    s.game.public.accumulations.insert(Space::ReedBank, 1);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Wood), 0);
 }

@@ -11,7 +11,10 @@
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
 use crate::card_zones::CardMoveCtx;
-use crate::cards::{AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet, OrdinalTier};
+use crate::cards::{
+    AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet, OrdinalTier,
+    StartRoundBuyOption, StartRoundExchangeOption, StartRoundPurchaseOffer,
+};
 use crate::engine::Detail;
 use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
@@ -224,6 +227,20 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
+        // Chapter 2 round-start / preparation-phase family (A096/B070/B089/
+        // B110/B116/C103/E102) — After phase of the round-start dispatch;
+        // the preparation-phase halves (B110's setup-phase end, A096's new
+        // stone space, B116's reed bed) are judged inside their handlers
+        // from the round-start trigger data (the E111/C111 pattern).
+        CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
+        | CardEffect::StartRoundGainIfStoneStock { .. }
+        | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
+        | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
+        | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => TriggerPhase::After,
+        // A076 わら粘土 — After phase of the work-phase-start dispatch.
+        CardEffect::WorkPhaseStartOptionalExchange { .. } => TriggerPhase::After,
     }
 }
 
@@ -1547,6 +1564,59 @@ fn resolve_phase_scan(
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
+                // ch07 round-start / preparation-phase / work-phase-start
+                // family (A096/B070/B089/B110/B116/C103/E102 at round start;
+                // A076 at work-phase start). Fixed-engine-policy handlers
+                // with internal executability gates; see the handler block.
+                CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
+                    handle_start_round_buy_crops_if_harvest_round(ctx, offers)?
+                }
+                CardEffect::StartRoundGainIfStoneStock {
+                    good,
+                    amount,
+                    round14_good,
+                    round14_amount,
+                } => handle_start_round_gain_if_stone_stock(
+                    ctx,
+                    good,
+                    *amount,
+                    round14_good,
+                    *round14_amount,
+                )?,
+                CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount } => {
+                    handle_start_round_gain_if_stone_space_revealed(
+                        ctx,
+                        good,
+                        *amount,
+                        trigger_data,
+                    )?
+                }
+                CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
+                    handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
+                }
+                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
+                    handle_start_round_build_stable_if_stone_house(ctx, *wood_cost)?
+                }
+                CardEffect::StartRoundChooseExchange { options } => {
+                    handle_start_round_choose_exchange(ctx, options)?
+                }
+                CardEffect::StartRoundBuyGoodForFamilyFood { options } => {
+                    handle_start_round_buy_good_for_family_food(ctx, options)?
+                }
+                CardEffect::WorkPhaseStartOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    require_good,
+                    require_amount,
+                } => handle_work_phase_start_optional_exchange(
+                    ctx,
+                    *give,
+                    *give_amount,
+                    receive,
+                    *require_good,
+                    *require_amount,
+                )?,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2220,6 +2290,27 @@ fn effect_condition_holds(
         CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
+        // Chapter 2 round-start / preparation-phase family (A096/B070/B089/
+        // B110/B116/C103/E102). Unlike the dormant chapter-1 options above,
+        // these APPLY through the fixed engine policy (PR #600's reviewed
+        // interim; Issue #712 §1 tracks the decision channel): the handler
+        // judges every printed gate (harvest round, stone stock, newly
+        // revealed stone space, reed-bed refill, stone house, affordability)
+        // and declines when the printed effect is not executable, so the scan
+        // only gates the event site here.
+        CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
+        | CardEffect::StartRoundGainIfStoneStock { .. }
+        | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
+        | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
+        | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        // A076 わら粘土: only the dedicated work-phase-start dispatch.
+        CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+            trigger.site == EventKind::WorkPhaseStart
+        }
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
@@ -3135,6 +3226,52 @@ pub fn execute_chosen_triggers(
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }
+            // ch07 round-start / preparation-phase / work-phase-start family
+            // (same handlers as the resolve_phase_scan arm above).
+            CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
+                handle_start_round_buy_crops_if_harvest_round(ctx, offers)?
+            }
+            CardEffect::StartRoundGainIfStoneStock {
+                good,
+                amount,
+                round14_good,
+                round14_amount,
+            } => handle_start_round_gain_if_stone_stock(
+                ctx,
+                good,
+                *amount,
+                round14_good,
+                *round14_amount,
+            )?,
+            CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount } => {
+                handle_start_round_gain_if_stone_space_revealed(ctx, good, *amount, trigger_data)?
+            }
+            CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
+                handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
+            }
+            CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
+                handle_start_round_build_stable_if_stone_house(ctx, *wood_cost)?
+            }
+            CardEffect::StartRoundChooseExchange { options } => {
+                handle_start_round_choose_exchange(ctx, options)?
+            }
+            CardEffect::StartRoundBuyGoodForFamilyFood { options } => {
+                handle_start_round_buy_good_for_family_food(ctx, options)?
+            }
+            CardEffect::WorkPhaseStartOptionalExchange {
+                give,
+                give_amount,
+                receive,
+                require_good,
+                require_amount,
+            } => handle_work_phase_start_optional_exchange(
+                ctx,
+                *give,
+                *give_amount,
+                receive,
+                *require_good,
+                *require_amount,
+            )?,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -8056,6 +8193,298 @@ pub fn dispatch_after_worker_with_previous(
     )
 }
 
+// ===========================================================================
+// Chapter 2 round-start / preparation-phase / work-phase-start family
+// (A076 わら粘土, A096 受注生産職人, B070 新規購入, B089 馬手,
+// B110 路面舗装工, B116 岸辺の林業者, C103 青果商, E102 獲得者).
+//
+// Fixed engine policy (PR #600's reviewed interim; Issue #712 §1 tracks the
+// real player-decision channel these triggers still need): the round-start
+// and work-phase-start dispatch points cannot pause for a decision
+// (`Game::start_round` refuses to carry a pending decision across a round
+// boundary), so an optional printed effect is APPLIED whenever it is
+// executable and skipped — declining — whenever it is not. Like B009 むち /
+// A001 雨除け on the play chain ("実行可能なときだけ適用"), every handler
+// pre-checks executability before mutating state, so a declined option never
+// leaves a half-applied exchange behind.
+// ===========================================================================
+
+/// Grant `amount` of `good` to the player's supply with an overflow check
+/// (the shared form of `handle_on_play_gain`'s core).
+fn grant_good(p: &mut Player, good: Good, amount: u32) -> Result<EffectResult, String> {
+    let next = p
+        .supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B070 新規購入 (New Purchase): printed 「収穫のある各ラウンドがはじまる前に、
+/// 農作物を各種類1つまで以下の通り購入できる：食料2→小麦1、食料4→野菜1」 —
+/// before each round that has a harvest starts, up to one of each printed
+/// crop kind may be bought. The ledger text is the timing authority, so this
+/// fires at the START of harvest rounds 4/7/9/11/13/14 (not at the harvest's
+/// field phase, and not at the end of the previous round). Each offer is
+/// atomic: bought exactly when the owner can pay its food cost, otherwise
+/// skipped with nothing spent.
+fn handle_start_round_buy_crops_if_harvest_round(
+    ctx: &mut DispatchContext<'_>,
+    offers: &[StartRoundPurchaseOffer],
+) -> Result<EffectResult, String> {
+    if !crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for offer in offers {
+        if p.supply.food < offer.cost_food {
+            continue;
+        }
+        p.supply.food -= offer.cost_food;
+        let next = p
+            .supply
+            .get(offer.gain_good)
+            .checked_add(offer.gain_amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(offer.gain_good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// B110 路面舗装工 (Pavior): printed 「各準備フェイズの終わりに、あなたのストックに
+/// 石材1以上あれば食料1を得る。ラウンド14では食料の代わりに野菜1を得る。」 —
+/// the end of the preparation phase is exactly where the round-start dispatch
+/// runs (right after the accumulation refill completed the preparation
+/// phase). Stone 1+ in stock grants 1 food; round 14 grants 1 vegetable
+/// INSTEAD of the food. Handler-judged (the E111/C111 pattern).
+fn handle_start_round_gain_if_stone_stock(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    round14_good: &Good,
+    round14_amount: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(Good::Stone) == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let (gain, gain_amount) = if ctx.round == 14 {
+        (*round14_good, round14_amount)
+    } else {
+        (*good, amount)
+    };
+    grant_good(ctx.player, gain, gain_amount)
+}
+
+/// A096 受注生産職人 (Task Artisan), preparation half: printed
+/// 「準備フェイズに新たに石材の累積スペースが登場するたびに、木材1と
+/// 「小さい進歩」アクションを得る。」 — the new stone accumulation space is the
+/// round card revealed this round (Space::WesternQuarry / Space::EasternQuarry,
+/// the only stone accumulations). The material gain is carried here; the
+/// printed Minor-Improvement-action grant has no engine slot at this dispatch
+/// point (the play-chain action-grant mechanism is in flight in other PRs and
+/// the round-boundary channel is Issue #712 §3), so it is a recorded
+/// limitation rather than a silent drop. Not once-per-round gated: the
+/// printed card says 「たびに」 (every time), and at most one space can appear
+/// per preparation phase anyway.
+fn handle_start_round_gain_if_stone_space_revealed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    use crate::model::RoundCard;
+    let new_stone_space = trigger_data
+        .revealed_round_cards
+        .last()
+        .is_some_and(|card| matches!(card, RoundCard::WesternQuarry | RoundCard::EasternQuarry));
+    if !new_stone_space {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_good(ctx.player, *good, amount)
+}
+
+/// B116 岸辺の林業者 (Shoreforester), preparation half: printed
+/// 「準備フェイズに空の累積スペース「葦原」に葦1つ置かれるたびに、木材1を得る。」 —
+/// the engine refills every accumulation space once per round at
+/// `Game::start_round` before this dispatch, and the Reed Bank refill is
+/// exactly 1 reed at every player count, so a standing count of exactly 1 is
+/// precisely "the empty space received its reed in this round's preparation
+/// phase" (the same grew-this-round reading A049 営巣地 applies at the
+/// round-start dispatch). Anything else (a used bank left standing at 2+
+/// before refills, or an impossible 0) grants nothing.
+fn handle_start_round_gain_if_reed_bed_received_reed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let standing = ctx
+        .accumulations
+        .as_ref()
+        .map(|acc| {
+            acc.get(&crate::model::Space::ReedBank)
+                .copied()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    if standing != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_good(ctx.player, *good, amount)
+}
+
+/// B089 馬手 (Groom), round half: printed 「石の家に住み次第、毎ラウンドのはじめに、
+/// 木材1で厩1（だけ）を建てられる。」 — once the owner lives in a stone house,
+/// exactly 1 stable (never more) for 1 wood. The round-start point cannot
+/// pause, so the engine builds deterministically when the owner can pay and a
+/// legal site exists (first legal site in farm order — the A001/C002/E001
+/// on-play stable-build precedent), and declines otherwise.
+fn handle_start_round_build_stable_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    wood_cost: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.house != House::Stone {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(Good::Wood) < wood_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let candidates = crate::engine::free_stable_site_candidates(
+        ctx.player,
+        crate::cards::StablePlacementScope::AnySite,
+    );
+    let Some(&site) = candidates.first() else {
+        return Ok(EffectResult::Resolved);
+    };
+    crate::engine::build_free_stable(ctx.player, site, wood_cost)
+        .map_err(|e| format!("B089 stable build failed: {e}"))?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Whether the give side of a C103 option is affordable right now.
+/// (The receive side cannot fail: goods always fit in the supply, and
+/// animals follow the established derived-placement path with overflow
+/// discarded.)
+fn exchange_option_executable(p: &Player, option: &StartRoundExchangeOption) -> bool {
+    option
+        .give
+        .iter()
+        .all(|(good, amount)| p.supply.get(*good) >= *amount)
+        && option
+            .give_animals
+            .iter()
+            .all(|(animal, amount)| p.animal_count(*animal) >= *amount)
+}
+
+/// Apply one C103 exchange atomically (executability pre-checked).
+fn apply_start_round_exchange_option(
+    ctx: &mut DispatchContext<'_>,
+    option: &StartRoundExchangeOption,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for (good, amount) in &option.give {
+        p.supply.pay(*good, *amount)?;
+    }
+    for (animal, amount) in &option.give_animals {
+        crate::engine::remove_animals(p, *animal, *amount)?;
+    }
+    for (good, amount) in &option.receive {
+        grant_good(p, *good, *amount)?;
+    }
+    let mut acquired = false;
+    for (animal, amount) in &option.receive_animals {
+        let plan = auto_animal_plan(p, *animal, *amount);
+        crate::engine::place_animals(p, &plan, *amount)
+            .map_err(|e| format!("round-start animal placement failed: {e}"))?;
+        acquired = true;
+    }
+    if acquired {
+        // A153/B154: a card-driven animal acquisition is an acquisition too —
+        // same call the on-play animal gains make.
+        award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// C103 青果商 (Green Grocer): printed 「各ラウンドの開始時、以下のうち1種類の
+/// 交換を1度だけできる」 — exactly one exchange of one printed kind per round
+/// start. The round-start point cannot pause for the owner's choice, so the
+/// engine resolves the FIRST EXECUTABLE option in printed order (fixed engine
+/// policy; B009 むち family) and represents declining when nothing is
+/// executable. Animal sides run through the established
+/// `auto_animal_plan` / `place_animals` / `remove_animals` machinery — the
+/// C083 若牛 on-play placement precedent (Issue #712 §3's missing
+/// "animal placement plan channel" is only needed for a PLAYER choice; the
+/// derived plan has never needed one).
+fn handle_start_round_choose_exchange(
+    ctx: &mut DispatchContext<'_>,
+    options: &[StartRoundExchangeOption],
+) -> Result<EffectResult, String> {
+    for option in options {
+        if exchange_option_executable(ctx.player, option) {
+            return apply_start_round_exchange_option(ctx, option);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E102 獲得者 (Acquirer): printed 「各ラウンドのはじめに、家族と同じ数の食料を
+/// 支払うことで品物1つを購入できる。」 — pay food equal to the family size to buy
+/// 1 good of choice. An unaffordable payment spends nothing (PR #490's E102
+/// reading). The round-start point cannot pause for the choice, so the engine
+/// buys the FIRST printed option (fixed engine policy; B009 むち family —
+/// the same first-option resolution `cards::play` applies to
+/// `OnPlayChoiceGain`). Animals place through the derived plan (overflow
+/// discarded), exactly like the on-play animal gains.
+fn handle_start_round_buy_good_for_family_food(
+    ctx: &mut DispatchContext<'_>,
+    options: &[StartRoundBuyOption],
+) -> Result<EffectResult, String> {
+    let cost = u32::from(ctx.player.family);
+    if options.is_empty() || ctx.player.supply.food < cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let option = options[0];
+    let p = &mut ctx.player;
+    p.supply.food -= cost;
+    match option {
+        StartRoundBuyOption::Good(good) => grant_good(p, good, 1),
+        StartRoundBuyOption::Animal(animal) => {
+            let plan = auto_animal_plan(p, animal, 1);
+            crate::engine::place_animals(p, &plan, 1)
+                .map_err(|e| format!("E102 animal placement failed: {e}"))?;
+            award_animal_acquisition_bonuses(ctx.card_set, ctx.player)
+        }
+    }
+}
+
+/// A076 わら粘土 (Cob): printed 「各労働フェイズのはじめに、あなたのストックに
+/// レンガ1以上あれば、小麦1だけをレンガ2と食料1に交換できる。」 — at the start
+/// of each work phase, while the stock holds 1+ clay (レンガ), exchange
+/// exactly 1 grain (小麦1だけ) for 2 clay + 1 food. Optional, and the
+/// work-phase-start point cannot pause either, so the engine exchanges
+/// deterministically when the exchange is possible (atomic: pre-checked,
+/// then pay + grant) and declines otherwise. 「小麦1だけ」 is exact: the
+/// exchange always moves exactly 1 grain.
+fn handle_work_phase_start_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    give: Good,
+    give_amount: u32,
+    receive: &[(Good, u32)],
+    require_good: Good,
+    require_amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.supply.get(require_good) < require_amount || p.supply.get(give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    p.supply.pay(give, give_amount)?;
+    for (good, amount) in receive {
+        grant_good(p, *good, *amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // Dispatch StartRound phase for all players at round start.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_start_round(
@@ -8138,6 +8567,97 @@ pub fn dispatch_start_round(
             &trigger,
             &all_players,
             false, // start-round: not post-work chain
+        )? {
+            return Ok(Transition::Paused(p));
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch the work-phase-start site (`EventKind::WorkPhaseStart`, A076
+/// わら粘土 「各労働フェイズのはじめに」): the preparation phase (round card
+/// reveal + accumulation refill + the round-start dispatch + the delayed-well
+/// distribution) is over and the work phase opens, before the first worker of
+/// the round is placed. A distinct, later point than the round-start dispatch.
+/// Mirrors [`dispatch_start_round`]: every player, no budget carry-over (the
+/// caller resets the budget again for a fresh action budget), and a pause
+/// returns immediately — the work-phase-start path refuses to carry a
+/// decision the same way the round-start path does (Issue #268 scope).
+#[allow(clippy::too_many_arguments)] // threads the same storages as dispatch_start_round
+pub fn dispatch_work_phase_start(
+    card_set: &CardSet,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    revealed_round_cards: &[crate::model::RoundCard],
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let actor = all_players[0].id;
+    for (player, p_ref) in players.iter_mut().enumerate() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: p_ref,
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            start_player: actor,
+            used_spaces,
+            accumulations: Some(accumulations),
+            well_food_schedule: None,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
+            fields_gained_this_event: 0,
+        };
+
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: used_spaces.clone(),
+            site: EventKind::WorkPhaseStart,
+            event_kind: EventKind::WorkPhaseStart,
+            revealed_round_cards: revealed_round_cards.to_vec(),
+            c066_take_food_instead: false,
+            sow_detail: None,
+        };
+
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // work-phase-start: not post-work chain
+        )?;
+        if let Transition::Paused(p) = resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::Interrupt,
+            &trigger,
+            &all_players,
+            false, // work-phase-start: not post-work chain
         )? {
             return Ok(Transition::Paused(p));
         }

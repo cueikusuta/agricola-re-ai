@@ -1165,6 +1165,47 @@ fn card_priority(
                                 | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                                 | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                                 | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 0,
+                                // ch07 round-start / preparation-phase family
+                                // (A096/B070/B089/B110/B116/C103/E102 + A076):
+                                // conditional gains at the sibling conditional
+                                // half-weight; the exchange/purchase family is
+                                // net-neutral for the fixed policy and is not
+                                // valued (the ch01 exchange precedent).
+                                CardEffect::StartRoundGainIfStoneStock {
+                                    good,
+                                    amount,
+                                    round14_good,
+                                    round14_amount,
+                                } => {
+                                    (card_good_value(*good) * i64::from(*amount)
+                                        + card_good_value(*round14_good)
+                                            * i64::from(*round14_amount))
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount, .. }
+                                | CardEffect::StartRoundGainIfReedBedReceivedReed {
+                                    good,
+                                    amount,
+                                    ..
+                                } => {
+                                    // At most one or two preparation-phase
+                                    // triggers per game (the two quarry reveals
+                                    // / the bank refills).
+                                    card_good_value(*good) * i64::from(*amount) * 2
+                                }
+                                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
+                                    // The OnPlayBuildStable shape (2 wood per
+                                    // stable saved) minus the printed cost, at
+                                    // the conditional half-weight.
+                                    (card_good_value(Good::Wood) * 2 - i64::from(*wood_cost))
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
+                                | CardEffect::StartRoundChooseExchange { .. }
+                                | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
+                                | CardEffect::WorkPhaseStartOptionalExchange { .. } => 0,
                                 CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 0,
                                 // B114/A157/A049/C067: conditional round-start gains
                                 // (B114 family+rooms, A157 Lessons occupants, A049

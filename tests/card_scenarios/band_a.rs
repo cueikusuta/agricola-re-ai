@@ -1,6 +1,7 @@
-//! Band A card scenario tests (29 cards: A008, A012, A025, A026, A032, A033,
-//! A036, A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110,
-//! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155).
+//! Band A card scenario tests (31 cards: A008, A012, A025, A026, A032, A033,
+//! A036, A038, A063, A067, A075, A076, A078, A080, A085, A087, A088, A096,
+//! A098, A110, A112, A116, A118, A119, A125, A133, A134, A135, A143, A145,
+//! A155).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -1520,4 +1521,140 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// A076 わら粘土 (Cob): at the start of each work phase, while the stock holds
+// 1+ clay (レンガ), exchange exactly 1 grain for 2 clay + 1 food. The
+// work-phase-start dispatch (Game::start_round -> dispatch_work_phase_start)
+// has no player-decision channel, so the fixed engine policy exchanges
+// whenever the printed exchange is possible and declines otherwise (the
+// B009 むち / A001 雨除け "実行可能なときだけ適用" family).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a076_normal_exchange_at_work_phase_start() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A076");
+    s.set_good(0, Good::Grain, 1)
+        .set_good(0, Good::Clay, 1)
+        .set_good(0, Good::Food, 0);
+    s.game.start_round().expect("round 1 opens");
+    // Grain 1 paid, clay 1 + 2 received, food 1 received (text is exact).
+    assert_eq!(s.good(0, Good::Grain), 0, "小麦1だけを支払う");
+    assert_eq!(s.good(0, Good::Clay), 3, "clay 1 held + 2 received");
+    assert_eq!(s.good(0, Good::Food), 1);
+}
+
+#[test]
+fn a076_not_triggered_without_clay_or_grain() {
+    // No clay in stock: the exchange is unavailable (A076-not-triggered).
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A076");
+    s.set_good(0, Good::Grain, 1)
+        .set_good(0, Good::Clay, 0)
+        .set_good(0, Good::Food, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Clay), 0);
+    assert_eq!(s.good(0, Good::Grain), 1, "nothing paid");
+    assert_eq!(s.good(0, Good::Food), 0);
+
+    // No grain in stock: decline even with clay (A076-boundary).
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A076");
+    s.set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Clay, 2)
+        .set_good(0, Good::Food, 0);
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Clay), 2);
+    assert_eq!(s.good(0, Good::Food), 0);
+}
+
+#[test]
+fn a076_exchange_repeats_each_work_phase() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A076");
+    s.set_good(0, Good::Grain, 3)
+        .set_good(0, Good::Clay, 1)
+        .set_good(0, Good::Food, 0);
+    s.game.start_round().expect("round 1 opens");
+    s.game.start_round().expect("round 2 opens");
+    // 「各労働フェイズのはじめに」: one exchange per round, 1 grain each.
+    assert_eq!(s.good(0, Good::Grain), 1, "2 exchanges x exactly 1 grain");
+    assert_eq!(s.good(0, Good::Clay), 5);
+    assert_eq!(s.good(0, Good::Food), 2);
+}
+
+#[test]
+fn a076_plays_as_minor_for_food() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 1);
+    s.give_hand_card(0, "A076");
+    s.play_minor("A076").expect("A076 plays");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "A076"));
+    assert_eq!(s.good(0, Good::Food), 0, "printed cost food 1");
+}
+
+// ---------------------------------------------------------------------------
+// A096 受注生産職人 (Task Artisan): on play, and each time a NEW stone
+// accumulation space (Western/Eastern Quarry round card) appears in the
+// preparation phase, gain 1 wood. The printed 「小さい進歩」アクション grant
+// has no engine slot at either dispatch point (the play-chain action-grant
+// mechanism is in flight in other PRs; the round-boundary channel is Issue
+// #712 §3) — recorded as a limitation; only the wood gain is pinned here.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a096_on_play_grants_wood() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0);
+    s.give_hand_card(0, "A096");
+    s.play_occupation("A096").expect("A096 plays");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "A096"));
+}
+
+#[test]
+fn a096_quarry_appearing_grants_wood_per_space() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A096");
+    s.set_good(0, Good::Wood, 0);
+    // Control the round deck (pop order = last element first): round 1 reveals
+    // a non-stone space, round 2 the Western Quarry space.
+    s.game.hidden_round_deck = vec![RoundCard::WesternQuarry, RoundCard::MajorImprovement];
+    s.game.start_round().expect("round 1 opens");
+    assert_eq!(s.good(0, Good::Wood), 0, "round 1 reveals no stone space");
+    s.game.start_round().expect("round 2 opens");
+    assert_eq!(
+        s.good(0, Good::Wood),
+        1,
+        "the newly revealed stone accumulation space grants wood 1"
+    );
+}
+
+#[test]
+fn a096_eastern_quarry_also_grants_wood() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A096");
+    s.set_good(0, Good::Wood, 0);
+    s.game.hidden_round_deck = vec![RoundCard::EasternQuarry, RoundCard::MajorImprovement];
+    s.game.start_round().expect("round 1 opens");
+    s.game.start_round().expect("round 2 opens");
+    assert_eq!(s.good(0, Good::Wood), 1);
+}
+
+#[test]
+fn a096_stone_space_already_revealed_grants_nothing_more() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A096");
+    s.set_good(0, Good::Wood, 0);
+    s.game.hidden_round_deck = vec![
+        RoundCard::VegetableSeeds,
+        RoundCard::WesternQuarry,
+        RoundCard::MajorImprovement,
+    ];
+    s.game.start_round().expect("round 1 opens");
+    s.game.start_round().expect("round 2 opens"); // quarry appears -> +1
+    s.game.start_round().expect("round 3 opens"); // no new stone space
+    assert_eq!(s.good(0, Good::Wood), 1, "only the appearance round grants");
 }
