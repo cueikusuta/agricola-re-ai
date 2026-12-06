@@ -49,14 +49,20 @@ jobs:
             echo "::error title=failed-test::${t}"
           done
           echo "=== failure details ==="
-          grep -nE "panicked at|assertion|left:|right:|Error|error\[|missing|overflow|budget exceeded|not present in card_set" /tmp/nextest.log | head -30 | while IFS= read -r line; do
-            echo "::notice title=failure-detail::${line:0:240}"
+          grep -nE "panicked at|assertion |^ +left:|^ +right:|FAILED|failures:|overflowed|fatal|signal" /tmp/nextest.log | head -24 | while IFS= read -r line; do
+            echo "::error title=failinfo::${line:0:240}"
           done
-          echo "=== context around b116 fail ==="
-          grep -n "b116_empty_reed_bed_refill_grants_wood" /tmp/nextest.log | head -5 | while IFS= read -r hit; do
-            n=$(echo "$hit" | cut -d: -f1)
-            sed -n "$((n > 4 ? n - 4 : 1)),$((n + 14))p" /tmp/nextest.log | while IFS= read -r line; do
-              echo "::notice title=b116-context::${line:0:240}"
-            done
-          done
+          python3 - <<'PY'
+          log = open('/tmp/nextest.log', encoding='utf-8', errors='replace').read()
+          idx = log.rfind('b116_empty_reed_bed_refill_grants_wood')
+          if idx >= 0:
+              chunk = log[max(0, idx - 200):idx + 1800]
+              enc = chunk.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::error title=b116chunk::{enc}')
+          else:
+              print('::error title=b116chunk::b116 name not found in log')
+          tail = log[-1500:]
+          enc = tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::notice title=tail::{enc}')
+          PY
           exit $code
