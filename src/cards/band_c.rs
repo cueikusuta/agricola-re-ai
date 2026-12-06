@@ -1,7 +1,7 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -176,6 +176,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+        ),
+        // C030 木骨の屋敷 (Half-Timbered House): cost 1 wood + 1 clay + 2 stone
+        // + 1 reed; at end scoring, 1 bonus point per stone room. It shares
+        // the stone_house_bonus exclusive group with D034; the scorer awards
+        // only the higher candidate (C030 wins ties), never the sum.
+        card(
+            "C030",
+            minor,
+            vec![
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Stone, 2),
+                (Good::Reed, 1),
+            ],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::StoneRooms,
+            }],
         ),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
         CardDefinition {
@@ -574,9 +591,50 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c030_has_printed_cost_and_end_game_bonus() {
+        let set = set();
+        let card = set.definition("C030").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(
+            card.cost,
+            vec![
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Stone, 2),
+                (Good::Reed, 1),
+            ]
+        );
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::StoneRooms,
+            }]
+        );
+    }
+
+    #[test]
+    fn c030_scores_one_point_per_stone_room_only_in_a_stone_house() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C030".into());
+        p.house = House::Stone;
+        for cell in p.farm.iter_mut().skip(1).take(3) {
+            cell.tile = Tile::Room;
+        }
+        assert_eq!(p.rooms(), 5);
+        assert_eq!(end_game_bonus(&set, &p), 5);
+
+        p.house = House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.house = House::Wood;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    #[test]
     fn band_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["C076", "C106", "C111", "C116", "C017"] {
+        for id in ["C076", "C106", "C111", "C116", "C017", "C030"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"

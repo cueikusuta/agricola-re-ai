@@ -45,7 +45,7 @@
 |---|---|
 | `gain_resource` | `good`, `amount`（式可）, `target`（他者へ渡す場合は `all_other_players`） |
 | `spend_resource` | `good`, `amount`, `otherwise`（払えない場合の代替。例 `begging_marker`） |
-| `gain_points` | `points`（式可） |
+| `gain_points` | `points`（式可）。`once_per_card` / `exclusive_group` で1カード内・カード間の重複を制御する |
 | `plow_field` | `amount`, `adjacent`（省略可） |
 | `build_stable` | `amount`, `wood_cost`（0で無料） |
 | `build_room` | `amount`, `house` |
@@ -110,7 +110,12 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `wild_boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card`
+`column_with_room` `wood_on_card` `stone_room`
+
+`stone_room` は石の家に住んでいる間の部屋数（木の家・レンガの家では0）。`gain_points` の
+`exclusive_group` は同じグループの終了時ボーナスを合算せず、各カードの候補点から最高点だけを
+自動採用することを表す。C030 / D034 の `stone_house_bonus` では同点時 C030 を採用し、
+プレイ順は影響しない（`docs/rule-decisions.md` の 2026-12-06 項）。
 
 ## 条件（`effects[].conditions[]`）
 
