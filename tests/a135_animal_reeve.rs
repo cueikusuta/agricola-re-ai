@@ -215,21 +215,23 @@ fn a135_band_definition_matches_printed_table() {
 #[test]
 fn a135_dispatcher_all_rounds_1_through_14_and_boundaries() {
     let set = a135_set();
+    // (round, wood): R1..=R5 (9+ left) -> 4, R6..=R8 (6..=8, R8 = A135-normal) -> 3,
+    // R9..=R11 (3..=5) -> 2, R12..=R13 (1..=2) -> 1, R14 (0 left) -> 0.
     let expected: [(u8, u32); 14] = [
         (1, 4),
         (2, 4),
         (3, 4),
         (4, 4),
-        (5, 4), // 9 left -> 4 wood
-        (6, 3), // 8 left -> 3 wood
-        (7, 3), // 7 left -> 3 wood
-        (8, 3), // 6 left -> 3 wood (A135-normal)
-        (9, 2), // 5 left -> 2 wood
-        (10, 2), // 4 left -> 2 wood
-        (11, 2), // 3 left -> 2 wood
-        (12, 1), // 2 left -> 1 wood
-        (13, 1), // 1 left -> 1 wood
-        (14, 0), // 0 left -> 0 wood
+        (5, 4),
+        (6, 3),
+        (7, 3),
+        (8, 3),
+        (9, 2),
+        (10, 2),
+        (11, 2),
+        (12, 1),
+        (13, 1),
+        (14, 0),
     ];
     for (round, wood) in expected {
         let mut player = player_with_animals(0, 0, 0);

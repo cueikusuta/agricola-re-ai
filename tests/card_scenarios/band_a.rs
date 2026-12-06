@@ -260,10 +260,8 @@ fn a033_registry_definition_and_prereq_boundary() {
 
     // Eligible at 2, 3, and 4 players.
     for players in 2..=4 {
-        assert!(
-            card_set_for_game(players, true).definition("A033").is_some(),
-            "A033 must be eligible at {players} players"
-        );
+        let set = card_set_for_game(players, true);
+        assert!(set.definition("A033").is_some(), "{players}p");
     }
 
     // Prereq failure: 14 of 15 spaces used (cell 14 left empty without stable).
@@ -309,7 +307,7 @@ fn a033_scales_bonus_points_and_food_across_round_boundaries() {
             .give_hand_card(0, "A033");
 
         s.play_minor("A033")
-            .unwrap_or_else(|e| panic!("A033 should play in round {round}: {e}"));
+            .unwrap_or_else(|e| panic!("A033 must play cleanly in round {round}: {e}"));
 
         let expected_points = i32::from(expected_remaining);
         let expected_food = u32::from(expected_remaining) * 2;
@@ -1288,21 +1286,24 @@ fn a135_eligibility_and_on_play_round_tier_boundaries() {
     assert!(card_set_for_game(3, true).definition("A135").is_some());
     assert!(card_set_for_game(4, true).definition("A135").is_some());
 
+    // (round, remaining = 14 - round, expected wood):
+    // R1..=R5 (9+ left) -> 4, R6..=R8 (6..=8) -> 3 (R8 = A135-normal),
+    // R9..=R11 (3..=5) -> 2, R12..=R13 (1..=2) -> 1, R14 (0 left) -> 0.
     let expected_by_round: [(u8, u8, u32); 14] = [
         (1, 13, 4),
         (2, 12, 4),
         (3, 11, 4),
         (4, 10, 4),
-        (5, 9, 4), // 9-round threshold boundary
-        (6, 8, 3), // just below 9
+        (5, 9, 4),
+        (6, 8, 3),
         (7, 7, 3),
-        (8, 6, 3), // 6-round threshold boundary (A135-normal)
-        (9, 5, 2), // just below 6
+        (8, 6, 3),
+        (9, 5, 2),
         (10, 4, 2),
-        (11, 3, 2), // 3-round threshold boundary
-        (12, 2, 1), // just below 3
-        (13, 1, 1), // 1-round threshold boundary
-        (14, 0, 0), // final round: 0 complete rounds left
+        (11, 3, 2),
+        (12, 2, 1),
+        (13, 1, 1),
+        (14, 0, 0),
     ];
     let rows = [(1, 1), (3, 2), (6, 3), (9, 4)];
 
@@ -1344,15 +1345,17 @@ fn a135_eligibility_and_on_play_round_tier_boundaries() {
 
 #[test]
 fn a135_end_scoring_all_animal_thresholds() {
+    // (sheep, boar, cattle, expected bonus): covers min 0, 1 (<2), 2 (incl.
+    // A135-not-triggered 2/3/3), 3 (incl. A135-score 3/3/3), 4, and cap 5/6/4.
     let cases = [
         (0, 0, 0, 0),
-        (1, 3, 3, 0), // min=1 < 2 -> 0
-        (2, 2, 2, 1), // min=2 -> 1
-        (2, 3, 3, 1), // A135-not-triggered: min=2 -> 1
-        (3, 3, 3, 3), // A135-score: min=3 -> 3
-        (3, 4, 4, 3), // min=3 (just below 4) -> 3
-        (4, 4, 4, 5), // min=4 -> 5
-        (5, 6, 4, 5), // min=4 (non-cumulative cap) -> 5
+        (1, 3, 3, 0),
+        (2, 2, 2, 1),
+        (2, 3, 3, 1),
+        (3, 3, 3, 3),
+        (3, 4, 4, 3),
+        (4, 4, 4, 5),
+        (5, 6, 4, 5),
     ];
     for (sheep, boar, cattle, expected_bonus) in cases {
         let mut base = Scenario::new(3);
