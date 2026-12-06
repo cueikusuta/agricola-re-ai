@@ -147,8 +147,8 @@ jobs:
       - name: Report failing tests as annotations (temporary debug step)
         if: failure()
         run: |
-          cargo nextest run --release --locked --all-targets --no-fail-fast 2>&1 \
-            | grep -E "FAIL|Summary" | head -30 | sed 's/^/::error::/'
+          cargo test --release --locked --test card_scenarios -- b059_major_improvement_space_grants_four_food_other_spaces_two --nocapture 2>&1 \
+            | tail -40 | sed 's/^/::error::/' | head -40
       - name: Check inline browser JavaScript syntax
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
