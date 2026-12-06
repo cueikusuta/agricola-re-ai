@@ -143,6 +143,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
+        // B067: automatic gain before the Bake Bread conversion.
+        CardEffect::PersonOnAccumulationSpaceGain { .. } => TriggerPhase::Before,
+        // D066 and A030/C061: owner choices at the dedicated bake sites.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
         CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
@@ -314,6 +319,9 @@ pub struct DispatchContext<'a> {
     // "fields_gained_this_event"])` to grant per-tile rewards (A105, E164)
     // or per-tile costs (C037). Zero outside a field-gain dispatch.
     pub fields_gained_this_event: u32,
+    /// Public per-space occupant identities for B067. Only the before-bake
+    /// dispatcher supplies this; legacy paths leave it empty and grant 0.
+    pub space_occupant_players: Option<&'a std::collections::BTreeMap<Space, Vec<usize>>>,
 }
 
 // Result of resolving a single effect.
@@ -629,6 +637,7 @@ fn resolve_phase_scan(
                 previous_animal_accumulations: ctx.previous_animal_accumulations,
                 worker_ordinal: ctx.worker_ordinal,
                 fields_gained_this_event: ctx.fields_gained_this_event,
+                space_occupant_players: None,
             };
             for &idx in &chosen_order {
                 let one = [idx];
@@ -1299,6 +1308,32 @@ fn resolve_phase_scan(
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
+                CardEffect::PersonOnAccumulationSpaceGain { good, amount } => {
+                    handle_person_on_accumulation_space_gain(ctx, good, *amount)?
+                }
+                CardEffect::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                }
+                | CardEffect::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                } => handle_bake_bread_optional_exchange(
+                    ctx,
+                    card_id,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                    *bonus_points,
+                    trigger_data,
+                )?,
                 CardEffect::HarvestFieldGain { rule, good, amount } => {
                     handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
                 }
@@ -1805,6 +1840,25 @@ fn effect_condition_holds(
     round: u8,
     _card_id: &str,
 ) -> bool {
+    // The dedicated bake sites are NOT another play/worker/harvest dispatch:
+    // only their explicit bakery variants may fire here. In particular, an
+    // ordinary `on_play` gain must never be granted a second time just because
+    // its owner baked bread (B054 regression coverage).
+    if matches!(
+        trigger.site,
+        EventKind::BeforeBakeBread | EventKind::AfterBakeBread
+    ) {
+        return match effect {
+            CardEffect::PersonOnAccumulationSpaceGain { .. }
+            | CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::BeforeBakeBread && trigger.baked
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            _ => false,
+        };
+    }
     match effect {
         // The holding space is not a trigger; the play path stamps it.
         CardEffect::AnimalHolding { .. } => false,
@@ -1948,6 +2002,15 @@ fn effect_condition_holds(
             fireplace_upgrade_qualifies(player, trigger)
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        CardEffect::PersonOnAccumulationSpaceGain { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterBakeBread && trigger.baked
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the
@@ -2899,6 +2962,32 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
+            CardEffect::PersonOnAccumulationSpaceGain { good, amount } => {
+                handle_person_on_accumulation_space_gain(ctx, good, *amount)?
+            }
+            CardEffect::BeforeBakeBreadOptionalExchange {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+                bonus_points,
+            }
+            | CardEffect::AfterBakeBreadOptionalExchange {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+                bonus_points,
+            } => handle_bake_bread_optional_exchange(
+                ctx,
+                &trigger.card_id,
+                give,
+                *give_amount,
+                receive,
+                *receive_amount,
+                *bonus_points,
+                trigger_data,
+            )?,
             CardEffect::HarvestFieldGain { rule, good, amount } => {
                 handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
             }
@@ -6454,6 +6543,7 @@ pub fn dispatch_after_sow(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -6544,6 +6634,7 @@ pub fn dispatch_work_phase_end(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
         resolve_phase(
             &mut ctx,
@@ -6622,6 +6713,7 @@ pub fn dispatch_round_end(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
         resolve_phase(
             &mut ctx,
@@ -6672,6 +6764,86 @@ fn handle_after_renovation_build_stable(
         serde_json::json!({ "card": source_card }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_bake_bread_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+    bonus_points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // An unaffordable optional exchange is simply unavailable: no pause and no
+    // partial payment. The typed decision carries every parameter so resuming
+    // never has to trust mutable card/context data.
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "bake_bread_optional_exchange",
+        "site": trigger.site,
+    });
+    let kind = match trigger.site {
+        EventKind::BeforeBakeBread => PendingKind::BeforeBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        EventKind::AfterBakeBread => PendingKind::AfterBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        _ => return Ok(EffectResult::Resolved),
+    };
+    Ok(EffectResult::Pending(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
+fn handle_person_on_accumulation_space_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(occupants) = ctx.space_occupant_players else {
+        return Ok(EffectResult::Resolved);
+    };
+    let owner = ctx.card_owner;
+    let people = occupants
+        .iter()
+        .filter(|(space, _)| {
+            space.accumulation().is_some()
+                || matches!(
+                    space,
+                    Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+                )
+        })
+        .map(|(_, occupants)| {
+            occupants
+                .iter()
+                .filter(|&&occupant| occupant == owner)
+                .count() as u32
+        })
+        .sum::<u32>();
+    let gained = amount.checked_mul(people).ok_or("card resource overflow")?;
+    ctx.player.supply.gain(*good, gained);
+    Ok(EffectResult::Resolved)
 }
 
 fn handle_after_harvest_bake_gain(
@@ -7536,6 +7708,9 @@ pub fn dispatch_play(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        // B067 手押し台車 reads per-space occupant ids; a play is not a bake,
+        // so no occupant map is supplied here.
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -7689,9 +7864,17 @@ pub fn dispatch_play(
     // improvement action paths (MeetingPlace+PlayMinor, MajorImprovement+PlayMinor),
     // not for FamilyGrowthWithRoom/ModestFamilyGrowth+GrowWithMinor (family growth
     // action) or Lessons/ExtraLessons+PlayOccupation (occupation action).
-    if is_improvement_action {
-        if let Some(new_card) = card_set.definition(new_card_id) {
-            if new_card.kind == crate::cards::CardKind::MinorImprovement {
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        if new_card.kind == crate::cards::CardKind::MinorImprovement {
+            // B049 天秤 triggers whenever a minor improvement is placed in
+            // front of the owner — including via Family Growth (GrowWithMinor)
+            // where `is_improvement_action` is false — as long as the card
+            // stays in front of the player (not passed left in 2+ player
+            // games). A109 小商人 (`AfterImprovementPlayedGain`) still requires
+            // `is_improvement_action`.
+            let stays_in_front =
+                !crate::card_zones::card_passes_left(new_card) || all_players.len() <= 1;
+            if is_improvement_action || stays_in_front {
                 let played = ctx.player.played_cards.clone();
                 let owned = played.len().saturating_sub(1); // exclude the new card
                 for id in &played[..owned] {
@@ -7700,7 +7883,9 @@ pub fn dispatch_play(
                     };
                     for effect in &card.effects {
                         match effect {
-                            CardEffect::AfterImprovementPlayedGain { good, amount } => {
+                            CardEffect::AfterImprovementPlayedGain { good, amount }
+                                if is_improvement_action =>
+                            {
                                 consume_budget(ctx.event_budget)?;
                                 let limit = ctx
                                     .card_use_limits
@@ -7717,13 +7902,13 @@ pub fn dispatch_play(
                                 p.supply.set(*good, next);
                             }
                             // B049 天秤: after this improvement's zone move, if
-                            // the improvements in front and the occupations are
-                            // equal (both counts include the new improvement),
-                            // gain food.
+                            // it stays in front of the owner and improvements in
+                            // front equal occupations (both counts include the
+                            // new improvement), gain food.
                             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                                 good,
                                 amount,
-                            } => {
+                            } if stays_in_front => {
                                 handle_after_placement_gain_if_improvements_equal_occupations(
                                     &mut ctx,
                                     id,
@@ -7768,6 +7953,79 @@ pub fn dispatch_play(
             new_card_id,
             seats,
         )?;
+    }
+    Ok(())
+}
+
+/// Dispatch after-placement triggers when `player` places a Major Improvement
+/// in front of them (`engine::buy_improvement`).
+///
+/// B049 天秤 (Scales) triggers whenever the owner places any improvement (minor
+/// or major) or occupation in front of them and improvements in front equal
+/// occupations after the placement.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_major_improvement_placed(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    let mut _card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        // B067 手押し台車 reads per-space occupant ids; placing an
+        // improvement is not a bake, so no occupant map is supplied here.
+        space_occupant_players: None,
+    };
+    let played = ctx.player.played_cards.clone();
+    for id in &played {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { good, amount } =
+                effect
+            {
+                handle_after_placement_gain_if_improvements_equal_occupations(
+                    &mut ctx,
+                    id,
+                    EventKind::CardPlayed,
+                    *good,
+                    *amount,
+                )?;
+            }
+        }
     }
     Ok(())
 }
@@ -8035,6 +8293,7 @@ pub fn dispatch_after_worker_with_previous(
         previous_animal_accumulations,
         worker_ordinal,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -8095,6 +8354,7 @@ pub fn dispatch_after_worker_with_previous(
         previous_animal_accumulations,
         worker_ordinal,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -8170,6 +8430,7 @@ pub fn dispatch_start_round(
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
 
         let trigger = PhaseTriggerData {
@@ -8263,6 +8524,7 @@ pub fn dispatch_after_clay_construction(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -8366,6 +8628,7 @@ pub fn dispatch_harvest_field(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -8459,6 +8722,7 @@ pub fn dispatch_after_harvest_complete(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -8483,6 +8747,167 @@ pub fn dispatch_after_harvest_complete(
         false, // harvest tail: not post-work chain
     )?;
     Ok(Transition::Completed)
+}
+
+// Dispatch the automatic Before Bake Bread phase. Optional before-bake
+// choices are appended in later phases of this same dispatch family.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    space_occupant_players: &std::collections::BTreeMap<Space, Vec<usize>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut _card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        space_occupant_players: Some(space_occupant_players),
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::BeforeBakeBread,
+        event_kind: EventKind::BeforeBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+    let before = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Before,
+        &trigger,
+        &all_players,
+        false,
+    )?;
+    if matches!(before, Transition::Paused(_)) {
+        return Ok(before);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
+}
+
+// Dispatch the general After Bake Bread site. Unlike the legacy Bake site,
+// this fires for every actual bake, not only the harvest-round gated rewards.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterBakeBread,
+        event_kind: EventKind::AfterBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+    let after = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )?;
+    if matches!(after, Transition::Paused(_)) {
+        return Ok(after);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
 }
 
 // Dispatch AfterHarvestBake phase when baking occurs.
@@ -8542,6 +8967,7 @@ pub fn dispatch_after_harvest_bake(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
 
     let trigger = PhaseTriggerData {
@@ -9278,6 +9704,7 @@ mod tests {
                 previous_animal_accumulations: None,
                 worker_ordinal: 0,
                 fields_gained_this_event: 0,
+                space_occupant_players: None,
             };
             // `_all_players` is unused by execute_chosen_triggers; pass an
             // empty slice to avoid aliasing the mutably-borrowed player.
@@ -15709,6 +16136,7 @@ mod a052_throwing_axe_tests {
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
         let trigger = PhaseTriggerData {
             space: None,

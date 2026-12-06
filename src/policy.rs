@@ -1148,6 +1148,9 @@ fn card_priority(
                                 // A135 家畜官 and siblings: value the cumulative tier gain
                                 // from the shared `remaining_rounds` / `remaining_rounds_gain`
                                 // helpers (`cards::play` has no round context).
+                                CardEffect::PersonOnAccumulationSpaceGain { .. }
+                                | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                                | CardEffect::AfterBakeBreadOptionalExchange { .. } => 0,
                                 CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
                                     let amount = crate::cards::remaining_rounds_gain(
                                         rows,
