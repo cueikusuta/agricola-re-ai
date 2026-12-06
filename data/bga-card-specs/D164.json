@@ -57,7 +57,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1）: 家畜累積スペースを使用した直後、自分の家に家畜が1頭もいなければ羊1を得る。残課題は家内家畜数判定述語の語彙不足のみ。"
   }
 }
