@@ -391,12 +391,18 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A052 手投げ斧 (Throwing Axe): cost 1 wood, no prerequisites, 0 points.
+        // A052 手投げ斧 (Throwing Axe): cost 1 wood, prerequisite
+        // 「ラウンド7またはその後に出す」 (play in round 7 or later), 0 points.
         // After using a wood accumulation space (Forest/Copse/Grove) while the
         // Pig Market holds at least 1 boar, gain 2 food. One effect per space
         // fixes the space gate; the handler reads the animal-market ledger
         // (pig_market) threaded through DispatchContext by the after-worker
         // dispatcher. Available at all player counts.
+        //
+        // The round gate is the same `MinimumRound` A-side/B-side minors use
+        // (B051 採掘シャベル, 条件「ラウンド7〜」); `can_play` evaluates it
+        // against the current round. The spec JSON's empty prerequisite list
+        // was the spec-side gap the printed-text audit (PR #738) reported.
         CardDefinition {
             use_limit: None,
             id: "A052".to_owned(),
@@ -404,6 +410,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRound(7),
+                },
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                     space: Space::Forest,
                     accumulation: Space::PigMarket,
@@ -668,11 +677,17 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
-        // point, no prerequisites (the source page's 条件 column reads "ちょうど
-        // 職業2" while spec JSON records prerequisites: [] — tracked as a
-        // spec-side gap, the spec JSON stays the source of truth). On play,
-        // place 1 food on each of the next 3 round spaces and gain it when
-        // each of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
+        // place 1 food on each of the next 3 round spaces and gain it when each
+        // of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        //
+        // "Exactly 2" is a lower AND an upper bound, so it needs both
+        // prerequisites: `MaximumOccupations` has the same semantics A054's
+        // `occupation_count max=3` uses, and B050 carries the maximum-side
+        // prerequisite for a printed 「最大〜」 condition. The spec JSON's empty
+        // list was the spec-side gap the printed-text audit (PR #738) reported;
+        // the base ledger `prerequisite` column ("ちょうど職業2") is the
+        // authoritative transcription.
         CardDefinition {
             use_limit: None,
             id: "A044".to_owned(),
@@ -680,6 +695,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 1,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(2),
+                },
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
                     action: None,

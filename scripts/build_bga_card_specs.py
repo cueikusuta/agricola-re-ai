@@ -182,12 +182,22 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A018": [cond("occupation_count", n=2)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
+    # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
+    # bound; PR #409 carried the same fix on a stale stack.
+    "A044": [cond("occupation_count", n=2, max=2)],
+    # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
+    # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
+    # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
+    # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
+    "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "B006": [cond("occupation_count", n=1)],

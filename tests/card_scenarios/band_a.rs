@@ -1530,3 +1530,139 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Grain), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// A018 車輪鋤 (Wheel Plow): cost 2 wood, prerequisite 職業2 (2+ occupations).
+// Once per game, the round's first player using Farmland/Cultivation plows 2.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a018_requires_two_occupations() {
+    // 1 occupation: the cost is affordable but the printed prerequisite fails.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 2)
+            .add_played_occupations(0, 1, &[])
+            .give_hand_card(0, "A018");
+        assert!(
+            s.play_minor("A018").is_err(),
+            "A018 must be rejected with only 1 occupation"
+        );
+        assert!(
+            !s.player(0).played_cards.iter().any(|c| c == "A018"),
+            "a rejected play must not leave A018 in the played area"
+        );
+    }
+
+    // 2 occupations: the printed prerequisite is met and the card plays.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 2)
+            .add_played_occupations(0, 2, &[])
+            .give_hand_card(0, "A018");
+        s.play_minor("A018").expect("A018 plays at 2 occupations");
+        assert_eq!(s.good(0, Good::Wood), 0, "A018 costs 2 wood");
+        assert!(s.player(0).played_cards.iter().any(|c| c == "A018"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A044 池の小屋 (Pond Hut): cost 1 wood, 1 point, prerequisite ちょうど職業2
+// (exactly 2 occupations). Places 1 food on each of the next 3 round spaces.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a044_requires_exactly_two_occupations() {
+    // 1 occupation: below the lower bound.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .add_played_occupations(0, 1, &[])
+            .give_hand_card(0, "A044");
+        assert!(
+            s.play_minor("A044").is_err(),
+            "A044 must be rejected with exactly 1 occupation"
+        );
+    }
+
+    // 3 occupations: above the upper bound — the maximum side is the half that
+    // a minimum-only prerequisite would miss.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .add_played_occupations(0, 3, &[])
+            .give_hand_card(0, "A044");
+        assert!(
+            s.play_minor("A044").is_err(),
+            "A044 must be rejected with 3 occupations (exactly 2 required)"
+        );
+        assert!(!s.player(0).played_cards.iter().any(|c| c == "A044"));
+    }
+
+    // Exactly 2 occupations: both bounds are met and the card plays.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .add_played_occupations(0, 2, &[])
+            .give_hand_card(0, "A044");
+        s.play_minor("A044")
+            .expect("A044 plays at exactly 2 occupations");
+        assert_eq!(s.good(0, Good::Wood), 0, "A044 costs 1 wood");
+        assert!(s.player(0).played_cards.iter().any(|c| c == "A044"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A052 手投げ斧 (Throwing Axe): cost 1 wood, prerequisite ラウンド7以降
+// (play in round 7 or later). Using Forest/Copse/Grove with 1+ boar on the Pig
+// Market already gains 2 food; the round gate is what this test pins.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a052_round_seven_gate_and_effect() {
+    // Round 6: too early, even with the wood in hand.
+    {
+        let mut s = Scenario::new(2);
+        s.set_round(6)
+            .set_good(0, Good::Wood, 1)
+            .give_hand_card(0, "A052");
+        assert!(
+            s.play_minor("A052").is_err(),
+            "A052 must be rejected in round 6 (playable from round 7)"
+        );
+    }
+
+    // Round 7: the gate opens.
+    {
+        let mut s = Scenario::new(2);
+        s.set_round(7)
+            .set_good(0, Good::Wood, 1)
+            .give_hand_card(0, "A052");
+        s.play_minor("A052").expect("A052 plays in round 7");
+        assert_eq!(s.good(0, Good::Wood), 0, "A052 costs 1 wood");
+    }
+
+    // Round 14: the gate stays open for the rest of the game.
+    {
+        let mut s = Scenario::new(2);
+        s.set_round(14)
+            .set_good(0, Good::Wood, 1)
+            .give_hand_card(0, "A052");
+        s.play_minor("A052").expect("A052 plays in round 14");
+    }
+
+    // The registered definition carries the round prerequisite (the effect
+    // itself is covered by `card_events::a052_throwing_axe_tests`).
+    {
+        use agricola_re_ai::cards::{CardEffect, CardRequirement};
+        let registry = build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("A052").expect("A052 must be registered");
+        let card = registry.get(card_id).expect("A052 must be retrievable");
+        assert!(
+            card.effects.contains(&CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumRound(7),
+            }),
+            "A052 must carry the printed play-in-round-7 prerequisite"
+        );
+    }
+}
