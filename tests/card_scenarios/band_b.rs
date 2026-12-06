@@ -968,7 +968,10 @@ fn b031_scoring_two_when_two_unused_spaces_are_adjacent() {
     let with = b031_score(&[0, 1], true, None);
     let without = b031_score(&[0, 1], false, None);
 
-    assert_eq!(with.categories["card_bonus"], 2, "adjacent unused pair -> +2");
+    assert_eq!(
+        with.categories["card_bonus"], 2,
+        "adjacent unused pair -> +2"
+    );
     assert_eq!(without.categories["card_bonus"], 0);
     assert_eq!(
         with.total,
