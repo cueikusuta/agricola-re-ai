@@ -527,6 +527,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterFenceBuildExchange { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -717,6 +720,17 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
                                                     *amount
                                                 }
+                        // A034: fixed printed exchange amounts; the largest is the
+                        // sanity bound (same rule as the cards.rs validator arm).
+                        crate::cards::CardEffect::AfterFenceBuildExchange {
+                            wood_amount,
+                            fence_amount,
+                            food_amount,
+                            points,
+                        } => (*wood_amount)
+                            .max(*fence_amount)
+                            .max(*food_amount)
+                            .max(*points),
                         // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
                         // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

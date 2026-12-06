@@ -188,6 +188,7 @@ PREREQ = {
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    "A034": [cond("occupation_count", n=2)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "B006": [cond("occupation_count", n=1)],
@@ -3285,7 +3286,8 @@ CARDS = {
                                       {"good": "points", "amount": 1}])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After building fences: may exchange 1 wood and 1 fence for 2 food and 1 point.",
+        "notes": "After building fences: may exchange 1 wood and 1 stock (unbuilt) fence for 2 food and 1 point. The fence payment is booked on the shared fences_paid ledger, so the usable 15-segment budget drops to 14 (human decision 2026-11-30). The printed 職業2 prerequisite is modelled as occupation_count: 2. Implemented as CardEffect::AfterFenceBuildExchange in src/cards/band_a.rs; contract scenarios in tests/card_scenarios/band_a.rs.",
+        "implementation_status": "implemented",
         "tests": [
             case("A034-normal", {"wood": 1, "fences_in_supply": 1},
                  {"build_fences": 1, "exchange": True},

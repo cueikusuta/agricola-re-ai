@@ -219,6 +219,13 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+/// serde skip helper for `Player::fences_paid`: a zero total serializes as
+/// absent, so saves written before the shared fence-payment ledger stay
+/// byte-identical (the `bonus_points` / D032 pattern).
+fn fences_paid_is_zero(paid: &u32) -> bool {
+    *paid == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -267,6 +274,21 @@ pub struct Player {
     pub pasture_capacity_bonus: u32,
     #[serde(default)]
     pub free_fence_wood: u32,
+    /// Fence MATERIALS already consumed by card effects as a payment outside
+    /// the standard 15-segment budget (A034 剪定ばさみ: exchange 1 wood + 1
+    /// stock fence for 2 food and 1 point). This is the common fence-payment
+    /// ledger shared by every same-shape effect (E074 トネリコの木 designs its
+    /// card-stored fences as the free, budget-neutral counterpart). Built
+    /// segments and paid materials share one budget:
+    /// `fences.len() + fences_paid <= 15`, enforced by every fence-limit check
+    /// (`Player::fence_budget_used`) and by `validate_player_state`. Omitted
+    /// from serialization while zero so LOG_VERSION=5 `state_hash` values stay
+    /// byte-identical for games that never pay a fence material (same pattern
+    /// as `bonus_points`); once non-zero it is part of
+    /// `PlayerHashMaterialV5`, because the ledger changes which future fence
+    /// builds are legal.
+    #[serde(default, skip_serializing_if = "fences_paid_is_zero")]
+    pub fences_paid: u32,
     #[serde(default)]
     pub improvement_wood_discount: u32,
     #[serde(default)]
@@ -453,6 +475,7 @@ impl Player {
             animal_acquisition_bonus_fired: BTreeSet::new(),
             pasture_capacity_bonus: 0,
             free_fence_wood: 0,
+            fences_paid: 0,
             improvement_wood_discount: 0,
             wooden_room_cost: None,
             room_material_cost: None,
@@ -657,6 +680,34 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// Fence budget already spoken for: built segments PLUS materials paid to
+    /// card effects (the shared fence-payment ledger). The 2016 Lookout fence
+    /// budget is 15 segments in total; a material paid to a card is no longer
+    /// available to build, so paying one lowers the usable cap from 15 to 14.
+    /// Every fence-limit check consults this helper so the common ledger
+    /// cannot be bypassed by one code path.
+    pub fn fence_budget_used(&self) -> usize {
+        self.fences.len() + self.fences_paid as usize
+    }
+    /// Unbuilt fence materials still inside the 15-segment budget (the
+    /// "ストックの柵" a fence-payment effect may consume).
+    pub fn fence_materials_remaining(&self) -> u32 {
+        15u32.saturating_sub(self.fence_budget_used() as u32)
+    }
+    /// Pay `amount` unbuilt fence materials to a card effect, moving them onto
+    /// the common payment ledger. Shared by the fence-payment effects (A034
+    /// now, the same-shape E074-class designs later) so the budget accounting
+    /// lives in exactly one place.
+    pub fn pay_fence_material(&mut self, amount: u32) -> Result<(), String> {
+        if amount > self.fence_materials_remaining() {
+            return Err(format!(
+                "not enough fence materials in stock (need {amount}, {} left)",
+                self.fence_materials_remaining()
+            ));
+        }
+        self.fences_paid += amount;
+        Ok(())
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
@@ -1119,6 +1170,12 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     begging: &'a u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     field_goods_before_final_harvest: &'a Option<u32>,
+    /// The shared fence-payment ledger (A034) changes which future fence
+    /// builds are legal, so it must be covered by the hash once non-zero.
+    /// The same `skip_serializing_if` as the `Player` field keeps every
+    /// pre-A034 / unpaid state byte-identical to the v5 stream.
+    #[serde(skip_serializing_if = "fences_paid_is_zero")]
+    fences_paid: &'a u32,
 }
 
 /// The exact `PublicState` field set the LOG_VERSION=5 `state_hash` tuple
@@ -1190,6 +1247,7 @@ impl PublicState {
                     extra_housing: &p.extra_housing,
                     begging: &p.begging,
                     field_goods_before_final_harvest: &p.field_goods_before_final_harvest,
+                    fences_paid: &p.fences_paid,
                 })
                 .collect(),
             improvement_market: &self.improvement_market,
@@ -3685,7 +3743,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fences.len() > 15 {
+    if player.stables_committed() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
     for (round, entries) in &player.round_space_deliveries {
