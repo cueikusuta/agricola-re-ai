@@ -1834,6 +1834,25 @@ fn effect_condition_holds(
     round: u8,
     _card_id: &str,
 ) -> bool {
+    // The dedicated bake sites are NOT another play/worker/harvest dispatch:
+    // only their explicit bakery variants may fire here. In particular, an
+    // ordinary `on_play` gain must never be granted a second time just because
+    // its owner baked bread (B054 regression coverage).
+    if matches!(
+        trigger.site,
+        EventKind::BeforeBakeBread | EventKind::AfterBakeBread
+    ) {
+        return match effect {
+            CardEffect::PersonOnAccumulationSpaceGain { .. }
+            | CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::BeforeBakeBread && trigger.baked
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            _ => false,
+        };
+    }
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
