@@ -207,6 +207,11 @@ PREREQ = {
              cond("has_improvement", kind="cooking_hearth")],
     "A057": [cond("unused_farmyard_spaces_at_least", n=4)],
     "B154": [cond("animal_count_less", animal="sheep", n=7)],
+    # D038 搾乳台: 条件「職業2」 (base ledger `prerequisite` column and the
+    # referenced BGA wiki page ?p=2883). The spec's empty list was the
+    # spec-side gap Issue #638 reported; PR #395 carried the same fix on a
+    # stale stack, so it is applied here on main.
+    "D038": [cond("occupation_count", n=2)],
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],

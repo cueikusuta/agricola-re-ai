@@ -6681,6 +6681,12 @@ fn handle_harvest_field_gain(
                 three_or_more
             }
         }
+        // D038 搾乳台: tiers reached at 1/3/5 cattle, highest reached tier
+        // only; the shared helper keeps this arm and the legacy projection
+        // (`cards::harvest_field_rewards`) identical.
+        crate::cards::HarvestFieldRule::CattleThresholds => {
+            crate::cards::cattle_threshold_steps(p.animal_count(Animal::Cattle))
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
@@ -8842,6 +8848,14 @@ pub mod legacy {
                         // accumulation-count rules.
                         crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                         | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                        // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
+                        // reached tier only (the same shared helper as the
+                        // dispatcher handler).
+                        crate::cards::HarvestFieldRule::CattleThresholds => {
+                            crate::cards::cattle_threshold_steps(
+                                player.animal_count(crate::model::Animal::Cattle),
+                            )
+                        }
                     };
                     let gain = multiplier
                         .checked_mul(*amount)
