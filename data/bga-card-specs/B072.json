@@ -43,19 +43,17 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "allow_pasture_sow",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "max_pastures": 2,
-            "max_farm_spaces_per_pasture": 2,
-            "capacity_reduction_per_space": 1
+            "description": "Allow sowing on up to 2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space."
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
     }
@@ -68,12 +66,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B072-sow-on-1-pasture",
-      "B072-sow-on-2-pasture",
-      "B072-harvest-pasture-crops"
+      "B072-sow-on-2-pasture"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Implemented with pasture_sow_allowance and Pasture.sown_as_field / sown_crop. Allows sowing grain or vegetable on 1-2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space. Crops on sown pastures are harvested during harvest phase."
+    "implementation_status": "not_started",
+    "notes": "You may sow on 1-2 farm space pastures. If you do, that pasture also counts as a field, and its animal capacity is reduced by 1 or 2 respectively."
   }
 }

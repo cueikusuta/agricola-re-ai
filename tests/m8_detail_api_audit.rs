@@ -162,14 +162,10 @@ fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
             Plant {
                 cell: 1,
                 crop: Crop::Vegetable,
-                card_field_id: None,
-                pasture_id: None,
             },
             Plant {
                 cell: 2,
                 crop: Crop::Grain,
-                card_field_id: None,
-                pasture_id: None,
             },
         ],
         bake: 0,
@@ -224,14 +220,10 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 },
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 },
             ],
             bake: 0,
@@ -245,14 +237,10 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 },
                 Plant {
                     cell: 2,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 },
             ],
             bake: 0,
@@ -963,8 +951,6 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 }],
             },
         })
@@ -998,8 +984,6 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
             plantings: vec![Plant {
                 cell: 2,
                 crop: Crop::Grain,
-                card_field_id: None,
-                pasture_id: None,
             }],
         },
     })

@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -38,7 +38,7 @@
       {
         "predicate": "occupation_count",
         "params": {
-          "min": 1
+          "n": 1
         }
       }
     ],
@@ -50,18 +50,15 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "create_card_field",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "action": "this_card_is_a_field",
+            "card_field": true,
             "crops": [
               "grain",
               "vegetable"
-            ],
-            "sown_like": "crop_specific",
-            "harvest_good": "crop_specific",
-            "planting_multiplier": 1,
-            "field_count_for_scoring": 1,
-            "resow_opposite_on_empty": true
+            ]
           }
         }
       ],
@@ -71,19 +68,39 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, this card becomes a field accepting grain and vegetable. When the last crop is removed from this card, the player may immediately sow the opposite type on it."
+      "notes": "This card is a field on your board (card-as-field modeling not in the vocabulary)."
+    },
+    {
+      "trigger": "when_last_crop_removed_from_card",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "action": "resow_opposite_crop_on_card",
+            "resow": "opposite_of_removed_type",
+            "trigger_removal": "any_removal_of_last_grain_or_vegetable"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "Whenever the last grain or vegetable is removed from this card, you may immediately sow the opposite type (vegetable or grain) on this card."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
+    "status": "needs_resolution",
     "unresolved_fields": [
-      "Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model",
-      "Trigger 'when_last_crop_removed' not formally defined in vocabulary; implemented as crop.remaining == 0 after harvest/removal",
-      "Engine does not support optional harvest-time decisions; E070's resow is automatic on last crop removal (spec says 'まくことができる' = may sow, should be optional)",
-      "Removal trigger includes non-harvest removal (rotary plow pull-out) per JA commentary - current implementation only triggers on harvest"
+      "effects: card-as-field modeling ('this card is a field') is not covered by the effect vocabulary; whether/how a minor improvement acts as a farmyard field is an engine-design question, not decidable from literature (BQ-7 / R-C1). Re-checked 2026-11-24: JA p=2683 + EN list both confirm 'このカードは畑である / This card is a field'.",
+      "effects.1.trigger: source text confirms removal — not harvest — is the trigger ('最後の小麦か最後の野菜を取り除くたび / each time you remove the last grain or vegetable'; JA 寸評: 収穫に限定されてない). Remaining open question is the trigger point/granularity of the auto-resow in the engine (BQ-7)."
     ],
     "test_case_ids": [
       "E070-resow-on-empty",
@@ -92,7 +109,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
-    "notes": "Implemented with CardField model: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Grain for grain / Vegetable for vegetable, resow_opposite_on_empty=true. Cost: none. Prerequisite: at least 1 occupation. Printed points: 0."
+    "implementation_status": "not_started",
+    "notes": "Cost: none (JA/EN co-confirmed; EN list row has no cost field). Prerequisite: 1 occupation (JA table: 条件=職業1). Printed points: none/0 (JA table: 勝利点=ー). Effect: this card is a field; whenever the last grain or last vegetable is removed from it, immediately sow the opposite type (vegetable or grain) on it — not harvest-limited per JA commentary. Sources: JA p=2683 (rev. 2024/10/10), EN cardlist_en/ (rev. 2026/06/12), both re-checked 2026-11-24. Third-party BGA wiki cross-check only; not official Lookout verification. Remaining gaps are engine modeling of card-as-field and of removal-trigger granularity — see unresolved_fields. status stays needs_resolution."
   }
 }

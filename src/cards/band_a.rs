@@ -777,8 +777,6 @@ mod verified_band_a_tests {
             cells: vec![1, 2],
             animal: None,
             quantity: 0,
-            sown_as_field: false,
-            sown_crop: None,
         });
         assert_eq!(end_game_bonus(&set, &p), 0);
         // 3マス以上の牧場1つにつき2点。
@@ -789,8 +787,6 @@ mod verified_band_a_tests {
             cells: vec![10, 11, 12, 13],
             animal: None,
             quantity: 0,
-            sown_as_field: false,
-            sown_crop: None,
         });
         assert_eq!(end_game_bonus(&set, &p), 4);
     }
@@ -1122,12 +1118,7 @@ mod verified_band_a_tests {
         Some(crate::engine::Detail::Sow {
             plantings: plantings
                 .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant {
-                    cell,
-                    crop,
-                    card_field_id: None,
-                    pasture_id: None,
-                })
+                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
                 .collect(),
             bake: 0,
         })
@@ -1197,8 +1188,6 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 6,
                     crop: Crop::Vegetable,
-                    card_field_id: None,
-                    pasture_id: None,
                 }],
             }),
         );
@@ -1223,8 +1212,6 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 }],
                 bake: 1,
             }),

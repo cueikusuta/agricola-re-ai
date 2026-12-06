@@ -12,18 +12,8 @@ pub type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plant {
-    /// Farm cell index for regular fields, or card field ID for virtual card fields.
-    /// When `card_field_id` is Some, `cell` is ignored.
     pub cell: usize,
     pub crop: Crop,
-    /// Optional card field ID to target a virtual field on a card (e.g. E068, E069, E070, E072, E080, D075).
-    /// When set, the sow targets the card field instead of a farm grid cell.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card_field_id: Option<String>,
-    /// Optional pasture ID to target a pasture for sowing (B072 農業愛).
-    /// When set, the sow targets the pasture instead of a farm grid cell or card field.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pasture_id: Option<u8>,
 }
 
 #[cfg(test)]
@@ -241,8 +231,6 @@ mod future_round_reservation_tests {
                     plantings: vec![Plant {
                         cell: 1,
                         crop: Crop::Grain,
-                        card_field_id: None,
-                        pasture_id: None,
                     }],
                     bake: 0,
                 }
@@ -349,8 +337,6 @@ mod future_round_reservation_tests {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
-                    card_field_id: None,
-                    pasture_id: None,
                 }],
                 bake: 0,
             }),
@@ -3992,122 +3978,33 @@ fn renovate(p: &mut Player) -> Result<()> {
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
-        if let Some(ref card_field_id) = a.card_field_id {
-            // Sow on a card field (virtual field on a card)
-            let card_field = p
-                .card_fields
-                .get_mut(card_field_id)
-                .ok_or("card field not found")?;
-
-            // Check if the crop is allowed on this card field
-            if !card_field.allowed_crops.contains(&a.crop) {
-                return Err(format!(
-                    "crop {:?} not allowed on card field {}",
-                    a.crop, card_field_id
-                ));
-            }
-
-            // Check if the field is empty (fallow)
-            if card_field.crop.is_some() {
-                return Err("card field already has a crop".into());
-            }
-
-            // Pay the cost (1 grain or 1 vegetable, or the card field's
-            // declared sow good for wood/stone fields).
-            let good = card_field.sow_good.unwrap_or(match a.crop {
-                Crop::Grain => Good::Grain,
-                Crop::Vegetable => Good::Vegetable,
-            });
-            p.supply.pay(good, 1)?;
-
-            // Determine remaining harvests based on sown_like behavior
-            let remaining = match card_field.sown_like {
-                Some(crate::model::SownLike::Grain) => 3,
-                Some(crate::model::SownLike::Vegetable) => 2,
-                None => {
-                    // Default: grain-like for grain, vegetable-like for vegetable
-                    if a.crop == Crop::Grain {
-                        3
-                    } else {
-                        2
-                    }
+        if a.cell >= FARM_CELLS
+            || !visited.insert(a.cell)
+            || !matches!(
+                p.farm[a.cell].tile,
+                Tile::Field {
+                    crop: None,
+                    remaining: 0
                 }
-            };
-
-            // Plant the crop with multiplier for capacity
-            let multiplier = card_field.planting_multiplier.max(1);
-            card_field.crop = Some(crate::model::CardFieldCrop {
-                kind: a.crop,
-                remaining: remaining * multiplier as u8,
-            });
-        } else if let Some(pasture_id) = a.pasture_id {
-            // Sow on a pasture (B072 農業愛): the pasture becomes a field too,
-            // and its animal capacity is reduced by the number of farm spaces.
-            // Count already-sown pastures before taking a mutable borrow.
-            let sown_count = p.pastures.iter().filter(|past| past.sown_as_field).count();
-            if sown_count >= p.pasture_sow_allowance as usize {
-                return Err("pasture sow allowance exhausted".into());
-            }
-
-            let pasture = p
-                .pastures
-                .iter_mut()
-                .find(|past| past.id == pasture_id)
-                .ok_or("pasture not found")?;
-
-            if pasture.sown_as_field {
-                return Err("pasture already sown as a field".into());
-            }
-
-            // Only 1-2 space pastures may be sown.
-            if pasture.cells.is_empty() || pasture.cells.len() > 2 {
-                return Err("only 1-2 space pastures may be sown".into());
-            }
-
-            // Pay the cost (1 grain or 1 vegetable)
-            let good = match a.crop {
-                Crop::Grain => Good::Grain,
-                Crop::Vegetable => Good::Vegetable,
-            };
-            p.supply.pay(good, 1)?;
-
-            // Mark the pasture as sown (becomes a field too; capacity reduced).
-            pasture.sown_as_field = true;
-            // Record the sown crop so it can be harvested later (B072).
-            pasture.sown_crop = Some(crate::model::CardFieldCrop {
-                kind: a.crop,
-                remaining: if a.crop == Crop::Grain { 3 } else { 2 },
-            });
-        } else {
-            // Regular farm field sow
-            if a.cell >= FARM_CELLS
-                || !visited.insert(a.cell)
-                || !matches!(
-                    p.farm[a.cell].tile,
-                    Tile::Field {
-                        crop: None,
-                        remaining: 0
-                    }
-                )
-            {
-                return Err("invalid empty field".into());
-            }
-            // B068 マメ畑 (Beanfield): the field the card becomes accepts only
-            // vegetables, so grain is rejected here — the same choke point the
-            // GrainUtilization / Cultivation sow actions go through.
-            if a.crop == Crop::Grain && p.vegetable_only_fields.contains(&a.cell) {
-                return Err("only vegetables may be planted on this field".into());
-            }
-            let good = match a.crop {
-                Crop::Grain => Good::Grain,
-                Crop::Vegetable => Good::Vegetable,
-            };
-            p.supply.pay(good, 1)?;
-            p.farm[a.cell].tile = Tile::Field {
-                crop: Some(a.crop),
-                remaining: if a.crop == Crop::Grain { 3 } else { 2 },
-            };
+            )
+        {
+            return Err("invalid empty field".into());
         }
+        // B068 マメ畑 (Beanfield): the field the card becomes accepts only
+        // vegetables, so grain is rejected here — the same choke point the
+        // GrainUtilization / Cultivation sow actions go through.
+        if a.crop == Crop::Grain && p.vegetable_only_fields.contains(&a.cell) {
+            return Err("only vegetables may be planted on this field".into());
+        }
+        let good = match a.crop {
+            Crop::Grain => Good::Grain,
+            Crop::Vegetable => Good::Vegetable,
+        };
+        p.supply.pay(good, 1)?;
+        p.farm[a.cell].tile = Tile::Field {
+            crop: Some(a.crop),
+            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+        };
     }
     Ok(())
 }
@@ -4731,11 +4628,8 @@ fn build_pastures(
             cells: region.clone(),
             animal,
             quantity,
-            sown_as_field: false,
-            sown_crop: None,
         });
     }
-
     for pasture in &updated {
         for &i in &pasture.cells {
             p.farm[i].tile = Tile::Pasture { id: pasture.id };
@@ -4788,8 +4682,6 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
         cells: vec![cell],
         animal: None,
         quantity: 0,
-        sown_as_field: false,
-        sown_crop: None,
     });
     p.fences.extend(edges);
     Ok(())
@@ -4891,16 +4783,12 @@ pub fn general_split_candidate(
                 cells: first.clone(),
                 animal: pasture.animal,
                 quantity: 0,
-                sown_as_field: false,
-                sown_crop: None,
             });
             let second_capacity = player.pasture_capacity(&Pasture {
                 id: pasture.id,
                 cells: second.clone(),
                 animal: pasture.animal,
                 quantity: 0,
-                sown_as_field: false,
-                sown_crop: None,
             });
             let a = pasture.quantity.min(first_capacity);
             let b = pasture.quantity - a;
@@ -4952,16 +4840,12 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 cells: rest.clone(),
                 animal: Some(species),
                 quantity: 0,
-                sown_as_field: false,
-                sown_crop: None,
             };
             let single_area = Pasture {
                 id: pasture.id,
                 cells: vec![isolated],
                 animal: Some(species),
                 quantity: 0,
-                sown_as_field: false,
-                sown_crop: None,
             };
             let capacity_rest = p.pasture_capacity(&remaining_area);
             let capacity_single = p.pasture_capacity(&single_area);
@@ -5434,8 +5318,6 @@ mod m6_passive_engine_tests {
             cells: vec![2, 3],
             animal: None,
             quantity: 0,
-            sown_as_field: false,
-            sown_crop: None,
         };
         assert_eq!(p.pasture_capacity(&pasture), 10);
     }
@@ -6602,8 +6484,6 @@ mod grow_with_minor_regression_tests {
                 cells: vec![2],
                 animal: None,
                 quantity: 0,
-                sown_as_field: false,
-                sown_crop: None,
             });
             p0.fences = crate::model::pasture_border(&[2usize]);
             // farm layout: rooms [1,6] connected, field [0], pasture [2]
@@ -7982,14 +7862,6 @@ mod audit_p2_1_exhaustive_tests {
                         card_id: card_id.to_string(),
                     },
                 },
-                // MultiType cards (e.g. D025) play through the minor
-                // improvement action.
-                crate::cards::CardKind::MultiType => Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: card_id.to_string(),
-                    },
-                },
             };
             game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
                 .expect("passive card must be playable through the production path");
@@ -8113,12 +7985,6 @@ mod audit_p2_1_exhaustive_tests {
                     },
                 },
                 crate::cards::CardKind::MinorImprovement => Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: case.card.to_string(),
-                    },
-                },
-                crate::cards::CardKind::MultiType => Action {
                     space: Space::MeetingPlace,
                     detail: Detail::PlayMinor {
                         card_id: case.card.to_string(),

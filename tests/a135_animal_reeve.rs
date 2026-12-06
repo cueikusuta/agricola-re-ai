@@ -79,8 +79,6 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             cells: vec![0, 1],
             animal: Some(Animal::Sheep),
             quantity: sheep,
-            sown_as_field: false,
-            sown_crop: None,
         });
     }
     if wild_boar > 0 {
@@ -89,8 +87,6 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             cells: vec![2, 3],
             animal: Some(Animal::Boar),
             quantity: wild_boar,
-            sown_as_field: false,
-            sown_crop: None,
         });
     }
     if cattle > 0 {
@@ -99,8 +95,6 @@ fn player_with_animals(sheep: u32, wild_boar: u32, cattle: u32) -> Player {
             cells: vec![4, 5],
             animal: Some(Animal::Cattle),
             quantity: cattle,
-            sown_as_field: false,
-            sown_crop: None,
         });
     }
     player

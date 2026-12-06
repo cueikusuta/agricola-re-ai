@@ -1,10 +1,9 @@
 //! B-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, ChoiceGainOption, CountKind, HarvestFieldRule, PostPlayDestination,
-    ScoreBonusRule,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Crop, Good, Space};
+use crate::model::{Animal, Good, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -633,106 +632,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B072 農業愛 (Love for Agriculture): minor improvement, no cost, 0 VP.
-        // Allows sowing on up to 2 pastures (1-2 farm spaces each). Sown
-        // pastures become fields; animal capacity reduced by 1 per farm space.
-        CardDefinition {
-            use_limit: None,
-            id: "B072".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayAllowSowOnPastures { max_pastures: 2 }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B113 苗床の管理人 (Patch Caregiver): occupation, no cost, 0 VP.
-        // On play: pay 1 food for 1 grain, or 3 food for 1 vegetable.
-        // Counts as 1 field.
-        CardDefinition {
-            use_limit: None,
-            id: "B113".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayChoiceGain {
-                    options: vec![
-                        ChoiceGainOption {
-                            good: Good::Grain,
-                            amount: 1,
-                            per_animal: None,
-                            cost: vec![(Good::Food, 1)],
-                        },
-                        ChoiceGainOption {
-                            good: Good::Vegetable,
-                            amount: 1,
-                            per_animal: None,
-                            cost: vec![(Good::Food, 3)],
-                        },
-                    ],
-                },
-                CardEffect::OnPlayCreateCardField {
-                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
-                    planting_multiplier: 1,
-                    field_count_for_scoring: 1,
-                    sown_like: None,
-                    resow_opposite_on_empty: false,
-                    gain_food_on_harvest: false,
-                    gain_vegetable_on_last_wood: false,
-                    plow_field_on_last_vegetable: false,
-                    sow_good: None,
-                    harvest_good: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B141 畑の世話人 (Field Caretaker): occupation, no cost, 0 VP.
-        // On play: exchange 0/1/3 clay for 1/2/3 grain (optional choice).
-        // Counts as 1 field.
-        CardDefinition {
-            use_limit: None,
-            id: "B141".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayChoiceGain {
-                    options: vec![
-                        ChoiceGainOption {
-                            good: Good::Grain,
-                            amount: 1,
-                            per_animal: None,
-                            cost: vec![(Good::Clay, 0)],
-                        },
-                        ChoiceGainOption {
-                            good: Good::Grain,
-                            amount: 2,
-                            per_animal: None,
-                            cost: vec![(Good::Clay, 1)],
-                        },
-                        ChoiceGainOption {
-                            good: Good::Grain,
-                            amount: 3,
-                            per_animal: None,
-                            cost: vec![(Good::Clay, 3)],
-                        },
-                    ],
-                },
-                CardEffect::OnPlayCreateCardField {
-                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
-                    planting_multiplier: 1,
-                    field_count_for_scoring: 1,
-                    sown_like: None,
-                    resow_opposite_on_empty: false,
-                    gain_food_on_harvest: false,
-                    gain_vegetable_on_last_wood: false,
-                    plow_field_on_last_vegetable: false,
-                    sow_good: None,
-                    harvest_good: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
     ]
 }
 
@@ -1039,10 +938,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
 mod verified_band_b_tests {
     use super::super::*;
 
-    fn set() -> CardSet {
-        band_b_test_card_set()
-    }
-
     /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
     #[allow(dead_code)]
     fn band_b_test_card_set() -> CardSet {
@@ -1289,8 +1184,6 @@ mod verified_band_b_tests {
             &[crate::engine::Plant {
                 cell: veg_field_idx,
                 crop: Crop::Grain,
-                card_field_id: None,
-                pasture_id: None,
             }],
         );
         assert!(
@@ -1325,8 +1218,6 @@ mod verified_band_b_tests {
             &[crate::engine::Plant {
                 cell: veg_field_idx,
                 crop: Crop::Vegetable,
-                card_field_id: None,
-                pasture_id: None,
             }],
         )
         .unwrap();
@@ -1592,223 +1483,6 @@ mod verified_band_b_tests {
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
         assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
-    }
-
-    // ---- B072 農業愛 (Love for Agriculture) ----
-    #[test]
-    fn b072_card_definition() {
-        let s = set();
-        let card = s.definition("B072").unwrap();
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-    }
-
-    #[test]
-    fn b072_sow_on_1_pasture() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 1;
-        p.pastures.push(crate::model::Pasture {
-            id: 0,
-            cells: vec![10],
-            animal: None,
-            quantity: 0,
-            sown_as_field: false,
-            sown_crop: None,
-        });
-        p.farm[10].tile = crate::model::Tile::Pasture { id: 0 };
-        let mut hand = vec!["B072".to_string()];
-        crate::cards::play(
-            &s,
-            &mut hand,
-            &mut p,
-            "B072",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .unwrap();
-        assert_eq!(p.pasture_sow_allowance, 2);
-        let res = crate::engine::sow(
-            &mut p,
-            &[crate::engine::Plant {
-                cell: 0,
-                crop: Crop::Grain,
-                card_field_id: None,
-                pasture_id: Some(0),
-            }],
-        );
-        assert!(res.is_ok());
-        assert!(p.pastures[0].sown_as_field);
-        assert_eq!(p.fields(), 1, "sown pasture counts as 1 field");
-        assert_eq!(p.supply.grain, 0, "paid 1 grain to sow");
-    }
-
-    #[test]
-    fn b072_sow_on_2_pasture() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 1;
-        p.pastures.push(crate::model::Pasture {
-            id: 0,
-            cells: vec![10, 11],
-            animal: None,
-            quantity: 0,
-            sown_as_field: false,
-            sown_crop: None,
-        });
-        p.farm[10].tile = crate::model::Tile::Pasture { id: 0 };
-        p.farm[11].tile = crate::model::Tile::Pasture { id: 0 };
-        let mut hand = vec!["B072".to_string()];
-        crate::cards::play(
-            &s,
-            &mut hand,
-            &mut p,
-            "B072",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .unwrap();
-        let res = crate::engine::sow(
-            &mut p,
-            &[crate::engine::Plant {
-                cell: 0,
-                crop: Crop::Grain,
-                card_field_id: None,
-                pasture_id: Some(0),
-            }],
-        );
-        assert!(res.is_ok());
-        assert!(p.pastures[0].sown_as_field);
-        assert_eq!(p.fields(), 1);
-        assert_eq!(
-            p.pasture_capacity(&p.pastures[0]),
-            2,
-            "2-space pasture sown -> capacity 2"
-        );
-    }
-
-    // ---- B113 苗床の管理人 (Patch Caregiver) ----
-    #[test]
-    fn b113_card_definition() {
-        let s = set();
-        let card = s.definition("B113").unwrap();
-        assert_eq!(card.kind, CardKind::Occupation);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-    }
-
-    #[test]
-    fn b113_buy_grain() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.food = 1;
-        let mut hand = vec!["B113".to_string()];
-        crate::cards::play(&s, &mut hand, &mut p, "B113", CardKind::Occupation, 1, 0).unwrap();
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.supply.grain, 1);
-        assert_eq!(p.fields(), 1, "counts as 1 field");
-    }
-
-    #[test]
-    fn b113_buy_vegetable() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.food = 3;
-        let card = s.definition("B113").unwrap();
-        if let Some(crate::cards::CardEffect::OnPlayChoiceGain { options }) = card.effects.first() {
-            p.played_cards.push("B113".to_string());
-            if let Some(crate::cards::CardEffect::OnPlayCreateCardField {
-                allowed_crops,
-                planting_multiplier,
-                field_count_for_scoring,
-                sown_like,
-                resow_opposite_on_empty,
-                gain_food_on_harvest,
-                gain_vegetable_on_last_wood,
-                plow_field_on_last_vegetable,
-                sow_good,
-                harvest_good,
-            }) = card.effects.get(1).cloned()
-            {
-                let cf = crate::model::CardField {
-                    card_id: "B113".to_string(),
-                    allowed_crops,
-                    planting_multiplier,
-                    field_count_for_scoring,
-                    crop: None,
-                    sown_like,
-                    resow_opposite_on_empty,
-                    gain_food_on_harvest,
-                    gain_vegetable_on_last_wood,
-                    plow_field_on_last_vegetable,
-                    sow_good,
-                    harvest_good,
-                };
-                p.card_fields.insert("B113".to_string(), cf);
-            }
-            crate::cards::apply_choice_gain(&mut p, options, 1).unwrap();
-        }
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.supply.vegetable, 1);
-        assert_eq!(p.fields(), 1);
-    }
-
-    #[test]
-    fn b113_counts_as_field() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.food = 1;
-        let mut hand = vec!["B113".to_string()];
-        crate::cards::play(&s, &mut hand, &mut p, "B113", CardKind::Occupation, 1, 0).unwrap();
-        assert_eq!(p.fields(), 1);
-    }
-
-    // ---- B141 畑の世話人 (Field Caretaker) ----
-    #[test]
-    fn b141_card_definition() {
-        let s = set();
-        let card = s.definition("B141").unwrap();
-        assert_eq!(card.kind, CardKind::Occupation);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-    }
-
-    #[test]
-    fn b141_normal_exchange() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.clay = 3;
-        let mut hand = vec!["B141".to_string()];
-        crate::cards::play(&s, &mut hand, &mut p, "B141", CardKind::Occupation, 1, 0).unwrap();
-        assert_eq!(p.fields(), 1, "counts as 1 field");
-    }
-
-    #[test]
-    fn b141_free_exchange() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.clay = 0;
-        let mut hand = vec!["B141".to_string()];
-        crate::cards::play(&s, &mut hand, &mut p, "B141", CardKind::Occupation, 1, 0).unwrap();
-        assert_eq!(p.supply.clay, 0);
-        assert_eq!(p.supply.grain, 1);
-    }
-
-    #[test]
-    fn b141_not_triggered_field_count() {
-        let s = set();
-        let mut p = Player::new(0, 0);
-        p.supply.clay = 3;
-        let mut hand = vec!["B141".to_string()];
-        crate::cards::play(&s, &mut hand, &mut p, "B141", CardKind::Occupation, 1, 0).unwrap();
-        assert_eq!(
-            p.fields(),
-            1,
-            "still counts as 1 field even when exchange declined"
-        );
     }
 }
 
@@ -2263,8 +1937,6 @@ mod verified_b_afterworker_simple_tests {
             cells: vec![2, 3, 4],
             animal: Some(Animal::Boar),
             quantity: 3,
-            sown_as_field: false,
-            sown_crop: None,
         });
         after_worker_simple(&s, &mut p, Space::ClayPit);
         assert_eq!(p.supply.food, 3); // 3 boars * 1
@@ -2311,8 +1983,6 @@ mod verified_b_afterworker_simple_tests {
             cells: vec![2, 3, 4],
             animal: Some(Animal::Boar),
             quantity: 2,
-            sown_as_field: false,
-            sown_crop: None,
         });
         after_worker_simple(&s, &mut p, Space::Forest);
         after_worker_simple(&s, &mut p, Space::Fishing);

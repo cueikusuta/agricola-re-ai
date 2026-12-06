@@ -71,8 +71,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: card-as-field modeling ('this card is a field') is not covered by the effect vocabulary (R-C1). Re-checked 2026-11-24: JA p=2673 + EN list confirm 'このカードは畑1である / considered 1 field', '石だけを植えられる / only plant stone', and '畑3であるかのように石材を植えられる / plant as though it were 3 fields'; counts_as_fields=1, plants_as_fields=3, sown_like/harvested_like=vegetable are source-confirmed, but how the engine represents a card-field that counts as 1 field yet sows as 3 remains an engine-design question."
+    ],
     "test_case_ids": [
       "E080-sow-stone",
       "E080-counts-as-one-field",
@@ -80,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
-    "notes": "Cost: none (JA table: コスト=ー). Prerequisite: none (JA table: 条件 blank). Printed points: none/0 (JA table: 勝利点=ー). Effect: only stone can be planted on this card; it is considered 1 field but stone may be planted as if it were 3 fields; stone is sown and harvested as vegetables. Implemented with CardField model: allowed_crops=[Vegetable], planting_multiplier=3, field_count_for_scoring=1, sown_like=Vegetable, sow_good=Stone, harvest_good=Stone."
+    "implementation_status": "not_started",
+    "notes": "Cost: none (JA table: コスト=ー). Prerequisite: none (JA table: 条件 blank). Printed points: none/0 (JA table: 勝利点=ー). Effect: only stone can be planted on this card; it is considered 1 field but stone may be planted as if it were 3 fields; stone is sown and harvested as vegetables — already encoded (counts_as_fields=1, plants_as_fields=3, sown_like/harvested_like=vegetable). Sources: JA p=2673 (rev. 2024/10/10), EN cardlist_en/ (rev. 2026/06/12), both re-checked 2026-11-24. Third-party BGA wiki cross-check only; not official Lookout verification. Token-per-sow (=3 stone) and field count (=1) are source-confirmed; the residual gap is card-as-field engine modeling — see unresolved_fields. status stays needs_resolution."
   }
 }

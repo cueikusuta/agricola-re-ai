@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -38,11 +38,12 @@
       {
         "predicate": "occupation_count",
         "params": {
-          "min": 2
+          "n": 2
         }
       }
     ],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": "ー"
   },
   "effects": [
     {
@@ -50,46 +51,79 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "create_card_field",
+          "operation": "modify_capacity",
           "target": "owner",
           "params": {
-            "crops": [
+            "kind": "add_field_like",
+            "name": "Melon Patch",
+            "sowable": [
               "vegetable"
             ],
-            "sown_like": "vegetable",
-            "harvest_good": "vegetable",
-            "planting_multiplier": 1,
-            "field_count_for_scoring": 1,
-            "plow_field_on_last_vegetable": true
+            "harvest_yield": {
+              "vegetable": 1
+            }
           }
         }
       ],
       "optional": false,
       "frequency": "once_per_play",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, this card becomes a field where only vegetables can be sown. When the last vegetable is harvested from this field, the player may plow 1 field."
+      "notes": "On play, this card becomes a field-like space where only vegetables can be sown."
+    },
+    {
+      "trigger": "harvest_field_phase",
+      "conditions": [
+        {
+          "predicate": "field_is",
+          "params": {
+            "name": "Melon Patch"
+          }
+        },
+        {
+          "predicate": "harvested_last_vegetable",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "plow_field",
+          "target": "owner",
+          "params": {
+            "fields": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_occurrence",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "When the last vegetable is harvested from this field, plow 1 field."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
+    "status": "needs_resolution",
     "unresolved_fields": [
-      "Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model",
-      "Trigger 'harvested_last_vegetable' predicate not formally defined in vocabulary; implemented as harvest_good == Vegetable && crop.remaining == 1",
-      "Engine does not support optional harvest-time decisions; E069's plow is automatic on last vegetable harvest (spec says 'できる' = may plow, should be optional)"
+      "operation 'modify_capacity' with 'add_field_like' needs formal engine definition",
+      "trigger 'harvest_field_phase' with predicate 'harvested_last_vegetable' needs formal definition",
+      "effect: 'このカードは野菜のみをまくことができる畑である' - field that only accepts vegetables",
+      "effect: 'このカードから最後の野菜を収穫するたびに、畑1を耕すことができる' - when last vegetable harvested, plow 1 field",
+      "prerequisite '職業2' = 2 occupations",
+      "wiki goods shows '畑|野菜' (field/vegetable) and printed_points shows 'ー' (dash/none) - ledger shows 0"
     ],
     "test_case_ids": [
-      "E069-plant-harvest-vegetable",
-      "E069-last-vegetable-plows-field"
+      "E069-plant-harvest"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Implemented with CardField model: allowed_crops=[Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Vegetable, sow_good=Vegetable, harvest_good=Vegetable, plow_field_on_last_vegetable=true. Cost: none. Prerequisite: at least 2 occupations. Printed points: 0."
+    "implementation_status": "not_started",
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }
