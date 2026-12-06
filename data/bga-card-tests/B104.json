@@ -3,20 +3,20 @@
   "card_id": "B104",
   "cases": [
     {
-      "id": "B104-exchange-sheep-for-boar",
+      "id": "B104-exchange-sheep-for-wild-boar",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
         "sheep_on_farm": 1
       },
       "action": {
-        "exchange_sheep": "boar"
+        "exchange_sheep": "wild_boar"
       },
       "expected": {
         "sheep_lost": 1,
-        "boar_gained": 1
+        "wild_boar_gained": 1
       },
-      "notes": "Exchange 1 sheep on farm for 1 boar"
+      "notes": "Exchange 1 sheep on farm for 1 wild boar"
     },
     {
       "id": "B104-exchange-sheep-for-vegetable",

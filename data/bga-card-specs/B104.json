@@ -51,11 +51,23 @@
           "operation": "exchange",
           "target": "owner",
           "params": {
-            "give": { "good": "sheep", "amount": 1 },
+            "give": {
+              "good": "sheep",
+              "amount": 1
+            },
             "receive_options": [
-              { "good": "boar", "amount": 1 },
-              { "good": "vegetable", "amount": 1 },
-              { "good": "stone", "amount": 1 }
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "vegetable",
+                "amount": 1
+              },
+              {
+                "good": "stone",
+                "amount": 1
+              }
             ],
             "choose": 1
           }
@@ -67,7 +79,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Anytime: exchange 1 sheep on farm for 1 boar, 1 vegetable, or 1 stone"
+      "notes": "Anytime: exchange 1 sheep on farm for 1 wild boar, 1 vegetable, or 1 stone"
     }
   ],
   "post_play": {
@@ -77,13 +89,13 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B104-exchange-sheep-for-boar",
+      "B104-exchange-sheep-for-wild-boar",
       "B104-exchange-sheep-for-vegetable",
       "B104-exchange-sheep-for-stone"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Anytime exchange 1 farm sheep for 1 boar/vegetable/stone. Sheep must be on farm."
+    "notes": "Verified against BGA wiki card page. Anytime exchange 1 farm sheep for 1 wild boar/vegetable/stone. Sheep must be on farm. Animal token uses the standard vocabulary wild_boar."
   }
 }

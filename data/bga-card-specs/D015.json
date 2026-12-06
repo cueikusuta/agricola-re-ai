@@ -45,52 +45,76 @@
   },
   "effects": [
     {
-      "trigger": "after_room_construction",
-      "conditions": [],
+      "trigger": "when_buying",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "clay"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "good": "clay",
-            "amount": {
-              "op": "table",
-              "args": [
-                "house",
-                {
-                  "wood": "clay",
-                  "clay": "clay",
-                  "stone": "stone"
-                }
-              ]
-            },
-            "scope": "room_building"
+            "scope": "brick_room",
+            "cost_override": [
+              {
+                "good": "clay",
+                "amount": 2
+              },
+              {
+                "good": "wood",
+                "amount": 1
+              },
+              {
+                "good": "reed",
+                "amount": 1
+              }
+            ],
+            "standard_cost": [
+              {
+                "good": "clay",
+                "amount": 5
+              },
+              {
+                "good": "reed",
+                "amount": 2
+              }
+            ],
+            "non_stacking_with": [
+              "D121"
+            ]
           },
-          "notes": "When building a brick room: pay brick2 wood1 reed1 instead of brick5 reed2"
+          "notes": "When building a clay (brick) room: may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2."
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_effect",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "The printed text says 「支払ってもよい」 (may pay), so the replacement is optional and applies to each clay-room build. The standard clay-room cost (clay 5 + reed 2) is replaced entirely — not discounted — because the replacement also swaps a reed for a wood."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent brick-room cost discount"
+    "notes": "Persistent optional clay-room cost override"
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "D015-normal",
-      "D015-not-brick-room"
+      "D015-not-clay-room",
+      "D015-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost wood2. Effect: each time a brick room is built, pay brick2 wood1 reed1 instead of brick5 reed2. Formalized as discount_cost on brick-room construction."
+    "notes": "Cost wood 2. Ledger card_text 「レンガの部屋を建設するたび、レンガ5葦2の代わりにレンガ2木材1葦1を支払ってもよい。」 Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The 2026-12-06 batch changes the trigger to when_buying (payment-time cost substitution), makes the substitution optional (「〜してもよい」), replaces the derived-table discount with the documented discount_cost cost_override for scope brick_room (docs/bga-card-effect-vocabulary.md V04), records the D121 左官 non-stacking rule the vocabulary lists for this card, and standardizes brick -> clay."
   }
 }

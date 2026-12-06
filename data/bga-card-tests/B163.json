@@ -13,11 +13,12 @@
       },
       "expected": {
         "wood_delta": 3,
-        "brick_delta": 2,
+        "clay_delta": 2,
         "reed_delta": 1,
-        "stone_delta": 1
+        "stone_delta": 1,
+        "fires_once": true
       },
-      "notes": "Only owner with 2-room house: gain wood3/brick2/reed1/stone1."
+      "notes": "Only owner with an exactly 2-room house: gain wood3/clay2/reed1/stone1, once per game."
     },
     {
       "id": "B163-not-triggered",
@@ -30,11 +31,32 @@
       },
       "expected": {
         "wood_delta": 0,
-        "brick_delta": 0,
+        "clay_delta": 0,
         "reed_delta": 0,
         "stone_delta": 0
       },
       "notes": "Condition not met: no resources gained."
+    },
+    {
+      "id": "B163-after-play-condition-met",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms": 3,
+        "condition_met_later": true
+      },
+      "action": {
+        "event": "only_owner_with_two_room_house",
+        "condition_met": true
+      },
+      "expected": {
+        "wood_delta": 3,
+        "clay_delta": 2,
+        "reed_delta": 1,
+        "stone_delta": 1,
+        "fires_once": true
+      },
+      "notes": "Printed text has no play-time trigger: if the condition is met only after the card is in play, it fires then and only once."
     }
   ]
 }

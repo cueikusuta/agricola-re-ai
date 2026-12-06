@@ -1103,3 +1103,108 @@ fn b092_is_free_and_playable_at_two_players() {
     assert_eq!(s.good(0, Good::Food), food_before, "B092 costs nothing");
     assert_eq!(s.player(0).family, 2, "playing the card does not grow");
 }
+
+// ---------------------------------------------------------------------------
+// B051 採掘シャベル (Digging Spade): cost 1 wood, playable from round 7.
+//
+// Ledger card_text: 「レンガの累積スペースを使うたびに、農場に飼っている猪の数だけ
+// 食料を追加で得る。」 Every use of a brick (clay) accumulation space grants food
+// equal to the farm's wild boars. The base game has two brick accumulation
+// spaces, Clay Pit and Hollow, so the 2026-12-06 batch added the Hollow entry
+// beside the Clay Pit one (`AfterWorkerGainPerAnimal` carries one space per
+// effect entry).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b051_plays_from_round_seven_and_grants_food_on_both_clay_spaces() {
+    // Play gate: round 6 is too early, round 7 is allowed; the card costs 1 wood.
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(6)
+            .give_hand_card(0, "B051")
+            .set_good(0, Good::Wood, 1);
+        assert!(
+            s.play_minor("B051").is_err(),
+            "B051 must stay unplayable before round 7"
+        );
+        assert!(s.hand(0).iter().any(|id| id == "B051"));
+    }
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .give_hand_card(0, "B051")
+            .set_good(0, Good::Wood, 1)
+            .set_good(0, Good::Food, 0);
+        s.play_minor("B051").expect("B051 plays from round 7");
+        assert_eq!(s.good(0, Good::Wood), 0, "B051 costs 1 wood");
+        assert!(s.player(0).played_cards.iter().any(|id| id == "B051"));
+    }
+
+    // Clay Pit use -> food equal to the wild boar count.
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .place_played_card(0, "B051")
+            .set_good(0, Good::Food, 0)
+            .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 2);
+        s.must_apply(Space::ClayPit, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 2, "2 wild boars -> food +2");
+    }
+
+    // Hollow use -> the same grant (Hollow is the second brick accumulation space).
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .place_played_card(0, "B051")
+            .set_good(0, Good::Food, 0)
+            .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 3);
+        s.must_apply(Space::Hollow, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 3, "3 wild boars -> food +3");
+    }
+
+    // A single use resolves exactly once: the two entries never stack.
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .place_played_card(0, "B051")
+            .set_good(0, Good::Food, 0)
+            .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 2);
+        s.must_apply(Space::Hollow, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 2, "one use -> one grant");
+    }
+}
+
+#[test]
+fn b051_zero_boars_and_unrelated_spaces_grant_nothing() {
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .place_played_card(0, "B051")
+            .set_good(0, Good::Food, 0);
+        s.must_apply(Space::Hollow, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0, "no wild boars -> food +0");
+    }
+
+    // Wood accumulation spaces (Forest/Copse/Grove) are not brick spaces.
+    {
+        let mut s = Scenario::new(3);
+        s.set_round(7)
+            .place_played_card(0, "B051")
+            .set_good(0, Good::Food, 0)
+            .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 2);
+        s.must_apply(Space::Forest, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0, "Forest is not a brick space");
+    }
+}
+
+#[test]
+fn b051_unplayed_card_grants_nothing_on_hollow() {
+    // Control run: the same Hollow use without B051 in the played area.
+    let mut s = Scenario::new(3);
+    s.set_round(7)
+        .set_good(0, Good::Food, 0)
+        .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 3);
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "B051"));
+    s.must_apply(Space::Hollow, Detail::None);
+    assert_eq!(s.good(0, Good::Food), 0);
+}

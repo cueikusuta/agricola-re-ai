@@ -879,7 +879,12 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-        // after using Clay Pit, gain food equal to the number of wild boars.
+        // after using a brick (clay) accumulation space, gain food equal to the
+        // number of wild boars on the farm. The ledger card_text names the brick
+        // accumulation spaces in the plural (「レンガの累積スペースを使うたびに」), and
+        // the base game has two of them: Clay Pit and Hollow (see B122/B144, which
+        // list the same pair). `AfterWorkerGainPerAnimal` carries one space, so the
+        // two spaces are two effect entries; each fires on its own space only.
         CardDefinition {
             use_limit: None,
             id: "B051".to_owned(),
@@ -892,6 +897,11 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerGainPerAnimal {
                     space: Space::ClayPit,
+                    good: Good::Food,
+                    per: 1,
+                },
+                CardEffect::AfterWorkerGainPerAnimal {
+                    space: Space::Hollow,
                     good: Good::Food,
                     per: 1,
                 },
@@ -1946,7 +1956,42 @@ mod verified_b_afterworker_simple_tests {
     }
 
     // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-    // after using Clay Pit, gain food equal to the number of wild boars.
+    // after using a brick (clay) accumulation space (Clay Pit / Hollow), gain
+    // food equal to the number of wild boars.
+    #[test]
+    fn b051_gains_food_per_boar_on_hollow() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 3,
+        });
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 3); // 3 boars * 1
+    }
+
+    #[test]
+    fn b051_hollow_and_clay_pit_do_not_stack_on_one_use() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+        // One Clay Pit use must fire only the Clay Pit entry (food 2, not 4).
+        after_worker_simple(&s, &mut p, Space::ClayPit);
+        assert_eq!(p.supply.food, 2);
+        // A later Hollow use fires the Hollow entry once more.
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 4);
+    }
+
     #[test]
     fn b051_gains_food_per_boar_on_clay_pit() {
         let s = set();
