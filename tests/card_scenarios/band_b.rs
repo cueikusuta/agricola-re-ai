@@ -334,7 +334,8 @@ fn b054_on_play_and_after_sow_per_stable() {
 fn b059_major_improvement_space_grants_four_food_other_spaces_two() {
     // (1) Played with the Major Improvement action: 4 food.
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Food, 0)
+    s.reveal_round_card(RoundCard::MajorImprovement)
+        .set_good(0, Good::Food, 0)
         .set_good(0, Good::Wood, 1)
         .give_hand_card(0, "B059");
     s.must_apply(
@@ -367,6 +368,48 @@ fn b059_major_improvement_space_grants_four_food_other_spaces_two() {
     );
     assert_eq!(s.good(0, Good::Wood), 0, "the wood 1 cost is paid");
     assert_eq!(s.player(0).played_cards, vec!["B059".to_owned()]);
+}
+
+#[test]
+fn b059_grant_fires_once_and_only_on_the_play() {
+    // The on-play grant is one-shot: with B059 already in the played area an
+    // ordinary worker placement grants nothing, and after a Major Improvement
+    // play the following placements must not add the gain again.
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "B059")
+        .set_good(0, Good::Food, 0)
+        .set_good(0, Good::Wood, 0);
+    s.must_apply(Space::Forest, Detail::None); // P0: a plain placement
+    assert_eq!(
+        s.good(0, Good::Food),
+        0,
+        "B059's on-play gain must not fire on a later worker placement"
+    );
+    assert_eq!(
+        s.good(0, Good::Wood),
+        3,
+        "the Forest action itself resolves (round-1 accumulation)"
+    );
+
+    let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::MajorImprovement)
+        .set_good(0, Good::Food, 0)
+        .set_good(0, Good::Wood, 1)
+        .give_hand_card(0, "B059");
+    s.must_apply(
+        Space::MajorImprovement,
+        Detail::PlayMinor {
+            card_id: "B059".to_owned(),
+        },
+    );
+    assert_eq!(s.good(0, Good::Food), 4);
+    s.must_apply(Space::DayLaborer, Detail::None); // P1
+    s.must_apply(Space::ClayPit, Detail::None); // P0 again
+    assert_eq!(
+        s.good(0, Good::Food),
+        4,
+        "the grant fires exactly once, never again on a later action"
+    );
 }
 
 // ---------------------------------------------------------------------------
