@@ -384,7 +384,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
-                | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayGainByRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
 | crate::cards::CardEffect::OnPlayExchange { .. }
@@ -690,10 +690,16 @@ impl CardRegistryBuilder {
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::FieldGainedProbe { .. } => 0,
+                        crate::cards::CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                            }
+                        }
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
-                        | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. }
                         | crate::cards::CardEffect::StartRoundGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound {
