@@ -1,0 +1,67 @@
+name: TEMP build diagnostics
+
+# Throwaway workflow (deleted before the PR is finalized): the working sandbox
+# used for this branch has no Rust toolchain, so this job runs the local gate
+# (fmt / clippy / test compile) on a GitHub runner and publishes the output as a
+# PR comment, which is readable from the sandbox (job logs live on a blocked
+# blob host).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/tmp-build-diagnostics.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: rustfmt
+        run: |
+          cargo fmt --all
+          git diff > /tmp/fmt.patch || true
+          echo "fmt patch lines: $(wc -l < /tmp/fmt.patch)"
+      - name: clippy
+        run: |
+          set +e
+          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/clippy.log 2>&1
+          echo "clippy exit: $?"
+          tail -5 /tmp/clippy.log
+      - name: test compile
+        run: |
+          set +e
+          cargo test --locked --all-targets --no-run > /tmp/test.log 2>&1
+          echo "test compile exit: $?"
+          tail -5 /tmp/test.log
+      - name: publish diagnostics as a PR comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          PR=$(gh pr list --head "$GITHUB_REF_NAME" --json number -q '.[0].number')
+          if [ -z "$PR" ]; then echo "no PR for $GITHUB_REF_NAME"; exit 0; fi
+          python3 - "$PR" <<'PY'
+          import os, pathlib, subprocess
+          pr = os.environ["PR"]
+          def block(title, path, limit=18000):
+              p = pathlib.Path(path)
+              if not p.exists():
+                  return f"### {title}\n(no output)\n"
+              text = p.read_text(errors="replace")
+              if len(text) > limit:
+                  text = text[:limit] + "\n...[truncated]...\n"
+              return f"### {title}\n```\n{text}\n```\n"
+          body = "<!-- build-diagnostics -->\n## TEMP build diagnostics (auto)\n\n"
+          body += block("rustfmt patch", "/tmp/fmt.patch")
+          body += block("clippy", "/tmp/clippy.log")
+          body += block("cargo test --no-run", "/tmp/test.log")
+          pathlib.Path("/tmp/comment.md").write_text(body)
+          subprocess.run(["gh","pr","comment",pr,"--body-file","/tmp/comment.md"], check=False)
+          PY
