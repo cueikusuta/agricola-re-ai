@@ -79,7 +79,8 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left."
   }
 }
+
