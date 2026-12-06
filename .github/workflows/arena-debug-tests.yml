@@ -1,0 +1,55 @@
+name: Arena debug tests
+
+# TEMPORARY diagnostic workflow (arena session): cargo-test logs are not
+# downloadable in the PR review environment, so failing test names are
+# surfaced through check-run annotations. Remove after diagnosis.
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  debug-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-test-v3
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'true'
+          cache-on-failure: 'true'
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+          else
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - uses: mozilla-actions/sccache-action@v0.0.11
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Run tests and annotate failures
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          set +e
+          cargo nextest run --release --locked --all-targets --no-fail-fast > /tmp/nextest.log 2>&1
+          code=$?
+          set -e
+          echo "=== summary ==="
+          grep -E "tests run|FAIL \[|PASS \[" /tmp/nextest.log | tail -n 40
+          echo "=== annotating failing test names ==="
+          grep -E "^ +FAIL \[" /tmp/nextest.log | sed -E 's/^ +FAIL \[[^]]*\] +//' | sort -u | while IFS= read -r t; do
+            echo "::error title=failed-test::${t}"
+          done
+          echo "=== failure details (tail) ==="
+          awk '/^--- FAILURES ---|^ *--- FAILURES|Summary|failures:/{f=1} f' /tmp/nextest.log | tail -c 12000 | while IFS= read -r line; do
+            echo "::notice title=failure-detail::${line:0:240}"
+          done
+          exit $code
