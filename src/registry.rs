@@ -481,7 +481,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // New card field effects: on-play effects
                 crate::cards::CardEffect::OnPlayCreateCardField { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::OnPlayAllowSowOnPastures { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayAllowSowOnPastures => EventKind::CardPlayed,
                 // t_8614b22b chapter (A020/A054/B033/E155): the round-window
                 // and remaining-round effects fire at play time; A054's
                 // payment rides the round-end dispatcher (SpecialBreed site).
@@ -901,7 +901,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                         // New card field effects: no direct resource grant (neutral unit)
                         crate::cards::CardEffect::OnPlayCreateCardField { .. } => 1,
-                        crate::cards::CardEffect::OnPlayAllowSowOnPastures { .. } => 1,
+                        crate::cards::CardEffect::OnPlayAllowSowOnPastures => 1,
                     };
                     amount == 0 || amount > 30
                 })

@@ -306,9 +306,10 @@ pub struct Player {
     pub supply: Supply,
     pub farm: Vec<Cell>,
     pub pastures: Vec<Pasture>,
-    /// B072 農業愛: このプレイヤーが種まき可能な牧場の残り枠数（既定0）。
+    /// B072 農業愛: true なら1〜2マスの牧場に種まきできる（既定false）。
+    /// 出典の効果文に牧場数の上限はない。
     #[serde(default)]
-    pub pasture_sow_allowance: u8,
+    pub pasture_sow_allowed: bool,
     pub pet: Option<Animal>,
     pub fences: BTreeSet<(u8, u8)>,
     pub improvements: Vec<Improvement>,
@@ -560,7 +561,7 @@ impl Player {
             card_fields: BTreeMap::new(),
             round_space_deliveries: BTreeMap::new(),
             granted_actions: Vec::new(),
-            pasture_sow_allowance: 0,
+            pasture_sow_allowed: false,
         }
     }
 
@@ -732,27 +733,39 @@ impl Player {
         let sown_pastures = self.pastures.iter().filter(|p| p.sown_as_field).count();
         farm_fields + card_field_count as usize + sown_pastures
     }
-    /// Plow one field on the first valid empty tile.
-    /// Returns Ok(()) on success, Err if no valid spot.
-    pub fn plow_field(&mut self) -> Result<(), String> {
+    /// First farm cell that `plow_field` would convert into a field, if any.
+    /// Empty, non-stable, adjacent to an existing field (or any cell when the
+    /// player has no field yet).
+    fn first_plowable_cell(&self) -> Option<usize> {
         // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
         let has_fields = self.fields() > 0;
-        for i in 0..FARM_CELLS {
-            if matches!(self.farm[i].tile, Tile::Empty)
+        (0..FARM_CELLS).find(|&i| {
+            matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
                 && (!has_fields
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
-            {
-                self.farm[i].tile = Tile::Field {
-                    crop: None,
-                    remaining: 0,
-                };
-                return Ok(());
-            }
-        }
-        Err("no valid field spot".into())
+        })
+    }
+
+    /// True when `plow_field` has a valid spot. Optional plow abilities (E069)
+    /// use this to skip silently instead of failing the whole game step.
+    pub fn can_plow_field(&self) -> bool {
+        self.first_plowable_cell().is_some()
+    }
+
+    /// Plow one field on the first valid empty tile.
+    /// Returns Ok(()) on success, Err if no valid spot.
+    pub fn plow_field(&mut self) -> Result<(), String> {
+        let Some(i) = self.first_plowable_cell() else {
+            return Err("no valid field spot".into());
+        };
+        self.farm[i].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        Ok(())
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()

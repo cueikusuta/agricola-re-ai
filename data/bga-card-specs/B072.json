@@ -46,7 +46,6 @@
           "operation": "allow_pasture_sow",
           "target": "owner",
           "params": {
-            "max_pastures": 2,
             "max_farm_spaces_per_pasture": 2,
             "capacity_reduction_per_space": 1
           }
@@ -73,6 +72,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Implemented with pasture_sow_allowance and Pasture.sown_as_field / sown_crop. Allows sowing grain or vegetable on 1-2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space. Crops on sown pastures are harvested during harvest phase. review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/B072.json); the sown-pasture harvest coverage is asserted by Rust scenario tests (band_b.rs), not by a contract case id."
+    "notes": "Implemented with pasture_sow_allowed and Pasture.sown_as_field / sown_crop. Allows sowing grain or vegetable on pastures of 1-2 farm spaces; the source effect text sets no limit on the number of sown pastures. Sown pastures become fields with animal capacity reduced by 1 per farm space. Crops on sown pastures are harvested during harvest phase. review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/B072.json); the sown-pasture harvest coverage is asserted by Rust scenario tests (band_b.rs), not by a contract case id."
   }
 }

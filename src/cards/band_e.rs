@@ -1038,6 +1038,87 @@ mod verified_band_e_tests {
         );
     }
 
+    #[test]
+    fn e069_last_vegetable_plow_skips_when_farm_full() {
+        // "畑1を耕すことができる" is optional: with no plowable spot (farm grid
+        // full) the ability silently does nothing and the harvest step still
+        // succeeds without losing any other harvest.
+        let s = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E069".to_string());
+        p.card_fields.insert(
+            "E069".to_string(),
+            CardField {
+                card_id: "E069".to_string(),
+                allowed_crops: vec![Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Vegetable,
+                    remaining: 1,
+                }),
+                sown_like: Some(SownLike::Vegetable),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: true,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        // A second standing card field must still be harvested in the same pass.
+        p.played_cards.push("E068".to_string());
+        p.card_fields.insert(
+            "E068".to_string(),
+            CardField {
+                card_id: "E068".to_string(),
+                allowed_crops: vec![Crop::Grain], // wood sown like grain
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: Some(CardFieldCrop {
+                    kind: Crop::Grain,
+                    remaining: 2,
+                }),
+                sown_like: Some(SownLike::Grain),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: true,
+                plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Wood),
+                harvest_good: Some(Good::Wood),
+            },
+        );
+        // Fill the whole farm grid: no empty, non-stable cell remains.
+        for cell in p.farm.iter_mut() {
+            cell.tile = Tile::Room;
+        }
+        assert!(!p.can_plow_field(), "farm full: no plowable spot");
+        harvest_card_fields(&s, &mut p)
+            .unwrap_or_else(|e| panic!("harvest must not fail on a full farm: {e}"));
+        assert_eq!(
+            p.supply.vegetable, 1,
+            "harvesting last vegetable yields vegetable"
+        );
+        assert_eq!(p.supply.wood, 1, "the other card field was still harvested");
+        assert!(
+            p.card_fields["E069"].crop.is_none(),
+            "field emptied after last harvest"
+        );
+        // fields() counts the two card fields themselves; the farm grid must
+        // have gained no plowed field.
+        assert_eq!(
+            p.fields(),
+            2,
+            "only the two card fields count; no farm field was plowed"
+        );
+        assert!(
+            p.farm.iter().all(|c| !matches!(c.tile, Tile::Field { .. })),
+            "no farm-grid field was plowed on a full farm"
+        );
+    }
+
     // ---- E070 輪作畑 (Crop Rotation Field): last crop removed -> resow opposite ----
 
     #[test]

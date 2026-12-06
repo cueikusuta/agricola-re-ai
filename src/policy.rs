@@ -1125,7 +1125,7 @@ fn card_priority(
                                 CardEffect::PostPlayPassLeft => 0,
                                 // New card field effects: neutral valuation (depends on specific card implementation)
                                 CardEffect::OnPlayCreateCardField { .. } => 0,
-                                CardEffect::OnPlayAllowSowOnPastures { .. } => 0,
+                                CardEffect::OnPlayAllowSowOnPastures => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

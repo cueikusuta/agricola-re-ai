@@ -1209,9 +1209,8 @@ pub enum CardEffect {
     },
     /// B072 農業愛: allow sowing on pastures (1-2 farm spaces each).
     /// Sown pastures become fields; animal capacity reduced by 1 per farm space.
-    OnPlayAllowSowOnPastures {
-        max_pastures: u8,
-    },
+    /// The source effect text sets no limit on the number of pastures.
+    OnPlayAllowSowOnPastures,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1552,7 +1551,7 @@ impl CardEffect {
                 "on_play_gain_animal_if_round_at_most"
             }
             CardEffect::OnPlayCreateCardField { .. } => "on_play_create_card_field",
-            CardEffect::OnPlayAllowSowOnPastures { .. } => "on_play_allow_sow_on_pastures",
+            CardEffect::OnPlayAllowSowOnPastures => "on_play_allow_sow_on_pastures",
         }
     }
 }
@@ -2232,7 +2231,7 @@ impl CardSet {
                             .unwrap_or(1),
                         // New card field effects: no direct resource grant (neutral unit)
                         CardEffect::OnPlayCreateCardField { .. } => 1,
-                        CardEffect::OnPlayAllowSowOnPastures { .. } => 1,
+                        CardEffect::OnPlayAllowSowOnPastures => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3323,8 +3322,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             }
             // B072 農業愛: allow sowing on pastures (1-2 farm spaces each).
             // Sown pastures become fields; animal capacity reduced by 1 per farm space.
-            CardEffect::OnPlayAllowSowOnPastures { max_pastures } => {
-                player.pasture_sow_allowance = *max_pastures;
+            // The source effect text sets no limit on the number of pastures.
+            CardEffect::OnPlayAllowSowOnPastures => {
+                player.pasture_sow_allowed = true;
                 // The actual pasture modification happens when the player sows on a pasture.
             }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
@@ -4192,7 +4192,10 @@ pub fn harvest_card_fields(set: &CardSet, player: &mut Player) -> Result<(), Str
                 } = effect
                 {
                     // E069: when the last vegetable is harvested, plow 1 field.
-                    if good == Good::Vegetable {
+                    // "畑1を耕すことができる" is an optional ability: with no
+                    // plowable spot (farm grid full) it silently does nothing
+                    // instead of failing the whole harvest step.
+                    if good == Good::Vegetable && player.can_plow_field() {
                         player.plow_field()?;
                     }
                 }

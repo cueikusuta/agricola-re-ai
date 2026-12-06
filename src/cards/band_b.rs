@@ -634,15 +634,16 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B072 農業愛 (Love for Agriculture): minor improvement, no cost, 0 VP.
-        // Allows sowing on up to 2 pastures (1-2 farm spaces each). Sown
-        // pastures become fields; animal capacity reduced by 1 per farm space.
+        // Allows sowing on pastures of 1-2 farm spaces (any number of pastures;
+        // the source text sets no pasture-count limit). Sown pastures become
+        // fields; animal capacity reduced by 1 per farm space.
         CardDefinition {
             use_limit: None,
             id: "B072".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayAllowSowOnPastures { max_pastures: 2 }],
+            effects: vec![CardEffect::OnPlayAllowSowOnPastures],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B113 苗床の管理人 (Patch Caregiver): occupation, no cost, 0 VP.
@@ -1629,7 +1630,7 @@ mod verified_band_b_tests {
             0,
         )
         .unwrap();
-        assert_eq!(p.pasture_sow_allowance, 2);
+        assert!(p.pasture_sow_allowed, "B072 enables pasture sowing");
         let res = crate::engine::sow(
             &mut p,
             &[crate::engine::Plant {
@@ -1688,6 +1689,68 @@ mod verified_band_b_tests {
             2,
             "2-space pasture sown -> capacity 2"
         );
+    }
+
+    #[test]
+    fn b072_sow_on_every_1_or_2_space_pasture() {
+        // The source text sets no limit on the number of sown pastures;
+        // any number of 1-2 space pastures may be sown.
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.supply.grain = 3;
+        for (id, cell) in [(0u8, 10usize), (1, 12), (2, 14)] {
+            p.pastures.push(crate::model::Pasture {
+                id,
+                cells: vec![cell],
+                animal: None,
+                quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
+            });
+            p.farm[cell].tile = crate::model::Tile::Pasture { id };
+        }
+        let mut hand = vec!["B072".to_string()];
+        crate::cards::play(
+            &s,
+            &mut hand,
+            &mut p,
+            "B072",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        let res = crate::engine::sow(
+            &mut p,
+            &[
+                crate::engine::Plant {
+                    cell: 0,
+                    crop: Crop::Grain,
+                    card_field_id: None,
+                    pasture_id: Some(0),
+                },
+                crate::engine::Plant {
+                    cell: 0,
+                    crop: Crop::Grain,
+                    card_field_id: None,
+                    pasture_id: Some(1),
+                },
+                crate::engine::Plant {
+                    cell: 0,
+                    crop: Crop::Grain,
+                    card_field_id: None,
+                    pasture_id: Some(2),
+                },
+            ],
+        );
+        assert!(res.is_ok(), "no pasture-count limit: {res:?}");
+        assert_eq!(
+            p.pastures.iter().filter(|past| past.sown_as_field).count(),
+            3,
+            "all three pastures sown"
+        );
+        assert_eq!(p.fields(), 3, "each sown pasture counts as a field");
+        assert_eq!(p.supply.grain, 0, "paid 1 grain per sown pasture");
     }
 
     // ---- B113 苗床の管理人 (Patch Caregiver) ----

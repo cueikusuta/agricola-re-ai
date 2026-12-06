@@ -217,7 +217,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayCreateCardField { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayAllowSowOnPastures { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayAllowSowOnPastures => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
     }
 }
@@ -1527,7 +1527,7 @@ fn resolve_phase_scan(
                 }
                 // On-play effects handled in apply_on_play_effects (Before phase).
                 CardEffect::OnPlayCreateCardField { .. } => EffectResult::Resolved,
-                CardEffect::OnPlayAllowSowOnPastures { .. } => EffectResult::Resolved,
+                CardEffect::OnPlayAllowSowOnPastures => EffectResult::Resolved,
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
@@ -2039,7 +2039,7 @@ fn effect_condition_holds(
         }
         // On-play effects handled in apply_on_play_effects.
         CardEffect::OnPlayCreateCardField { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayAllowSowOnPastures { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayAllowSowOnPastures => trigger.site == EventKind::CardPlayed,
         CardEffect::RoundEndPayFoodOrBegging { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
@@ -3094,7 +3094,7 @@ pub fn execute_chosen_triggers(
             }
             // On-play effects handled in apply_on_play_effects.
             CardEffect::OnPlayCreateCardField { .. } => EffectResult::Resolved,
-            CardEffect::OnPlayAllowSowOnPastures { .. } => EffectResult::Resolved,
+            CardEffect::OnPlayAllowSowOnPastures => EffectResult::Resolved,
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }

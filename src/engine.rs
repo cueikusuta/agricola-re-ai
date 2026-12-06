@@ -3958,10 +3958,10 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         } else if let Some(pasture_id) = a.pasture_id {
             // Sow on a pasture (B072 農業愛): the pasture becomes a field too,
             // and its animal capacity is reduced by the number of farm spaces.
-            // Count already-sown pastures before taking a mutable borrow.
-            let sown_count = p.pastures.iter().filter(|past| past.sown_as_field).count();
-            if sown_count >= p.pasture_sow_allowance as usize {
-                return Err("pasture sow allowance exhausted".into());
+            // B072's source effect text sets no limit on the number of pastures
+            // that may be sown; each sown pasture must be 1-2 farm spaces.
+            if !p.pasture_sow_allowed {
+                return Err("no card allows sowing on pastures".into());
             }
 
             let pasture = p
