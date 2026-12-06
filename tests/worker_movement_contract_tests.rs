@@ -21,13 +21,12 @@
 
 use agricola_re_ai::card_events::dispatch_after_worker;
 use agricola_re_ai::cards::{
-    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards,
-    verified_band_d_cards, verified_band_e_cards, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CardSet, PostPlayDestination,
+    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_band_d_cards,
+    verified_band_e_cards, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    PostPlayDestination,
 };
-use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Animal, Config, Game, Good, Pasture, Space};
-use agricola_re_ai::pending::{PendingResolution, Transition};
+use agricola_re_ai::model::{Animal, Config, Game, Pasture, Space};
+use agricola_re_ai::pending::Transition;
 use agricola_re_ai::registry::{build_default_registry, card_set_from_pool, CardPool};
 use std::collections::BTreeSet;
 
@@ -42,9 +41,11 @@ fn worker_movement_card_set() -> CardSet {
 
     // Filter to only the 13 target cards
     let target_ids: BTreeSet<&str> = [
-        "A129", "A130", "B130", "B150", "B152", "C022", "C023", "C150",
-        "D093", "D094", "D103", "D150", "E010",
-    ].into_iter().collect();
+        "A129", "A130", "B130", "B150", "B152", "C022", "C023", "C150", "D093", "D094", "D103",
+        "D150", "E010",
+    ]
+    .into_iter()
+    .collect();
 
     cards.retain(|c| target_ids.contains(c.id.as_str()));
 
@@ -173,6 +174,21 @@ fn setup_active_player_with_card(game: &mut Game, card_id: &str) -> usize {
     player
 }
 
+/// Count occupation cards in `player`'s played area (spec predicate: occupation_count).
+/// Judge by CardKind, not by id prefix — e.g. C023 starts with 'C' but is a minor improvement.
+fn occupation_count(game: &Game, player: usize) -> usize {
+    game.public.players[player]
+        .played_cards
+        .iter()
+        .filter(|c| {
+            game.card_set
+                .definition(c)
+                .map(|d| d.kind == CardKind::Occupation)
+                .unwrap_or(false)
+        })
+        .count()
+}
+
 /// Dispatch the after-worker effect for `player` placing on `space`.
 fn dispatch_aw(
     game: &mut Game,
@@ -204,16 +220,6 @@ fn dispatch_aw(
     )
 }
 
-/// Simulate the engine's pause-commit (which stamps `state_hash_before`) and then
-/// resolve the pending decision.
-fn stamp_and_resolve(game: &mut Game, resolution: PendingResolution) -> Result<Transition, String> {
-    let hash = game.state_hash();
-    if let Some(pending) = game.pending.as_mut() {
-        pending.state_hash_before = hash;
-    }
-    game.resolve_pending_and_resume(resolution)
-}
-
 /// Start a new round (clears worker placement tracking).
 fn start_round(game: &mut Game) {
     game.start_round().unwrap();
@@ -230,12 +236,15 @@ fn place_worker(game: &mut Game, player: usize, space: Space) {
         game.public.first_non_accum_space_used = Some(space);
     }
     // Record space occupant owner (first player only)
-    game.public.space_occupant_owner.entry(space).or_insert(player);
+    game.public
+        .space_occupant_owner
+        .entry(space)
+        .or_insert(player);
     // Increment workers_placed for this player
     game.public.workers_placed[player] += 1;
 }
 
-/// ============================================================================
+// ============================================================================
 // Invariant Tests
 // ============================================================================
 
@@ -249,7 +258,10 @@ fn worker_placement_invariant_holds_after_moves() {
     // Place first worker on Farm Expansion
     place_worker(&mut game, player, Space::FarmExpansion);
     assert_eq!(game.public.workers_placed[player], 1);
-    assert_eq!(game.public.space_occupants.get(&Space::FarmExpansion), Some(&1));
+    assert_eq!(
+        game.public.space_occupants.get(&Space::FarmExpansion),
+        Some(&1)
+    );
 
     // TODO: When A129 moves worker to Grain Seeds, verify invariant holds
     // (space_occupants[FarmExpansion] should be 0 or 1 depending on co-occupation tracking)
@@ -298,7 +310,7 @@ fn last_used_space_persists_across_rounds() {
     // TODO: Test that right neighbor's last_used_space is remembered across rounds
 }
 
-/// ============================================================================
+// ============================================================================
 // A129 放浪者 (Swagman) Tests
 // ============================================================================
 
@@ -368,7 +380,7 @@ fn a129_destination_occupied_by_other_player() {
     // TODO: Verify move to Grain Seeds still offered even though occupied by other
 }
 
-/// ============================================================================
+// ============================================================================
 // A130 ママっ子 (Mummy's Boy) Tests
 // ============================================================================
 
@@ -407,7 +419,7 @@ fn a130_reuse_twice_in_same_round_fails() {
     // TODO: Verify 4th person cannot reuse 2nd person's space again
 }
 
-/// ============================================================================
+// ============================================================================
 // B130 汎農 (Full Peasant) Tests
 // ============================================================================
 
@@ -477,7 +489,7 @@ fn b130_max_once_per_turn() {
     // TODO: Verify no move offered
 }
 
-/// ============================================================================
+// ============================================================================
 // B150 大規模農家 (Large-Scale Farmer) Tests
 // ============================================================================
 
@@ -509,7 +521,7 @@ fn b150_not_triggered_wrong_space() {
     // TODO: Verify B150 does not trigger (only FarmExpansion or MajorImprovement)
 }
 
-/// ============================================================================
+// ============================================================================
 // B152 駆け出し画家 (Junior Artist) Tests
 // ============================================================================
 
@@ -542,7 +554,7 @@ fn b152_not_triggered_wrong_space() {
     // TODO: Verify B152 does not trigger (only DayLaborer)
 }
 
-/// ============================================================================
+// ============================================================================
 // C022 籠椅子 (Basket Chair) Tests
 // ============================================================================
 
@@ -584,7 +596,7 @@ fn c022_points_awarded() {
     assert_eq!(card.points, 1);
 }
 
-/// ============================================================================
+// ============================================================================
 // C023 雇用契約 (Job Contract) Tests
 // ============================================================================
 
@@ -594,8 +606,13 @@ fn c023_normal_two_space_use() {
     let mut game = game_with_valid_cards(2, 70);
     let player = setup_active_player_with_card(&mut game, "C023");
 
-    // Prerequisite: no occupations played
-    assert!(game.public.players[player].played_cards.iter().all(|c| !c.starts_with('A') && !c.starts_with('B') && !c.starts_with('C') && !c.starts_with('D') && !c.starts_with('E')));
+    // Prerequisite: no occupations played (spec C023 play.prerequisites: occupation_count == 0).
+    // Judge by CardKind, not by id prefix — C023 itself starts with 'C' but is a minor improvement.
+    assert_eq!(
+        occupation_count(&game, player),
+        0,
+        "C023 prerequisite: occupation_count == 0"
+    );
 
     // Both Day Laborer and Lessons unoccupied
     // TODO: Place 1 person using both spaces in order
@@ -625,11 +642,16 @@ fn c023_prerequisite_violation() {
 
     // Player has an occupation
     move_card_to_played_area(&mut game, player, "A001");
+    assert_eq!(
+        occupation_count(&game, player),
+        1,
+        "fixture: exactly one occupation (A001) in played area"
+    );
 
     // TODO: Verify C023 does not allow two-space use
 }
 
-/// ============================================================================
+// ============================================================================
 // C150 オウムブリーダー (Parrot Breeder) Tests
 // ============================================================================
 
@@ -663,7 +685,7 @@ fn c150_timing_pending() {
     // TODO: Test timing edge cases
 }
 
-/// ============================================================================
+// ============================================================================
 // D093 羊調査員 (Sheep Inspector) Tests
 // ============================================================================
 
@@ -729,7 +751,7 @@ fn d093_once_per_work_phase() {
     // TODO: Use D093 once, verify second use not available
 }
 
-/// ============================================================================
+// ============================================================================
 // D094 恐妻家 (Henpecked Husband) Tests
 // ============================================================================
 
@@ -774,7 +796,7 @@ fn d094_third_person_builds_room_no_effect() {
     // TODO: Verify no effect (only 2nd person triggers)
 }
 
-/// ============================================================================
+// ============================================================================
 // D103 運河の船頭 (Canal Boatman) Tests
 // ============================================================================
 
@@ -828,7 +850,7 @@ fn d103_no_food_cannot_use() {
     // TODO: Verify cannot use effect (no food to pay)
 }
 
-/// ============================================================================
+// ============================================================================
 // D150 信仰深い配偶者 (Godly Spouse) Tests
 // ============================================================================
 
@@ -885,7 +907,7 @@ fn d150_second_family_growth_same_round() {
     // TODO: Verify no effect (once per round)
 }
 
-/// ============================================================================
+// ============================================================================
 // E010 麦わら帽子 (Straw Hat) Tests
 // ============================================================================
 
@@ -929,7 +951,7 @@ fn e010_round_4_no_trigger() {
     // TODO: Verify no trigger in round 4
 }
 
-/// ============================================================================
+// ============================================================================
 // Relocation Invariant Tests
 // ============================================================================
 
@@ -986,7 +1008,7 @@ fn persons_on_cards_recalled_at_return_phase() {
     // TODO: Verify person recalled, persons_on_cards cleared
 }
 
-/// ============================================================================
+// ============================================================================
 // All 13 cards present in verified card sets
 // ============================================================================
 
@@ -998,7 +1020,8 @@ fn all_13_cards_in_verified_sets() {
     let band_d = verified_band_d_cards();
     let band_e = verified_band_e_cards();
 
-    let all_cards: Vec<_> = band_a.into_iter()
+    let all_cards: Vec<_> = band_a
+        .into_iter()
         .chain(band_b)
         .chain(band_c)
         .chain(band_d)
@@ -1006,9 +1029,8 @@ fn all_13_cards_in_verified_sets() {
         .collect();
 
     let target_ids = [
-        "A129", "A130", "B130", "B150", "B152",
-        "C022", "C023", "C150",
-        "D093", "D094", "D103", "D150", "E010",
+        "A129", "A130", "B130", "B150", "B152", "C022", "C023", "C150", "D093", "D094", "D103",
+        "D150", "E010",
     ];
 
     for id in target_ids {
