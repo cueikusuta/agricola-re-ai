@@ -148,18 +148,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
+        // C004 筆記板 (Writing Boards): cost 1 food; on play gain 1 wood per
+        // occupation played. Printed: the card is then handed to the left
+        // neighbour (agricola.cloudfree.jp ?p=3085), encoded as
+        // PostPlayPassLeft (same encoding as C006/C007).
         card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
-                count_kind: CountKind::Occupations,
-                good: Good::Wood,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::Occupations,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
         ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
+        // C005 改修 (Remodeling): cost 1 food; on play gain 1 clay per CLAY
+        // room and 1 clay per MAJOR improvement owned, then hand the card to
+        // the left neighbour (agricola.cloudfree.jp ?p=3084; English list:
+        // "1 clay for each clay room and for each major improvement you
+        // have"). Stone rooms are not clay rooms, and played minor
+        // improvements are not major improvements.
         card(
             "C005",
             minor,
@@ -171,10 +182,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Improvements,
+                    count_kind: CountKind::MajorImprovements,
                     good: Good::Clay,
                     amount: 1,
                 },
+                CardEffect::PostPlayPassLeft,
             ],
         ),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
@@ -465,6 +477,52 @@ mod verified_band_c_tests {
 
     fn field(crop: Option<Crop>, remaining: u8) -> Tile {
         Tile::Field { crop, remaining }
+    }
+
+    #[test]
+    fn c004_and_c005_pass_left_after_play() {
+        let set = set();
+        for id in ["C004", "C005"] {
+            let card = set.definition(id).unwrap();
+            assert!(
+                crate::card_zones::card_passes_left(card),
+                "{id} prints that it goes to the left neighbour's hand"
+            );
+        }
+    }
+
+    #[test]
+    fn c005_counts_clay_rooms_and_major_improvements_only() {
+        // Printed: 1 clay per CLAY room + 1 clay per MAJOR improvement.
+        // A stone house has no clay rooms; played minor improvements are not
+        // major improvements. Here: 0 clay rooms + 1 major -> exactly 1 clay.
+        let mut set = set();
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "minor1".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        p.house = crate::model::House::Stone;
+        p.improvements.push(crate::model::Improvement::Joinery);
+        p.played_cards.push("minor1".into());
+        let mut hand = vec!["C005".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C005",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.supply.clay, 1, "0 clay rooms + 1 major improvement");
     }
 
     #[test]

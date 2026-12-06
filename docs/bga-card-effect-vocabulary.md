@@ -106,7 +106,7 @@
 ### カウント源（`count` / `per` の `source`）
 
 `grain_field` `vegetable_field` `field` `empty_field` `unplanted_field` `pasture` `pasture_at_max_capacity`
-`stable` `room` `clay_room` `person` `occupation` `improvement` `major_improvement_bottom_row`
+`stable` `room` `clay_room` `person` `occupation` `improvement` `major_improvement` `major_improvement_bottom_row`
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `wild_boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`

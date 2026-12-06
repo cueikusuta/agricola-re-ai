@@ -1433,7 +1433,8 @@ fn merge_card_variants(
         }
         "D035" => {
             // D035 飼料部屋 (Fodder Chamber): per-player-count livestock
-            // threshold (2p: 7 animals/point, 3p: 5, 4p: 4). Every
+            // threshold (printed 1/2/3/4+ -> 7/5/4/3 animals/point, so the
+            // supported seats read 2p: 5, 3p: 4, 4p: 3). Every
             // player-count variant carries the same cards.rs definition
             // (all three guarded runs), so one variant suffices; eligibility
             // covers all supported player counts and the per-player-run

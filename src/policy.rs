@@ -917,6 +917,7 @@ fn card_priority(
                         crate::cards::CountKind::Occupations => 2, // ~2 occupations mid-game
                         crate::cards::CountKind::ClayRooms => 1, // ~1 clay room after upgrade
                         crate::cards::CountKind::Improvements => 3, // ~3 improvements (base + 2 minor)
+                        crate::cards::CountKind::MajorImprovements => 2, // ~2 major improvements
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
