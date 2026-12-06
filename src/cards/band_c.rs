@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundCard, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -429,6 +429,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C021 石の心臓 (Heart of Stone): minor improvement, cost 4 food,
+        // 0 points. Printed text (data/bga-card-base-ledger.csv card_text,
+        // sourced from agricola.cloudfree.jp ?p=3068): 「累積スペース
+        // 「石切り場」が公開されるたび、あなたの家に空き部屋がある場合
+        // すぐに、人物を配置せずに「家族を増やす」アクションを行うことが
+        // できる。」 — each time a stone-quarry accumulation space is
+        // revealed, a free-room owner immediately grows the family WITHOUT
+        // placing a person. The two printed stone-quarry spaces are the
+        // West and East Quarry round cards. The spec marks the effect
+        // `optional: false`, so it is applied automatically; a quarry
+        // revealed before the card was played never fires retroactively
+        // because only the card revealed at this round start is inspected.
+        card(
+            "C021",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 4)],
+            vec![CardEffect::StartRoundFamilyGrowthIfRevealed {
+                round_cards: vec![RoundCard::WesternQuarry, RoundCard::EasternQuarry],
+            }],
+        ),
     ]
 }
 

@@ -301,3 +301,287 @@ fn c076_forest_copse_grove_and_non_matching_space() {
         assert_eq!(s.good(0, Good::Wood), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// C021 石の心臓 (Heart of Stone): minor improvement, cost 4 food, 0 points.
+//
+// Printed text (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=3068): 「累積スペース「石切り場」が公開されるたび、
+// あなたの家に空き部屋がある場合すぐに、人物を配置せずに「家族を増やす」
+// アクションを行うことができる。」 Each time a stone-quarry accumulation space
+// is revealed, a free-room owner immediately grows the family without placing
+// a person. The spec marks the effect `optional: false`; only the card
+// revealed at THIS round start counts, so an earlier quarry never fires late.
+// ---------------------------------------------------------------------------
+
+/// Build a round-start scenario through the real engine path: the round card
+/// currently on top of the hidden deck becomes the newly revealed card of the
+/// next round (`Game::start_round` pops the deck and pushes onto `revealed`).
+fn c021_scenario(rooms: usize, family: u8) -> Scenario {
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, rooms).set_family(0, family);
+    s
+}
+
+/// Force `next_card` to be the top of the hidden round deck and start round 6.
+fn start_round_revealing(s: &mut Scenario, next_card: RoundCard) {
+    // `Game::start_round` pops the LAST element of the hidden deck.
+    *s.game.hidden_round_deck.last_mut().expect("deck") = next_card;
+    s.game.start_round().expect("round start");
+    assert_eq!(
+        s.game.public.revealed.last(),
+        Some(&next_card),
+        "the newly revealed card must be {next_card:?}"
+    );
+}
+
+#[test]
+fn c021_quarry_reveal_grows_family_with_free_room() {
+    // rooms 3 > family 2 and the newly revealed card is West Quarry: family
+    // grows by one, the newborn is recorded, and no worker is placed.
+    for quarry in [RoundCard::WesternQuarry, RoundCard::EasternQuarry] {
+        let mut s = c021_scenario(3, 2);
+        s.place_played_card(0, "C021");
+        let workers_before = s.game.public.workers_placed.clone();
+        start_round_revealing(&mut s, quarry);
+        assert_eq!(s.player(0).family, 3, "C021 grows on {quarry:?}");
+        assert_eq!(s.player(0).newborns, 1);
+        assert_eq!(
+            s.game.public.workers_placed, workers_before,
+            "C021 places no person"
+        );
+        assert!(
+            s.game.pending.is_none(),
+            "C021 is automatic: no decision is raised"
+        );
+    }
+}
+
+#[test]
+fn c021_without_free_room_does_not_grow() {
+    // Two rooms for two people: printed 「空き部屋がある場合」 is not met.
+    let mut s = c021_scenario(2, 2);
+    s.place_played_card(0, "C021");
+    start_round_revealing(&mut s, RoundCard::WesternQuarry);
+    assert_eq!(s.player(0).family, 2);
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn c021_family_cap_of_five_is_respected() {
+    let mut s = c021_scenario(5, 5);
+    s.place_played_card(0, "C021");
+    start_round_revealing(&mut s, RoundCard::WesternQuarry);
+    assert_eq!(
+        s.player(0).family,
+        5,
+        "the five-person cap is never exceeded"
+    );
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn c021_non_quarry_reveal_does_not_grow() {
+    // Every other round card, including the other accumulation spaces, is
+    // outside the printed 「石切り場」 trigger.
+    for card in [
+        RoundCard::SheepMarket,
+        RoundCard::FamilyGrowthWithRoom,
+        RoundCard::Cultivation,
+    ]
+    .into_iter()
+    {
+        let mut s = c021_scenario(3, 2);
+        s.place_played_card(0, "C021");
+        start_round_revealing(&mut s, card);
+        assert_eq!(s.player(0).family, 2, "C021 must not fire on {card:?}");
+        assert_eq!(s.player(0).newborns, 0, "C021 must not fire on {card:?}");
+    }
+}
+
+#[test]
+fn c021_only_the_newly_revealed_card_counts() {
+    // A quarry that was revealed BEFORE the round start (i.e. earlier in the
+    // revealed history) must not fire when a different card is revealed now.
+    let mut s = c021_scenario(3, 2);
+    s.reveal_round_card(RoundCard::WesternQuarry);
+    assert!(
+        s.game.public.revealed.contains(&RoundCard::WesternQuarry),
+        "the earlier quarry stays in the revealed history"
+    );
+    s.place_played_card(0, "C021");
+    start_round_revealing(&mut s, RoundCard::Cultivation);
+    assert_eq!(
+        s.player(0).family,
+        2,
+        "an earlier quarry reveal must not fire retroactively"
+    );
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn c021_played_after_the_quarry_reveal_does_not_fire_retroactively() {
+    // The card is played in round 5 AFTER the quarry was revealed; the next
+    // round reveals a non-quarry card, so nothing happens (the printed
+    // trigger is the reveal itself, not owning the card while a quarry is
+    // already on the table).
+    let mut s = c021_scenario(3, 2);
+    s.reveal_round_card(RoundCard::EasternQuarry);
+    s.place_played_card(0, "C021");
+    start_round_revealing(&mut s, RoundCard::Cultivation);
+    assert_eq!(s.player(0).family, 2);
+}
+
+#[test]
+fn c021_only_the_owner_grows() {
+    // P0 owns C021, but P0's family is full while P1 has a free room: only
+    // the owner is evaluated, and the owner cannot grow, so nobody grows.
+    let mut s = Scenario::new(2);
+    s.set_round(5);
+    s.set_rooms(0, 2).set_family(0, 2);
+    s.set_rooms(1, 3).set_family(1, 2);
+    s.place_played_card(0, "C021");
+    start_round_revealing(&mut s, RoundCard::WesternQuarry);
+    assert_eq!(s.player(0).family, 2, "P0 has no free room");
+    assert_eq!(s.player(1).family, 2, "a non-owner never grows from C021");
+}
+
+#[test]
+fn c021_unplayed_card_has_no_effect() {
+    let mut s = c021_scenario(3, 2);
+    start_round_revealing(&mut s, RoundCard::WesternQuarry);
+    assert_eq!(s.player(0).family, 2);
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn c021_costs_four_food_and_plays_through_the_meeting_place() {
+    // Cost food 4, 0 points, no prerequisite.
+    let mut s = Scenario::new(2);
+    s.set_round(5)
+        .set_good(0, Good::Food, 4)
+        .give_hand_card(0, "C021");
+    s.play_minor("C021").expect("C021 plays with 4 food");
+    assert_eq!(s.good(0, Good::Food), 0, "C021 pays its printed 4 food");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "C021"));
+}
+
+#[test]
+fn c021_requires_its_four_food_cost() {
+    let mut s = Scenario::new(2);
+    s.set_round(5)
+        .set_good(0, Good::Food, 3)
+        .give_hand_card(0, "C021");
+    assert!(
+        s.play_minor("C021").is_err(),
+        "3 food cannot pay C021's printed cost of 4"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// A021 家族向け住宅 commonization regressions.
+//
+// A021 itself is exercised end-to-end in tests/ch03_afterworker_space_cards.rs.
+// These two scenarios pin the shared-growth properties the commonization
+// introduced: B010's extra housing does NOT satisfy A021's printed
+// 「部屋の数が人物より多い」 window, and the five-person cap still grants
+// neither the growth nor the food.
+// ---------------------------------------------------------------------------
+
+/// Play A021 for free (1 prerequisite occupation) on a 3-room board.
+fn a021_scenario(rooms: usize, family: u8) -> Scenario {
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, rooms).set_family(0, family);
+    s.add_played_occupations(0, 1, &[]);
+    s.give_hand_card(0, "A021");
+    s.play_minor("A021").expect("A021 plays with 1 occupation");
+    s
+}
+
+/// The A021 runs need the printed Farm Expansion action, and A021 itself
+/// spends one of P0's placements; the filler placement hands the Farm
+/// Expansion back to P0. `build` is the exact Farm Expansion detail, so a run
+/// can build a room or only a stable (the printed "room building" action
+/// allows both, and A021's own window is the room count).
+fn p0_farm_expansion(s: &mut Scenario, build: Detail) {
+    s.must_apply(Space::DayLaborer, Detail::None); // P1 filler placement
+    s.set_good(0, Good::Wood, 5)
+        .set_good(0, Good::Reed, 2)
+        .must_apply(Space::FarmExpansion, build);
+}
+
+#[test]
+fn a021_extra_housing_alone_does_not_satisfy_rooms_exceed_people() {
+    // B010 grants one housing slot, so `Player::empty_rooms()` reports a free
+    // slot — but A021's scan condition is the PRINTED room count, and two
+    // rooms for two people do not exceed the family. The Farm Expansion use
+    // (one printed room, cell 2 next to the initial room at 1) leaves 3 rooms
+    // for 3 people, so neither the growth nor the food is granted.
+    //
+    // B010 is placed through the harness's played-card seam (its effect is
+    // the passive housing slot, so the passive is applied exactly as a real
+    // play would); B010's own play path is covered by
+    // `b010_extra_housing_vs_unplayed`.
+    let mut s = a021_scenario(2, 2);
+    s.place_played_card(0, "B010");
+    assert_eq!(s.player(0).extra_housing, 1);
+    assert_eq!(s.player(0).empty_rooms(), 1, "B010 slot is visible");
+    let food_before = s.good(0, Good::Food);
+    // Stable-only use of the printed Build Rooms space: the printed room count
+    // stays 2 for a 2-person family, so A021's window is closed even though
+    // `empty_rooms()` reports B010's slot.
+    p0_farm_expansion(
+        &mut s,
+        Detail::Build {
+            rooms: vec![],
+            stables: vec![2],
+        },
+    );
+    assert_eq!(s.player(0).rooms(), 2);
+    assert_eq!(s.player(0).family, 2, "extra housing does not trigger A021");
+    assert_eq!(s.player(0).newborns, 0);
+    assert_eq!(s.good(0, Good::Food), food_before);
+}
+
+#[test]
+fn a021_family_cap_grants_neither_growth_nor_food() {
+    // Five printed rooms and a full five-person family: `Player::grow_family`
+    // rejects the growth, and A021's printed benefits come together, so the
+    // food is not granted either (pre-commonization behaviour preserved).
+    let mut s = a021_scenario(5, 5);
+    let food_before = s.good(0, Good::Food);
+    p0_farm_expansion(
+        &mut s,
+        Detail::Build {
+            rooms: vec![6],
+            stables: vec![],
+        },
+    );
+    assert_eq!(s.player(0).family, 5);
+    assert_eq!(s.player(0).newborns, 0);
+    assert_eq!(
+        s.good(0, Good::Food),
+        food_before,
+        "no growth means no food"
+    );
+}
+
+#[test]
+fn a021_growth_uses_the_shared_rule_and_grants_food() {
+    // The commonized path: 3 printed rooms for 2 people -> +1 family through
+    // `Player::grow_family(true)` and +1 food. The new room itself makes the
+    // printed count exceed the family (4 > 2).
+    let mut s = a021_scenario(3, 2);
+    let food_before = s.good(0, Good::Food);
+    p0_farm_expansion(
+        &mut s,
+        Detail::Build {
+            rooms: vec![6],
+            stables: vec![],
+        },
+    );
+    assert_eq!(s.player(0).rooms(), 4);
+    assert_eq!(s.player(0).family, 3);
+    assert_eq!(s.player(0).newborns, 1);
+    assert_eq!(s.good(0, Good::Food), food_before + 1);
+}

@@ -421,6 +421,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                     EventKind::RoundStart
                 }
+                // C021 石の心臓: the growth fires from the round-start scan
+                // when the newly revealed round card is a stone quarry.
+                crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => {
+                    EventKind::RoundStart
+                }
                 crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms { .. }
                 | crate::cards::CardEffect::StartRoundGainIfLessonsOccupants { .. }
                 | crate::cards::CardEffect::StartRoundGainIfAccumulationGrew { .. }
@@ -432,6 +437,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                     EventKind::WorkerPlaced
@@ -918,7 +924,9 @@ impl CardRegistryBuilder {
                             wood_cost, ..
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+                        | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                     };

@@ -3,7 +3,7 @@
 //! B118, B121, B126, B142, B151, B160).
 
 use super::harness::Scenario;
-use agricola_re_ai::engine::{Detail, Plant};
+use agricola_re_ai::engine::{AnimalPlan, Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
@@ -900,4 +900,206 @@ fn b160_on_play_and_work_phase_end_three_spaces() {
         s.must_apply(Space::Hollow, Detail::None); // P3 -> work phase ends!
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// B092 靴下編み (Little Stick Knitter): occupation, free, 0 points.
+//
+// Printed text (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=3165): 「ラウンド5から、累積スペース「羊市場」を
+// 使うたびに、追加で「住む場所があれば家族を増やす」アクションを得る。」
+// From round 5 on, each use of the Sheep Market accumulation space grants an
+// extra "grow the family when there is room" action. The spec marks the effect
+// `optional: false`, so the growth is automatic, places no person, and pays no
+// cost. The growth uses the shared `Player::grow_family(true)` rule (family
+// cap 5, rooms + B010 extra housing + A085 Homekeeper capacity).
+// ---------------------------------------------------------------------------
+
+/// The Sheep Market requires an animal placement detail; B092 does not care
+/// where the sheep go, so every test takes the accumulated sheep as the
+/// discard pile (after-cook style plan). This keeps the board out of the
+/// assertions that only measure the family.
+/// The Sheep Market owes the standing accumulation; every B092 test discards
+/// that herd (the herd itself is not part of any B092 assertion, only the
+/// family is), so the plan always matches the quantity the engine applies.
+fn take_sheep_as_discard(s: &Scenario) -> Detail {
+    let standing = s
+        .game
+        .public
+        .animal_accumulations
+        .get(&Space::SheepMarket)
+        .copied()
+        .unwrap_or(0);
+    Detail::Animals(AnimalPlan {
+        animal: Animal::Sheep,
+        to_pastures: vec![],
+        to_stables: vec![],
+        pet: false,
+        cook: 0,
+        discard: standing,
+    })
+}
+
+#[test]
+fn b092_sheep_market_use_from_round_five_grows_family() {
+    // Round 5, rooms 3 > family 2, Sheep Market used -> +1 family, +1 newborn,
+    // no decision (the effect is not optional).
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, 3).set_family(0, 2);
+    s.place_played_card(0, "B092");
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(s.player(0).family, 3, "B092 grows the family");
+    assert_eq!(
+        s.player(0).newborns,
+        1,
+        "the new family member is a newborn"
+    );
+    assert!(
+        s.game.pending.is_none(),
+        "B092 is automatic: no ChooseGain/pause decision"
+    );
+    assert_eq!(
+        s.game.public.work_quota[0], 2,
+        "the granted action places no person"
+    );
+}
+
+#[test]
+fn b092_sheep_market_use_in_round_four_does_not_grow() {
+    // The printed gate is "from round 5": the round-4 use must not grow.
+    let mut s = Scenario::new(2);
+    s.set_round(4).set_rooms(0, 3).set_family(0, 2);
+    s.place_played_card(0, "B092");
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(s.player(0).family, 2, "round 4 is outside the B092 window");
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn b092_round_gate_starts_exactly_at_round_five_boundary() {
+    // Boundary pair around the printed round 5: the same board grows only at
+    // round 5, not at round 4.
+    for (round, expected_family) in [(4u8, 2u8), (5u8, 3u8)] {
+        let mut s = Scenario::new(2);
+        s.set_round(round).set_rooms(0, 3).set_family(0, 2);
+        s.place_played_card(0, "B092");
+        s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+        assert_eq!(
+            s.player(0).family,
+            expected_family,
+            "B092 round gate at round {round}"
+        );
+    }
+}
+
+#[test]
+fn b092_without_empty_room_does_not_grow() {
+    // Two printed rooms for two people: no room to grow into, so the granted
+    // action does nothing (printed 「住む場所があれば」).
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, 2).set_family(0, 2);
+    s.place_played_card(0, "B092");
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(s.player(0).family, 2);
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn b092_family_cap_of_five_is_respected() {
+    // Five rooms but a five-person family: the printed cap wins over the room
+    // count, so the market use leaves the family at 5.
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, 5).set_family(0, 5);
+    s.place_played_card(0, "B092");
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(
+        s.player(0).family,
+        5,
+        "the five-person cap is never exceeded"
+    );
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn b092_empty_room_from_extra_housing_counts() {
+    // B010 移動住宅 grants one housing slot; with two printed rooms for two
+    // people the card's slot is what makes the growth possible. This pins the
+    // shared `Player::empty_rooms` definition (rooms + extra_housing) for B092.
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, 2).set_family(0, 2);
+    s.give_hand_card(0, "B010")
+        .set_good(0, Good::Wood, 3)
+        .set_good(0, Good::Food, 3);
+    s.play_minor("B010").expect("B010 plays");
+    assert_eq!(s.player(0).extra_housing, 1);
+    s.place_played_card(0, "B092");
+    // The B010 play spent one of P0's two placements; P1 takes a filler
+    // placement so the Sheep Market use belongs to the B092 owner again.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(
+        s.player(0).family,
+        3,
+        "B010's housing slot enables the growth"
+    );
+    assert_eq!(s.player(0).newborns, 1);
+}
+
+#[test]
+fn b092_other_spaces_do_not_grow() {
+    // The printed trigger is the Sheep Market accumulation space only.
+    for space in [Space::ClayPit, Space::Forest, Space::DayLaborer] {
+        let mut s = Scenario::new(2);
+        s.set_round(5).set_rooms(0, 3).set_family(0, 2);
+        s.place_played_card(0, "B092");
+        s.must_apply(space, Detail::None);
+        assert_eq!(s.player(0).family, 2, "B092 must not fire on {space:?}");
+        assert_eq!(s.player(0).newborns, 0, "B092 must not fire on {space:?}");
+    }
+}
+
+#[test]
+fn b092_only_the_owner_grows() {
+    // An opponent's Sheep Market use never grows the owner's family: the
+    // effect reads the played-card owner, not the actor.
+    let mut s = Scenario::new(2);
+    s.set_round(5);
+    s.set_rooms(0, 3).set_family(0, 2);
+    s.set_rooms(1, 3).set_family(1, 2);
+    s.place_played_card(0, "B092");
+    // P0 places first, then P1 (the non-owner) uses the Sheep Market.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    assert_eq!(s.game.public.active_player, 1);
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(s.player(0).family, 2, "the owner did not use the market");
+    assert_eq!(s.player(0).newborns, 0);
+    assert_eq!(s.player(1).family, 2, "B092 must not grow the non-owner");
+}
+
+#[test]
+fn b092_unplayed_card_has_no_effect() {
+    // Control run: the same Sheep Market use without B092 in the played area.
+    let mut s = Scenario::new(2);
+    s.set_round(5).set_rooms(0, 3).set_family(0, 2);
+    assert!(
+        !s.player(0).played_cards.iter().any(|id| id == "B092"),
+        "the control run must not hold B092"
+    );
+    s.must_apply(Space::SheepMarket, take_sheep_as_discard(&s));
+    assert_eq!(s.player(0).family, 2);
+    assert_eq!(s.player(0).newborns, 0);
+}
+
+#[test]
+fn b092_is_free_and_playable_at_two_players() {
+    // Occupation, no cost, no prerequisite: it can be played for free through
+    // the Lessons space at two players, and the slot/round gate only applies
+    // later at use time.
+    let mut s = Scenario::new(2);
+    s.set_round(5).give_hand_card(0, "B092");
+    let food_before = s.good(0, Good::Food);
+    s.play_occupation("B092").expect("B092 plays for free");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "B092"));
+    assert_eq!(s.good(0, Good::Food), food_before, "B092 costs nothing");
+    assert_eq!(s.player(0).family, 2, "playing the card does not grow");
 }

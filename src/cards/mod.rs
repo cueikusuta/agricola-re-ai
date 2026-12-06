@@ -412,6 +412,27 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
+    /// B092 靴下編み (Little Stick Knitter): from round `min_round` on, every
+    /// use of `space` (the Sheep Market) also grows the family when an empty
+    /// housing slot exists (printed 「住む場所があれば家族を増やす」). The
+    /// printed effect is not optional, so the growth is applied automatically
+    /// by the shared handler and no decision is raised. The growth itself is
+    /// `Player::grow_family(true)`, the same mutation the Build Rooms growth
+    /// action uses.
+    AfterWorkerSpaceFamilyGrowthIfRoom {
+        space: Space,
+        min_round: u8,
+    },
+    /// C021 石の心臓 (Heart of Stone): when the round card revealed at THIS
+    /// round start is one of `round_cards` (the two stone-quarry spaces), the
+    /// owner immediately grows the family when an empty housing slot exists —
+    /// no person is placed on the revealed space. Only the card revealed now
+    /// is inspected, so a quarry revealed before C021 was played (or a quarry
+    /// revealed while the owner had no free room) never fires retroactively.
+    /// The printed effect is not optional, so no decision is raised.
+    StartRoundFamilyGrowthIfRevealed {
+        round_cards: Vec<crate::model::RoundCard>,
+    },
     /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
     /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
@@ -1384,6 +1405,12 @@ impl CardEffect {
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
             CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => "after_worker_space_family_growth",
+            CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => {
+                "after_worker_space_family_growth_if_room"
+            }
+            CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => {
+                "start_round_family_growth_if_revealed"
+            }
             CardEffect::AfterWorkerSpaceImprovementAction { .. } => {
                 "after_worker_space_improvement_action"
             }
@@ -2222,6 +2249,12 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
                         CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // B092 / C021 grant one growth step each, no material
+                        // payload; the neutral unit keeps the bound check
+                        // meaningful (the family cap itself is enforced by
+                        // `Player::grow_family`).
+                        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+                        | CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
