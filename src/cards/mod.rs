@@ -22,6 +22,8 @@ mod band_b;
 mod band_c;
 mod band_d;
 mod band_e;
+mod endgame_scoring_cards;
+pub use endgame_scoring_cards::verified_endgame_scoring_cards;
 mod play_constraint;
 mod presets;
 
@@ -1231,6 +1233,18 @@ pub enum CardEffect {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// D157 パーティー主催者 (Party Organizer): once per game, when the next OTHER player
+    /// reaches 5 family members (not retroactive), immediately gain `amount` of `good`.
+    AfterOtherPlayerReachesFivePeople {
+        good: Good,
+        amount: u32,
+    },
+    /// E154 辺境伯 (Margrave): once already living in a stone house, gain `amount` of `good`
+    /// each time ANY player renovates.
+    AfterAnyRenovationIfStoneHouse {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1538,6 +1552,12 @@ impl CardEffect {
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
             }
+            CardEffect::AfterOtherPlayerReachesFivePeople { .. } => {
+                "after_other_player_reaches_five_people"
+            }
+            CardEffect::AfterAnyRenovationIfStoneHouse { .. } => {
+                "after_any_renovation_if_stone_house"
+            }
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
@@ -1755,6 +1775,10 @@ pub enum PassiveRule {
     /// release condition is live state, read by the engine's growth
     /// gates; no marker field is needed.
     BlockedFamilyGrowthUntilRound11,
+    /// D154 煙突掃除人 (Chimney Sweep): renovating to a stone house costs `n` fewer stone.
+    StoneRenovationDiscount(u32),
+    /// E159 老いた守銭奴 (Old Miser): each family member requires `n` fewer food in feeding.
+    FeedingDiscountPerPerson(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1831,6 +1855,13 @@ pub enum HarvestFieldRule {
     /// 牛 count does. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattleThresholds,
+    /// B039 機織り機 (Loom): single highest reached tier by count of `animal`
+    /// (e.g., 1/4/7 sheep -> 1/2/3 food).
+    AnimalCountThresholds {
+        animal: Animal,
+        thresholds: [u32; 3],
+        amounts: [u32; 3],
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1892,6 +1923,9 @@ pub enum CardRequirement {
     /// a stable on it). Appended at the enum tail so existing serde variants
     /// are unchanged.
     FarmyardAllUsed,
+    /// D033 避暑地の別荘 (Summer House): house material must match `House` exactly
+    /// (e.g. `House::Wood`).
+    ExactHouse(House),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1980,6 +2014,37 @@ pub enum ScoreBonusRule {
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// A136 監督官 (Drudgery Reeve): all players with 1+/2+/3+ of each building resource get
+    /// 1/3/5 bonus points. Evaluated in `player_scoring`.
+    AllBuildingResourcesThresholds,
+    /// B039 機織り機 (Loom): +1 bonus point per 3 sheep.
+    SheepTriplets,
+    /// B133 村の農婦 (Village Peasant): start of scoring, gain vegetables equal to
+    /// min(major_improvements, minor_improvements, occupations). Evaluated in `player_scoring`.
+    StartOfScoringVegetablesByMinCardTriplet,
+    /// C133 兵士 (Soldier): +1 bonus point per stone+wood pair in supply; resources scored
+    /// here cannot score elsewhere (optimal allocation against Joinery).
+    WoodStonePairs,
+    /// C135 村長 (Constable): all players with zero negative points get +3 bonus points.
+    /// Evaluated in `player_scoring`.
+    NoNegativePointsAllPlayers,
+    /// D029 畜糞用くまで (Muck Rake): +1 bonus point per animal species kept in exactly 1
+    /// unfenced stable (max 3).
+    SpeciesInSingleUnfencedStable,
+    /// D033 避暑地の別荘 (Summer House): if living in a stone house, +2 bonus points per
+    /// unused farmyard space orthogonally adjacent to a room.
+    UnusedSpacesAdjacentToRoomInStoneHouse,
+    /// D154 煙突掃除人 (Chimney Sweep): +1 bonus point per OTHER player in a stone house.
+    /// Evaluated in `player_scoring`.
+    OtherPlayersInStoneHouse,
+    /// D157 パーティー主催者 (Party Organizer): +3 bonus points if ONLY owner has 5 people.
+    /// Evaluated in `player_scoring`.
+    SoleFivePeople,
+    /// E154 辺境伯 (Margrave): if owner lives in a stone house, +1 bonus point per player in
+    /// a wood or clay house. Evaluated in `player_scoring`.
+    WoodOrClayHousePlayersIfStoneHouse,
+    /// E159 老いた守銭奴 (Old Miser): family members worth 2 points each instead of 3.
+    FamilyWorthTwoInsteadOfThree,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2304,7 +2369,9 @@ impl CardSet {
                         // `Player::grow_family`).
                         CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                         | CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
-                        CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerReachesFivePeople { amount, .. }
+                        | CardEffect::AfterAnyRenovationIfStoneHouse { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -2912,6 +2979,7 @@ pub fn can_play(
             CardRequirement::HouseAtLeast(minimum) => {
                 house_rank(player.house) >= house_rank(*minimum)
             }
+            CardRequirement::ExactHouse(expected) => player.house == *expected,
             CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
                 usize::from(remaining_rounds(round)) > unused_farm_space_count(player)
             }
@@ -3325,6 +3393,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::NoRenovation => {}
                 PassiveRule::BlockedRounds12to14 => {}
                 PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                PassiveRule::StoneRenovationDiscount(n) => {
+                    player.renovation_stone_discount =
+                        player.renovation_stone_discount.saturating_add(*n);
+                }
+                PassiveRule::FeedingDiscountPerPerson(n) => {
+                    player.feeding_discount_per_person =
+                        player.feeding_discount_per_person.saturating_add(*n);
+                }
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -3693,6 +3769,77 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
                 }
+                ScoreBonusRule::SheepTriplets => {
+                    // B039 機織り機: +1 bonus point per 3 sheep.
+                    player.animal_count(Animal::Sheep) as i32 / 3
+                }
+                ScoreBonusRule::WoodStonePairs => {
+                    // C133 兵士: 1 bonus point per stone+wood pair in supply; scored
+                    // resources cannot score elsewhere (optimal split against Joinery).
+                    let max_pairs = player.supply.wood.min(player.supply.stone);
+                    if !player.improvements.contains(&Improvement::Joinery) {
+                        max_pairs as i32
+                    } else {
+                        let joinery = |wood: u32| -> i32 {
+                            [3u32, 5, 7].iter().filter(|&&t| wood >= t).count() as i32
+                        };
+                        let base_joinery = joinery(player.supply.wood);
+                        (0..=max_pairs)
+                            .map(|k| k as i32 + joinery(player.supply.wood - k) - base_joinery)
+                            .max()
+                            .unwrap_or(0)
+                    }
+                }
+                ScoreBonusRule::SpeciesInSingleUnfencedStable => {
+                    // D029 畜糞用くまで: +1 pt per species held in EXACTLY 1 unfenced stable.
+                    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                        .into_iter()
+                        .filter(|&species| {
+                            let count = player
+                                .farm
+                                .iter()
+                                .filter(|cell| {
+                                    cell.stable
+                                        && !matches!(cell.tile, Tile::Pasture { .. })
+                                        && cell.stable_animal == Some(species)
+                                })
+                                .count();
+                            count == 1
+                        })
+                        .count() as i32
+                }
+                ScoreBonusRule::UnusedSpacesAdjacentToRoomInStoneHouse => {
+                    // D033 避暑地の別荘: if in stone house, +2 pts per unused space
+                    // orthogonally adjacent to a room.
+                    if player.house != House::Stone {
+                        0
+                    } else {
+                        player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(idx, cell)| {
+                                matches!(cell.tile, Tile::Empty)
+                                    && !cell.stable
+                                    && crate::model::neighbors(*idx)
+                                        .iter()
+                                        .any(|&n| matches!(player.farm[n].tile, Tile::Room))
+                            })
+                            .count() as i32
+                            * 2
+                    }
+                }
+                ScoreBonusRule::FamilyWorthTwoInsteadOfThree => {
+                    // E159 老いた守銭奴: family members worth 2 pts each instead of 3.
+                    -(player.family as i32)
+                }
+                // Cross-player and start-of-scoring rules are evaluated in `player_scoring`.
+                ScoreBonusRule::AllBuildingResourcesThresholds
+                | ScoreBonusRule::StartOfScoringVegetablesByMinCardTriplet
+                | ScoreBonusRule::NoNegativePointsAllPlayers
+                | ScoreBonusRule::OtherPlayersInStoneHouse
+                | ScoreBonusRule::SoleFivePeople
+                | ScoreBonusRule::WoodOrClayHousePlayersIfStoneHouse => 0,
             },
             _ => 0,
         })
@@ -4100,6 +4247,20 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // reached tier only (0/1/2/3 food for 0/1-2/3-4/5+).
                     HarvestFieldRule::CattleThresholds => {
                         cattle_threshold_steps(player.animal_count(Animal::Cattle))
+                    }
+                    HarvestFieldRule::AnimalCountThresholds {
+                        animal,
+                        thresholds,
+                        amounts,
+                    } => {
+                        let count = player.animal_count(*animal);
+                        let mut best = 0;
+                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                            if count >= *threshold {
+                                best = *gained;
+                            }
+                        }
+                        best
                     }
                 };
                 safe_gain(
@@ -4830,6 +4991,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            insert_cards(players, &verified_endgame_scoring_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 15] = [
             verified_immediate_resource_cards(),

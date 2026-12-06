@@ -3981,7 +3981,8 @@ CARDS = {
         },
     "A136": {
         "post": "played_area",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-12-06",
+        "implementation_status": "tested",
         "extra_references": [
             {
                 "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -3998,7 +3999,7 @@ CARDS = {
                                 "applies_to": "all_players"}}],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 1+/2+/3+ of each building resource.",
+        "notes": "2/3/4 wood for 3/6/9 complete rounds left; at scoring 1/3/5 points for 1+/2+/3+ of each building resource (all players).",
         "tests": [
             case("A136-normal", {"remaining_rounds": 9}, {"play": "A136"}, {"wood_delta": 4}),
             case("A136-score", {"wood": 3, "clay": 3, "reed": 3, "stone": 3},

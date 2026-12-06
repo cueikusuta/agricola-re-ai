@@ -1133,6 +1133,12 @@ fn card_priority(
                                 CardEffect::PersonOnAccumulationSpaceGain { .. }
                                 | CardEffect::BeforeBakeBreadOptionalExchange { .. }
                                 | CardEffect::AfterBakeBreadOptionalExchange { .. } => 0,
+                                CardEffect::AfterOtherPlayerReachesFivePeople { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) / 3
+                                }
+                                CardEffect::AfterAnyRenovationIfStoneHouse { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 6
+                                }
                                 CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
                                     let amount = crate::cards::remaining_rounds_gain(
                                         rows,

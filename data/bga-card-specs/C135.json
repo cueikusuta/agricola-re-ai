@@ -53,7 +53,18 @@
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 1
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "1": 1,
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         }
       ],
@@ -63,122 +74,37 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: if 1+ rounds remaining, gain 1 wood"
+      "notes": "On play: 1/3/6/9+ complete rounds remaining -> 1/2/3/4 wood (single tier)."
     },
     {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 3
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "On play: if 3+ rounds remaining, gain additional 1 wood (total 2)"
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "On play: if 6+ rounds remaining, gain additional 1 wood (total 3)"
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
-      "decision_owner": "none",
-      "notes": "On play: if 9+ rounds remaining, gain additional 1 wood (total 4)"
-    },
-    {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "other",
           "params": {
-            "source": "no_negative_points",
-            "points_per_player": 1
+            "points": 3,
+            "condition": "zero_negative_points",
+            "applies_to": "all_players"
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 4,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, all players with no negative points gain 1 bonus point"
+      "notes": "At scoring: each player with zero negative points receives 3 bonus points."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1: global end-scoring award (+3 pts to each player with zero negative points including begging cards, negative printed VP, category negatives, unused spaces) lacks all-players zero-negative predicate (rule semantics confirmed in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C135-normal",
       "C135-early-play",
@@ -186,8 +112,8 @@
       "C135-scoring-no-negatives"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: single-tier wood 1/2/3/4 for 1/3/6/9 complete rounds left; at scoring each player with no negative points (including begging markers and -VP cards) gets 3 pts. Kept needs_resolution due to global scoring predicate gap."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: 1/3/6/9 complete rounds left -> 1/2/3/4 wood; at scoring each player with zero negative points (post-B133, including begging, excluding E159 family-rate override) receives 3 bonus points."
   }
 }

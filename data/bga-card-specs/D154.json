@@ -43,22 +43,69 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "discount_cost",
+          "target": "owner",
+          "params": {
+            "action": "renovate_to_stone",
+            "good": "stone",
+            "delta": -2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "continuous",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Renovating to a stone house costs 2 stone less (saturates at 0)."
+    },
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "custom",
+              "args": [
+                "count",
+                "other_players_in_stone_house"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At scoring: +1 bonus point per OTHER player living in a stone house."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 石改築コスト2石軽減（discount_cost）および終了時の他プレイヤーの石の家軒数×1ボーナス点（other_players_stone_house_count）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D154-renovation-discount",
       "D154-scoring-vp"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 石の家への改築コストが石2軽減される。終了時、石の家に住む他プレイヤー1人につきボーナス1点。残課題は語彙・基盤不足のみ。"
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "4p occupation. Passive: renovating to stone costs 2 stone less. Scoring: +1 bonus pt per other player living in a stone house."
   }
 }

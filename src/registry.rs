@@ -611,7 +611,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerReachesFivePeople { .. }
+                | crate::cards::CardEffect::AfterAnyRenovationIfStoneHouse { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -946,7 +948,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
-                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerReachesFivePeople { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyRenovationIfStoneHouse { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })
@@ -1293,6 +1297,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_endgame_scoring_cards(players),
         );
     }
 

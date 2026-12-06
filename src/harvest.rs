@@ -473,7 +473,9 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
 }
 fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     plan.validate()?;
-    let mut owed = (p.family - p.newborns) as u32 * 2 + p.newborns as u32;
+    let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
+    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {
         if owed == 0 {

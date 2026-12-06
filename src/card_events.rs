@@ -202,6 +202,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherPlayerReachesFivePeople { .. }
+        | CardEffect::AfterAnyRenovationIfStoneHouse { .. } => TriggerPhase::After,
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -1507,6 +1509,8 @@ fn resolve_phase_scan(
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                CardEffect::AfterOtherPlayerReachesFivePeople { .. }
+                | CardEffect::AfterAnyRenovationIfStoneHouse { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -2287,6 +2291,8 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        CardEffect::AfterOtherPlayerReachesFivePeople { .. }
+        | CardEffect::AfterAnyRenovationIfStoneHouse { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
@@ -3156,6 +3162,8 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            CardEffect::AfterOtherPlayerReachesFivePeople { .. }
+            | CardEffect::AfterAnyRenovationIfStoneHouse { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -3378,6 +3386,7 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::HouseAtLeast(minimum) => {
             crate::cards::house_rank(p.house) >= crate::cards::house_rank(*minimum)
         }
+        crate::cards::CardRequirement::ExactHouse(expected) => p.house == *expected,
         // D037 彫像: unplayed rounds must outnumber unused farm spaces.
         crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
             usize::from(crate::cards::remaining_rounds(ctx.round))
@@ -3837,6 +3846,12 @@ fn handle_passive(
         crate::cards::PassiveRule::NoRenovation => {}
         crate::cards::PassiveRule::BlockedRounds12to14 => {}
         crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+        crate::cards::PassiveRule::StoneRenovationDiscount(n) => {
+            p.renovation_stone_discount = p.renovation_stone_discount.saturating_add(*n);
+        }
+        crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+            p.feeding_discount_per_person = p.feeding_discount_per_person.saturating_add(*n);
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -6968,6 +6983,20 @@ fn handle_harvest_field_gain(
         crate::cards::HarvestFieldRule::CattleThresholds => {
             crate::cards::cattle_threshold_steps(p.animal_count(Animal::Cattle))
         }
+        crate::cards::HarvestFieldRule::AnimalCountThresholds {
+            animal,
+            thresholds,
+            amounts,
+        } => {
+            let count = p.animal_count(*animal);
+            let mut best = 0;
+            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                if count >= *threshold {
+                    best = *gained;
+                }
+            }
+            best
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
@@ -9016,6 +9045,14 @@ pub mod legacy {
                     crate::cards::PassiveRule::NoRenovation => {}
                     crate::cards::PassiveRule::BlockedRounds12to14 => {}
                     crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                    crate::cards::PassiveRule::StoneRenovationDiscount(n) => {
+                        player.renovation_stone_discount =
+                            player.renovation_stone_discount.saturating_add(*n);
+                    }
+                    crate::cards::PassiveRule::FeedingDiscountPerPerson(n) => {
+                        player.feeding_discount_per_person =
+                            player.feeding_discount_per_person.saturating_add(*n);
+                    }
                 },
                 _ => {}
             }
@@ -9305,6 +9342,20 @@ pub mod legacy {
                             crate::cards::cattle_threshold_steps(
                                 player.animal_count(crate::model::Animal::Cattle),
                             )
+                        }
+                        crate::cards::HarvestFieldRule::AnimalCountThresholds {
+                            animal,
+                            thresholds,
+                            amounts,
+                        } => {
+                            let count = player.animal_count(*animal);
+                            let mut best = 0;
+                            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                                if count >= *threshold {
+                                    best = *gained;
+                                }
+                            }
+                            best
                         }
                     };
                     let gain = multiplier

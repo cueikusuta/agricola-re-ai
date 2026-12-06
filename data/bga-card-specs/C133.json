@@ -45,43 +45,56 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "source": "stone_wood_pairs_in_supply",
-            "points_per_pair": 1,
+            "points": {
+              "op": "min",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "wood"
+                  ]
+                },
+                {
+                  "op": "count",
+                  "args": [
+                    "stone"
+                  ]
+                }
+              ]
+            },
             "excludes_from_other_scoring": true
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At scoring, gain 1 bonus point per pair of 1 stone + 1 wood in supply. Resources used for this bonus cannot score elsewhere."
+      "notes": "At scoring: +1 bonus point per stone+wood pair in supply; scored resources cannot score elsewhere (optimal split against Joinery)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: supply stone-wood pair scoring with exclusive-use exclusion ('cannot score additional points for those resources') lacks scoring-exclusion vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C133-normal",
       "C133-scoring-with-pairs"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: 1 bonus point per stone+wood pair in personal supply; resources scored here cannot score additional points from other cards. Kept needs_resolution due to missing pair/exclusion vocabulary."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: +1 bonus pt per stone+wood pair in supply; scored resources excluded from other scoring (Joinery optimal allocation implemented)."
   }
 }

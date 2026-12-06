@@ -43,25 +43,49 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "custom",
+              "args": [
+                "count",
+                "species_in_single_unfenced_stable"
+              ]
+            },
+            "max_points": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "At scoring: +1 bonus point for each species (sheep, boar, cattle) kept in exactly 1 unfenced stable (max 3)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game stable bonus"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"柵で囲われていない厩ちょうど1に羊ちょうど1\" - unfenced-stable and exactly-1-animal conditions need formalization",
-      "effects: applies separately to boar and cattle in other unfenced stables; max 3 points - threshold counting needs definition",
-      "effects[0].steps: gain_points formula needs formalization"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D029-sheep-stable",
       "D029-no-stable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood1. Effect: end-game scoring: 1 bonus point per unfenced stable holding exactly 1 sheep; similarly 1 point per unfenced stable holding exactly 1 boar and 1 per unfenced stable holding exactly 1 cattle (max 3 points). Condition formalization needs resolution."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Cost 1 wood, 0 VP. At scoring: +1 bonus pt for each species held in exactly 1 unfenced stable (max 3 pts; 0 or 2+ unfenced stables of a species scores 0 for that species)."
   }
 }

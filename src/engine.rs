@@ -664,6 +664,7 @@ fn can_renovate(p: &Player) -> bool {
     };
     let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
         p.stone_cost_discount
+            .saturating_add(p.renovation_stone_discount)
     } else {
         0
     });
@@ -913,6 +914,59 @@ impl Game {
         } else {
             None
         };
+        // D157 パーティー主催者 (Party Organizer): once per game, when the next OTHER player
+        // reaches 5 family members (not retroactive), immediately gain 8 food.
+        if previous.family < 5 && self.public.players[player].family >= 5 {
+            for owner_id in 0..self.public.players.len() {
+                if owner_id == player || self.public.players[owner_id].party_organizer_triggered {
+                    continue;
+                }
+                let mut gained: Option<(Good, u32)> = None;
+                for cid in &self.public.players[owner_id].played_cards {
+                    if let Some(def) = self.card_set.definition(cid) {
+                        for eff in &def.effects {
+                            if let crate::cards::CardEffect::AfterOtherPlayerReachesFivePeople {
+                                good,
+                                amount,
+                            } = eff
+                            {
+                                gained = Some((*good, *amount));
+                            }
+                        }
+                    }
+                }
+                if let Some((good, amount)) = gained {
+                    self.public.players[owner_id].party_organizer_triggered = true;
+                    self.public.players[owner_id].supply.gain(good, amount);
+                }
+            }
+        }
+        // E154 辺境伯 (Margrave): once already living in a stone house, gain 2 food each time
+        // ANY player renovates.
+        if previous.house != self.public.players[player].house {
+            for owner_id in 0..self.public.players.len() {
+                if self.public.players[owner_id].house != House::Stone {
+                    continue;
+                }
+                let mut gains = Vec::new();
+                for cid in &self.public.players[owner_id].played_cards {
+                    if let Some(def) = self.card_set.definition(cid) {
+                        for eff in &def.effects {
+                            if let crate::cards::CardEffect::AfterAnyRenovationIfStoneHouse {
+                                good,
+                                amount,
+                            } = eff
+                            {
+                                gains.push((*good, *amount));
+                            }
+                        }
+                    }
+                }
+                for (good, amount) in gains {
+                    self.public.players[owner_id].supply.gain(good, amount);
+                }
+            }
+        }
         let result = crate::card_events::dispatch_after_clay_construction(
             &self.card_set,
             player,
@@ -4007,6 +4061,7 @@ fn renovate(p: &mut Player) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
     let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
         p.stone_cost_discount
+            .saturating_add(p.renovation_stone_discount)
     } else {
         0
     });

@@ -219,6 +219,10 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -354,6 +358,18 @@ pub struct Player {
     /// captured by `state_hash`, keeping save/load/replay reproducible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub granted_actions: Vec<GrantedAction>,
+    /// D154 煙突掃除人 (Chimney Sweep): stone discount applied ONLY when renovating to a stone
+    /// house (separate from `stone_cost_discount` which also discounts stone rooms/majors).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub renovation_stone_discount: u32,
+    /// E159 老いた守銭奴 (Old Miser): food discount per family member in the feeding phase
+    /// (adults 2 -> 1, newborns 1 -> 0).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub feeding_discount_per_person: u32,
+    /// D157 パーティー主催者 (Party Organizer): once-per-game guard tracking whether the
+    /// 8-food reward for another player reaching 5 people has already fired.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub party_organizer_triggered: bool,
 }
 
 /// What a card places on a future round space.
@@ -471,6 +487,9 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             granted_actions: Vec::new(),
+            renovation_stone_discount: 0,
+            feeding_discount_per_person: 0,
+            party_organizer_triggered: false,
         }
     }
 

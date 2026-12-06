@@ -11,16 +11,43 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "yes",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3218", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3218",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
-    "prerequisites": [ { "predicate": "occupation_count_gte", "params": { "count": 2 }, "negate": false } ],
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 2
+      }
+    ],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count_gte",
+        "params": {
+          "count": 2
+        },
+        "negate": false
+      }
+    ],
     "printed_points": 1,
     "alternative_cost_notes": null
   },
@@ -29,44 +56,80 @@
       "trigger": "harvest_field_phase",
       "conditions": [],
       "steps": [
-        { "operation": "gain_resource", "target": "owner", "params": { "good": "food", "amount": 1 } }
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "table",
+              "args": [
+                "sheep",
+                {
+                  "1": 1,
+                  "4": 2,
+                  "7": 3
+                }
+              ]
+            }
+          }
+        }
       ],
       "optional": false,
-      "frequency": "every_use",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "every_harvest",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each field phase: if 1/4/7 sheep -> gain 1/2/3 food"
+      "notes": "Each field phase: 1/4/7+ sheep -> 1/2/3 food (single highest tier)."
     },
     {
       "trigger": "end_scoring",
       "conditions": [],
       "steps": [
-        { "operation": "gain_resource", "target": "owner", "params": { "good": "bonus_points", "amount": 1 } }
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "div",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "sheep"
+                  ]
+                },
+                3
+              ]
+            }
+          }
+        }
       ],
       "optional": false,
       "frequency": "end_of_game",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring: 1 bonus point per 3 sheep"
+      "notes": "At scoring: +1 bonus point per 3 sheep (truncated)."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area"
+  },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: occupation_count_gte predicate needs implementation",
-      "effects[0].trigger: each_field_phase needs formal trigger definition",
-      "effects[0].steps[0].params: food amount scales with sheep count (1/4/7 sheep -> 1/2/3 food) needs formalization",
-      "effects[1].steps[0].params: 1 bonus point per 3 sheep needs formalization"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B039-field-phase-1-sheep",
+      "B039-field-phase-4-sheep",
+      "B039-scoring"
     ],
-    "test_case_ids": ["B039-field-phase-1-sheep", "B039-field-phase-4-sheep", "B039-scoring"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. Prereq: 2+ occupations. 1 printed point. Effects: (1) Each field phase: 1/4/7 sheep -> 1/2/3 food. (2) Scoring: 1 pt per 3 sheep. Sheep-count scaling needs formalization."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Verified cost 2 wood via Lookout Rules/Appendix PDFs, Compendium v4.1, and fixed BGA bug #42953. Req: 2 occupations, 1 VP. Field phase: 1/4/7+ sheep -> 1/2/3 food. Scoring: 1 bonus pt per 3 sheep."
   }
 }
