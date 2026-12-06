@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -629,6 +629,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
+        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 — the
+        // major Pottery in front. Its upgrade 大製陶所 (D060 Large Pottery) is
+        // not implemented and has no `Improvement` value, so only Pottery can
+        // be required today (see `CardRequirement::OwnsMajorImprovement`).
+        // At scoring: +2 points when at least two adjacent farmyard spaces are
+        // unused (「隣接する未使用の農場スペースが2つ以上」); the ordinary
+        // unused-space penalty stays. Sources: printed card
+        // (agricola.cloudfree.jp ?p=3226) and data/bga-card-specs/B031.json,
+        // which agree. Ported from PR #506.
+        CardDefinition {
+            use_limit: None,
+            id: "B031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::OwnsMajorImprovement(Improvement::Pottery),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedFarmAdjacentPair,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

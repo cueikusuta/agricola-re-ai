@@ -1,4 +1,4 @@
-//! Band E card scenario tests (E077).
+//! Band E card scenario tests (E077, E124).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::card_set_for_game;
@@ -228,4 +228,95 @@ fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
         assert_eq!(s.good(0, Good::Clay), 0);
         assert_eq!(s.good(1, Good::Clay), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// E124 市長候補者 (Mayor Candidate): occupation, no cost, 0 printed points.
+// On play gain 2 wood and 2 stone; at scoring -1 point per wood and per stone
+// left in the owner's supply. Printed card (agricola.cloudfree.jp ?p=2629) and
+// data/bga-card-specs/E124.json agree. Ported from PR #506.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn e124_on_play_grants_two_wood_and_two_stone() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Stone, 0)
+        .set_good(0, Good::Food, 5)
+        .give_hand_card(0, "E124");
+    s.play_occupation("E124").expect("E124 plays");
+
+    assert_eq!(s.good(0, Good::Wood), 2, "on play: +2 wood");
+    assert_eq!(s.good(0, Good::Stone), 2, "on play: +2 stone");
+    assert_eq!(s.player(0).card_points, 0, "E124 prints no points");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "E124"));
+    assert!(!s.hand(0).iter().any(|id| id == "E124"));
+}
+
+#[test]
+fn e124_scoring_penalizes_each_wood_and_stone_in_supply() {
+    let stock = |s: &mut Scenario| {
+        s.set_good(0, Good::Wood, 3)
+            .set_good(0, Good::Stone, 2)
+            .set_good(0, Good::Reed, 4)
+            .set_good(0, Good::Clay, 2);
+    };
+
+    let mut with = Scenario::new(2);
+    with.place_played_card(0, "E124");
+    stock(&mut with);
+    let score = with.score(0);
+
+    let mut without = Scenario::new(2);
+    stock(&mut without);
+    let baseline = without.score(0);
+
+    assert_eq!(
+        score.categories["card_bonus"], -5,
+        "3 wood + 2 stone -> -5 (reed and clay are never penalized)"
+    );
+    assert_eq!(score.total, baseline.total - 5);
+}
+
+#[test]
+fn e124_scoring_zero_when_no_wood_or_stone_remains() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "E124");
+    s.set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Stone, 0)
+        .set_good(0, Good::Reed, 6)
+        .set_good(0, Good::Clay, 6);
+    assert_eq!(s.score(0).categories["card_bonus"], 0);
+}
+
+#[test]
+fn e124_played_card_penalizes_the_goods_it_grants() {
+    // The card's own 2 wood + 2 stone stay in the stock: -4 at scoring.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Stone, 0)
+        .set_good(0, Good::Food, 5)
+        .give_hand_card(0, "E124");
+    s.play_occupation("E124").expect("E124 plays");
+    assert_eq!(s.score(0).categories["card_bonus"], -4);
+}
+
+#[test]
+fn e124_is_registered_and_stays_in_the_experimental_pool() {
+    let registered = agricola_re_ai::cards::card_definition("E124");
+    let card = registered.expect("E124 must be registered in main");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert_eq!(card.points, 0);
+    assert!(card.cost.is_empty());
+
+    let experimental = card_set_for_game(2, true);
+    assert!(
+        experimental.definition("E124").is_some(),
+        "E124 joins the experimental pool"
+    );
+    let official = card_set_for_game(2, false);
+    assert!(
+        official.definition("E124").is_none(),
+        "the built-in review is fail-closed, so E124 stays out of the official pool"
+    );
 }

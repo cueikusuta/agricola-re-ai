@@ -1,8 +1,9 @@
-//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
-//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
-//! B118, B121, B126, B142, B151, B160).
+//! Band B card scenario tests (B006, B007, B010, B013, B031, B037, B049, B050,
+//! B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117, B118,
+//! B121, B126, B142, B151, B160).
 
 use super::harness::Scenario;
+use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
@@ -900,4 +901,128 @@ fn b160_on_play_and_work_phase_end_three_spaces() {
         s.must_apply(Space::Hollow, Detail::None); // P3 -> work phase ends!
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1 printed
+// point. Prerequisite: the major Pottery (製陶所) in front. At scoring: +2
+// points when at least two adjacent farmyard spaces are unused — the ordinary
+// unused-space penalty stays. Printed card (agricola.cloudfree.jp ?p=3226) and
+// data/bga-card-specs/B031.json agree. Ported from PR #506.
+// ---------------------------------------------------------------------------
+
+/// End-game score of seat 0 with rooms on every farm cell except `unused`
+/// (`unused` stays empty; `stable_cell` may put a stable on one of them).
+/// `with_card` decides whether B031 sits in the played area.
+fn b031_score(
+    unused: &[usize],
+    with_card: bool,
+    stable_cell: Option<usize>,
+) -> agricola_re_ai::score::Score {
+    let mut s = Scenario::new(2);
+    if with_card {
+        s.place_played_card(0, "B031");
+    }
+    let mut rooms: Vec<usize> = (0..15).collect();
+    rooms.retain(|cell| !unused.contains(cell));
+    s.set_room_cells(0, &rooms);
+    if let Some(cell) = stable_cell {
+        s.set_stable(0, cell);
+    }
+    s.score(0)
+}
+
+#[test]
+fn b031_prerequisite_requires_the_major_pottery() {
+    // No Pottery in front -> the play is rejected.
+    let mut no_pottery = Scenario::new(2);
+    no_pottery.give_hand_card(0, "B031");
+    assert!(
+        no_pottery.play_minor("B031").is_err(),
+        "B031 needs the major Pottery"
+    );
+
+    // Another major improvement does not satisfy the prerequisite.
+    let mut other_major = Scenario::new(2);
+    other_major
+        .give_hand_card(0, "B031")
+        .add_major(0, Improvement::Well);
+    assert!(
+        other_major.play_minor("B031").is_err(),
+        "only Pottery satisfies B031"
+    );
+
+    // Pottery in front -> free minor, 1 printed point, stays in the played area.
+    let mut s = Scenario::new(2);
+    s.give_hand_card(0, "B031")
+        .add_major(0, Improvement::Pottery);
+    s.play_minor("B031").expect("B031 plays with Pottery");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "B031"));
+    assert_eq!(s.player(0).card_points, 1, "B031 prints 1 point");
+    assert!(!s.hand(0).iter().any(|id| id == "B031"));
+}
+
+#[test]
+fn b031_scoring_two_when_two_unused_spaces_are_adjacent() {
+    // Cells 0 and 1 are empty (and adjacent); every other cell is a room.
+    let with = b031_score(&[0, 1], true, None);
+    let without = b031_score(&[0, 1], false, None);
+
+    assert_eq!(with.categories["card_bonus"], 2, "adjacent unused pair -> +2");
+    assert_eq!(without.categories["card_bonus"], 0);
+    assert_eq!(
+        with.total,
+        without.total + 3,
+        "2 bonus points plus the 1 printed point"
+    );
+    assert_eq!(
+        with.categories["unused"], -2,
+        "the ordinary unused-space penalty stays"
+    );
+}
+
+#[test]
+fn b031_scoring_zero_when_no_two_unused_spaces_touch() {
+    // Checkerboard: 0/2/4/6/8/10/12/14 are empty, so no two of them share an
+    // edge on the 5x3 grid.
+    let checkerboard = [0usize, 2, 4, 6, 8, 10, 12, 14];
+    let with = b031_score(&checkerboard, true, None);
+    let without = b031_score(&checkerboard, false, None);
+
+    assert_eq!(with.categories["card_bonus"], 0, "no adjacent unused pair");
+    assert_eq!(with.total, without.total + 1, "only the printed point");
+}
+
+#[test]
+fn b031_scoring_a_stable_uses_the_empty_space() {
+    // Only cells 0 and 1 are empty, but a stable stands on 0: the pair breaks.
+    let with = b031_score(&[0, 1], true, Some(0));
+    let without = b031_score(&[0, 1], false, Some(0));
+
+    assert_eq!(
+        with.categories["card_bonus"], 0,
+        "a stable occupies the empty space"
+    );
+    assert_eq!(with.categories["unused"], -1, "only cell 1 stays unused");
+    assert_eq!(with.total, without.total + 1, "only the printed point");
+}
+
+#[test]
+fn b031_is_registered_and_stays_in_the_experimental_pool() {
+    let registered = agricola_re_ai::cards::card_definition("B031");
+    let card = registered.expect("B031 must be registered in main");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::MinorImprovement);
+    assert_eq!(card.points, 1);
+    assert!(card.cost.is_empty());
+
+    let experimental = card_set_for_game(2, true);
+    assert!(
+        experimental.definition("B031").is_some(),
+        "B031 joins the experimental pool"
+    );
+    let official = card_set_for_game(2, false);
+    assert!(
+        official.definition("B031").is_none(),
+        "the built-in review is fail-closed, so B031 stays out of the official pool"
+    );
 }

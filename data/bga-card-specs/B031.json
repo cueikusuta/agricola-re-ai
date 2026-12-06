@@ -46,16 +46,12 @@
   ],
   "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: has_pottery_or_upgrade predicate needs implementation",
-      "effects[0].steps[0].operation: adjacency check for 2+ unused farm spaces needs formalization",
-      "effects[0].steps[0].params: bonus_points resource type needs definition"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": ["B031-adjacent-spaces", "B031-no-adjacent-spaces"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: free. Prereq: has Pottery or its upgrade. 1 printed point. Effect: scoring - if 2+ adjacent unused farm spaces, gain 2 bonus points. Prereq and adjacency check need formalization."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Printed card and this spec agree: cost free, prerequisite the major Pottery or its upgrade, 1 printed point, and 2 bonus points at scoring when at least two adjacent unused farmyard spaces exist (the ordinary unused-space penalty still applies). Implemented on main as CardRequirement::OwnsMajorImprovement(Improvement::Pottery) + ScoreBonusRule::UnusedFarmAdjacentPair (src/cards/band_b.rs); adjacency is the orthogonal farmyard neighbourhood and 'unused' is the farmyard_all_used complement (Empty cell without a stable). Ported from PR #506. Remaining gap: the printed prerequisite also admits the upgrade 大製陶所 (D060 Large Pottery), which main does not implement and Improvement cannot name yet, so only Pottery is accepted for now. Python contract: tests/card_scenarios/band_b.rs (b031_* scenarios) covers the prerequisite, the adjacent pair, the no-pair board, the stable-on-empty boundary and registry/pool membership."
   }
 }

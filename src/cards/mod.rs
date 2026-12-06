@@ -2,7 +2,7 @@
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
-    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
+    neighbors, Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
 };
 use crate::registry::{
@@ -1821,6 +1821,15 @@ pub enum CardRequirement {
     /// a stable on it). Appended at the enum tail so existing serde variants
     /// are unchanged.
     FarmyardAllUsed,
+    /// B031 製陶所の敷地 (Pottery Yard): the player owns this major
+    /// improvement in front of them. The printed prerequisite reads
+    /// 「製陶所(またはその改良進歩)」 — Pottery or its upgrade — but the
+    /// upgrade (D060 大製陶所) is not part of `Improvement` yet, so only
+    /// Pottery can be expressed today; wiring the upgrade later means adding
+    /// a value here or OR-ing two requirements on the card definition.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    OwnsMajorImprovement(Improvement),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1909,6 +1918,26 @@ pub enum ScoreBonusRule {
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// E124 市長候補者 (Mayor Candidate): at final scoring, -1 point per wood
+    /// and -1 point per stone in the owner's supply (「あなたのストックに
+    /// ある木と石それぞれ1つにつきマイナス1点」). The penalty is read from
+    /// the live final supply, so goods spent before scoring (build costs,
+    /// conversions) never count. Printed card and
+    /// data/bga-card-specs/E124.json agree on the rule; the card's additional
+    /// 「ゲーム終了時まで、木か石を捨てることはできなくなる」 clause has no
+    /// engine counterpart because the engine has no voluntary goods discard
+    /// (only costs), so nothing can dodge the penalty. Appended at the enum
+    /// tail so existing variants' serialized representation and saved-game
+    /// bytes are unchanged.
+    WoodStoneSupplyPenalty,
+    /// B031 製陶所の敷地 (Pottery Yard): at final scoring, +2 points when at
+    /// least two farmyard spaces are unused AND orthogonally adjacent to each
+    /// other (「隣接する未使用の農場スペースが2つ以上」). Unused follows the
+    /// canonical [`farmyard_all_used`] complement: an `Empty` cell with no
+    /// stable. The regular unused-space penalty still applies — the card only
+    /// adds its 2 points. Appended at the enum tail so existing variants'
+    /// serialized representation and saved-game bytes are unchanged.
+    UnusedFarmAdjacentPair,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2836,6 +2865,9 @@ pub fn can_play(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::OwnsMajorImprovement(improvement) => {
+                player.improvements.contains(improvement)
+            }
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
@@ -3372,6 +3404,27 @@ pub fn farmyard_all_used(player: &Player) -> bool {
         .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable)
 }
 
+/// One farmyard space is UNUSED when it carries an `Empty` tile and no stable
+/// — the exact complement of [`farmyard_all_used`]'s used-cell definition
+/// (shared with `unused_farm_space_count` and the base scoring category).
+fn farm_space_unused(cell: &crate::model::Cell) -> bool {
+    matches!(cell.tile, Tile::Empty) && !cell.stable
+}
+
+/// B031 製陶所の敷地 (Pottery Yard): true when at least two UNUSED farmyard
+/// spaces are orthogonally adjacent to each other (「隣接する未使用の農場
+/// スペースが2つ以上」). Adjacency is the canonical farmyard neighbourhood
+/// from [`neighbors`] — a shared edge, never a corner — and a stable built on
+/// an empty space occupies that space, so it can never form the pair.
+fn unused_farm_adjacent_pair(player: &Player) -> bool {
+    (0..player.farm.len()).any(|index| {
+        farm_space_unused(&player.farm[index])
+            && neighbors(index)
+                .into_iter()
+                .any(|other| player.farm.get(other).is_some_and(farm_space_unused))
+    })
+}
+
 /// Calculated at read time from public played cards; it is never added to the
 /// immutable printed-points counter and therefore cannot be counted twice.
 pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
@@ -3605,6 +3658,23 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // D038: 1 point per 2 own cattle, truncated; sheep, boar
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
+                }
+                ScoreBonusRule::WoodStoneSupplyPenalty => {
+                    // E124: -1 per wood and per stone still in supply at
+                    // scoring. Reed, clay, food, grain and vegetables are
+                    // never penalised. The goods are u32 and the supply board
+                    // bounds them well below i32::MAX, so the total never
+                    // overflows the point counter.
+                    let goods = player.supply.wood.saturating_add(player.supply.stone);
+                    -i32::try_from(goods).unwrap_or(i32::MAX)
+                }
+                ScoreBonusRule::UnusedFarmAdjacentPair => {
+                    // B031: +2 when two or more unused spaces share an edge.
+                    if unused_farm_adjacent_pair(player) {
+                        2
+                    } else {
+                        0
+                    }
                 }
             },
             _ => 0,

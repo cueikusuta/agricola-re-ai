@@ -3246,6 +3246,12 @@ fn handle_prerequisite(
         }
         // A033 新しい土地: every farmyard space must be used.
         crate::cards::CardRequirement::FarmyardAllUsed => crate::cards::farmyard_all_used(p),
+        // B031 製陶所の敷地: the printed prerequisite 「製陶所(またはその改良
+        // 進歩)」 is the major Pottery in front (the D060 大製陶所 upgrade is
+        // not in `Improvement` yet).
+        crate::cards::CardRequirement::OwnsMajorImprovement(improvement) => {
+            p.improvements.contains(improvement)
+        }
     };
 
     if !ok {

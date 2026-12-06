@@ -305,6 +305,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E124 市長候補者 (Mayor Candidate): occupation, no cost, 0 printed
+        // points. On play gain 2 wood and 2 stone; at scoring -1 point per wood
+        // and per stone still in the owner's supply (「あなたのストックにある
+        // 木と石それぞれ1つにつきマイナス1点」). The printed card also forbids
+        // discarding wood/stone before the end of the game; the engine has no
+        // voluntary goods discard (goods only leave a supply as costs), so
+        // that clause needs no state. Sources: printed card
+        // (agricola.cloudfree.jp ?p=2629) and data/bga-card-specs/E124.json,
+        // which agree. Ported from PR #506.
+        CardDefinition {
+            use_limit: None,
+            id: "E124".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::WoodStoneSupplyPenalty,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
