@@ -7936,6 +7936,7 @@ pub fn dispatch_after_major_improvement_placed(
         previous_animal_accumulations: None,
         worker_ordinal: 0,
         fields_gained_this_event: 0,
+        space_occupant_players: None,
     };
     let played = ctx.player.played_cards.clone();
     for id in &played {

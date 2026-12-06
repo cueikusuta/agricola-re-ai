@@ -571,6 +571,10 @@ pub enum RecordedAction {
         /// replay integrity (P1-1 fix).
         #[serde(default)]
         from_resume: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        harvest_plans: Option<Vec<FeedingPlan>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        breeding_plans: Option<Vec<BreedingPlan>>,
     },
 }
 
@@ -1518,7 +1522,7 @@ impl Game {
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
-    fn dispatch_work_phase_end(&mut self) -> Result<()> {
+    pub(crate) fn dispatch_work_phase_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_work_phase_end(
             &self.card_set,
             &mut self.cards,
@@ -1955,7 +1959,8 @@ impl Game {
                 // (two A-deck cards in play at once); keep resolving those so
                 // the one-shot contract still completes, but refuse a decision
                 // that genuinely needs a player rather than guessing.
-                let mut transition = self.resolve_pending_and_resume(default)?;
+                let mut transition =
+                    self.resolve_pending_and_resume_with_harvest_policy(default, policy)?;
                 for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
                     let Transition::Paused(ref second) = transition else {
                         return Ok(transition);
@@ -1967,7 +1972,8 @@ impl Game {
                                 .into(),
                         );
                     };
-                    transition = self.resolve_pending_and_resume(next_default)?;
+                    transition =
+                        self.resolve_pending_and_resume_with_harvest_policy(next_default, policy)?;
                 }
                 return Err("headless default resolution did not converge".into());
             }
@@ -2002,6 +2008,9 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                if preview.card_set.enabled() {
+                    preview.dispatch_work_phase_end()?;
+                }
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -2019,8 +2028,10 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            if preview.card_set.enabled() {
+                preview.dispatch_work_phase_end()?;
+            }
+            preview.harvest_through_feeding(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -2263,9 +2274,13 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
-        next.harvest_fields()?;
+        if next.card_set.enabled() {
+            next.dispatch_work_phase_end()?;
+        }
         if let Some(plans) = feeding {
-            next.feed_after_fields(plans)?;
+            next.harvest_through_feeding(plans)?;
+        } else {
+            next.harvest_fields()?;
         }
         Ok(next.public)
     }
@@ -2465,6 +2480,8 @@ impl Game {
                 player,
                 decision_id,
                 resolution,
+                harvest_plans,
+                breeding_plans,
                 ..
             } => {
                 if event.kind != "pending_resolution" || event.player != Some(player) {
@@ -2495,8 +2512,38 @@ impl Game {
                     }
                 }
                 // During replay, resolve the pending decision AND run its continuation
-                // (if any) to match the original game's resume behavior.
-                self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                // (if any) to match the original game's resume behavior, including any
+                // harvest/breeding plans recorded when resuming into a harvest.
+                match (harvest_plans, breeding_plans) {
+                    (Some(feeding), Some(breeding)) => {
+                        if feeding.len() != self.config.players
+                            || breeding.len() != self.config.players
+                        {
+                            return Err("replay harvest plan count mismatch".into());
+                        }
+                        struct ReplayHarvestPolicy {
+                            feeding: Vec<FeedingPlan>,
+                            breeding: Vec<BreedingPlan>,
+                        }
+                        impl HarvestDetailPolicy for ReplayHarvestPolicy {
+                            fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+                                self.feeding[obs.player_id].clone()
+                            }
+                            fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+                                self.breeding[obs.player_id].clone()
+                            }
+                        }
+                        let policy = ReplayHarvestPolicy { feeding, breeding };
+                        self.resolve_pending_and_resume_with_harvest_policy(resolution, &policy)
+                            .map(|_| ())?;
+                    }
+                    (None, None) => {
+                        self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                    }
+                    _ => {
+                        return Err("replay harvest decisions missing or unexpected".into());
+                    }
+                }
             }
         }
         if self.state_hash() != event.after {

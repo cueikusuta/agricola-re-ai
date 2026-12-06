@@ -22,7 +22,7 @@
 - **牧場内の分割**：既存牧場を内部柵で分けることは認められる。2016年リバイズド版公式付録 p.7（Fencing）・ルールブック p.8（Animal Husbandry）。完成済みの外周柵を取り壊すことは認められない。`FenceDetailed` は分割後の牧場領域と家畜の配置を明示する。
 - **パン焼き時の設備選択**：公式ルールブック p.10・付録 p.2。交換はいつでも自由な「パン焼き」アクションがある時だけ。各Clay Ovenは1粒を食料5、Stone Ovenは最大2粒を各食料4にする。複数設備の選択は新しい `BakeAllocation` で外部ポリシーから明示できるようにする。
 - **追加したモデル**：`SowDetailed`・`BuyDetailed`。旧来の整数 `bake` はテスト互換のため残し、決定的な割当を実行する。
-- **未解決**：入手した動物をどの牧場に割り当てるかと繁殖後の移動のルール細部（※2026-12-06 の出典照合で公式ルールを確定。末尾の「2026-12-06 未判断・未確定事項の出典照合による確定記録」参照）、カードフックと収穫ポリシーのログ完全再現性は引き続き受け入れ前の検証対象。
+- **解決済み**：入手した動物をどの牧場に割り当てるかと繁殖後の移動のルール細部（※2026-12-06 確定）、およびカードフックと収穫ポリシーのログ完全再現性（※2026-12-07 の検証で2件の欠落を修正し、自然な対戦列の回帰テスト `tests/card_hooks_harvest_policy_replay.rs` で `save_json`/`load_json`・`Game::replay` のハッシュ一致を確認。末尾の記録を参照）。
 
 
 ## Issue #27: 大きな進歩の購入方法（2016改訂版）
@@ -799,3 +799,11 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - **BGA ヘルプ（Agricola バンリスト・人数適格）**：`https://en.doc.boardgamearena.com/Gamehelpagricola`
 - **BGA フォーラム（ドラフトのパス方向：`They are passed to the player going after you.`）**：`https://forum.boardgamearena.com/viewtopic.php?t=46623`
 - **Lookout Games 公式ルールブック / 付録（2016年改訂版・英語）**：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf` / `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+
+## 2026-12-07 検証・修正記録：カードフックと収穫ポリシーのログ完全再現性
+
+- **検証対象**：M1 節に未解決として残っていた「カードフックと収穫ポリシーのログ完全再現性」。状態を改変しない自然な対戦列（プレイ時・労働フェイズ終了時・パン焼き連動・収穫フェイズのカードフック、非既定の `FeedingPlan`／`BreedingPlan`／`BakeAllocation`／`FreeAction::ConvertCrop`）で `save_json` → `load_json` および `Game::replay_with_setup_and_start_player` の `state_hash()`・`integrity_hash()` 一致を検証。
+- **発見した欠落と修正**：
+  1. **収穫ラウンド最終手でカードフックが一時停止した際の収穫ポリシー喪失とログ未記録**：`apply_with_harvest_policy` で収穫ラウンド最終手にデフォルト解決可能な `PendingDecision`（例：パン焼き連動 `A030`）が発生した場合、`resume_post_work` が `SimpleHarvestDetails` を固定使用して呼び出し元の `HarvestDetailPolicy` を捨てており、`RecordedAction::PendingResolution` にも `harvest_plans`／`breeding_plans` が記録されなかった。`RecordedAction::PendingResolution` にオプショナルな `harvest_plans`／`breeding_plans`（`skip_serializing_if = "Option::is_none"` で既存ログ互換）と `Game::resolve_pending_and_resume_with_harvest_policy` を追加し、`apply_with_plans_impl` の自動解決ループおよび `apply_recorded` の再演経路で引き回すように修正。
+  2. **繁殖計画プレビューと本番 `harvest()` の乖離**：`apply_with_plans_impl`・`resume_post_work`・`preview_harvest` のプレビューが `dispatch_work_phase_end`・`c063_brew`・`a118_wood_buys`・`execute_harvest_feeding_exchanges` を通らずに `feed_after_fields` を実行していたため、`A062` 等の給餌交換で家畜を食べずに繁殖できるケースや `A118` で食料を消費して家畜を食べるケースでプレビューと本番が食い違っていた。共通ヘルパ `Game::harvest_through_feeding` に統合し、プレビューと本番 `harvest()` を単一実装に統一。
+- **回帰テスト**：`tests/card_hooks_harvest_policy_replay.rs`（全5シナリオ、状態改変ゼロの自然な対戦列）。
