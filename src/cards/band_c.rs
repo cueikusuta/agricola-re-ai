@@ -34,6 +34,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
+        // 0 printed points. Once after each Bake Bread action, the owner may
+        // exchange exactly 1 remaining grain for 2 food and 1 bonus point.
+        // Spec: data/bga-card-specs/C061.json.
+        card(
+            "C061",
+            minor,
+            vec![(Good::Clay, 1)],
+            vec![CardEffect::AfterBakeBreadOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 2,
+                bonus_points: 1,
+            }],
+        ),
         // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
         // Prerequisite: 1+ occupation played. After each action that uses at
         // least one unused farmyard space, gain 1 food.

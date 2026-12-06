@@ -1092,6 +1092,13 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Every occupant's player index per space, in placement order. Unlike
+    /// `space_occupant_owner` (first occupant only), this also records a
+    /// second entrant admitted by a shared-space card, so B067 can count all
+    /// own people on accumulation spaces. Public information, cleared each
+    /// round, and excluded from the v5 state-hash projection.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_occupant_players: BTreeMap<Space, Vec<usize>>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1511,6 +1518,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            space_occupant_players: BTreeMap::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1942,6 +1950,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.space_occupant_players.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2403,6 +2412,12 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakeBread => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
+                    crate::pending::ChainStep::BeforeBakeBread => {
+                        crate::registry::EventKind::BeforeBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -2602,6 +2617,8 @@ impl Game {
 
         // Determine which steps remain to run based on where we paused.
         let steps = [
+            crate::pending::ChainStep::BeforeBakeBread,
+            crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -2617,12 +2634,118 @@ impl Game {
             };
 
             // Get the played_cards for this player before creating mutable context.
-            let played_cards = players[player].played_cards.clone();
+            let mut played_cards = players[player].played_cards.clone();
             // Clone players for all_players parameter to avoid borrow checker issues
-            let all_players = players.clone();
+            let mut all_players = players.clone();
 
             match step {
-                crate::pending::ChainStep::AfterHarvestBake => {
+                crate::pending::ChainStep::BeforeBakeBread => {
+                    if resume.phase != crate::card_events::TriggerPhase::Interrupt {
+                        return Err("before-bake resume must be in the Interrupt phase".into());
+                    }
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &card_set,
+                        player: &mut players[player],
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        delayed_well: &mut delayed_well,
+                        round,
+                        start_player: next.public.start_player,
+                        used_spaces: &used_spaces,
+                        accumulations: None,
+                        well_food_schedule: None,
+                        animal_accumulations: None,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                        previous_accumulations: None,
+                        previous_animal_accumulations: None,
+                        worker_ordinal: 0,
+                        fields_gained_this_event: 0,
+                        space_occupant_players: Some(&next.public.space_occupant_players),
+                    };
+                    let trigger = crate::card_events::PhaseTriggerData {
+                        space: None,
+                        improvement: None,
+                        baked: true,
+                        previous_player: None,
+                        used_spaces: used_spaces.clone(),
+                        site: crate::registry::EventKind::BeforeBakeBread,
+                        event_kind: crate::registry::EventKind::BeforeBakeBread,
+                        revealed_round_cards: Vec::new(),
+                        c066_take_food_instead: false,
+                        sow_detail: None,
+                    };
+                    // The automatic Before phase finished before the initial
+                    // pause. Resume only the remaining optional exchanges.
+                    let transition = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &played_cards,
+                        after,
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = transition {
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        next.pending = pending;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
+                    }
+
+                    // This was a pre-core pause: the exchange is resolved, so
+                    // execute the frozen Bake Bread action exactly once before
+                    // entering the ordinary post-work chain.
+                    next.public.players = players.clone();
+                    next.cards = cards.clone();
+                    next.public.improvement_market = improvement_market.clone();
+                    next.delayed_well = delayed_well.clone();
+                    next.public.well_food_schedule = well_food_schedule.clone();
+                    next.event_budget = event_budget;
+                    next.public.card_uses = card_uses.clone();
+                    next.public.card_uses_game = card_uses_game.clone();
+                    next.pending = pending.clone();
+                    next.execute_work(player, &completion.action)?;
+
+                    players = next.public.players.clone();
+                    cards = next.cards.clone();
+                    improvement_market = next.public.improvement_market.clone();
+                    delayed_well = next.delayed_well.clone();
+                    well_food_schedule = next.public.well_food_schedule.clone();
+                    event_budget = next.event_budget;
+                    card_uses = next.public.card_uses.clone();
+                    card_uses_game = next.public.card_uses_game.clone();
+                    pending = next.pending.clone();
+                    played_cards = players[player].played_cards.clone();
+                    all_players = players.clone();
+                }
+                crate::pending::ChainStep::AfterBakeBread
+                | crate::pending::ChainStep::AfterHarvestBake => {
+                    let site = if step == crate::pending::ChainStep::AfterBakeBread {
+                        crate::registry::EventKind::AfterBakeBread
+                    } else {
+                        crate::registry::EventKind::Bake
+                    };
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
                         let mut ctx = crate::card_events::DispatchContext {
@@ -2653,6 +2776,7 @@ impl Game {
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
                             fields_gained_this_event: 0,
+                            space_occupant_players: None,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -2660,8 +2784,8 @@ impl Game {
                             baked: true,
                             previous_player: None,
                             used_spaces: used_spaces.clone(),
-                            site: crate::registry::EventKind::Bake,
-                            event_kind: crate::registry::EventKind::Bake,
+                            site,
+                            event_kind: site,
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
@@ -2804,6 +2928,7 @@ impl Game {
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
                         fields_gained_this_event: 0,
+                        space_occupant_players: None,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -2932,6 +3057,7 @@ impl Game {
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
                         fields_gained_this_event: 0,
+                        space_occupant_players: None,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3195,6 +3321,36 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
+    fn apply_bake_bread_optional_exchange(
+        player: &mut Player,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        if !confirmed {
+            return Ok(());
+        }
+        // Payment, resource gain and bonus points commit atomically. A failed
+        // payment or overflow leaves the decision and the player unchanged.
+        let mut next = player.clone();
+        next.supply.pay(give, give_amount)?;
+        let received = next
+            .supply
+            .get(receive)
+            .checked_add(receive_amount)
+            .ok_or("resource overflow")?;
+        next.supply.set(receive, received);
+        next.bonus_points = next
+            .bonus_points
+            .checked_add(bonus_points)
+            .ok_or("bonus points overflow")?;
+        *player = next;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -3232,6 +3388,36 @@ impl Game {
                 }
                 self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::BeforeBakeBreadOptionalExchange { confirmed },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
+            ) => Self::apply_bake_bread_optional_exchange(
+                &mut self.public.players[pending.player],
+                *give,
+                *give_amount,
+                *receive,
+                *receive_amount,
+                *bonus_points,
+                *confirmed,
+            ),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
@@ -3352,6 +3538,7 @@ impl Game {
                     previous_animal_accumulations: None,
                     worker_ordinal: 0,
                     fields_gained_this_event: 0,
+                    space_occupant_players: None,
                 };
 
                 // Execute in chosen order
