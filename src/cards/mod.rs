@@ -1219,6 +1219,7 @@ pub enum CardEffect {
         allow_bake: bool,
         round_min: Option<u8>,
         round_max: Option<u8>,
+        allowed_rounds: Option<Vec<u8>>,
     },
     /// E087 改築名人 (Master Renovator): in rounds 7 and 9, at the end of the
     /// work phase, the owner MAY renovate without a worker and pay exactly
@@ -1228,6 +1229,7 @@ pub enum CardEffect {
     WorkPhaseEndOfferRenovate {
         round_min: u8,
         round_max: u8,
+        allowed_rounds: Option<Vec<u8>>,
     },
 }
 
