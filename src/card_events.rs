@@ -8628,7 +8628,8 @@ fn handle_start_round_buy_good_for_family_food(
             let plan = auto_animal_plan(p, animal, 1);
             crate::engine::place_animals(p, &plan, 1)
                 .map_err(|e| format!("E102 animal placement failed: {e}"))?;
-            award_animal_acquisition_bonuses(ctx.card_set, ctx.player)
+            award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+            Ok(EffectResult::Resolved)
         }
     }
 }
