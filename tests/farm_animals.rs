@@ -59,6 +59,7 @@ fn animal_market_sheep_and_food_can_be_held_as_pet() {
             animal: Animal::Sheep,
             to_pastures: vec![],
             to_stables: vec![],
+            to_cards: vec![],
             pet: true,
             cook: 0,
             discard: 0,
@@ -82,6 +83,7 @@ fn rearranging_livestock_cannot_create_new_animals() {
                 pasture: vec![],
                 stables: vec![],
                 pet: None,
+                cards: vec![],
             }
         )
         .is_err());

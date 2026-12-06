@@ -34,8 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [
-      { "good": "clay", "amount": 1 },
-      { "good": "grain", "amount": 1 }
+      {
+        "good": "clay",
+        "amount": 1
+      },
+      {
+        "good": "grain",
+        "amount": 1
+      }
     ],
     "prerequisites": [],
     "printed_points": 1,
@@ -73,10 +79,13 @@
       "effects[0].steps[0].operation: exact mechanics of livestock placement on card and capacity tracking need formalization",
       "effects[0].steps[0].params: food gain timing relative to breeding phase needs precise definition"
     ],
-    "test_case_ids": ["B011-capacity", "B011-food-gain"],
+    "test_case_ids": [
+      "B011-capacity",
+      "B011-food-gain"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost: 1 clay + 1 grain. 1 printed point. Effect: card becomes livestock holding space (capacity = pastures on farm). After each harvest breeding phase, gain 1 food per unused capacity. Effect details need formalization for implementation."
   }
 }

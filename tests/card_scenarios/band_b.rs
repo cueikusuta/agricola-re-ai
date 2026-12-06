@@ -934,6 +934,7 @@ fn take_sheep_as_discard(s: &Scenario) -> Detail {
         animal: Animal::Sheep,
         to_pastures: vec![],
         to_stables: vec![],
+        to_cards: vec![],
         pet: false,
         cook: 0,
         discard: standing,

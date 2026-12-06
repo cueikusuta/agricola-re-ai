@@ -272,6 +272,7 @@ fn a066_engine_play_market_replay_no_double_grant() {
             animal: Animal::Sheep,
             to_pastures: vec![],
             to_stables: vec![],
+            to_cards: vec![],
             pet: true,
             cook: 0,
             discard: 1,

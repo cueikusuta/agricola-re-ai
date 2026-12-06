@@ -176,6 +176,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
         CardEffect::PostPlayPassLeft => TriggerPhase::Before,
+        // The holding space is stamped when the card enters the played area;
+        // the turn dispatcher has nothing to do for it.
+        CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
         CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
@@ -729,6 +732,9 @@ fn resolve_phase_scan(
 
             // Dispatch to handler
             let result = match effect {
+                // Holding metadata: the space is stamped when the card enters
+                // the played area, so the phase scan resolves nothing.
+                CardEffect::AnimalHolding { .. } => EffectResult::Resolved,
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -1800,6 +1806,8 @@ fn effect_condition_holds(
     _card_id: &str,
 ) -> bool {
     match effect {
+        // The holding space is not a trigger; the play path stamps it.
+        CardEffect::AnimalHolding { .. } => false,
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -2340,6 +2348,9 @@ pub fn execute_chosen_triggers(
 
         // Dispatch to handler
         let result = match effect {
+            // Holding metadata: the space is stamped when the card enters the
+            // played area, so the phase scan resolves nothing.
+            CardEffect::AnimalHolding { .. } => EffectResult::Resolved,
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -3551,7 +3562,8 @@ fn handle_on_play_exchange(
                 // OnPlayGainAnimal / the animal market): a received animal must
                 // never manufacture a pasture with no farm cells (capacity 0),
                 // which would violate the pasture invariant (Round 1 review P2).
-                let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
+                let plan =
+                    crate::card_events::auto_animal_plan(p, *a, total_receive);
                 crate::engine::place_animals(p, &plan, total_receive)
                     .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
             }
@@ -3748,6 +3760,25 @@ fn handle_passive(
         crate::cards::PassiveRule::NoRenovation => {}
         crate::cards::PassiveRule::BlockedRounds12to14 => {}
         crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+        // D011 芝生用肥料: the pasture-size rule is read live by
+        // `Player::pasture_capacity`; the flag is stamped here.
+        crate::cards::PassiveRule::LawnFertilizer => p.lawn_fertilizer = true,
+        // B115 板金工の親方: the pasture bonus and the extra-sow rule are read
+        // live by `Player::pasture_capacity` / `engine::sow`.
+        crate::cards::PassiveRule::PastureWithoutStableBonus(_) => {
+            p.b115_tinsmith = true
+        }
+        crate::cards::PassiveRule::ExtraSowCropPerField(_) => p.b115_extra_sow = true,
+        // E012 家畜の寝床: the extra stable / pasture-with-stable capacity is
+        // read live by `Player::stable_capacity` / `Player::pasture_capacity`.
+        crate::cards::PassiveRule::UnfencedStableBonus(_) => p.animal_bedding = true,
+        crate::cards::PassiveRule::PastureWithStableBonus(_) => {
+            p.animal_bedding = true
+        },
+        // E084 ドリーの母: sheep breed from one animal (`breeding`).
+        crate::cards::PassiveRule::SheepBreedingRequirement(_) => {
+            p.sheep_breed_from_one = true
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -4284,6 +4315,18 @@ fn handle_after_worker_gain_if_fences_at_least_round(
 // unfenced stables (cell order), the free pet slot, and discard for any
 // overflow. Overflow discard is the official rule for animals with no room
 // (2016 Lookout; 放棄 is one of the five legal destinations).
+/// Test-only door onto [`auto_animal_plan`] for card scenario tests: the
+/// planner is the single place that decides where a gained animal goes, so the
+/// tests must exercise the production planner instead of re-deriving it.
+#[doc(hidden)]
+pub fn auto_animal_plan_for_test(
+    p: &Player,
+    animal: Animal,
+    amount: u32,
+) -> crate::engine::AnimalPlan {
+    auto_animal_plan(p, animal, amount)
+}
+
 pub(crate) fn auto_animal_plan(
     p: &Player,
     animal: Animal,
@@ -4293,6 +4336,7 @@ pub(crate) fn auto_animal_plan(
         animal,
         to_pastures: vec![],
         to_stables: vec![],
+        to_cards: vec![],
         pet: false,
         cook: 0,
         discard: 0,
@@ -4323,12 +4367,25 @@ pub(crate) fn auto_animal_plan(
             remaining -= 1;
         }
     }
-    // 3. The pet slot keeps one animal that would otherwise be lost.
+    // 3. Card holding spaces that accept this species, in card order (the
+    //    card that grants the animal is always played before the gain
+    //    resolves, so its own space is available here).
+    for holding in &p.card_animal_holdings {
+        if remaining == 0 {
+            break;
+        }
+        let take = holding.room_for(animal, p).min(remaining);
+        if take > 0 {
+            plan.to_cards.push((holding.card_id.clone(), take));
+            remaining -= take;
+        }
+    }
+    // 4. The pet slot keeps one animal that would otherwise be lost.
     if remaining > 0 && p.pet.is_none() {
         plan.pet = true;
         remaining -= 1;
     }
-    // 4. Overflow is discarded.
+    // 5. Overflow is discarded.
     plan.discard = remaining;
     plan
 }
@@ -7442,6 +7499,14 @@ pub fn dispatch_play(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // The card is already in the played area when this dispatch runs (the
+    // caller moved it there), so its own holding space exists before any
+    // on-play effect resolves: A011 ぬかるんだ畑 must be able to keep the boar
+    // it gains. Idempotent per card id.
+    let seats = players.len();
+    if let Some(card) = card_set.definition(new_card_id) {
+        crate::card_animal_hold::register_from_definition(&mut players[player], card, seats);
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -7694,6 +7759,7 @@ pub fn dispatch_play(
             cards,
             players,
             improvement_market,
+            definitions: Some(&card_set.definitions),
         };
         crate::card_zones::handle_post_play_destination(
             &mut move_ctx,
@@ -8675,6 +8741,27 @@ pub mod legacy {
                     crate::cards::PassiveRule::NoRenovation => {}
                     crate::cards::PassiveRule::BlockedRounds12to14 => {}
                     crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                    // D011 / B115 / E012 / E084: the continuous halves are
+                    // read live by `pasture_capacity`, `stable_capacity`,
+                    // `engine::sow` and `breeding`.
+                    crate::cards::PassiveRule::LawnFertilizer => {
+                        player.lawn_fertilizer = true
+                    }
+                    crate::cards::PassiveRule::PastureWithoutStableBonus(_) => {
+                        player.b115_tinsmith = true
+                    }
+                    crate::cards::PassiveRule::ExtraSowCropPerField(_) => {
+                        player.b115_extra_sow = true
+                    }
+                    crate::cards::PassiveRule::UnfencedStableBonus(_) => {
+                        player.animal_bedding = true
+                    }
+                    crate::cards::PassiveRule::PastureWithStableBonus(_) => {
+                        player.animal_bedding = true
+                    }
+                    crate::cards::PassiveRule::SheepBreedingRequirement(_) => {
+                        player.sheep_breed_from_one = true
+                    }
                 },
                 _ => {}
             }
@@ -9953,6 +10040,7 @@ mod tests {
                 cards: &mut cards,
                 players: &mut players,
                 improvement_market: &mut market,
+                definitions: None,
             };
             crate::cards::play_validate_pay(
                 &set,
@@ -12555,6 +12643,7 @@ mod tests {
                 cards: &mut cards,
                 players: &mut players,
                 improvement_market: &mut market,
+                definitions: None,
             };
             crate::cards::play_validate_pay(
                 &set,
@@ -12689,6 +12778,7 @@ mod tests {
                         cards: &mut cards,
                         players: &mut players,
                         improvement_market: &mut market,
+                        definitions: None,
                     };
                     crate::cards::play_validate_pay(
                         &set,
@@ -15396,6 +15486,7 @@ mod a052_throwing_axe_tests {
                 cards: &mut cards,
                 players: &mut players,
                 improvement_market: &mut market,
+                definitions: None,
             };
             crate::cards::play_validate_pay(
                 set,

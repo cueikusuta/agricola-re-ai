@@ -48,6 +48,21 @@ pub struct CardMoveCtx<'a> {
     pub cards: &'a mut CardState,
     pub players: &'a mut [Player],
     pub improvement_market: &'a mut Vec<Improvement>,
+    /// Card definitions for the seat being moved, when the caller has them.
+    /// `move_card` stamps a held card's animal-holding space when the card
+    /// enters a played area and retires it when the card leaves, so the
+    /// holding exists exactly while its card is played — on every route (play
+    /// chain, post-play pass, tests, replays). Callers without definitions
+    /// (`None`) move cards exactly as before.
+    pub definitions: Option<&'a [crate::cards::CardDefinition]>,
+}
+
+impl CardMoveCtx<'_> {
+    /// The definition of `id`, when the context carries the card set.
+    fn definition(&self, id: &str) -> Option<&crate::cards::CardDefinition> {
+        self.definitions
+            .and_then(|definitions| definitions.iter().find(|card| card.id == id))
+    }
 }
 
 /// Error type for card zone operations.
@@ -159,8 +174,30 @@ pub fn move_card(
     }
 
     // Every precondition holds, so the two writes cannot fail half-way.
+    let definition = ctx.definition(id).cloned();
     remove_from_zone(ctx, id, from);
     add_to_zone(ctx, id, to);
+    // Keep the card's animal-holding space in step with its zone: a holding
+    // exists exactly while its card is in a played area. Both halves are
+    // idempotent, so repeated moves and replays never stack spaces.
+    if let Some(definition) = definition {
+        match to {
+            CardZone::Played { player } => {
+                let seats = ctx.players.len();
+                crate::card_animal_hold::register_from_definition(
+                    &mut ctx.players[player],
+                    &definition,
+                    seats,
+                )
+            }
+            CardZone::Hand { .. } | CardZone::Undealt => {
+                if let CardZone::Played { player } = from {
+                    crate::card_animal_hold::unregister(&mut ctx.players[player], id);
+                }
+            }
+            CardZone::ImprovementMarket | CardZone::Discard { .. } => {}
+        }
+    }
 
     Ok(())
 }
@@ -539,6 +576,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "A001").unwrap();
         assert!(ctx.cards.hands[0].is_empty());
@@ -555,6 +593,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         let err = play_from_hand(&mut ctx, 0, "A001").unwrap_err();
         assert!(matches!(err, CardZoneError::DuplicateInPlayed(_)));
@@ -618,6 +657,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         deal_initial_hands(&mut ctx, &[vec!["A001".into()], vec!["A002".into()]]).unwrap();
         assert_eq!(ctx.cards.hands[0], vec!["A001"]);
@@ -639,6 +679,7 @@ mod tests {
                 cards: &mut via_move_cards,
                 players: &mut via_move_players,
                 improvement_market: &mut market,
+                definitions: None,
             };
             move_card(
                 &mut ctx,
@@ -689,6 +730,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         let err = move_card(
             &mut ctx,
@@ -710,6 +752,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
 
         // Card A002 is not in player 0's hand: move must fail without mutating.
@@ -748,6 +791,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         let err = play_from_hand(&mut ctx, 0, "A001").unwrap_err();
         assert!(matches!(err, CardZoneError::DuplicateInPlayed(_)));
@@ -765,6 +809,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         // Transfer A001: hand(0) -> undealt, then undealt -> hand(1).
         move_card(
@@ -809,6 +854,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         // Acquire the remaining undealt card into the hand.
         deal_initial_hands(&mut ctx, &[vec!["A001".into()]]).unwrap();
@@ -846,6 +892,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "D007").unwrap();
         // Dispatch play (Before phase) - in real engine this runs before pass-left
@@ -902,6 +949,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "A001").unwrap();
         // Call handler - should do nothing for non-pass-left card
@@ -939,6 +987,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "D007").unwrap();
         // Call handler - should do nothing for 1 player
@@ -995,6 +1044,7 @@ mod tests {
                         cards: &mut cards,
                         players: &mut player_state,
                         improvement_market: &mut market,
+                        definitions: None,
                     };
                     play_from_hand(&mut ctx, seat, "PASS").unwrap();
                     handle_post_play_destination(&mut ctx, &set, seat, "PASS", players).unwrap();
@@ -1045,6 +1095,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "SCORE").unwrap();
         handle_post_play_destination(&mut ctx, &set, 0, "SCORE", 3).unwrap();
@@ -1082,6 +1133,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "SCORE").unwrap();
         let err = handle_post_play_destination(&mut ctx, &set, 0, "SCORE", 3)
@@ -1116,6 +1168,7 @@ mod tests {
             cards: &mut cards,
             players: &mut players,
             improvement_market: &mut market,
+            definitions: None,
         };
         play_from_hand(&mut ctx, 0, "SOLO").unwrap();
         handle_post_play_destination(&mut ctx, &set, 0, "SOLO", 1).unwrap();

@@ -380,7 +380,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::OnPlayGain { .. }
+                // Holding spaces are stamped when the card enters the played
+                // area; index them with the play-time effects so the registry
+                // has a site for every variant.
+                crate::cards::CardEffect::AnimalHolding { .. }
+                | crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
@@ -864,6 +868,8 @@ impl CardRegistryBuilder {
                         }
                         // Zone-move metadata carries no gain amount.
                         crate::cards::CardEffect::PostPlayPassLeft => 1,
+                        // Holding-space metadata carries no gain amount.
+                        crate::cards::CardEffect::AnimalHolding { .. } => 1,
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
@@ -1307,6 +1313,12 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // t_8614b22b: play-time constraint / variable-cost /
         // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155).
         crate::cards::verified_play_constraint_cards(),
+        // Card / special-location livestock holding and the pasture & breeding
+        // rule modifiers (18 cards: A011/A086/A148/B011/B012/B086/B115/B148/
+        // C011/C012/C086/D011/D086/D148/E011/E012/E084/E086). C089 厩の親方
+        // stays unimplemented: both printed halves need an on-play player
+        // decision the work executor cannot represent.
+        crate::cards::verified_animal_holding_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {
@@ -1455,7 +1467,10 @@ fn merge_card_variants(
                     merged_effects = base_card.effects.clone();
                 }
             }
-            // Derive eligibility from prerequisites in the merged effects
+            // Derive eligibility from prerequisites in the merged effects.
+            // A `MaximumPlayers(4)` / `MinimumPlayers(4)` print (A148/B148/
+            // D148 are 4-seat-only cards) must narrow the seat range, not
+            // just sit in the effect list.
             let mut min_players = 2;
             let mut max_players = 4;
             for effect in &merged_effects {

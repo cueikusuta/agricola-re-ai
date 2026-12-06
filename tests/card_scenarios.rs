@@ -11,6 +11,7 @@
 
 mod card_scenarios {
     mod band_a;
+    mod band_animal_holding;
     mod band_b;
     mod band_c;
     mod band_d;

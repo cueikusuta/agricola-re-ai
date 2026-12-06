@@ -352,6 +352,11 @@ pub struct AnimalPlan {
     pub animal: Animal,
     pub to_pastures: Vec<(u8, u32)>,
     pub to_stables: Vec<usize>,
+    /// Card holding spaces that receive animals: `(card_id, count)`. Empty for
+    /// every plan written before card holdings existed (serde default), so
+    /// saved actions and their hashes are unchanged.
+    #[serde(default)]
+    pub to_cards: Vec<(String, u32)>,
     pub pet: bool,
     pub cook: u32,
     pub discard: u32,
@@ -362,6 +367,7 @@ impl AnimalPlan {
             animal,
             to_pastures: vec![],
             to_stables: vec![],
+            to_cards: vec![],
             pet: false,
             cook: 0,
             discard: n,
@@ -514,6 +520,10 @@ pub enum AnimalLocation {
     Pet,
     Stable(usize),
     Pasture(u8),
+    /// A card holding space (e.g. A011 ぬかるんだ畑, B012 家畜収容所). `Card` is
+    /// the id; the species comes from the action, so no further index is
+    /// needed.
+    Card(String),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FreeAction {
@@ -539,6 +549,12 @@ pub enum FreeAction {
         pasture: Vec<(u8, Option<Animal>, u32)>,
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
+        /// Complete final contents of every card holding space, keyed by card
+        /// id. Empty by default, so an action recorded before card holding
+        /// existed still rearranges the farm and leaves the cards untouched —
+        /// an empty list means "no change", not "clear the cards".
+        #[serde(default)]
+        cards: Vec<(String, Vec<Animal>)>,
     },
     /// A card-granted extra "sow" action (e.g. A073 農業用肥料).
     /// Planted through `engine::sow` without placing a worker;
@@ -1946,6 +1962,9 @@ impl Game {
             None
         };
         next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        // Card-holding spaces: refresh the cached capacity sources and return
+        // any surplus after the whole work chain (play + effects) settled.
+        next.settle_card_animal_holdings()?;
         crate::validation::check_incremental_or_full(&next, self)?;
         if record {
             let after = next.state_hash();
@@ -2203,6 +2222,7 @@ impl Game {
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         next.execute_free(player, &free)?;
+        next.settle_card_animal_holdings()?;
         crate::validation::check_free_action_or_full(&next, self, player)?;
         if record {
             let after = next.state_hash();
@@ -2689,6 +2709,7 @@ impl Game {
                             cards: &mut self.cards,
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
+                            definitions: Some(&self.card_set.definitions),
                         };
                         play_from_hand(&mut ctx, player, card_id)?;
                         dispatch_play(
@@ -2956,6 +2977,7 @@ impl Game {
                             cards: &mut self.cards,
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
+                            definitions: Some(&self.card_set.definitions),
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
@@ -3013,6 +3035,7 @@ impl Game {
                             cards: &mut self.cards,
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
+                            definitions: Some(&self.card_set.definitions),
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
                         dispatch_play(
@@ -3040,6 +3063,7 @@ impl Game {
                                 cards: &mut self.cards,
                                 players: &mut self.public.players,
                                 improvement_market: &mut self.public.improvement_market,
+                                definitions: Some(&self.card_set.definitions),
                             };
                             crate::card_zones::handle_post_play_destination(
                                 &mut ctx,
@@ -3133,6 +3157,7 @@ impl Game {
                     cards: &mut self.cards,
                     players: &mut self.public.players,
                     improvement_market: &mut self.public.improvement_market,
+                    definitions: Some(&self.card_set.definitions),
                 };
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
@@ -3257,6 +3282,7 @@ impl Game {
                         cards: &mut self.cards,
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
+                        definitions: Some(&self.card_set.definitions),
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
@@ -3383,6 +3409,7 @@ impl Game {
                         cards: &mut self.cards,
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
+                        definitions: Some(&self.card_set.definitions),
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
@@ -3443,6 +3470,7 @@ impl Game {
                         cards: &mut self.cards,
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
+                        definitions: Some(&self.card_set.definitions),
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
@@ -3663,8 +3691,36 @@ impl Game {
         if let Some((fields_gained, is_plow)) = field_gained_event {
             self.dispatch_field_gained(id, fields_gained, is_plow)?;
         }
+        // A just-played holding card's space has been stamped by the zone
+        // move; refresh the cached capacity sources but do NOT call the
+        // surplus enforcement here, because the card's own on-play effects
+        // have not resolved yet (an occupation's play resolves through
+        // `dispatch_play`, whose stamps land after this point).
+        if self.card_set.enabled() {
+            crate::card_animal_hold::sync_from_card_set(
+                &mut self.public.players[id],
+                &self.card_set,
+            );
+        }
         Ok(())
     }
+    /// Refresh the card-holding caches from the card set and return surplus
+    /// animals to the general supply. Called at every transaction boundary
+    /// (end of a worker action, end of a free action, after feeding), so an
+    /// intermediate state can never keep more animals on a card than its
+    /// printed capacity allows — even while a card is being played and the
+    /// card's own space is stamped mid-chain.
+    fn settle_card_animal_holdings(&mut self) -> Result<()> {
+        if !self.card_set.enabled() {
+            return Ok(());
+        }
+        for player in &mut self.public.players {
+            crate::card_animal_hold::sync_from_card_set(player, &self.card_set);
+            crate::card_animal_hold::enforce_capacity(player);
+        }
+        Ok(())
+    }
+
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
         match act {
@@ -3729,8 +3785,21 @@ impl Game {
                 pasture,
                 stables,
                 pet,
+                cards,
             } => {
+                // Animals may move between the farm and the card holding
+                // spaces, so the conservation check spans both halves. Each
+                // half validates its own structure; only this joint check
+                // knows the pre-action total.
+                let before = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                    .map(|animal| p.animal_count(animal));
+                rearrange_card_holdings(p, cards)?;
                 rearrange_animals(p, pasture, stables, *pet)?;
+                let after = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                    .map(|animal| p.animal_count(animal));
+                if before != after {
+                    return Err("rearrange must conserve animals".into());
+                }
             }
             // A card-granted extra "sow" action (e.g. A073 農業用肥料).
             // Planted through `engine::sow` without placing a worker;
@@ -3969,6 +4038,9 @@ fn renovate(p: &mut Player) -> Result<()> {
     Ok(())
 }
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
+    // (The extra 0..1 crop per field that B115 板金工の親方 adds is resolved
+    // inside the loop below, from `p.b115_extra_sow`; deriving it here would
+    // put a 4-crop grain stack on the field and trip `invalid grain stack`.)
     let mut visited = BTreeSet::new();
     for a in assignments {
         if a.cell >= FARM_CELLS
@@ -3993,10 +4065,18 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
-        p.supply.pay(good, 1)?;
+        // The printed sowing places 1 crop for 1 good; every extra crop the
+        // owner's cards add costs one more matching good.
+        let extra = u32::from(p.b115_extra_sow);
+        let crops = 1 + extra;
+        p.supply.pay(good, crops)?;
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            remaining: if a.crop == Crop::Grain {
+                3 + extra as u8
+            } else {
+                2 + extra as u8
+            },
         };
     }
     Ok(())
@@ -4901,7 +4981,21 @@ fn take_animals(
             if count != 1 || *i >= FARM_CELLS || p.farm[*i].stable_animal != Some(animal) {
                 return Err("stable animal mismatch".into());
             }
-            p.farm[*i].stable_animal = None;
+            // E012 家畜の寝床: the cell holds several animals of one species;
+            // take the last one and only free the cell when it empties.
+            if p.farm[*i].stable_extra > 0 {
+                p.farm[*i].stable_extra -= 1;
+            } else {
+                p.farm[*i].stable_animal = None;
+            }
+        }
+        AnimalLocation::Card(card_id) => {
+            // Card-held animals are cooked/discarded one at a time (the action
+            // always names the species), mirroring the stable rule.
+            if count != 1 {
+                return Err("card animal mismatch".into());
+            }
+            crate::card_animal_hold::remove_one(p, card_id, animal)?;
         }
         AnimalLocation::Pasture(id) => {
             let pasture = p
@@ -4923,6 +5017,7 @@ fn take_animals(
 pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
     let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
         + plan.to_stables.len() as u32
+        + plan.to_cards.iter().map(|(_, count)| *count).sum::<u32>()
         + u32::from(plan.pet)
         + plan.cook
         + plan.discard;
@@ -4959,6 +5054,19 @@ pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
         }
         p.farm[*i].stable_animal = Some(plan.animal)
     }
+    // Card holding spaces: each named card receives exactly `count` animals,
+    // validated by the holding lookup itself (species, total capacity and the
+    // per-species cap for C011 動物園). A repeated card id would silently
+    // stack animals, so it is rejected up front.
+    let mut cards_seen: BTreeSet<&str> = BTreeSet::new();
+    for (card_id, count) in &plan.to_cards {
+        if *count == 0 || !cards_seen.insert(card_id.as_str()) {
+            return Err("repeated/zero card assignment".into());
+        }
+        for _ in 0..*count {
+            crate::card_animal_hold::place(p, card_id, plan.animal).map_err(|e| e.to_string())?;
+        }
+    }
     if plan.pet {
         if p.pet.is_some() {
             return Err("pet already occupied".into());
@@ -4975,13 +5083,17 @@ pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
     }
     Ok(())
 }
+/// Structural half of a rearrangement: the farm allocation must name every
+/// pasture exactly once, name only legal stable cells, and stay within each
+/// pasture's capacity. Animal conservation (which spans the card holding
+/// spaces too) is checked by the caller, [`FreeAction::RearrangeAnimals`] in
+/// `execute_free`.
 pub(crate) fn rearrange_animals(
     p: &mut Player,
     pasture: &[(u8, Option<Animal>, u32)],
     stables: &[(usize, Animal)],
     pet: Option<Animal>,
 ) -> Result<()> {
-    let before = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
     if pasture.len() != p.pastures.len()
         || pasture
             .iter()
@@ -5018,15 +5130,47 @@ pub(crate) fn rearrange_animals(
         p.farm[*i].stable_animal = Some(*kind);
     }
     p.pet = pet;
-    let after = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    if before != after {
-        return Err("rearrange must conserve animals".into());
-    }
     if p.pastures
         .iter()
         .any(|q| q.quantity > p.pasture_capacity(q))
     {
         return Err("pasture overflow".into());
+    }
+    Ok(())
+}
+
+/// Apply the card-holding half of a rearrangement: `cards` names the complete
+/// final contents of every holding space the owner wants to change. A card not
+/// listed keeps its animals, so an action that only rearranges the farm leaves
+/// the cards untouched. Animals move between the farm and the cards, but the
+/// per-species totals across both must not change (`rearrange_animals` has
+/// already conserved the farm side, so the cards must conserve the rest).
+pub(crate) fn rearrange_card_holdings(
+    p: &mut Player,
+    cards: &[(String, Vec<Animal>)],
+) -> Result<()> {
+    if cards.is_empty() {
+        return Ok(());
+    }
+    let mut seen = BTreeSet::new();
+    for (card_id, animals) in cards {
+        if !seen.insert(card_id.as_str()) {
+            return Err("rearrange names a card twice".into());
+        }
+        let holding = crate::card_animal_hold::holding(p, card_id)
+            .ok_or_else(|| format!("card {card_id} holds no animals"))?
+            .clone();
+        if !crate::card_animal_hold::accepts_state(p, &holding, animals) {
+            return Err(format!("card {card_id} cannot hold that allocation"));
+        }
+    }
+    for (card_id, animals) in cards {
+        let holding = p
+            .card_animal_holdings
+            .iter_mut()
+            .find(|holding| holding.card_id == *card_id)
+            .ok_or("card holding disappeared")?;
+        holding.animals = animals.clone();
     }
     Ok(())
 }

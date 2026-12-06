@@ -34,8 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [
-      { "good": "wood", "amount": 1 },
-      { "good": "stone", "amount": 1 }
+      {
+        "good": "wood",
+        "amount": 1
+      },
+      {
+        "good": "stone",
+        "amount": 1
+      }
     ],
     "prerequisites": [],
     "printed_points": 1,
@@ -73,10 +79,13 @@
       "effects[0].steps[0].operation: exact mechanics of livestock placement (same type only) and capacity limit (3) need formalization",
       "effects[0].steps[0].params: not-a-pasture means no breeding occurs on this card"
     ],
-    "test_case_ids": ["B012-capacity", "B012-same-type"],
+    "test_case_ids": [
+      "B012-capacity",
+      "B012-same-type"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost: 1 wood + 1 stone. 1 printed point. Effect: holds up to 3 animals of same type. Not a pasture. Effect details need formalization."
   }
 }

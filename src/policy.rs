@@ -241,9 +241,27 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
         if remaining == 0 {
             break;
         }
-        if matches!(cell.tile, Tile::Empty) && cell.stable && cell.stable_animal.is_none() {
+        // E012 家畜の寝床: an occupied stable may still take extras of the same
+        // species up to `stable_capacity`.
+        if matches!(cell.tile, Tile::Empty)
+            && cell.stable
+            && (cell.stable_animal.is_none() || cell.stable_animal == Some(animal))
+            && 1 + cell.stable_extra < p.stable_capacity()
+        {
             plan.to_stables.push(cell_index);
             remaining -= 1
+        }
+    }
+    // Card holding spaces, in played order, all of them before cooking or
+    // discarding: a card space keeps the animals scoring.
+    for holding in &p.card_animal_holdings {
+        if remaining == 0 {
+            break;
+        }
+        let take = remaining.min(holding.room_for(animal, p));
+        if take > 0 {
+            plan.to_cards.push((holding.card_id.clone(), take));
+            remaining -= take;
         }
     }
     // If none of the animals can be kept, a fire lets the player convert rather than lose them.
@@ -1238,6 +1256,10 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // The holding space grants no good by itself;
+                                // its value is the ability to keep animals,
+                                // which the animal-count terms already cover.
+                                CardEffect::AnimalHolding { .. } => 0,
                                 // A041 キッチンスライサー: 2 wood + 1 vegetable per
                                 // fireplace -> hearth upgrade. The heuristic cannot
                                 // count upgrades, so value one upgrade's bundle at

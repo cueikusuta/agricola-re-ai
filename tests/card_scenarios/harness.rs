@@ -243,6 +243,7 @@ impl Scenario {
             .definition(card_id)
             .unwrap_or_else(|| panic!("{card_id} not present in card_set"))
             .clone();
+        let seats = self.game.public.players.len();
         let p = &mut self.game.public.players[player];
         p.played_cards.push(card_id.to_string());
         update_card_points_on_play(p, def.points).expect("card points update");
@@ -251,6 +252,9 @@ impl Scenario {
                 apply_passive_to_player(p, rule);
             }
         }
+        // A card that prints a livestock holding space starts holding the
+        // moment it is played, exactly like the engine's zone move does.
+        agricola_re_ai::card_animal_hold::register_from_definition(p, &def, seats);
         self
     }
 
@@ -557,6 +561,15 @@ fn apply_passive_to_player(player: &mut Player, rule: &PassiveRule) {
         PassiveRule::SleepingCornerWishForChildren => player.has_sleeping_corner = true,
         PassiveRule::HomekeeperRoomCapacity => player.has_homekeeper = true,
         PassiveRule::ConservatorWoodToStone => player.has_conservator = true,
+        // D011 芝生用肥料 / B115 板金工の親方 / E012 家畜の寝床 / E084 ドリーの母:
+        // the continuous halves are read live by `Player::pasture_capacity`,
+        // `Player::stable_capacity`, `engine::sow` and `breeding`.
+        PassiveRule::LawnFertilizer => player.lawn_fertilizer = true,
+        PassiveRule::PastureWithoutStableBonus(_) => player.b115_tinsmith = true,
+        PassiveRule::ExtraSowCropPerField(_) => player.b115_extra_sow = true,
+        PassiveRule::UnfencedStableBonus(_) => player.animal_bedding = true,
+        PassiveRule::PastureWithStableBonus(_) => player.animal_bedding = true,
+        PassiveRule::SheepBreedingRequirement(_) => player.sheep_breed_from_one = true,
         _ => {}
     }
 }

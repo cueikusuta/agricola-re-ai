@@ -428,6 +428,7 @@ fn animal_plan_accepts_pasture_stable_pet_cooking_and_discard_together() {
         animal: Animal::Sheep,
         to_pastures: vec![(0, 1)],
         to_stables: vec![12],
+        to_cards: vec![],
         pet: true,
         cook: 1,
         discard: 1,
@@ -483,6 +484,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             animal: Animal::Sheep,
             to_pastures: vec![(0, 2)],
             to_stables: vec![],
+            to_cards: vec![],
             pet: false,
             cook: 0,
             discard: 0,
@@ -495,6 +497,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             animal: Animal::Sheep,
             to_pastures: vec![(0, 1)],
             to_stables: vec![],
+            to_cards: vec![],
             pet: false,
             cook: 0,
             discard: 0,
@@ -792,6 +795,7 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
             pasture: vec![(0, Some(Animal::Sheep), 2)],
             stables: vec![],
             pet: None,
+            cards: vec![],
         },
     )
     .unwrap();
@@ -811,6 +815,7 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
                 pasture: vec![(0, Some(Animal::Sheep), 3)],
                 stables: vec![],
                 pet: Some(Animal::Sheep),
+                cards: vec![],
             },
         )
         .is_err());

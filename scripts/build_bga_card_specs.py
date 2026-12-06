@@ -4855,12 +4855,18 @@ def build_spec(row: dict) -> dict:
 
 
 def rust_scenario_migrated_cards() -> set[str]:
-    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired)."""
+    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired).
+
+    Scans the `band_*.rs` modules plus any other `card_scenarios` module (the
+    animal-housing chapter lives in `band_animal_holding.rs`, which the glob
+    already covers, and future chapter modules use the same
+    `fn <card_id>_...` naming).
+    """
     import re
     covered: set[str] = set()
     if not RUST_SCENARIOS.exists():
         return covered
-    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
+    for path in sorted(RUST_SCENARIOS.glob("*.rs")):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
             covered.add(match.group(1).upper())

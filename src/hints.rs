@@ -288,6 +288,13 @@ pub fn animal_locations(p: &Player, animal: Animal) -> Vec<(AnimalLocation, u32)
             out.push((AnimalLocation::Stable(index), 1));
         }
     }
+    // Card holding spaces: one entry per card, with the number it holds.
+    for holding in &p.card_animal_holdings {
+        let count = holding.animals.iter().filter(|a| **a == animal).count() as u32;
+        if count > 0 {
+            out.push((AnimalLocation::Card(holding.card_id.clone()), count));
+        }
+    }
     out
 }
 

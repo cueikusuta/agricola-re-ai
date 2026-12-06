@@ -1360,6 +1360,7 @@ mod tests {
                 cards: &mut game.cards,
                 players: &mut game.public.players,
                 improvement_market: &mut game.public.improvement_market,
+                definitions: None,
             };
             move_card(
                 &mut ctx,
@@ -1431,6 +1432,7 @@ mod tests {
                 cards: &mut game.cards,
                 players: &mut game.public.players,
                 improvement_market: &mut game.public.improvement_market,
+                definitions: None,
             };
             move_card(
                 &mut ctx,
@@ -1456,6 +1458,7 @@ mod tests {
                 cards: &mut game.cards,
                 players: &mut game.public.players,
                 improvement_market: &mut game.public.improvement_market,
+                definitions: None,
             };
             for id in &played {
                 move_card(

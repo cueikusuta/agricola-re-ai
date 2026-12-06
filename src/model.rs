@@ -51,6 +51,12 @@ fn default_player_count() -> usize {
 fn u32_is_zero(value: &u32) -> bool {
     *value == 0
 }
+/// serde skip predicate for boolean passive fields: `false` is the default and
+/// must not appear in JSON, so saves from before the granting card stay
+/// byte-identical (the `u32_is_zero` pattern).
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -179,6 +185,15 @@ pub struct Cell {
     /// harvested at the next field phase. Meaningful only for `Tile::Field`.
     #[serde(default)]
     pub field_stones: u32,
+    /// Extra animals beyond the first kept in an unfenced stable. The base
+    /// rule holds exactly one animal per unfenced stable; E012 家畜の寝床
+    /// raises that limit by one per stable. The extra animals share the
+    /// species of `stable_animal`. Zero (and therefore absent from JSON) for
+    /// saves written before multi-animal stables, keeping the v5
+    /// `state_hash` material byte-identical (`CellHashMaterialV5` projects
+    /// only tile/stable/stable_animal).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub stable_extra: u32,
 }
 impl Default for Cell {
     fn default() -> Self {
@@ -187,6 +202,7 @@ impl Default for Cell {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         }
     }
 }
@@ -354,6 +370,41 @@ pub struct Player {
     /// captured by `state_hash`, keeping save/load/replay reproducible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub granted_actions: Vec<GrantedAction>,
+    /// Animal-holding spaces provided by this player's played cards — the
+    /// common infrastructure for "this card holds N animals" (see
+    /// [`crate::card_animal_hold`]). Empty for players without such a card and
+    /// skipped when empty, so saves from before the feature stay
+    /// byte-identical; the holdings are covered by `integrity_hash` (they are
+    /// deliberately outside the v5 [`PlayerHashMaterialV5`] tuple).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_animal_holdings: Vec<crate::card_animal_hold::CardAnimalHolding>,
+    /// Number of feeding phases this player has completed (one per harvest
+    /// where the player fed). A148 綿羊飼い and B086 トリュフ探し hold one
+    /// animal per completed feeding phase.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub feeding_phases_completed: u32,
+    /// D011 芝生用肥料 (Lawn Fertilizer): the continuous half is read live by
+    /// [`Player::pasture_capacity`]. Skipped when false so saves from before
+    /// the card stay byte-identical (this field is deliberately outside the
+    /// v5 [`PlayerHashMaterialV5`] tuple, like the other passive flags).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub lawn_fertilizer: bool,
+    /// B115 板金工の親方 (Tinsmith Master), pasture half: each pasture without
+    /// a stable holds one more animal ([`Player::pasture_capacity`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub b115_tinsmith: bool,
+    /// B115 板金工の親方, sow half: each sowing places one extra crop per
+    /// field (paid with one extra crop good per field).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub b115_extra_sow: bool,
+    /// E012 家畜の寝床 (Animal Bedding): each unfenced stable keeps one extra
+    /// animal ([`Player::stable_capacity`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub animal_bedding: bool,
+    /// E084 ドリーの母 (Dolly's Mother): sheep breed from a single animal
+    /// (the printed base rule needs two), see [`crate::breeding`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sheep_breed_from_one: bool,
 }
 
 /// What a card places on a future round space.
@@ -471,6 +522,13 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             granted_actions: Vec::new(),
+            card_animal_holdings: Vec::new(),
+            feeding_phases_completed: 0,
+            lawn_fertilizer: false,
+            b115_tinsmith: false,
+            b115_extra_sow: false,
+            animal_bedding: false,
+            sheep_breed_from_one: false,
         }
     }
 
@@ -665,13 +723,37 @@ impl Player {
             .filter(|p| p.animal == Some(kind))
             .map(|p| p.quantity)
             .sum();
+        // Unfenced stables hold one animal each; E012 家畜の寝床 raises the
+        // per-cell limit through `stable_extra`, whose animals always share
+        // the species of `stable_animal` (the engine only ever sets it on a
+        // stable that already names that species).
+        let in_stables: u32 = self
+            .farm
+            .iter()
+            .map(|c| {
+                if c.stable_animal == Some(kind) {
+                    1 + c.stable_extra
+                } else {
+                    // A different species can never own the extra slots; the
+                    // invariant is checked by `validate_player_state`.
+                    0
+                }
+            })
+            .sum();
+        // Card holding spaces count as keeping the animals on the farm
+        // (C086 家畜の餌係 prints "counts as accommodated on the farm").
         in_pastures
-            + self
-                .farm
-                .iter()
-                .filter(|c| c.stable_animal == Some(kind))
-                .count() as u32
+            + in_stables
             + u32::from(self.pet == Some(kind))
+            + crate::card_animal_hold::card_animal_count(self, kind)
+    }
+
+    /// Total animals the player keeps, in every location. Scoring and the
+    /// "animal" prerequisite gates use this number.
+    pub fn animal_total(&self) -> u32 {
+        self.animal_count(Animal::Sheep)
+            + self.animal_count(Animal::Boar)
+            + self.animal_count(Animal::Cattle)
     }
     /// Remove animals from the player's pastures.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
@@ -695,10 +777,44 @@ impl Player {
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
-        (2 * p.cells.len() as u32)
-            .saturating_mul(1u32 << stables)
+        let base = if self.lawn_fertilizer {
+            // D011 芝生用肥料: a 1-space pasture holds 3 animals (6 with a
+            // stable) instead of the printed 2 (4). Larger pastures and
+            // multi-stable bonuses are unchanged.
+            match (p.cells.len(), stables) {
+                (1, 0) => 3,
+                (1, _) => 6,
+                _ => (2 * p.cells.len() as u32).saturating_mul(1u32 << stables),
+            }
+        } else {
+            (2 * p.cells.len() as u32).saturating_mul(1u32 << stables)
+        };
+        let stable_bonus = if self.b115_tinsmith && stables == 0 {
+            // B115 板金工の親方: each pasture without a stable holds one more
+            // animal.
+            1
+        } else {
+            0
+        } + if self.animal_bedding && stables > 0 {
+            // E012 家畜の寝床: each pasture containing a stable holds two more
+            // animals (printed: 「厩のある牧場に追加で2頭」), independent of how
+            // many of its cells carry the stable.
+            2
+        } else {
+            0
+        };
+        base.saturating_add(stable_bonus)
             .saturating_add(self.pasture_capacity_bonus)
     }
+    /// How many animals one unfenced stable cell keeps: 1 by the printed
+    /// base rule, 2 with E012 家畜の寝床 (`stable_extra` holds the surplus).
+    /// C089 厩の親方's "one chosen stable holds three of one species" is NOT
+    /// modelled here — it needs a per-cell chosen-stable enhancement the
+    /// engine cannot represent, so the card stays unimplemented.
+    pub fn stable_capacity(&self) -> u32 {
+        1 + u32::from(self.animal_bedding)
+    }
+
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
             Crop::Grain => self.supply.grain,
@@ -1634,12 +1750,66 @@ impl Game {
         // so the check is skipped for them and they keep loading unchanged.
         // Round-space deliveries follow the same non-empty rule, so a save
         // from before any delivery scheduling keeps its exact hash.
+        let card_holdings = self.any_card_animal_holdings();
         let data = match (
             self.public.card_accumulations.is_empty(),
             self.any_deliveries_scheduled(),
+            card_holdings,
         ) {
+            // Card-holding spaces in use: the historical tuple gains the
+            // per-seat holding material at the tail, so a save from before
+            // the feature keeps its exact hash (the non-empty-tuple pattern
+            // `card_accumulations` and round-space deliveries established).
+            (true, false, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.card_animal_holding_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            (true, true, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.card_animal_holding_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            (false, false, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.card_animal_holding_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            (false, true, true) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.card_animal_holding_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
             // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false) => serde_json::to_vec(&(
+            (true, false, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1651,7 +1821,7 @@ impl Game {
             )),
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
-            (true, true) => serde_json::to_vec(&(
+            (true, true, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1663,7 +1833,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false) => serde_json::to_vec(&(
+            (false, false, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1675,7 +1845,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // Both ledgers in use: accumulations first, then the schedules.
-            (false, true) => serde_json::to_vec(&(
+            (false, true, false) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1699,6 +1869,28 @@ impl Game {
             .players
             .iter()
             .any(|player| !player.round_space_deliveries.is_empty())
+    }
+
+    /// Whether any seat keeps animals on a card (the `integrity_hash`
+    /// inclusion switch for `Player::card_animal_holdings`).
+    fn any_card_animal_holdings(&self) -> bool {
+        self.public
+            .players
+            .iter()
+            .any(|player| !player.card_animal_holdings.is_empty())
+    }
+
+    /// Every seat's card-holding spaces, in seat order: the `integrity_hash`
+    /// material that makes tampered card-stored livestock (and the wood on
+    /// E086 檻作り) detectable on load.
+    fn card_animal_holding_material(
+        &self,
+    ) -> Vec<&Vec<crate::card_animal_hold::CardAnimalHolding>> {
+        self.public
+            .players
+            .iter()
+            .map(|player| &player.card_animal_holdings)
+            .collect()
     }
 
     /// Every seat's round-space delivery schedule, in seat order: the
@@ -3929,16 +4121,25 @@ pub fn validate_player_state(
     if player.fences != required_fences {
         return Err("pasture boundaries and placed fences disagree".into());
     }
+    // The extra crop each B115 板金工の親方 field may carry.
+    let self_extra = u8::from(player.b115_extra_sow);
     for (cell_index, cell) in player.farm.iter().enumerate() {
         if let Tile::Field { crop, remaining } = cell.tile {
             match crop {
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
-                Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
+                // B115 板金工の親方 adds one extra crop of the same kind to
+                // every sown field, so a field may carry one more than the
+                // printed stack.
+                Some(Crop::Grain)
+                    if remaining == 0 || u32::from(remaining) > 3 + u32::from(self_extra) =>
+                {
                     return Err("invalid grain stack".into());
                 }
-                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 => {
+                Some(Crop::Vegetable)
+                    if remaining == 0 || u32::from(remaining) > 2 + u32::from(self_extra) =>
+                {
                     return Err("invalid vegetable stack".into());
                 }
                 _ => (),
@@ -3952,6 +4153,29 @@ pub fn validate_player_state(
         }
         if cell.stable_animal.is_some() && (!cell.stable || !matches!(cell.tile, Tile::Empty)) {
             return Err("invalid unfenced stable animal".into());
+        }
+        // E012 家畜の寝床: extra animals only ride on an occupied unfenced
+        // stable, share its species, and never exceed the card-raised limit.
+        if cell.stable_extra > 0
+            && (cell.stable_animal.is_none() || cell.stable_extra + 1 > player.stable_capacity())
+        {
+            return Err("invalid unfenced stable extra animals".into());
+        }
+    }
+    // Card holding spaces: every holding names a played card, keeps only
+    // accepted species, and never exceeds its live capacity.
+    let mut holding_ids = BTreeSet::new();
+    for holding in &player.card_animal_holdings {
+        if !holding_ids.insert(holding.card_id.as_str())
+            || !player.played_cards.iter().any(|id| id == &holding.card_id)
+        {
+            return Err("card holding without a played card".into());
+        }
+        if holding.animals.len() as u32 > holding.capacity(player) {
+            return Err("card holding over capacity".into());
+        }
+        if !crate::card_animal_hold::accepts_state(player, holding, &holding.animals) {
+            return Err("card holding species mismatch".into());
         }
     }
     Ok(())

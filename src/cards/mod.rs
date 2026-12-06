@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 mod after_worker_space;
+mod animal_holding;
 mod band_a;
 mod band_b;
 mod band_c;
@@ -26,6 +27,7 @@ mod play_constraint;
 mod presets;
 
 pub use after_worker_space::*;
+pub use animal_holding::*;
 pub use band_a::*;
 pub use band_b::*;
 pub use band_c::*;
@@ -1199,6 +1201,24 @@ pub enum CardEffect {
         good: Good,
         rows: Vec<(u8, u32)>,
     },
+    /// The card itself is a livestock holding space (A011 ぬかるんだ畑,
+    /// A086 調教師, A148 綿羊飼い, B011 畝, B012 家畜収容所, B086 トリュフ探し,
+    /// B148 ペット仲買人, C011 動物園, C012 Cattle Farm, C086 家畜の餌係,
+    /// D086 羊仲介者, D148 屋内飼育の専門家, E011 ふれあい動物園,
+    /// E084 ドリーの母, E086 檻作り): the engine stamps a
+    /// [`crate::card_animal_hold::CardAnimalHolding`] when the card enters the
+    /// played area and the space lives in `Player::card_animal_holdings`.
+    /// The effect is metadata for the play path and a no-op for the turn
+    /// dispatcher. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// every other card.
+    AnimalHolding {
+        kind: crate::card_animal_hold::SlotKind,
+        capacity: crate::card_animal_hold::SlotCapacity,
+        /// B011 畝: one food per unused spot after each breeding phase.
+        #[serde(default)]
+        unused_food_yield: bool,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1379,6 +1399,9 @@ impl CardEffect {
             }
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
+            // The card itself is the holding space; the tag names the common
+            // infrastructure, never a guessed printed effect.
+            CardEffect::AnimalHolding { .. } => "animal_holding",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
@@ -1716,6 +1739,29 @@ pub enum PassiveRule {
     /// release condition is live state, read by the engine's growth
     /// gates; no marker field is needed.
     BlockedFamilyGrowthUntilRound11,
+    /// D011 芝生用肥料 (Lawn Fertilizer): a 1-space pasture holds 3 animals
+    /// (6 with a stable). The continuous half is read live by
+    /// [`crate::model::Player::pasture_capacity`] through
+    /// `Player::lawn_fertilizer`. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    LawnFertilizer,
+    /// B115 板金工の親方 (Tinsmith Master), pasture half: every pasture
+    /// without a stable holds one more animal
+    /// ([`crate::model::Player::pasture_capacity`]).
+    PastureWithoutStableBonus(u32),
+    /// B115 板金工の親方, sow half: each sowing places one extra crop per
+    /// field, paid with one extra crop good per field
+    /// ([`crate::engine::sow`]).
+    ExtraSowCropPerField(u32),
+    /// E012 家畜の寝床 (Animal Bedding): every unfenced stable holds one more
+    /// animal ([`crate::model::Player::stable_capacity`]).
+    UnfencedStableBonus(u32),
+    /// E012 家畜の寝床: every pasture containing a stable holds two more
+    /// animals ([`crate::model::Player::pasture_capacity`]).
+    PastureWithStableBonus(u32),
+    /// E084 ドリーの母 (Dolly's Mother): sheep need only one animal to breed
+    /// ([`crate::breeding`]).
+    SheepBreedingRequirement(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2167,6 +2213,8 @@ impl CardSet {
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
+                        // Holding-space metadata carries no gain amount.
+                        CardEffect::AnimalHolding { .. } => 1,
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
@@ -2898,6 +2946,22 @@ pub fn can_play(
     })
 }
 
+/// Seat count the legacy `play` helper assumes for a card's player-count guard.
+/// The helper has no `Game` context, so it takes the smallest legal count:
+/// two seats for an unguarded card, otherwise the guard's own minimum (a
+/// `MaximumPlayers(4)` card is playable at 2/3/4, so two is still legal).
+fn player_seat_count(card: &CardDefinition) -> usize {
+    let mut seats = 2;
+    for effect in &card.effects {
+        if let CardEffect::Prerequisite { rule } = effect {
+            if let CardRequirement::MinimumPlayers(min) = rule {
+                seats = seats.max(usize::from(*min));
+            }
+        }
+    }
+    seats
+}
+
 fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String> {
     let next = player
         .supply
@@ -2935,6 +2999,9 @@ pub fn play(
     apply_on_play_effects(set, player, id)?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
+    // The card's own animal-holding space (if it prints one) starts existing
+    // the moment the card is played, exactly like the engine path's zone move.
+    crate::card_animal_hold::register_from_definition(player, card, player_seat_count(card));
     // Update card points
     let next_points = player
         .card_points
@@ -3182,7 +3249,8 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                             player.supply.set(*g, next);
                         }
                         ExchangeResource::Animal(a) => {
-                            let plan = crate::card_events::auto_animal_plan(player, *a, units);
+                            let plan =
+                                crate::card_events::auto_animal_plan(player, *a, units);
                             crate::engine::place_animals(player, &plan, units).map_err(|e| {
                                 format!("on-play exchange animal placement failed: {e}")
                             })?;
@@ -3281,6 +3349,16 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::NoRenovation => {}
                 PassiveRule::BlockedRounds12to14 => {}
                 PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                // D011 芝生用肥料: read live by `Player::pasture_capacity`.
+                PassiveRule::LawnFertilizer => player.lawn_fertilizer = true,
+                // B115 板金工の親方: read live by `pasture_capacity` / `sow`.
+                PassiveRule::PastureWithoutStableBonus(_) => player.b115_tinsmith = true,
+                PassiveRule::ExtraSowCropPerField(_) => player.b115_extra_sow = true,
+                // E012 家畜の寝床: read live by the capacity helpers.
+                PassiveRule::UnfencedStableBonus(_) => player.animal_bedding = true,
+                PassiveRule::PastureWithStableBonus(_) => player.animal_bedding = true,
+                // E084 ドリーの母: read live by `breeding`.
+                PassiveRule::SheepBreedingRequirement(_) => player.sheep_breed_from_one = true,
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -4784,7 +4862,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 15] = [
+        let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -4809,6 +4887,9 @@ mod p1_2_repro_tests {
             // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155)
             // — mirrors build_default_registry's independent_cards collection.
             verified_play_constraint_cards(),
+            // Card / special-location livestock holding chapter (18 cards) —
+            // mirrors build_default_registry's independent_cards collection.
+            verified_animal_holding_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {

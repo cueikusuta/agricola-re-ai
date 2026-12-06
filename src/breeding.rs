@@ -39,7 +39,7 @@ impl BreedingPlan {
         let mut preview = player.clone();
         let mut births = Vec::new();
         for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-            if preview.animal_count(species) < 2 {
+            if preview.animal_count(species) < Self::breeding_threshold(&preview, species) {
                 continue;
             }
             let location = preview
@@ -87,10 +87,22 @@ impl BreedingPlan {
         }
     }
 
+    /// Breeding threshold for `species` on the printed rules: two animals,
+    /// except sheep with E084 ドリーの母 (one animal is enough).
+    pub fn breeding_threshold(player: &Player, species: Animal) -> u32 {
+        if species == Animal::Sheep && player.sheep_breed_from_one {
+            1
+        } else {
+            2
+        }
+    }
+
     pub fn apply(&self, player: &mut Player) -> Result<(), String> {
         let eligible: BTreeSet<_> = [Animal::Sheep, Animal::Boar, Animal::Cattle]
             .into_iter()
-            .filter(|species| player.animal_count(*species) >= 2)
+            .filter(|species| {
+                player.animal_count(*species) >= Self::breeding_threshold(player, *species)
+            })
             .collect();
         let selected: BTreeSet<_> = self.births.iter().map(|birth| birth.species).collect();
         if selected != eligible || selected.len() != self.births.len() {
@@ -98,12 +110,22 @@ impl BreedingPlan {
         }
         let mut changed = player.clone();
         if let Some(arrange) = &self.before_birth {
+            // The pre-birth relocation may also use the card holding spaces, so
+            // it conserves animals across the farm and the cards (the same
+            // joint check `FreeAction::RearrangeAnimals` applies).
+            let before = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                .map(|animal| changed.animal_count(animal));
             crate::engine::rearrange_animals(
                 &mut changed,
                 &arrange.pasture,
                 &arrange.stables,
                 arrange.pet,
             )?;
+            let after = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                .map(|animal| changed.animal_count(animal));
+            if before != after {
+                return Err("rearrange must conserve animals".into());
+            }
         }
         for birth in &self.births {
             apply_one(&mut changed, birth)?;

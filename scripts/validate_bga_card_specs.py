@@ -66,7 +66,7 @@ def load_rust_scenario_cards() -> set[str]:
     covered: set[str] = set()
     if not RUST_SCENARIOS.exists():
         return covered
-    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
+    for path in sorted(RUST_SCENARIOS.glob("*.rs")):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
             covered.add(match.group(1).upper())

@@ -352,8 +352,33 @@ impl Game {
             &self.card_set.definitions,
         )?;
         self.feed_after_fields(feeding)?;
+        // A148 綿羊飼い / B086 トリュフ探し: the number of COMPLETED feeding
+        // phases is the capacity of those cards, so it advances once every
+        // harvest's feeding phase resolved (before breeding, so a newborn
+        // never overflows the space in the same harvest).
+        for player in &mut self.public.players {
+            player.feeding_phases_completed = player
+                .feeding_phases_completed
+                .checked_add(1)
+                .ok_or("feeding phase counter overflow")?;
+        }
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
+        }
+        // B011 畝: after each harvest's breeding phase the owner gains one food
+        // per unused spot on the card (printed: 「各収穫の家畜繁殖フェイズの
+        // 後に、このカードの収容数の未使用の数だけ食料を得る」).
+        if self.card_set.enabled() {
+            for player in &mut self.public.players {
+                let food = crate::card_animal_hold::post_breeding_food(player);
+                if food > 0 {
+                    player.supply.food = player
+                        .supply
+                        .food
+                        .checked_add(food)
+                        .ok_or("food overflow")?;
+                }
+            }
         }
         // A153/B154: breeding births are animal acquisitions too — the spec
         // trigger `after_animal_acquisition` evaluates after every birth
@@ -457,6 +482,32 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         p.pet = None;
         removable -= 1;
         use_food(p, owed, food);
+    }
+    // Animals kept on cards are part of the owner's stock for feeding, so they
+    // can be cooked/converted like a pasture animal. The card is a valid
+    // destination but never a protected one: the printed feeding phase does
+    // not distinguish where an animal is kept.
+    if *owed > 0 && removable > 0 {
+        let held: Vec<(String, Animal)> = p
+            .card_animal_holdings
+            .iter()
+            .flat_map(|holding| {
+                holding
+                    .animals
+                    .iter()
+                    .filter(|a| **a == species)
+                    .map(move |a| (holding.card_id.clone(), *a))
+            })
+            .collect();
+        for (card_id, animal) in held {
+            if *owed == 0 || removable == 0 {
+                break;
+            }
+            if crate::card_animal_hold::remove_one(p, &card_id, animal).is_ok() {
+                removable -= 1;
+                use_food(p, owed, food);
+            }
+        }
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -1219,6 +1270,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1246,6 +1298,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1284,6 +1337,7 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {

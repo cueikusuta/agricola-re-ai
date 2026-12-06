@@ -53,7 +53,9 @@
             "per_type": true,
             "amount": {
               "op": "count",
-              "args": ["occupations_cannot_hold_animals"]
+              "args": [
+                "occupations_cannot_hold_animals"
+              ]
             }
           }
         }
@@ -84,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost: none. Prereq: none. Effect: For each occupation card that cannot hold animals, you may place 1 sheep on this card (card holds animals). Stage外: single site constant/on-card holding. Residual issue #25: card上収容 scope 未定義."
   }
 }

@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each unfenced stable holds 1 additional animal; each pasture with a stable holds 2 additional animals."
   }
 }

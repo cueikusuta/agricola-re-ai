@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。残課題は動的混在収容基盤不足のみ。"
   }
 }
