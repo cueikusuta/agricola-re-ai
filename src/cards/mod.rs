@@ -3945,9 +3945,9 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
                     // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
                     // reached tier only (0/1/2/3 food for 0/1-2/3-4/5+).
-                    HarvestFieldRule::CattleThresholds => cattle_threshold_steps(
-                        player.animal_count(Animal::Cattle),
-                    ),
+                    HarvestFieldRule::CattleThresholds => {
+                        cattle_threshold_steps(player.animal_count(Animal::Cattle))
+                    }
                 };
                 safe_gain(
                     player,
