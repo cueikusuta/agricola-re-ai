@@ -2732,6 +2732,8 @@ fn build_pastures(
     let field_free = p.free_field_fences_once;
     p.free_field_fences_once = false;
     let mut wood = 0u32;
+    // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
+    let mut perimeter_edges = Vec::new();
     for &edge in &new_edges {
         if field_free && edge_touches_field(p, edge) {
             continue;
@@ -2741,13 +2743,30 @@ fn build_pastures(
                 continue;
             }
             if p.palisade_perimeter_fences {
-                p.perimeter_fence_wood_substitutions += 1;
-                wood += 2;
+                perimeter_edges.push(edge);
+                wood += 1;
                 continue;
             }
         }
         wood += 1;
     }
+
+    if p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
+        let mut substitutions = 0;
+        for _ in perimeter_edges {
+            let extra_wood = 1;
+            let total_wood_with_sub = wood + extra_wood;
+            let effective_cost = total_wood_with_sub.saturating_sub(p.free_fence_wood);
+            if p.supply.get(Good::Wood) >= effective_cost {
+                wood += extra_wood;
+                substitutions += 1;
+            } else {
+                break;
+            }
+        }
+        p.perimeter_fence_wood_substitutions += substitutions;
+    }
+
     p.supply
         .pay(Good::Wood, wood.saturating_sub(p.free_fence_wood))?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
