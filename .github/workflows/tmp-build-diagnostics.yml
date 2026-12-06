@@ -38,6 +38,13 @@ jobs:
           cargo test --locked --all-targets --no-run > /tmp/test.log 2>&1
           echo "test compile exit: $?"
           tail -5 /tmp/test.log
+      - name: grant_action feature tests
+        run: |
+          set +e
+          cargo test --release --locked --test card_scenarios -- --nocapture \
+            a139_ d002_ d003_ > /tmp/feature.log 2>&1
+          echo "feature exit: $?"
+          tail -20 /tmp/feature.log
       - name: publish diagnostics as a PR comment
         if: always()
         env:
@@ -50,7 +57,7 @@ jobs:
             echo '<!-- build-diagnostics -->'
             echo '## TEMP build diagnostics (auto)'
             echo
-            for f in /tmp/fmt.patch /tmp/clippy.log /tmp/test.log; do
+            for f in /tmp/fmt.patch /tmp/clippy.log /tmp/test.log /tmp/feature.log; do
               echo "### $f"
               echo '```'
               head -c 20000 "$f" 2>/dev/null
