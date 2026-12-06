@@ -293,7 +293,6 @@ CARDS = {
                            optional=True, decision="owner"),
                 ],
                 "notes": "Gain 1 clay on play; while played the owner may pay the wood cost of new fence segments in clay instead. For each fence action the owner chooses the wood/clay split of the due (after free fence wood from A088): brick only, wood only, or a mix (e.g. due 3 as wood 2 + clay 1) are all legal. Clay is never consumed automatically ahead of wood; the default split uses wood first and clay only for the remainder wood cannot cover.",
-                "implementation_status": "implemented",
                 "tests": [
                     case("A016-normal", {"clay": 0}, {"play": "A016"}, {"clay_delta": 1}),
                     case("A016-substitute", {"clay": 4, "wood": 0, "fence_segments": 4},
@@ -1265,7 +1264,6 @@ CARDS = {
                                        amount=1, same_type=True)]),
         ],
         "notes": "Each field holding exactly 1 good immediately gets 1 more good of the same type; pass left. Implementation: CardEffect::OnPlayAddGoodToSingleGoodFields (amount 1) in src/cards/band_c.rs; a field holding exactly one good (Tile::Field { crop: Some(_), remaining: 1 }) gains one more good of its own crop; fallow and 2+ goods fields untouched; pass-left via PostPlayPassLeft.",
-        "implementation_status": "implemented",
         "tests": [
             case("C008-normal", {"fields_with_one_good": 2}, {"play": "C008"},
                  {"goods_added": 2}),
