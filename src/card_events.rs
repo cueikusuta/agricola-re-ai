@@ -6068,14 +6068,18 @@ fn resolve_work_phase_end_chapter(
                     allow_bake,
                     round_min,
                     round_max,
+                    allowed_rounds,
                 } => {
                     // Round gate check: E023=sow every round, E026=only rounds 7 and 9.
-                    if let Some(min) = round_min {
+                    if let Some(allowed) = allowed_rounds {
+                        if !allowed.contains(&round) {
+                            continue;
+                        }
+                    } else if let Some(min) = round_min {
                         if round < *min {
                             continue;
                         }
-                    }
-                    if let Some(max) = round_max {
+                    } else if let Some(max) = round_max {
                         if round > *max {
                             continue;
                         }
@@ -6111,8 +6115,13 @@ fn resolve_work_phase_end_chapter(
                 CardEffect::WorkPhaseEndOfferRenovate {
                     round_min,
                     round_max,
+                    allowed_rounds,
                 } => {
-                    if round < *round_min || round > *round_max {
+                    if let Some(allowed) = allowed_rounds {
+                        if !allowed.contains(&round) {
+                            continue;
+                        }
+                    } else if round < *round_min || round > *round_max {
                         continue;
                     }
                     let Some((_, material, extra_discount)) =
