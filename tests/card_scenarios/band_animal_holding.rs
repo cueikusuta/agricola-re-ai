@@ -95,10 +95,7 @@ fn chapter_set(players: usize) -> CardSet {
             effects: vec![],
         });
     }
-    CardSet {
-        definitions,
-        ..CardSet::default()
-    }
+    CardSet { definitions }
 }
 
 /// A two-player scenario with the chapter's cards only, and seat 0 stocked
@@ -795,17 +792,11 @@ fn auto_plan_keeps_animals_in_card_spaces_before_discarding() {
 
     // A gained sheep first tries the farm (none of it fits), then the card
     // spaces in played order: B012 before C011, then the pet, then discard.
-    let plan = agricola_re_ai::card_events::auto_animal_plan_for_test(
-        s.player(0),
-        Animal::Sheep,
-        5,
-    );
+    let plan =
+        agricola_re_ai::card_events::auto_animal_plan_for_test(s.player(0), Animal::Sheep, 5);
     assert_eq!(
         plan.to_cards,
-        vec![
-            ("B012".to_string(), 3),
-            ("C011".to_string(), 1),
-        ]
+        vec![("B012".to_string(), 3), ("C011".to_string(), 1),]
     );
     assert!(plan.pet);
     assert_eq!(plan.discard, 0);
@@ -884,10 +875,10 @@ fn cooking_and_discarding_reach_card_held_animals() {
     give_fire(&mut s);
 
     let sources = agricola_re_ai::hints::animal_locations(s.player(0), Animal::Sheep);
-    assert!(sources
-        .iter()
-        .any(|(location, count)| matches!(location, AnimalLocation::Card(id) if id == "B012")
-            && *count == 1));
+    assert!(sources.iter().any(
+        |(location, count)| matches!(location, AnimalLocation::Card(id) if id == "B012")
+            && *count == 1
+    ));
 
     s.game
         .apply_free(
@@ -953,7 +944,10 @@ fn saved_state_round_trips_card_holdings() {
     let json = serde_json::to_string(&s.game).expect("game serializes");
     let restored: Game = serde_json::from_str(&json).expect("game deserializes");
     assert_eq!(restored.state_hash(), s.game.state_hash());
-    assert_eq!(restored.public.players[0].card_animal_holdings, s.player(0).card_animal_holdings);
+    assert_eq!(
+        restored.public.players[0].card_animal_holdings,
+        s.player(0).card_animal_holdings
+    );
     restored.validate().expect("restored state is valid");
 }
 
@@ -985,9 +979,11 @@ fn legacy_save_without_holding_fields_still_loads() {
         }
     }
     let restored: Game = serde_json::from_value(value).expect("legacy save loads");
-    assert!(restored.public.players.iter().all(|p| p
-        .card_animal_holdings
-        .is_empty()));
+    assert!(restored
+        .public
+        .players
+        .iter()
+        .all(|p| p.card_animal_holdings.is_empty()));
     assert!(restored
         .public
         .players
@@ -1064,12 +1060,15 @@ fn farmer_defaults_are_neutral() {
     assert_eq!(player.stable_capacity(), 1);
     assert!(!player.animal_bedding);
     assert!(!player.sheep_breed_from_one);
-    assert_eq!(player.pasture_capacity(&agricola_re_ai::model::Pasture {
-        id: 0,
-        cells: vec![13],
-        animal: None,
-        quantity: 0,
-    }), 2);
+    assert_eq!(
+        player.pasture_capacity(&agricola_re_ai::model::Pasture {
+            id: 0,
+            cells: vec![13],
+            animal: None,
+            quantity: 0,
+        }),
+        2
+    );
     assert_eq!(
         AnimalPlan::discard_all(Animal::Sheep, 0).discard,
         0,
@@ -1099,7 +1098,10 @@ fn irrigation_market_improvements_stay_available() {
         chapter_set(2),
     )
     .expect("game");
-    assert!(game.public.improvement_market.contains(&Improvement::Fireplace2));
+    assert!(game
+        .public
+        .improvement_market
+        .contains(&Improvement::Fireplace2));
 }
 
 #[test]
@@ -1109,5 +1111,4 @@ fn round_helper_does_not_depend_on_card_state() {
     // not interfere with the ordinary round flow.
     s.finish_round();
     assert_eq!(s.game.public.round, 2);
-
 }
