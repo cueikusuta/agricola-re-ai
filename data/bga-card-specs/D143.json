@@ -49,11 +49,7 @@
               "clay",
               "reed",
               "stone",
-              "sheep",
-              "boar",
-              "cattle",
-              "fish",
-              "small_theater"
+              "food"
             ]
           }
         }
@@ -74,7 +70,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When using an accumulation space that has 3+ of any single non-wood resource (clay, reed, stone, sheep, boar, cattle, fish, small theater), gain 1 wood. Food counts as a resource for this check."
+      "notes": "When using an accumulation space that has 3+ of any single non-wood GOOD (clay, reed, stone; food counts as a good), gain 1 wood. Animals are livestock, not goods, so animal markets do not trigger this (2026-12-06 C/D/E audit)."
     }
   ],
   "post_play": {

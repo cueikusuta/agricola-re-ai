@@ -1572,10 +1572,15 @@ pub enum AccumulationCountMode {
 pub enum CountKind {
     /// Number of occupations the player has played.
     Occupations,
-    /// Number of clay rooms (clay or stone house rooms).
+    /// Number of clay rooms (rooms of a clay house; a stone house has stone
+    /// rooms, not clay rooms).
     ClayRooms,
     /// Number of improvements in front of the player (base + played minor improvements).
     Improvements,
+    /// Number of major improvements the player owns (C005 改修 "each major
+    /// improvement you have"). Unlike `Improvements` this never counts played
+    /// minor-improvement cards.
+    MajorImprovements,
     /// Total family members (workers).
     FamilyMembers,
     /// Number of major improvements in the bottom row (printed major improvements the player owns).
@@ -2667,9 +2672,10 @@ pub(crate) fn completed_harvest_count(round: u8) -> u32 {
         .count() as u32
 }
 
-/// Count clay rooms (rooms in clay or stone house).
+/// Count clay rooms: rooms of a clay house. A renovated stone house holds
+/// stone rooms, which the printed "clay room" counts (C005 改修) exclude.
 pub(crate) fn clay_room_count(player: &Player) -> usize {
-    if matches!(player.house, House::Clay | House::Stone) {
+    if matches!(player.house, House::Clay) {
         player.rooms()
     } else {
         0
@@ -2972,6 +2978,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     CountKind::Occupations => occupation_count(set, player) as u32,
                     CountKind::ClayRooms => clay_room_count(player) as u32,
                     CountKind::Improvements => improvement_count_in_front(set, player),
+                    CountKind::MajorImprovements => player.improvements.len() as u32,
                     CountKind::FamilyMembers => player.family as u32,
                     CountKind::MajorImprovementsBottomRow => {
                         major_improvements_bottom_row(player) as u32
@@ -4569,13 +4576,15 @@ mod p1_2_repro_tests {
                 }
                 effects
             }),
+            // Printed table: 1/2/3/4+ players -> per 7/5/4/3 animals, so the
+            // supported 2/3/4-player seats read 5/4/3.
             "D035" => match players {
                 2 => Some(vec![
                     CardEffect::Prerequisite {
                         rule: CardRequirement::MaximumPlayers(2),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(7),
+                        rule: ScoreBonusRule::LivestockThresholds(5),
                     },
                 ]),
                 3 => Some(vec![
@@ -4586,7 +4595,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MaximumPlayers(3),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(5),
+                        rule: ScoreBonusRule::LivestockThresholds(4),
                     },
                 ]),
                 4 => Some(vec![
@@ -4594,7 +4603,7 @@ mod p1_2_repro_tests {
                         rule: CardRequirement::MinimumPlayers(4),
                     },
                     CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(4),
+                        rule: ScoreBonusRule::LivestockThresholds(3),
                     },
                 ]),
                 _ => None,

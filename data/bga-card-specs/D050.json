@@ -53,7 +53,8 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "The printed card says nothing about passing left; it stays with its owner because the rounds 12-14 space ban runs to game end (2026-12-06 C/D/E audit)."
   },
   "review": {
     "status": "needs_resolution",

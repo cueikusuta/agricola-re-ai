@@ -52,7 +52,11 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "forest"
+            "spaces": [
+              "forest",
+              "copse",
+              "grove"
+            ]
           }
         }
       ],
