@@ -732,3 +732,56 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 2. **`B138` 森の守護者（Forest Guardian）の「木材5以上」に他カード由来の追加木材を含めるか（B帯節の未確認注記）**
    - **残っている論点**：累積スペース自体に置かれていた木材が4以下でも、他カード効果で追加木材を得て合計5以上となる場合に食料1課税が発火するか（文理上は累積スペース上の木材5以上を指すが、他カード追加木材の合算可否について一次出典での明言が確認できない）。
    - **確定に必要な材料**：Lookout 公式 FAQ 回答、または BGA 実機テーブルで木材4の累積スペース＋追加木材カード併用時の発火有無を確認した再現ログ（`data/bga-card-specs/B138.json` は B6 基盤 PR #726 と重複するため本 PR では未変更）。
+## 2026-12-06 10-7 ドラフト実装（main・PR #678）の出典照合・差分分類記録
+
+現行 `main` の 10-7 ドラフト実装（`src/draft.rs`・`src/draft_game.rs`・`src/eval_harness.rs`・`src/web.rs`・`docs/draft-protocol-m11.md`）および進行中 PR #678（期限強制の仮置き）を対象に、進行・除外の扱い・制限時間超過時の扱い・記録の残し方、ならびに Issue #155 の仮置き3点（①職業と小進歩は同時進行で7巡、②除外する残りは非公開、③制限時間を超えた場合は合法手で続行して記録）を、2016年改訂版 Lookout 公式ルールブック・公式付録・BGA 実機仕様／フォーラム／バグ報告と突き合わせて検証した。
+
+### 1. 出典で確定できる差分
+
+1. **`main` 完了時不変条件における未除外パケットの検証漏れ（本PRで修正・テスト追加済み）**
+   - **現状**：`src/draft.rs::DraftState::validate_invariants()` は `DraftPhase::Complete` 時に各席の `7 + 7` 手札枚数と総数保存則を検査していたが、`packets` がすべて空になり余剰カード（4人10-7なら各束3枚×2種×4席＝24枚）がすべて `discarded` へ移されていることを直接検証していなかった。
+   - **出典根拠**：2016 Lookout 公式付録 p.8（8-7 ドラフトの余剰カード除外原則："The last remaining card of each type is removed from play, so that each player ends up with a hand of 7+7 cards as required."）および BGA `Draft 7 out of 10 cards`（7巡目終了後に残り3枚ずつをゲームから除外）。
+   - **対応**：`validate_invariants()` の `DraftPhase::Complete` 分岐に `packets` 全空チェックと `discarded.len() == (dealt - 7) * 2 * player_count` チェックを追加し、`tests/m11_draft_observation.rs` に 4人 10-7 進行・周回・非公開除外・破損復元拒否テストを追加した。
+
+2. **公式付録 p.8「左隣渡し（pass to the left）」と本プロジェクト「時計回り（`1P→2P→3P→4P→1P`）」の対比誤記（本PRで文書修正済み）**
+   - **現状**：`docs/draft-protocol-m11.md`（冒頭・§3）で、公式付録 p.8 の「左パス」が本プロジェクトの時計回り（`Direction::Right` = `(seat + 1) % players`）と逆方向であるかのように記述していた。また `src/draft.rs` 冒頭コメントも公式付録 §7 Variants の記述を反映していなかった。
+   - **出典根拠**：2016 Lookout 公式ルールブック（手番順は時計回り＝左隣へ進行）、公式付録 p.8（"passes the remaining 6 to the left"＝物理卓上では左隣＝時計回り＝次の手番のプレイヤー）、BGA フォーラム `t=46623`（"They are passed to the player going after you."）。`src/draft.rs` の実装挙動（`(seat + 1) % players`）自体は出典と整合しているため、文書・コメントの対比誤記のみを修正した。
+
+3. **【進行中 PR #678 への検証指摘・本PRでは範囲重複回避のため未修正】タイムアウト代理選択カード ID の他席公開（非公開手札の漏洩）**
+   - **現状（PR #678 `feat/freebuff-draft-harness`）**：`DraftTimeout { seat, round, occupation, minor }` を `DraftObservation.timeouts` として全席へ公開しており（コメントに `the fallback card is public`）、タイムアウト時に代理選択されたカード ID が他プレイヤーの観測へ露出する。
+   - **出典根拠**：2016 Lookout 公式ルールブック p.3（手札の職業・小進歩はプレイされるまで非公開）、BGA ドラフト仕様（ピックしたカードは手札に入り他席非公開）、および `AGENTS.md` #7（AI観測から未公開カードと内部シードを排除する）。
+   - **必要な対応（PR #678 マージ前または後続PRで実施）**：公開観測（`DraftObservation.timeouts`）にはタイムアウト発生事実（`seat`・`round` 等）のみを残し、代理選択されたカード ID（`occupation`・`minor`）は他席へ公開せず、当該席の `own_picked` / `own_observation_history` とサーバ権威ログ（`DraftAction::TimeoutPick`）のみに留める。
+
+4. **仮置き③「超過時は合法手で続行して記録」と BGA 実機タイムアウト挙動の相違（出典上の位置づけの明確化）**
+   - **出典根拠**：2016 Lookout 公式ルールブック・付録にはドラフト制限時間規定がない。一方、BGA の対人戦仕様では時間切れプレイヤーに自動で合法手を1巡だけ代理選択して続行するのではなく、他プレイヤーが "Skip turn of players out of time" を行使すると**時間切れプレイヤーはゲームから追放（棄権・最下位扱い、他席は共同1位／試合無効化）**となる（BGA フォーラム `t=36863`・`p=248005`、バグ報告 `#107779`）。
+   - **整理**：仮置き③を「BGA 仕様の再現」とみなすのは出典上誤りであり、あくまで AI 評価ハーネス向けのプロジェクト独自仮置きとして扱う必要がある（正式規定の採否は下記「出典では確定できない差分」を参照）。
+
+### 2. 出典では確定できない差分（無理に決めず、論点と必要な材料を明記）
+
+1. **仮置き①「職業と小進歩は同時進行で7巡」の唯一性（同時進行7巡 vs 職業先行14巡）**
+   - **照合結果**：仮置き①自体は BGA アリーナ（Season 16〜）公式標準の `Draft 7 out of 10 cards, Occupations with Minors` と一致しており出典上の誤りはない。ただし BGA には `Occupations then Minors`（職業先行14巡、`OPTION_DRAFT_10_OCCUPATIONS`）も並存しており、公式ルールブック・付録には 10-7 パス式ドラフト自体の記載がないため、出典のみから唯一の方式としては確定できない（計測条件としては 2026-12-04 人間決定で同時進行7巡を採用済み）。
+   - **必要な材料**：`Occupations then Minors`（14巡）も別モード／別 `ruleset_id` として実装対象に含めるかの人間判断。
+
+2. **BGA 同時進行（`Occupations with Minors`）で職業と小進歩のパス方向が同方向か逆方向か**
+   - **論点**：BGA フォーラム `t=46623`（次手番へ渡す）および公式付録 p.8 の app 同時ピック例（両種とも左隣渡し）は同方向を示唆するが、BGA の `Occupations with Minors` 実装コード・公式ヘルプで「職業と小進歩が同方向か逆方向か」を明言した一次記述が未取得（プロジェクト方針としては 2026-11-09 人間決定で同方向時計回りに確定済み）。
+   - **必要な材料**：BGA 実機（4人戦 `Draft 7 out of 10 cards, Occupations with Minors`）における1〜2巡目の束移動ログ／画面確認、または BGA 開発者による明言。
+
+3. **仮置き②「除外する残り（各束3枚×2種×人数＝4人戦24枚）は非公開」の BGA 実機挙動**
+   - **論点**：公式付録 p.8 は余剰カードをゲームから除外すること（removed from play）を明記するが、公開か非公開かは明記していない。BGA 公式ヘルプ・フォーラム・バグ報告でも、7巡目終了後に除外される残り3枚ずつが裏向き非公開か、ログ／画面で公開されるかの一次記述が未取得（仮置き②に出典上の誤りは確認されていない。2026-12-04 人間決定で非公開 `discarded_private` を採用済み）。
+   - **必要な材料**：BGA 実機（`Draft 7 out of 10 cards`）の7巡目終了直後の画面およびゲームログの直接確認。
+
+4. **仮置き③「制限時間超過時の扱い」の正式規定（合法手続行＋記録 vs 失格／棄権 vs 集計除外）**
+   - **論点**：公式ルール・付録に制限時間規定はなく、BGA 実機の時間切れ挙動は「スキップによる追放・棄権（試合無効化）」である。AI ベンチマーク評価の1ピック制限時間（10秒）超過時に、①合法手フォールバックで続行して記録（PR #678 の仮置き）、②フォールバック時の選定基準（先頭固定／乱数／最下位評価等）、③当該試合の失格・敗北・集計除外、④`choose_10_7` 非ドラフト選択への適用有無、のいずれを正式規定とするかは出典から確定できない。
+   - **必要な材料**：AI 評価規約としての人間判断（PR #678 の仮置き方式を正式採用するか、失格・集計除外とするか）。なお合法手続行を採る場合でも、上記のとおり代理選択カード ID は他席へ公開しないことが前提となる。
+
+5. **2人戦・3人戦での 10-7 ドラフト適用範囲と BGA 競技バンリスト（強カード／弱カード除外）の採否**
+   - **論点**：現行 `src/draft.rs` は 2〜4人戦で一律に `Draft10_7Simultaneous` を許可している。BGA トーナメントでは 2人戦でも `Draft 7 out of 10 cards` が使われる一方、`Competitive (strong cards banned)` や `Ban weak cards`（`Gamehelpagricola#Banlist`）等のカードプール除外オプションがある。2〜3人戦での採用方針およびバンリスト適用の有無は出典から一意には定まらない。
+   - **必要な材料**：Issue #155 残件としての 2〜3人戦採用範囲・バンリスト採否の人間判断。
+
+### 3. 追加参照出典（2026-12-06 確認）
+
+- **BGA フォーラム（時間切れスキップ・棄権時の試合処理）**：`https://hu.boardgamearena.com/forum/viewtopic.php?t=36863` / `https://es.boardgamearena.com/forum/viewtopic.php?p=248005`
+- **BGA バグ報告（ドラフト中の時間切れスキップ挙動）**：`https://br.boardgamearena.com/bug?id=107779`
+- **BGA ヘルプ（Agricola バンリスト・人数適格）**：`https://en.doc.boardgamearena.com/Gamehelpagricola`
+- **BGA フォーラム（ドラフトのパス方向：`They are passed to the player going after you.`）**：`https://forum.boardgamearena.com/viewtopic.php?t=46623`
+- **Lookout Games 公式ルールブック / 付録（2016年改訂版・英語）**：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf` / `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
