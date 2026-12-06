@@ -15,10 +15,11 @@
 //! `band_a..e` modules.
 
 use super::harness::Scenario;
-use agricola_re_ai::card_animal_hold;
+use agricola_re_ai::card_animal_hold::{self, CardAnimalHolding};
 use agricola_re_ai::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, CardSet};
-use agricola_re_ai::engine::{AnimalLocation, AnimalPlan, Detail, FreeAction, Plant};
-use agricola_re_ai::engine::PastureOccupancy;
+use agricola_re_ai::engine::{
+    AnimalLocation, AnimalPlan, Detail, FreeAction, PastureOccupancy, Plant,
+};
 use agricola_re_ai::model::{
     Animal, Config, Crop, Game, Good, House, Improvement, Player, RoundCard, Tile,
 };
@@ -34,7 +35,8 @@ fn chapter_set(players: usize) -> CardSet {
     // Game entry points project the set for the seat count (PR #368), which
     // drops A148/B148/D148 outside a four-seat game; the set must already be
     // projected so the projection stays a no-op.
-    let mut definitions: Vec<CardDefinition> = agricola_re_ai::cards::verified_animal_holding_cards()
+    let mut definitions: Vec<CardDefinition> =
+        agricola_re_ai::cards::verified_animal_holding_cards()
         .into_iter()
         .filter(|card| {
             card.effects.iter().all(|effect| {
@@ -117,7 +119,7 @@ fn give_fire(s: &mut Scenario) {
     s.add_major(0, Improvement::Fireplace2);
 }
 
-fn holding(s: &Scenario, player: usize, card_id: &str) -> agricola_re_ai::card_animal_hold::CardAnimalHolding {
+fn holding(s: &Scenario, player: usize, card_id: &str) -> CardAnimalHolding {
     card_animal_hold::holding(s.player(player), card_id)
         .unwrap_or_else(|| panic!("{card_id} should provide a holding space"))
         .clone()

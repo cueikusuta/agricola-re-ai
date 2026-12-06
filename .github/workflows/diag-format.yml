@@ -1,0 +1,47 @@
+name: Diag fmt clippy
+
+# TEMPORARY diagnostic workflow: the Actions log download endpoint is currently
+# returning blob-storage EOF errors, so the rustfmt/clippy failure details are
+# unreadable. This job captures both tools' output and posts it as a PR comment
+# (the issues/comments API is reachable). Removed once the failure is fixed.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  diag:
+    name: capture fmt + clippy output
+    if: ${{ github.head_ref == 'arena/056a27ad-agricola-re-ai' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: diag-clippy
+      - name: cargo fmt --check
+        run: |
+          set +e
+          cargo fmt --all -- --check > /tmp/fmt.txt 2>&1
+          echo "FMT_EXIT=$?" >> /tmp/fmt.txt
+          head -c 20000 /tmp/fmt.txt
+      - name: cargo clippy
+        run: |
+          set +e
+          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/clippy.txt 2>&1
+          echo "CLIPPY_EXIT=$?" >> /tmp/clippy.txt
+          grep -E "^(warning|error)" /tmp/clippy.txt | head -c 20000
+      - name: post comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            printf '### diag fmt/clippy\n\n'
+            printf '```\n'; head -c 20000 /tmp/fmt.txt; printf '\n```\n\n'
+            printf '```\n'; head -c 20000 /tmp/clippy.txt; printf '\n```\n'
+          } > /tmp/body.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/body.md
