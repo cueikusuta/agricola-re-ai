@@ -1,6 +1,6 @@
 //! Transactional rule application. Detail policies live outside this module.
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play;
+use crate::card_events::{dispatch_field_gained, dispatch_play, DispatchContext};
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -1487,6 +1487,56 @@ impl Game {
         self.apply_with_harvest_policy(action, &SimpleHarvestDetails)
     }
 
+    /// フィールド獲得イベント（after_field_gained / after_field_plowed）をディスパッチし、
+    /// リスンエフェクトを発火する。プレイ中カード効果および耕耘アクション解決から呼ばれる。
+    /// `fields_gained` は当イベントで新規に配置した畑タイル枚数で、`DispatchContext::
+    /// fields_gained_this_event` 経由でエフェクトに渡される。`is_plow` が true なら
+    /// 耕耘に限定した `after_field_plowed` サイトも発火する。
+    ///
+    /// この一発適用パスでは割り込み（Pending）を表現できないため、一時停止するエフェクトが
+    /// あれば `Err` を返す（Issue #268 / R2-P0-2 と同様）。
+    pub fn dispatch_field_gained(
+        &mut self,
+        player: usize,
+        fields_gained: u32,
+        is_plow: bool,
+    ) -> Result<()> {
+        let all_players = self.public.players.clone();
+        let mut _card_uses_game = BTreeMap::new();
+        let mut ctx = DispatchContext {
+            card_set: &self.card_set,
+            player: &mut self.public.players[player],
+            cards: &mut self.cards,
+            improvement_market: &mut self.public.improvement_market,
+            delayed_well: &mut self.delayed_well,
+            round: self.public.round,
+            start_player: self.public.start_player,
+            used_spaces: &self.public.used,
+            accumulations: None,
+            well_food_schedule: None,
+            animal_accumulations: None,
+            event_budget: &mut self.event_budget,
+            card_uses: &mut self.public.card_uses,
+            card_uses_game: &mut _card_uses_game,
+            card_use_limits: &self.card_use_limits,
+            pending: &mut self.pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
+            fields_gained_this_event: 0,
+        };
+        let transition =
+            dispatch_field_gained(&mut ctx, player, fields_gained, is_plow, &all_players)?;
+        if let crate::pending::Transition::Paused(_) = transition {
+            return Err("field gain decision must resolve immediately".into());
+        }
+        Ok(())
+    }
+
     /// Apply a worker action while exposing card and round-start decisions to
     /// the caller. Resolve a returned pause with `resolve_pending_and_resume`.
     pub fn apply_with_decisions(&mut self, action: Action) -> Result<Transition> {
@@ -2847,6 +2897,7 @@ impl Game {
                 }
             }
         }
+        let mut field_gained_event: Option<(u32, bool)> = None; // (配置枚数, 耕耘か)
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -3131,7 +3182,9 @@ impl Game {
             }
             Space::Farmland => {
                 if let Detail::Plow { cell } = detail {
-                    plow(p, *cell)?
+                    pay_field_placement_cost(p, 1)?;
+                    plow(p, *cell)?;
+                    field_gained_event = Some((1, true));
                 } else {
                     return Err("plow details required".into());
                 }
@@ -3279,7 +3332,9 @@ impl Game {
                         return Err("must cultivate".into());
                     }
                     if let Some(i) = cell {
-                        plow(p, *i)?
+                        pay_field_placement_cost(p, 1)?;
+                        plow(p, *i)?;
+                        field_gained_event = Some((1, true));
                     };
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
@@ -3604,6 +3659,10 @@ impl Game {
                 }
             }
         }
+        // 耕耘で新規に畑を獲得した場合、after_field_gained / after_field_plowed を発火。
+        if let Some((fields_gained, is_plow)) = field_gained_event {
+            self.dispatch_field_gained(id, fields_gained, is_plow)?;
+        }
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
@@ -3694,6 +3753,7 @@ impl Game {
         Ok(())
     }
 }
+
 fn selected_round_space_card_set(
     card_set: &crate::cards::CardSet,
     card_id: &str,
@@ -3762,6 +3822,29 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     Ok(())
 }
 
+/// 耕耘コスト制約のフック。
+///
+/// `player` が `fields` 枚の畑タイルを新規に配置（耕耘またはカード効果による配置）する直前に
+/// 呼び出され、配置に必要なコスト（品物と数量のペア）を返す。基本ゲームでは畑の耕耘自体に
+/// コストは発生しないため既定実装は空（無料）を返す。C037 人工丘の集落（1枚の新規畑につき
+/// 食料1を支払う）のようなカードは、このフックを介して枚数に応じたコストを課す。
+///
+/// エンジンは返されたコストを配置前に支払いさせ、支払不能ならアクション全体を失敗させる。
+pub fn field_placement_cost(_player: &Player, _fields: u32) -> Result<Vec<(Good, u32)>> {
+    // Base game: plowing/gaining a field is free. Card-imposed per-field costs hook here.
+    Ok(vec![])
+}
+
+/// `n` 枚分の畑配置コストを `player` の供給から支払わせる。コストが無い（基本ゲーム）か、
+/// 支払可能なら `Ok(())`、不足なら `Err` を返し、状態は変更しない。
+fn pay_field_placement_cost(player: &mut Player, fields: u32) -> Result<()> {
+    let cost = field_placement_cost(player, fields)?;
+    for (good, amount) in cost {
+        player.supply.pay(good, amount)?;
+    }
+    Ok(())
+}
+
 /// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
 /// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
 /// order and the first legal one is used: empty, no stable, and — unless
@@ -3783,6 +3866,8 @@ pub fn auto_plow_fields(
     adjacent: bool,
     vegetable_only: bool,
 ) -> Result<u32> {
+    // 耕耘コスト制約：枚数分の配置コストを事前に支払う。基本ゲームは無料。
+    pay_field_placement_cost(p, fields)?;
     let mut placed = 0;
     for _ in 0..fields {
         let Some(cell) = (0..FARM_CELLS).find(|&i| {

@@ -187,6 +187,36 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D038 搾乳台 (Milking Stool): cost 1 wood, 0 printed points,
+        // prerequisite 2 occupations (職業2 — read from the base ledger
+        // `prerequisite` column and the referenced BGA wiki page ?p=2883; the
+        // spec JSON's empty prerequisite list is a known spec-side gap tracked
+        // alongside the open cross-audit PR #395). At each harvest's field
+        // phase 1/2/3 food for at least 1/3/5 own cattle (the highest reached
+        // tier only, never cumulative); at end scoring 1 point per 2 cattle,
+        // truncated. No new saved state: both arms read the live
+        // `animal_count(Cattle)` at their existing trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "D038".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::CattleThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::CattlePairs,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D012 搾乳所 (Milking Place): cost 1 grain, 1 printed point;
         // +1 food in the feeding phase of each harvest (BGA spec D012,
         // harvest_feeding gain). The printed passive "no animals in the
