@@ -56,9 +56,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
         // On-play resource exchange — Before phase (instantaneous at play time)
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
-        // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
-        // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // A135 家畜官 (Animal Reeve) and siblings: on-play cumulative
+        // remaining-rounds tier table is an instantaneous play-time effect —
+        // Before phase.
+        CardEffect::OnPlayGainByRemainingRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -769,17 +770,9 @@ fn resolve_phase_scan(
                     *optional,
                     *cap,
                 )?,
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds,
-                    good,
-                    amount,
-                } => handle_on_play_gain_if_remaining_rounds(
-                    ctx,
-                    player,
-                    *remaining_rounds,
-                    good,
-                    *amount,
-                )?,
+                CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                    handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+                }
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -2000,14 +1993,9 @@ fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
-        // A135 家畜官: only the table row matching the owner's current
-        // remaining rounds (including current round) exactly resolves.
-        CardEffect::OnPlayGainIfRemainingRounds {
-            remaining_rounds, ..
-        } => {
-            let remaining = 15u8.saturating_sub(round);
-            remaining == *remaining_rounds
-        }
+        // A135 家畜官 and siblings: cumulative tier table evaluated against the
+        // shared `cards::remaining_rounds(ctx.round)` inside the handler.
+        CardEffect::OnPlayGainByRemainingRounds { .. } => trigger.site == EventKind::CardPlayed,
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
@@ -2349,17 +2337,9 @@ pub fn execute_chosen_triggers(
             } => {
                 handle_on_play_exchange(ctx, player, give, receive, *give_is_cost, *optional, *cap)?
             }
-            CardEffect::OnPlayGainIfRemainingRounds {
-                remaining_rounds,
-                good,
-                amount,
-            } => handle_on_play_gain_if_remaining_rounds(
-                ctx,
-                player,
-                *remaining_rounds,
-                good,
-                *amount,
-            )?,
+            CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -3243,8 +3223,11 @@ fn handle_prerequisite(
         }
         // D037 彫像: unplayed rounds must outnumber unused farm spaces.
         crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
-            14u8.saturating_sub(ctx.round) as usize > crate::cards::unused_farm_space_count(p)
+            usize::from(crate::cards::remaining_rounds(ctx.round))
+                > crate::cards::unused_farm_space_count(p)
         }
+        // A033 新しい土地: every farmyard space must be used.
+        crate::cards::CardRequirement::FarmyardAllUsed => crate::cards::farmyard_all_used(p),
     };
 
     if !ok {
@@ -3497,26 +3480,22 @@ fn handle_on_play_exchange(
     Ok(EffectResult::Resolved)
 }
 
-// A135 家畜官 (Animal Reeve): one table row of the on-play remaining-rounds
-// gain. The generic scan (effect_condition_holds) only routes the row whose
-// `remaining_rounds` matches the owner exactly (15 - round), so this handler
-// applies the gain unconditionally for the routed row and the other rows
-// never reach it.
-fn handle_on_play_gain_if_remaining_rounds(
+// A135 家畜官 (Animal Reeve) and its printed siblings: one cumulative tier
+// table of goods for complete rounds that have not started yet
+// (`cards::remaining_rounds`). Only the highest reached threshold applies
+// (rows never stack); 0 is granted when below every threshold.
+fn handle_on_play_gain_by_remaining_rounds(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
-    remaining_rounds: u8,
     good: &Good,
-    amount: u32,
+    rows: &[(u8, u32)],
 ) -> Result<EffectResult, String> {
+    let remaining = crate::cards::remaining_rounds(ctx.round);
+    let amount = crate::cards::remaining_rounds_gain(rows, remaining);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
     let p = &mut ctx.player;
-    // The condition scan already verified that 15 - round == remaining_rounds.
-    // We can assert this in debug builds for safety.
-    debug_assert_eq!(
-        15u8.saturating_sub(ctx.round),
-        remaining_rounds,
-        "handler must only run for the row matching the remaining rounds"
-    );
     let next = p
         .supply
         .get(*good)
@@ -3594,6 +3573,9 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::RemainingRounds => {
+            u32::from(crate::cards::remaining_rounds(ctx.round))
+        }
     };
     let bonus = count
         .checked_mul(amount)
@@ -6135,16 +6117,17 @@ fn handle_round_end_pay_food_or_begging(
     Ok(EffectResult::Resolved)
 }
 
-// B033 暖炉 (Mantlepiece): on play, 1 bonus point per round that has
-// not started yet (`14 - round`; the current round is already running).
-// Points accumulate in `Player::bonus_points` (B132 precedent) and
-// count at final scoring; the printed -3 stays in `card_points`.
+// A033 新しい土地 (Big Country) / B033 暖炉 (Mantlepiece): on play, gain
+// `points_per_round` bonus points per complete round that has not started yet
+// (`cards::remaining_rounds(round) = 14 - round`; current round excluded).
+// Points accumulate in `Player::bonus_points` (B132 precedent) and count at
+// final scoring; printed card points stay in `card_points`.
 fn handle_on_play_gain_points_per_remaining_round(
     ctx: &mut DispatchContext<'_>,
     points_per_round: u32,
     round: u8,
 ) -> Result<EffectResult, String> {
-    let remaining_rounds = 14u8.saturating_sub(round);
+    let remaining_rounds = crate::cards::remaining_rounds(round);
     let gain = points_per_round
         .checked_mul(u32::from(remaining_rounds))
         .ok_or("bonus points overflow")?;
