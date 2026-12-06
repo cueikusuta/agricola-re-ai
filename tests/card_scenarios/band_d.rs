@@ -178,15 +178,7 @@ fn d038_harvest_cattle_tiers_through_the_engine() {
     // against the identical board WITHOUT the card, so feeding, breeding and
     // the seat-1 placements cancel out and only D038's field-phase gain is
     // measured on the production dispatcher path.
-    for (cattle, expected) in [
-        (0u32, 0u32),
-        (1, 1),
-        (2, 1),
-        (3, 2),
-        (4, 2),
-        (5, 3),
-        (6, 3),
-    ] {
+    for (cattle, expected) in [(0u32, 0u32), (1, 1), (2, 1), (3, 2), (4, 2), (5, 3), (6, 3)] {
         let mut base = d038_round_four(false, cattle);
         d038_finish_round_four(&mut base);
         let mut with_card = d038_round_four(true, cattle);
@@ -348,7 +340,9 @@ fn d038_registered_with_the_printed_shape_and_eligible_everywhere() {
 
     for players in [2usize, 3, 4] {
         assert!(
-            card_set_for_game(players, true).definition("D038").is_some(),
+            card_set_for_game(players, true)
+                .definition("D038")
+                .is_some(),
             "D038 is eligible at {players} players"
         );
     }
