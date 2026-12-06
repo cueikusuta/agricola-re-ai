@@ -153,9 +153,7 @@ pub fn load_card_specs(dir: &Path) -> Result<Vec<CardSpec>, SpecLoadError> {
         let cost = match parsed.play.cost {
             None => SpecCost::Unconfirmed,
             Some(items) if items.is_empty() => SpecCost::Free,
-            Some(items) => SpecCost::Items(
-                items.into_iter().map(|i| (i.good, i.amount)).collect(),
-            ),
+            Some(items) => SpecCost::Items(items.into_iter().map(|i| (i.good, i.amount)).collect()),
         };
         entries.push((
             parsed.card_id.clone(),

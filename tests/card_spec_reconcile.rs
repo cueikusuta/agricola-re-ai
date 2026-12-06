@@ -585,9 +585,7 @@ fn cost_break(spec: &CardSpec, rust_cost: &[(Good, u32)]) -> Option<String> {
             if spec_map == rust_map {
                 None
             } else {
-                Some(format!(
-                    "spec cost {spec_map:?} != Rust cost {rust_map:?}"
-                ))
+                Some(format!("spec cost {spec_map:?} != Rust cost {rust_map:?}"))
             }
         }
     }
