@@ -735,7 +735,6 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
-                                | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -756,6 +755,8 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                #[cfg(test)]
+                CardEffect::FieldGainedProbe { .. } => 0,
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
@@ -920,6 +921,9 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::RemainingRounds => {
+                            i64::from(crate::cards::remaining_rounds(round))
+                        }
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }
@@ -1106,11 +1110,24 @@ fn card_priority(
                                 CardEffect::OnPlayPlowUpToFields { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
-                                // B033 暖炉: bonus points carry the same
-                                // heuristic weight as printed points.
+                                // A033 新しい土地 / B033 暖炉: bonus points carry the same
+                                // heuristic weight as printed points, scaled by the shared
+                                // `cards::remaining_rounds(round)` count.
                                 CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
-                                                                    i64::from(*points_per_round) * horizon * 6
-                                                                }
+                                    i64::from(*points_per_round)
+                                        * i64::from(crate::cards::remaining_rounds(round))
+                                        * 6
+                                }
+                                // A135 家畜官 and siblings: value the cumulative tier gain
+                                // from the shared `remaining_rounds` / `remaining_rounds_gain`
+                                // helpers (`cards::play` has no round context).
+                                CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                                    let amount = crate::cards::remaining_rounds_gain(
+                                        rows,
+                                        crate::cards::remaining_rounds(round),
+                                    );
+                                    card_good_value(*good) * i64::from(amount)
+                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,

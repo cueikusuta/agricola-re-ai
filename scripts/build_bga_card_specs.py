@@ -207,6 +207,11 @@ PREREQ = {
              cond("has_improvement", kind="cooking_hearth")],
     "A057": [cond("unused_farmyard_spaces_at_least", n=4)],
     "B154": [cond("animal_count_less", animal="sheep", n=7)],
+    # D038 搾乳台: 条件「職業2」 (base ledger `prerequisite` column and the
+    # referenced BGA wiki page ?p=2883). The spec's empty list was the
+    # spec-side gap Issue #638 reported; PR #395 carried the same fix on a
+    # stale stack, so it is applied here on main.
+    "D038": [cond("occupation_count", n=2)],
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
@@ -1202,7 +1207,7 @@ CARDS = {
         "effects": [
             effect("on_play", [special("rebuild_fences", add_up_to=3, keep_animals=True)]),
         ],
-        "notes": "Raze all fences, add up to 3 fences from supply and rebuild; animals are kept; pass left.",
+        "notes": "Raze all fences, add up to 3 fences from supply and rebuild; animals are kept; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]",
         "tests": [
             case("C001-normal", {"fences_built": 5, "fences_in_supply": 4}, {"play": "C001"},
                  {"fences_built": 8, "fences_in_supply": 1, "animals_lost": 0}),
@@ -2058,7 +2063,7 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 E004 entry: mandatory immediate removal of all grain from one field.",
             },
         ],
-        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left.",
+        "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]",
         "tests": [
             case("E004-normal", {"grain_on_one_field": 3}, {"play": "E004", "discard": 3},
                  {"grain_delta": -3, "wood_delta": 6}),
@@ -2073,7 +2078,7 @@ CARDS = {
             effect("on_play", [special("take_from_accumulations", count=2,
                                        distinct_types=True)]),
         ],
-        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left.",
+        "notes": "Take exactly 1 each of 2 different building resources from accumulation spaces; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]",
         "tests": [
             case("E005-normal", {"forest_wood": 2, "clay_pit_clay": 1},
                  {"play": "E005", "take": ["wood", "clay"]},
@@ -2853,7 +2858,7 @@ CARDS = {
                            optional=False, freq="once_per_play", dur="instant",
                            notes="When played during the work phase, immediately place another one of your unplaced people.")
                 ],
-                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
+                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。 [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_cfb67699 へ分割。]",
                 "tests": [
                     case("C003-normal", {"phase": "work", "unplaced_persons": 1, "persons": 3}, {"play": "C003"},
                          {"extra_person_placed": True, "unplaced_persons": 0}),

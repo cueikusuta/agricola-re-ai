@@ -52,6 +52,15 @@ pub enum CardEffect {
     PendingProbe {
         options: Vec<(Good, u32)>,
     },
+    /// Test-only probe: fires on the `FieldGained` / `FieldPlowed` site and
+    /// gains `fields_gained_this_event` units of `good` to the owning player,
+    /// so a test can observe that the field-gain dispatch reached the effect
+    /// and that the per-event count was threaded through `DispatchContext`.
+    /// Compiled only in the crate's own test build.
+    #[cfg(test)]
+    FieldGainedProbe {
+        good: Good,
+    },
     OnPlayGain {
         good: Good,
         amount: u32,
@@ -836,20 +845,6 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
-    /// rounds (including the current round) exactly equals `remaining_rounds`,
-    /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
-    /// is expressed as four effects of this variant, and only the one row whose
-    /// remaining-rounds count matches the owner exactly resolves. A dedicated
-    /// variant (instead of widening `OnPlayGainIfHouse`) keeps the serialized
-    /// shape of existing variants byte-identical for saves and content hashes.
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes are unchanged.
-    OnPlayGainIfRemainingRounds {
-        remaining_rounds: u8,
-        good: Good,
-        amount: u32,
-    },
     /// B054 肥料運搬車 (Tumbrel): after each unconditional Sow resolved through
     /// the engine's sow sites (`engine::sow`), the owner gains `amount` of
     /// `good` per stable standing on their farm (printed: 1 food per stable).
@@ -1127,10 +1122,11 @@ pub enum CardEffect {
     RoundEndPayFoodOrBegging {
         amount: u32,
     },
-    /// B033 暖炉 (Mantlepiece): on play, gain `points_per_round` bonus
-    /// points per round that has not started yet (`14 - round`: the
-    /// current round is already running). Points accumulate in
-    /// `Player::bonus_points` (B132 precedent) and count at final scoring.
+    /// A033 新しい土地 (Big Country) / B033 暖炉 (Mantlepiece): on play, gain
+    /// `points_per_round` bonus points per complete round that has not started
+    /// yet ([`remaining_rounds`] = `14 - round`; the current round is already
+    /// running). Points accumulate in `Player::bonus_points` (B132 precedent)
+    /// and count at final scoring.
     OnPlayGainPointsPerRemainingRound {
         points_per_round: u32,
     },
@@ -1170,6 +1166,17 @@ pub enum CardEffect {
     AfterWorkerSpaceGainIfUnusedUsed {
         good: Good,
         amount: u32,
+    },
+    /// A135 家畜官 (Animal Reeve) and its printed siblings (A136/B136/C135/C136):
+    /// on play, gain `good` × the amount for the highest `(min_remaining, amount)`
+    /// row with `min_remaining <= remaining_rounds(round)` (e.g. `1/3/6/9 -> 1/2/3/4`
+    /// wood). Printed tiers are cumulative ("at least"), non-stacking, and
+    /// grant `0` when below every threshold (e.g. round 14 -> 0 remaining).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayGainByRemainingRounds {
+        good: Good,
+        rows: Vec<(u8, u32)>,
     },
 }
 
@@ -1312,6 +1319,8 @@ impl CardEffect {
         match self {
             #[cfg(test)]
             CardEffect::PendingProbe { .. } => "pending_probe",
+            #[cfg(test)]
+            CardEffect::FieldGainedProbe { .. } => "field_gained_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
@@ -1462,7 +1471,7 @@ impl CardEffect {
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
-            CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayGainByRemainingRounds { .. } => "on_play_gain_by_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
@@ -1587,6 +1596,10 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Number of complete rounds not yet started (`remaining_rounds(round)` =
+    /// `14 - round`; current round excluded). Used by A033 新しい土地 (food × 2).
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    RemainingRounds,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -1744,6 +1757,14 @@ pub enum HarvestFieldRule {
     /// variants so existing variants' serialized representation is
     /// unaffected.
     WoodAccumThreeOrMore,
+    /// D038 搾乳台 (Milking Stool): at each harvest's field phase the number
+    /// of own cattle 0/1/2/3/4/5/6+ pays 0/1/1/2/2/3/3 food — the tier
+    /// reached at 1/3/5 cattle, highest reached tier only (never cumulative).
+    /// The count is [`Player::animal_count`] for cattle at the pre-harvest
+    /// dispatch, so sheep, boar and a cattle pet count exactly as the printed
+    /// 牛 count does. Appended at the enum tail so existing variants'
+    /// serialized representation and saved-game bytes are unchanged.
+    CattleThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1800,6 +1821,11 @@ pub enum CardRequirement {
     /// `14 - round` (the current round is being played); unused spaces =
     /// empty cells without a stable (`farmyard_all_used`'s complement).
     UnplayedRoundsMoreThanUnusedFarmSpaces,
+    /// A033 新しい土地 (Big Country): every farmyard space must be used,
+    /// judged by the shared [`farmyard_all_used`] helper (non-`Empty` tile or
+    /// a stable on it). Appended at the enum tail so existing serde variants
+    /// are unchanged.
+    FarmyardAllUsed,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1863,11 +1889,14 @@ pub enum ScoreBonusRule {
     /// contains at least one room, computed from the final farm state. Several
     /// rooms standing in the same column still score that column only once.
     ColumnsWithRoom,
-    /// A135 家畜官 (Animal Reeve): at end scoring, if the owner has at least
-    /// 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
-    /// of each, gain 3 points; at least 4 of each, gain 5 points. Only the
-    /// lowest reached threshold scores (not cumulative). Appended at the enum
-    /// tail so existing serde variants and saved-game bytes are unchanged.
+    /// A135 家畜官 (Animal Reeve): at end scoring, at least 2 of EACH animal
+    /// type (sheep, boar, cattle) awards 1 point; at least 3 of each awards 3
+    /// points; at least 4 of each awards 5 points. Only the highest reached
+    /// threshold scores (not cumulative). Note: printed text awards every
+    /// qualifying player ("each player"); currently evaluated for the owner
+    /// only pending cross-player scoring support (PR #726 / Issue #576).
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
     AllAnimalThresholds,
     /// A134 満載畜産家 (Full Farmer): 1 bonus point per pasture filled to
     /// capacity at the end of the game. A pasture counts as full when its
@@ -1878,6 +1907,13 @@ pub enum ScoreBonusRule {
     /// here the value is computed from the live final state and is never
     /// added to the printed `card_points`.
     FullPastures,
+    /// D038 搾乳台 (Milking Stool): at end scoring, 1 bonus point per 2 own
+    /// cattle (`animal_count(Cattle) / 2`, truncated; an odd leftover scores
+    /// nothing). Sheep, boar and a non-cattle pet are never mixed in, and the
+    /// value is read from the live final state — it never joins the printed
+    /// `card_points`. Appended at the enum tail so existing variants'
+    /// serialized representation and saved-game bytes are unchanged.
+    CattlePairs,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2018,6 +2054,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
+                        #[cfg(test)]
+                        CardEffect::FieldGainedProbe { .. } => 0,
                         CardEffect::OnPlayGainPerStored { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
@@ -2047,8 +2085,16 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
-                        | CardEffect::OnPlayGainIfRoomCount { amount, .. }
-                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRoomCount { amount, .. } => *amount,
+                        // On-play cumulative remaining-round tier table: reject empty
+                        // tables, zero-amount rows, or any row exceeding the bound.
+                        CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                            }
+                        }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -2790,8 +2836,9 @@ pub fn can_play(
                 house_rank(player.house) >= house_rank(*minimum)
             }
             CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
-                14u8.saturating_sub(round) as usize > unused_farm_space_count(player)
+                usize::from(remaining_rounds(round)) > unused_farm_space_count(player)
             }
+            CardRequirement::FarmyardAllUsed => farmyard_all_used(player),
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -2984,6 +3031,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    // Round-scaled gains need the current round, which this legacy
+                    // hand-less projection does not receive (same as
+                    // OnPlayGainPointsPerRemainingRound and OnPlayGainByRemainingRounds).
+                    CountKind::RemainingRounds => 0,
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -3210,12 +3261,13 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
                 crate::engine::auto_plow_up_to_fields(player, *fields, *adjacent)?;
             }
-            // B033 暖炉 / E155 空想家: the round-window and remaining-round
-            // gains need the current round, which this hand-less legacy
-            // projection cannot see (the OnPlayGainIfRound precedent).
-            // They are resolved by the dispatcher's Before scan
-            // (card_events.rs handlers) and no-op here.
-            CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {}
+            // A033 新しい土地 / A135 家畜官 / B033 暖炉 / E155 空想家: the
+            // round-window and remaining-round gains need the current round,
+            // which this hand-less legacy projection cannot see (the
+            // OnPlayGainIfRound precedent). They are resolved by the
+            // dispatcher's Before scan (card_events.rs handlers) and no-op here.
+            CardEffect::OnPlayGainPointsPerRemainingRound { .. }
+            | CardEffect::OnPlayGainByRemainingRounds { .. } => {}
             CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {}
             // A054 信用貸し: the per-round payment rides the round-end
@@ -3289,10 +3341,37 @@ pub fn after_worker(set: &CardSet, player: &mut Player, space: Space) -> Result<
     Ok(())
 }
 
+/// Rounds that have not started yet when a card is played during `round`'s
+/// work phase: the complete rounds after the current one, up to round 14.
+///
+/// The 2016 Revised Edition runs 14 rounds. Printed card wording refers to
+/// "まだ始まっていないラウンド" / "開始前のラウンド" ("complete rounds left to
+/// play"), so the current round does not count (e.g. round 1 -> 13, round 5 -> 9,
+/// round 8 -> 6, round 11 -> 3, round 12 -> 2, round 13 -> 1, round 14 -> 0).
+/// Shared across A033, A135, B033, and D037 so remaining-round math cannot drift.
+pub fn remaining_rounds(round: u8) -> u8 {
+    const FINAL_ROUND: u8 = 14;
+    FINAL_ROUND.saturating_sub(round)
+}
+
+/// Cumulative tier-table lookup for [`CardEffect::OnPlayGainByRemainingRounds`]:
+/// returns the amount of the highest `(min_remaining, amount)` row with
+/// `min_remaining <= remaining`, or `0` when `remaining` is below every row's
+/// threshold. Printed slash tables (e.g. A135/B136/C135 `1/3/6/9 -> 1/2/3/4`
+/// wood) are non-stacking cumulative ("at least") tiers, not exact matches.
+pub fn remaining_rounds_gain(rows: &[(u8, u32)], remaining: u8) -> u32 {
+    rows.iter()
+        .filter(|(min, _)| *min <= remaining)
+        .max_by_key(|(min, _)| *min)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0)
+}
+
 /// Every farmyard space is used: a farm cell counts as used when it carries a
 /// non-`Empty` tile or a stable is built on it (a stable on an empty space is
-/// occupied by the stable, so it is not unused). Shared by `E034 登記簿`'s
-/// end-game bonus and `B132 地主`'s harvest-field bonus.
+/// occupied by the stable, so it is not unused). Shared by `A033 新しい土地`'s
+/// play prerequisite, `E034 登記簿`'s end-game bonus, and `B132 地主`'s
+/// harvest-field bonus.
 pub fn farmyard_all_used(player: &Player) -> bool {
     player
         .farm
@@ -3504,10 +3583,12 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         .count() as i32
                 }
                 ScoreBonusRule::AllAnimalThresholds => {
-                    // A135 家畜官 (Animal Reeve): at scoring, if the owner has at least
-                    // 2 of EACH animal type (sheep, boar, cattle), gain 1 point; at least 3
-                    // of each, gain 3 points; at least 4 of each, gain 5 points. Only the
-                    // lowest reached threshold scores (not cumulative).
+                    // A135 家畜官 (Animal Reeve): at scoring, at least 2 of EACH animal
+                    // type (sheep, boar, cattle) gives 1 point; at least 3 gives 3
+                    // points; at least 4 gives 5 points. Only the highest reached
+                    // threshold scores (not cumulative). Currently evaluated for the
+                    // owner only; printed text awards each qualifying player (tracked
+                    // separately pending cross-player scoring in PR #726 / Issue #576).
                     let sheep = player.animal_count(Animal::Sheep);
                     let boar = player.animal_count(Animal::Boar);
                     let cattle = player.animal_count(Animal::Cattle);
@@ -3527,6 +3608,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         capacity > 0 && pasture.quantity == capacity
                     })
                     .count() as i32,
+                ScoreBonusRule::CattlePairs => {
+                    // D038: 1 point per 2 own cattle, truncated; sheep, boar
+                    // and other species stay out of the count.
+                    player.animal_count(Animal::Cattle) as i32 / 2
+                }
             },
             _ => 0,
         })
@@ -3766,6 +3852,22 @@ pub fn vegetable_yield(player: &Player) -> u32 {
         .count() as u32
 }
 
+/// D038 搾乳台 (Milking Stool): the single tier multiplier for `cattle` own
+/// cattle — 0 at none, 1 at 1-2, 2 at 3-4, 3 at 5 or more. The printed card
+/// pays the HIGHEST reached tier only (never the sum of tiers), and the
+/// multiplier is later scaled by the effect's `amount` (1 on the printed
+/// card). Shared by the legacy projection ([`harvest_field_rewards`]) and the
+/// production dispatcher (`card_events::handle_harvest_field_gain`) so the
+/// two paths cannot drift.
+pub(crate) fn cattle_threshold_steps(cattle: u32) -> u32 {
+    match cattle {
+        0 => 0,
+        1 | 2 => 1,
+        3 | 4 => 2,
+        _ => 3,
+    }
+}
+
 /// Grain fields the field phase is about to harvest: fields planted with
 /// grain whose crop is still growing (one grain per field). Read pre-harvest
 /// state, before any crops are removed. Supply grain and empty fields are
@@ -3914,6 +4016,11 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // through `dispatch_harvest_field` (production path).
                     HarvestFieldRule::WoodAccumExactlyTwo
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
+                    // reached tier only (0/1/2/3 food for 0/1-2/3-4/5+).
+                    HarvestFieldRule::CattleThresholds => {
+                        cattle_threshold_steps(player.animal_count(Animal::Cattle))
+                    }
                 };
                 safe_gain(
                     player,
