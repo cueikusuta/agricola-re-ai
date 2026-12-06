@@ -1432,18 +1432,138 @@ fn a057_reachable_via_default_registry() {
     assert_eq!(cattle_stages, 1, "one cattle threshold table");
 }
 
+fn a057_filler_action(game: &mut agricola_re_ai::model::Game) -> bool {
+    use agricola_re_ai::engine::Action;
+    // Harmless single-resource spaces only: the Meeting Place stays free for
+    // A057, and every entry needs no detail beyond `Detail::None`.
+    for space in [
+        Space::DayLaborer,
+        Space::Fishing,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::Forest,
+        Space::Farmland,
+    ] {
+        if game
+            .apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .is_ok()
+        {
+            return true;
+        }
+    }
+    false
+}
+
 #[test]
-fn a057_play_and_grant_survive_save_and_load() {
-    use agricola_re_ai::model::Game;
+fn a057_play_and_grant_survive_save_load_and_replay() {
+    use agricola_re_ai::cards::{card_set_for_game, CardKind};
+    use agricola_re_ai::engine::{Action, AnimalPlan};
+    use agricola_re_ai::model::{Config, Game};
 
-    let mut s = a057_scenario(1, 1);
-    let before = s.good(0, Good::Food);
-    s.play_minor("A057").expect("A057 should play");
-    let after = s.good(0, Good::Food);
-    assert_eq!(after - before, 4, "sheep 1 -> 2 food, cattle 1 -> 2 food");
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation)
+        .map(|card| card.id.clone())
+        .collect();
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "A057")
+        .map(|card| card.id.clone())
+        .collect();
+    assert!(occupations.len() >= 14 && minors.len() >= 13);
+    // Explicit, replayable hands: seat 0 holds A057 among its seven minors.
+    let mut hands = vec![occupations[..7].to_vec(), occupations[7..14].to_vec()];
+    hands[0].push("A057".to_string());
+    hands[0].extend(minors[..6].iter().cloned());
+    hands[1].extend(minors[6..13].iter().cloned());
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .expect("A057 engine setup");
 
-    let hash = s.game.state_hash();
-    let saved = s.game.save_json().expect("save the played game");
+    // Every state change below is a logged action, so the saved game can be
+    // replayed from its own setup and the load-time integrity check passes.
+    assert_eq!(game.public.active_player, 0);
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .expect("seat 0 opens with the Forest for the 2-wood cost");
+
+    // Advance to the round the Sheep Market opens in (it is a stage-1 space,
+    // so it must be available by round 4) and keep one sheep as the pet.
+    loop {
+        assert!(
+            game.public.round <= 4,
+            "the Sheep Market must open by round 4"
+        );
+        if game.public.active_player == 0 && game.legal_spaces().contains(&Space::SheepMarket) {
+            let available = game
+                .public
+                .animal_accumulations
+                .get(&Space::SheepMarket)
+                .copied()
+                .unwrap_or(0);
+            assert!(available >= 1, "the Sheep Market must hold a sheep");
+            game.apply(Action {
+                space: Space::SheepMarket,
+                detail: Detail::Animals(AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: available - 1,
+                }),
+            })
+            .expect("take one sheep as the pet");
+            break;
+        }
+        assert!(
+            a057_filler_action(&mut game),
+            "a filler placement must exist"
+        );
+    }
+    // Seat 1 finishes its turn in the round, then seat 0 plays A057.
+    while game.public.active_player != 0 {
+        assert!(
+            a057_filler_action(&mut game),
+            "a filler placement must exist"
+        );
+    }
+    let before = game.public.players[0].supply.food;
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A057".to_owned(),
+        },
+    })
+    .expect("A057 play via the Meeting Place");
+    let after = game.public.players[0].supply.food;
+    assert_eq!(
+        after - before,
+        2,
+        "one sheep reaches the first stage (2 food)"
+    );
+    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    assert_eq!(game.public.players[0].card_points, 1, "printed 1 VP");
+
+    let hash = game.state_hash();
+    let saved = game.save_json().expect("save the played game");
     let loaded = Game::load_json(&saved).expect("load the saved game");
     assert_eq!(
         loaded.state_hash(),
@@ -1454,11 +1574,22 @@ fn a057_play_and_grant_survive_save_and_load() {
         loaded.public.players[0].supply.food, after,
         "resume must keep the single on-play grant"
     );
-    assert!(
-        loaded.public.players[0]
-            .played_cards
-            .iter()
-            .any(|id| id == "A057"),
-        "resume must keep A057 in the played area"
+
+    let replayed = Game::replay_with_setup_and_start_player(
+        config,
+        set,
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .expect("the recorded game must replay");
+    assert_eq!(
+        replayed.state_hash(),
+        hash,
+        "replay must reproduce the state hash"
+    );
+    assert_eq!(
+        replayed.public.players[0].supply.food, after,
+        "replay must grant the on-play food exactly once"
     );
 }
