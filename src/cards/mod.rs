@@ -52,6 +52,15 @@ pub enum CardEffect {
     PendingProbe {
         options: Vec<(Good, u32)>,
     },
+    /// Test-only probe: fires on the `FieldGained` / `FieldPlowed` site and
+    /// gains `fields_gained_this_event` units of `good` to the owning player,
+    /// so a test can observe that the field-gain dispatch reached the effect
+    /// and that the per-event count was threaded through `DispatchContext`.
+    /// Compiled only in the crate's own test build.
+    #[cfg(test)]
+    FieldGainedProbe {
+        good: Good,
+    },
     OnPlayGain {
         good: Good,
         amount: u32,
@@ -1312,6 +1321,8 @@ impl CardEffect {
         match self {
             #[cfg(test)]
             CardEffect::PendingProbe { .. } => "pending_probe",
+            #[cfg(test)]
+            CardEffect::FieldGainedProbe { .. } => "field_gained_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
@@ -2013,6 +2024,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
+                        #[cfg(test)]
+                        CardEffect::FieldGainedProbe { .. } => 0,
                         CardEffect::OnPlayGainPerStored { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
