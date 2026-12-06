@@ -307,7 +307,7 @@ fn card_play_detail(
         .find(|card| card.id == card_id)?;
     let player = &obs.public.players[obs.player_id];
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, fee) {
+    for (good, amount) in crate::cards::card_costs(card, player, obs.public.round, fee) {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
@@ -504,24 +504,51 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
+                // A016 踏み粘土: the owner chooses the wood/clay split of the
+                // fence due. The default policy keeps wood first and uses clay
+                // only for the remainder wood cannot cover — clay is never
+                // automatically consumed ahead of wood (mixed payments remain
+                // legal via the explicit `clay_segments` detail input).
+                let fence_clay = |pastures: &[Vec<usize>]| -> u32 {
+                    let new_segments = crate::engine::fence_edges(p, pastures)
+                        .map(|edges| edges.difference(&p.fences).count() as u32)
+                        .unwrap_or(0);
+                    let due = new_segments.saturating_sub(p.free_fence_wood);
+                    if p.fence_material_substitution {
+                        due.saturating_sub(p.supply.wood).min(p.supply.clay)
+                    } else {
+                        0
+                    }
+                };
                 if let Some(group) = small_pasture(p) {
+                    let pastures = vec![group];
+                    let clay_segments = fence_clay(&pastures);
                     Detail::Fence {
-                        pastures: vec![group],
+                        pastures,
+                        clay_segments,
                     }
                 } else if let Some(pastures) = crate::engine::split_candidate(p) {
-                    Detail::Fence { pastures }
+                    let clay_segments = fence_clay(&pastures);
+                    Detail::Fence {
+                        pastures,
+                        clay_segments,
+                    }
                 } else if let Some((pastures, occupancy)) =
                     crate::engine::split_occupied_candidate(p)
                 {
+                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments,
                     }
                 } else {
                     let (pastures, occupancy) = crate::engine::general_split_candidate(p)?;
+                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments,
                     }
                 }
             }
@@ -596,6 +623,14 @@ impl DetailPolicy for SimpleDetails {
                                         obs.public.round,
                                         0,
                                     )
+                                    // C032 張出便所: the any-player 5+-card
+                                    // precondition lives in the engine gate;
+                                    // mirror it so the policy never proposes
+                                    // an unplayable card.
+                                    && !(card.id == "C032"
+                                        && crate::cards::c032_play_blocked(
+                                            &obs.public.players,
+                                        ))
                             })
                         })?
                         .clone();
@@ -706,8 +741,18 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                // t_8614b22b: E155's round-window rows and
+                                // A054's round-end payment are not valued
+                                // by the cards::play simulation (the legacy
+                                // projection cannot see the round / the
+                                // round-end dispatch).
+                                | CardEffect::OnPlayGainIfRoundAtMost { .. }
+                                | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+                                | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
+                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -1055,10 +1100,23 @@ fn card_priority(
                                                                 CardEffect::OnPlayPlowField { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
+                                // A020 畝立て鋤: same free-field valuation as
+                                // the exact-placement sibling.
+                                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
+                                                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                                                                }
+                                // B033 暖炉: bonus points carry the same
+                                // heuristic weight as printed points.
+                                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+                                                                    i64::from(*points_per_round) * horizon * 6
+                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
+                                // C008: the fertilized goods are simulated by the
+                                // play search, not by this static heuristic.
+                                CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
@@ -1184,6 +1242,10 @@ fn preferred_card(
             let card = set.definition(id)?;
             if card.kind != kind
                 || !crate::cards::can_play(&set, card, player, obs.public.round, fee)
+                // C032 張出便所: skip while any player has 5+ cards in
+                // front (engine gate parity).
+                || (card.id == "C032"
+                    && crate::cards::c032_play_blocked(&obs.public.players))
             {
                 return None;
             }
