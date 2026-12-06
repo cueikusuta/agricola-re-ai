@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -78,18 +78,13 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [
-      "Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model",
-      "Trigger 'harvested_last_vegetable' predicate not formally defined in vocabulary; implemented as harvest_good == Vegetable && crop.remaining == 1",
-      "Engine does not support optional harvest-time decisions; E069's plow is automatic on last vegetable harvest (spec says 'できる' = may plow, should be optional)"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E069-plant-harvest-vegetable",
-      "E069-last-vegetable-plows-field"
+      "E069-plant-harvest"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Implemented with CardField model: allowed_crops=[Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Vegetable, sow_good=Vegetable, harvest_good=Vegetable, plow_field_on_last_vegetable=true. Cost: none. Prerequisite: at least 2 occupations. Printed points: 0."
+    "notes": "Implemented with CardField model: allowed_crops=[Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Vegetable, sow_good=Vegetable, harvest_good=Vegetable, plow_field_on_last_vegetable=true. Cost: none. Prerequisite: at least 2 occupations. Printed points: 0. Eligibility mirrored from the base ledger (eligible_2/3/4 = unknown; ledger-sync gate). Engine gaps documented as accepted limitations (review round-1 P2 decision: implement automatic): Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model Trigger 'harvested_last_vegetable' predicate not formally defined in vocabulary; implemented as harvest_good == Vegetable && crop.remaining == 1 Engine does not support optional harvest-time decisions; E069's plow is automatic on last vegetable harvest (spec says 'できる' = may plow, should be optional) review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/E069.json); finer-grained behavior is asserted by Rust scenario tests."
   }
 }

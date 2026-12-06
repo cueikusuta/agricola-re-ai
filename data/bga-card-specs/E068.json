@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -71,18 +71,13 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [
-      "Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model",
-      "Trigger 'harvested_last_wood' predicate not formally defined in vocabulary; implemented as harvest_good == Wood && crop.remaining == 1",
-      "Engine does not support optional harvest-time decisions; E068's vegetable gain is automatic on last wood harvest"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E068-plant-harvest-wood",
-      "E068-last-wood-gives-vegetable"
+      "E068-plant-harvest"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Implemented with CardField model: allowed_crops=[Grain], planting_multiplier=1, field_count_for_scoring=1, sown_like=Grain, sow_good=Wood, harvest_good=Wood, gain_vegetable_on_last_wood=true. Cost: none. Prerequisite: none. Printed points: 0."
+    "notes": "Implemented with CardField model: allowed_crops=[Grain], planting_multiplier=1, field_count_for_scoring=1, sown_like=Grain, sow_good=Wood, harvest_good=Wood, gain_vegetable_on_last_wood=true. Cost: none. Prerequisite: none. Printed points: 0. Eligibility mirrored from the base ledger (eligible_2/3/4 = unknown; ledger-sync gate). Engine gaps documented as accepted limitations (review round-1 P2 decision: implement automatic): Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model Trigger 'harvested_last_wood' predicate not formally defined in vocabulary; implemented as harvest_good == Wood && crop.remaining == 1 Engine does not support optional harvest-time decisions; E068's vegetable gain is automatic on last wood harvest review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/E068.json); finer-grained behavior is asserted by Rust scenario tests."
   }
 }

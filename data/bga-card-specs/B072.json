@@ -68,12 +68,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B072-sow-on-1-pasture",
-      "B072-sow-on-2-pasture",
-      "B072-harvest-pasture-crops"
+      "B072-sow-on-2-pasture"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Implemented with pasture_sow_allowance and Pasture.sown_as_field / sown_crop. Allows sowing grain or vegetable on 1-2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space. Crops on sown pastures are harvested during harvest phase."
+    "notes": "Implemented with pasture_sow_allowance and Pasture.sown_as_field / sown_crop. Allows sowing grain or vegetable on 1-2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space. Crops on sown pastures are harvested during harvest phase. review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/B072.json); the sown-pasture harvest coverage is asserted by Rust scenario tests (band_b.rs), not by a contract case id."
   }
 }

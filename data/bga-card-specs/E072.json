@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -84,11 +84,7 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [
-      "Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model",
-      "Trigger 'harvested_at_least_one_good' not formally defined in vocabulary; implemented as harvested_card_fields.contains(card_id)",
-      "Per-card harvest granularity (which card field was harvested from) undecided in engine vocabulary; implemented by tracking harvested card field IDs during harvest_card_fields"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "E072-harvest-food",
       "E072-no-harvest-no-food"
@@ -96,6 +92,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
     "implementation_status": "implemented",
-    "notes": "Implemented with CardField model: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Grain for grain / Vegetable for vegetable, gain_food_on_harvest=true. Cost: 1 wood. Prerequisite: at least 2 occupations. Printed points: 1."
+    "notes": "Implemented with CardField model: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1, sown_like=Grain for grain / Vegetable for vegetable, gain_food_on_harvest=true. Cost: 1 wood. Prerequisite: at least 2 occupations. Printed points: 1. Eligibility mirrored from the base ledger (eligible_2/3/4 = unknown; ledger-sync gate). Engine gaps documented as accepted limitations (review round-1 P2 decision: implement automatic): Engine design: card-as-field modeling (virtual fields on cards) is not in R-C1/BQ-7 vocabulary; implemented via CardField model Trigger 'harvested_at_least_one_good' not formally defined in vocabulary; implemented as harvested_card_fields.contains(card_id) Per-card harvest granularity (which card field was harvested from) undecided in engine vocabulary; implemented by tracking harvested card field IDs during harvest_card_fields"
   }
 }

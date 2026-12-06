@@ -47,8 +47,24 @@
           "target": "owner",
           "params": {
             "options": [
-              { "cost": { "food": 1 }, "gain": { "good": "grain", "amount": 1 } },
-              { "cost": { "food": 3 }, "gain": { "good": "vegetable", "amount": 1 } }
+              {
+                "cost": {
+                  "food": 1
+                },
+                "gain": {
+                  "good": "grain",
+                  "amount": 1
+                }
+              },
+              {
+                "cost": {
+                  "food": 3
+                },
+                "gain": {
+                  "good": "vegetable",
+                  "amount": 1
+                }
+              }
             ],
             "choose": 1
           }
@@ -82,19 +98,15 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [
-      "Engine does not support optional on-play choice in legacy path; implemented via PlayMinorChoice in engine and auto-selects option 0 in legacy apply_on_play_effects",
-      "Engine does not support optional card field effects; field creation is automatic on play"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "B113-on-play-buy-grain",
       "B113-on-play-buy-vegetable",
-      "B113-counts-as-field",
-      "B113-sow-on-card-field"
+      "B113-counts-as-field"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Implemented with OnPlayChoiceGain (cost support added for pay-then-gain) and OnPlayCreateCardField. Card field: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1. Cost: none. Prerequisite: none. Printed points: 0."
+    "notes": "Implemented with OnPlayChoiceGain (cost support added for pay-then-gain) and OnPlayCreateCardField. Card field: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1. Cost: none. Prerequisite: none. Printed points: 0. Engine gaps documented as accepted limitations (review round-1 P2 decision: implement automatic): Engine does not support optional on-play choice in legacy path; implemented via PlayMinorChoice in engine and auto-selects option 0 in legacy apply_on_play_effects Engine does not support optional card field effects; field creation is automatic on play review.test_case_ids aligned to the frozen contract test file (data/bga-card-tests/B113.json); sowing on the card field is covered by Rust scenario tests."
   }
 }
