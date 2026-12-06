@@ -220,11 +220,11 @@ fn a135_dispatcher_all_rounds_1_through_14_and_boundaries() {
         (2, 4),
         (3, 4),
         (4, 4),
-        (5, 4),  // 9 left -> 4 wood
-        (6, 3),  // 8 left -> 3 wood
-        (7, 3),  // 7 left -> 3 wood
-        (8, 3),  // 6 left -> 3 wood (A135-normal)
-        (9, 2),  // 5 left -> 2 wood
+        (5, 4), // 9 left -> 4 wood
+        (6, 3), // 8 left -> 3 wood
+        (7, 3), // 7 left -> 3 wood
+        (8, 3), // 6 left -> 3 wood (A135-normal)
+        (9, 2), // 5 left -> 2 wood
         (10, 2), // 4 left -> 2 wood
         (11, 2), // 3 left -> 2 wood
         (12, 1), // 2 left -> 1 wood
@@ -338,7 +338,7 @@ fn a135_shared_remaining_rounds_helpers_and_validation() {
     assert_eq!(remaining_rounds_gain(&sibling_rows, 2), 0);
     assert_eq!(remaining_rounds_gain(&sibling_rows, 3), 2);
 
-    // Empty and zero-amount tables are rejected by CardSet::validate.
+    // Empty, zero-amount, and out-of-range tables are rejected by CardSet::validate.
     let bad_empty = CardSet {
         definitions: vec![CardDefinition {
             use_limit: None,
@@ -353,7 +353,10 @@ fn a135_shared_remaining_rounds_helpers_and_validation() {
             post_play: PostPlayDestination::PlayedArea,
         }],
     };
-    assert!(bad_empty.validate().is_err());
+    assert_eq!(
+        bad_empty.validate(2).unwrap_err(),
+        "unsupported card cost, points, or effect"
+    );
 
     let bad_zero = CardSet {
         definitions: vec![CardDefinition {
@@ -369,5 +372,27 @@ fn a135_shared_remaining_rounds_helpers_and_validation() {
             post_play: PostPlayDestination::PlayedArea,
         }],
     };
-    assert!(bad_zero.validate().is_err());
+    assert_eq!(
+        bad_zero.validate(2).unwrap_err(),
+        "unsupported card cost, points, or effect"
+    );
+
+    let bad_over = CardSet {
+        definitions: vec![CardDefinition {
+            use_limit: None,
+            id: "BAD3".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainByRemainingRounds {
+                good: Good::Wood,
+                rows: vec![(1, 1), (9, 31)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        }],
+    };
+    assert_eq!(
+        bad_over.validate(2).unwrap_err(),
+        "unsupported card cost, points, or effect"
+    );
 }

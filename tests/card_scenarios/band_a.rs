@@ -240,21 +240,22 @@ fn a033_registry_definition_and_prereq_boundary() {
     let card_id = registry.card_id("A033").expect("A033 must be registered");
     let card = registry.get(card_id).expect("A033 must be retrievable");
     assert_eq!(card.kind, CardKind::MinorImprovement);
-    assert_eq!(card.cost, vec![]);
+    assert!(card.cost.is_empty());
     assert_eq!(card.points, 0);
-    assert!(card.effects.contains(&CardEffect::Prerequisite {
+    let prereq = CardEffect::Prerequisite {
         rule: CardRequirement::FarmyardAllUsed,
-    }));
-    assert!(card
-        .effects
-        .contains(&CardEffect::OnPlayGainPointsPerRemainingRound {
-            points_per_round: 1,
-        }));
-    assert!(card.effects.contains(&CardEffect::OnPlayGainPerCount {
+    };
+    let pts = CardEffect::OnPlayGainPointsPerRemainingRound {
+        points_per_round: 1,
+    };
+    let food = CardEffect::OnPlayGainPerCount {
         count_kind: CountKind::RemainingRounds,
         good: Good::Food,
         amount: 2,
-    }));
+    };
+    assert!(card.effects.contains(&prereq));
+    assert!(card.effects.contains(&pts));
+    assert!(card.effects.contains(&food));
 
     // Eligible at 2, 3, and 4 players.
     for players in 2..=4 {
@@ -1286,11 +1287,11 @@ fn a135_eligibility_and_on_play_round_tier_boundaries() {
         (2, 12, 4),
         (3, 11, 4),
         (4, 10, 4),
-        (5, 9, 4),  // 9-round threshold boundary
-        (6, 8, 3),  // just below 9
+        (5, 9, 4), // 9-round threshold boundary
+        (6, 8, 3), // just below 9
         (7, 7, 3),
-        (8, 6, 3),  // 6-round threshold boundary (A135-normal)
-        (9, 5, 2),  // just below 6
+        (8, 6, 3), // 6-round threshold boundary (A135-normal)
+        (9, 5, 2), // just below 6
         (10, 4, 2),
         (11, 3, 2), // 3-round threshold boundary
         (12, 2, 1), // just below 3
