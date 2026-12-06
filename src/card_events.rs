@@ -3330,12 +3330,10 @@ fn handle_on_play_grant_action(
     card_id: &str,
     grant: crate::model::OnPlayGrant,
 ) -> Result<EffectResult, String> {
-    ctx.player
-        .pending_grants
-        .push(crate::model::PendingGrant {
-            card_id: card_id.to_owned(),
-            grant,
-        });
+    ctx.player.pending_grants.push(crate::model::PendingGrant {
+        card_id: card_id.to_owned(),
+        grant,
+    });
     Ok(EffectResult::Resolved)
 }
 

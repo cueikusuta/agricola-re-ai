@@ -393,7 +393,9 @@ pub enum GrantActionChoice {
     /// Sow the listed plantings (at most the granted field count). An empty
     /// list declines the grant, and is also the only legal answer when no
     /// empty field or no seed crop is available.
-    Sow { plantings: Vec<crate::engine::Plant> },
+    Sow {
+        plantings: Vec<crate::engine::Plant>,
+    },
 }
 
 impl PendingKind {

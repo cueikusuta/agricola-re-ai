@@ -843,7 +843,7 @@ impl Game {
     fn take_grant_pending(
         &mut self,
         player: usize,
-    ) -> Result<Option<crate::pending::PendingDecision>, String> {
+    ) -> Result<Option<crate::pending::PendingDecision>> {
         let grants = std::mem::take(&mut self.public.players[player].pending_grants);
         let Some(first) = grants.first() else {
             return Ok(None);

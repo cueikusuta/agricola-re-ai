@@ -462,7 +462,10 @@ impl MajorImprovementRestriction {
         match self {
             Self::Any => true,
             Self::Fireplace => {
-                matches!(improvement, Improvement::Fireplace2 | Improvement::Fireplace3)
+                matches!(
+                    improvement,
+                    Improvement::Fireplace2 | Improvement::Fireplace3
+                )
             }
         }
     }

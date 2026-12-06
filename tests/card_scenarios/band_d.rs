@@ -546,9 +546,7 @@ fn d003_no_field_declines_without_change() {
 
     let completed = s
         .resolve_pending(PendingResolution::GrantAction {
-            choice: GrantActionChoice::Sow {
-                plantings: vec![],
-            },
+            choice: GrantActionChoice::Sow { plantings: vec![] },
         })
         .expect("declining must resolve");
     assert_eq!(completed, Transition::Completed);
