@@ -1201,9 +1201,13 @@ fn b051_zero_boars_and_unrelated_spaces_grant_nothing() {
 fn b051_unplayed_card_grants_nothing_on_hollow() {
     // Control run: the same Hollow use without B051 in the played area.
     let mut s = Scenario::new(3);
-    s.set_round(7)
-        .set_good(0, Good::Food, 0)
-        .add_pasture(0, 0, vec![10, 11, 12], Some(Animal::Boar), 3);
+    s.set_round(7).set_good(0, Good::Food, 0).add_pasture(
+        0,
+        0,
+        vec![10, 11, 12],
+        Some(Animal::Boar),
+        3,
+    );
     assert!(!s.player(0).played_cards.iter().any(|id| id == "B051"));
     s.must_apply(Space::Hollow, Detail::None);
     assert_eq!(s.good(0, Good::Food), 0);
