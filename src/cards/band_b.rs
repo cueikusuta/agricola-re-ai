@@ -931,6 +931,27 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
+        // Printed text (data/bga-card-base-ledger.csv card_text, sourced from
+        // agricola.cloudfree.jp ?p=3165): 「ラウンド5から、累積スペース
+        // 「羊市場」を使うたびに、追加で「住む場所があれば家族を増やす」
+        // アクションを得る。」 — from round 5 on, each use of the Sheep Market
+        // accumulation space grants an extra "grow the family when there is
+        // room" action. The spec marks it `optional: false`, so the shared
+        // growth handler applies it without a decision. Eligibility 2/3/4 =
+        // yes (spec B092.json).
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom {
+                space: Space::SheepMarket,
+                min_round: 5,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

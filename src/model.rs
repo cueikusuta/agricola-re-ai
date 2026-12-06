@@ -740,6 +740,54 @@ impl Player {
         }
         0
     }
+    /// Family-capacity slots that are still free: printed rooms plus the
+    /// card-granted housing (B010 移動住宅 `extra_housing`, A085 家政婦
+    /// `homekeeper_extra_capacity`), minus the current family size. The
+    /// subtraction saturates, so a family that has outgrown its housing
+    /// reports zero free slots instead of underflowing.
+    ///
+    /// This is the ONE housing-capacity expression: the action-space
+    /// legality gates (`engine::can_place` for Family Growth / Modest
+    /// Family Growth) and every Family Growth mutation
+    /// ([`Player::grow_family`]) read it, so the rules cannot drift apart.
+    pub fn empty_rooms(&self) -> usize {
+        (self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity()))
+        .saturating_sub(self.family as usize)
+    }
+    /// Whether the printed/card housing can hold one more family member.
+    /// Equivalent to `empty_rooms() > 0`; named for readability at call sites
+    /// that only ask the yes/no question.
+    pub fn has_room_for_family_growth(&self) -> bool {
+        self.empty_rooms() > 0
+    }
+    /// Grow the family by one newborn: `family += 1`, `newborns += 1`.
+    ///
+    /// `room_required` distinguishes the two printed growth actions:
+    /// - `true` (「部屋がある場合」/ Build Rooms growth): an empty housing
+    ///   slot must exist ([`Player::empty_rooms`]), matching the
+    ///   `FamilyGrowthWithRoom` / `ModestFamilyGrowth` action-space gate.
+    /// - `false` (「部屋がなくても」/ Family Growth without room): no
+    ///   housing check.
+    ///
+    /// The five-person family cap always applies. The engine's own growth
+    /// ([`crate::engine`]'s `grow`) and every card-driven growth handler
+    /// (A021 家族向け住宅, B092 靴下編み, C021 石の心臓) call this method so
+    /// the printed cap can never be checked in one place and violated in
+    /// another. Errors carry the precise reason; the engine maps them to its
+    /// single generic action-validation message.
+    pub fn grow_family(&mut self, room_required: bool) -> Result<(), String> {
+        if self.family >= 5 {
+            return Err("family growth not permitted: family limit reached".into());
+        }
+        if room_required && !self.has_room_for_family_growth() {
+            return Err("family growth not permitted: no empty room".into());
+        }
+        self.family += 1;
+        self.newborns += 1;
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

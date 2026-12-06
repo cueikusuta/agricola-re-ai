@@ -115,6 +115,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfAccumulationGrew { .. } => TriggerPhase::After,
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => TriggerPhase::After,
+        // C021 石の心臓: a round-start scan reads the newly revealed round card.
+        CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => TriggerPhase::After,
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
@@ -144,6 +146,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGrantSow { .. } => TriggerPhase::After,
@@ -981,6 +984,19 @@ fn resolve_phase_scan(
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                     handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
+                }
+                // B092 靴下編み
+                CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+                    handle_after_worker_space_family_growth_if_room(
+                        ctx,
+                        space,
+                        *min_round,
+                        trigger_data,
+                    )?
+                }
+                // C021 石の心臓
+                CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+                    handle_start_round_family_growth_if_revealed(ctx, round_cards, trigger_data)?
                 }
                 // A023 採石事業所
                 CardEffect::AfterWorkerSpaceImprovementAction {
@@ -2086,6 +2102,27 @@ fn effect_condition_holds(
                 && trigger.space == Some(*space)
                 && player.rooms() > player.family as usize
         }
+        // B092 靴下編み: after any use of the Sheep Market from round 5 on.
+        // The growth itself additionally needs a free housing slot; that is
+        // decided inside the handler through `Player::grow_family(true)` so
+        // the scan does not report a trigger that cannot resolve.
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && round >= *min_round
+                && player.has_room_for_family_growth()
+        }
+        // C021 石の心臓: only the round card newly revealed at THIS round
+        // start counts (`revealed_round_cards.last()`), so a quarry revealed
+        // in an earlier round never fires late.
+        CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+            trigger.event_kind == EventKind::RoundStart
+                && trigger
+                    .revealed_round_cards
+                    .last()
+                    .is_some_and(|card| round_cards.contains(card))
+                && player.has_room_for_family_growth()
+        }
         // A023 採石事業所: after Western/Eastern Quarry
         CardEffect::AfterWorkerSpaceImprovementAction { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
@@ -2559,6 +2596,19 @@ pub fn execute_chosen_triggers(
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                 handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
+            }
+            // B092 靴下編み
+            CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+                handle_after_worker_space_family_growth_if_room(
+                    ctx,
+                    space,
+                    *min_round,
+                    trigger_data,
+                )?
+            }
+            // C021 石の心臓
+            CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+                handle_start_round_family_growth_if_revealed(ctx, round_cards, trigger_data)?
             }
             // A023 採石事業所
             CardEffect::AfterWorkerSpaceImprovementAction {
@@ -5107,6 +5157,17 @@ fn handle_after_worker_space_plow_fields(
 
 // A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,
 // Family Growth + 1 food. This is automatic (not optional).
+//
+// The growth itself is the shared `Player::grow_family(true)` mutation: the
+// same five-person cap and empty-housing check (rooms + B010 extra housing +
+// A085 Homekeeper capacity) that the Build Room / Family Growth action spaces
+// use. Because the scan condition (rooms > people) ignores card housing while
+// `grow_family` counts it, the two can disagree in exactly one direction:
+// printed rooms alone exceed the family, so a slot always exists. `grow_family`
+// is therefore the single writer, and its failure path (family already at 5)
+// grants NOTHING — not the growth and not the food — which preserves the
+// pre-commonization behaviour pinned by
+// `card_scenarios::band_c::a021_family_cap_grants_neither_growth_nor_food`.
 fn handle_after_worker_space_family_growth(
     ctx: &mut DispatchContext<'_>,
     space: &Space,
@@ -5119,13 +5180,12 @@ fn handle_after_worker_space_family_growth(
     if trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    // Condition already checked in effect_condition_holds: rooms > people
-    // Apply Family Growth
-    if ctx.player.family >= 5 {
-        return Ok(EffectResult::Resolved); // Max family size reached
+    // Condition already checked in effect_condition_holds: rooms > people.
+    if ctx.player.grow_family(true).is_err() {
+        // Family maxed out: A021's two printed benefits are granted together,
+        // so neither applies (see the comment above).
+        return Ok(EffectResult::Resolved);
     }
-    ctx.player.family += 1;
-    ctx.player.newborns += 1;
     // Gain food
     let next = ctx
         .player
@@ -5134,6 +5194,71 @@ fn handle_after_worker_space_family_growth(
         .checked_add(food_amount)
         .ok_or("food overflow")?;
     ctx.player.supply.set(crate::model::Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B092 靴下編み (Little Stick Knitter): from `min_round` on, every use of
+/// `space` (the Sheep Market accumulation space) grows the family when an
+/// empty housing slot exists. Printed text: 「ラウンド5から、累積スペース
+/// 「羊市場」を使うたびに、追加で「住む場所があれば家族を増やす」アクションを
+/// 得る。」 The effect is not optional, so the growth is applied without a
+/// decision. The "additional action" places no person, and the growth uses the
+/// same `Player::grow_family(true)` mutation as the Build Rooms growth (five
+/// person cap, rooms + B010 housing + A085 Homekeeper capacity).
+///
+/// `round` is the game round captured by `DispatchContext`; `min_round` is the
+/// printed round gate. The scan already filters both, and the handler repeats
+/// them so a direct call can never grow the family out of window.
+fn handle_after_worker_space_family_growth_if_room(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    min_round: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    // `grow_family(true)` rejects the family cap and a missing empty room;
+    // B092 prints no fallback benefit, so a rejected growth grants nothing.
+    ctx.player.grow_family(true)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// C021 石の心臓 (Heart of Stone): when the round card revealed at THIS round
+/// start is a stone-quarry space (`round_cards` lists the printed West/East
+/// Quarry), the owner immediately grows the family if an empty housing slot
+/// exists — no person is placed. Printed text: 「累積スペース「石切り場」が
+/// 公開されるたび、あなたの家に空き部屋がある場合すぐに、人物を配置せずに
+/// 「家族を増やす」アクションを行うことができる。」
+///
+/// Only `revealed_round_cards.last()` is inspected: `Game::start_round` pushes
+/// exactly this round's card last, so a quarry revealed before C021 was played
+/// (or in a round where the owner had no free room) can never fire late. Like
+/// B092 the printed effect is not optional, so no decision is raised, and the
+/// growth is `Player::grow_family(true)`.
+fn handle_start_round_family_growth_if_revealed(
+    ctx: &mut DispatchContext<'_>,
+    round_cards: &[crate::model::RoundCard],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::RoundStart {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(revealed) = trigger.revealed_round_cards.last() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !round_cards.contains(revealed) {
+        return Ok(EffectResult::Resolved);
+    }
+    // `grow_family(true)` enforces the family cap and the empty-room gate;
+    // C021 prints no fallback benefit, so a rejected growth grants nothing.
+    ctx.player.grow_family(true)?;
     Ok(EffectResult::Resolved)
 }
 

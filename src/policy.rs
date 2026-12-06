@@ -1076,6 +1076,15 @@ fn card_priority(
                                     // Family growth (worth ~12) + food
                                     12 + card_good_value(Good::Food) * i64::from(*food_amount)
                                 }
+                                // B092 靴下編み: one automatic growth per Sheep
+                                // Market use from round 5 on. A growth is worth
+                                // ~12; halve it because the empty-room condition
+                                // may not hold every round.
+                                CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => 6,
+                                // C021 石の心臓: only the two quarry reveals
+                                // can fire, so use the same conditional half
+                                // weight.
+                                CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 6,
                                 CardEffect::AfterWorkerSpaceImprovementAction { must_spend_stone, .. } => {
                                     // Improvement action with stone requirement
                                     if *must_spend_stone { horizon * 8 } else { horizon * 5 }

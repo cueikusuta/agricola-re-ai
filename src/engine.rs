@@ -1174,13 +1174,13 @@ impl Game {
                             && crate::cards::can_play(&self.card_set, c, me, self.public.round, fee)
                     })
                 }
+                // Growth spaces keep the original three-way gate: E155, the
+                // five-person cap, and a free housing slot. The slot test is
+                // the shared `Player::has_room_for_family_growth` (printed
+                // rooms + B010 extra housing + A085 Homekeeper capacity), the
+                // same expression `Player::grow_family` enforces.
                 Space::FamilyGrowthWithRoom => {
-                    !visionary_blocks
-                        && me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                    !visionary_blocks && me.family < 5 && me.has_room_for_family_growth()
                 }
                 // E155 空想家: the growth ban covers the no-room growth too.
                 Space::FamilyGrowthNoRoom => !visionary_blocks && me.family < 5,
@@ -1188,10 +1188,7 @@ impl Game {
                     !visionary_blocks
                         && self.public.round >= 5
                         && me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                        && me.has_room_for_family_growth()
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
@@ -3864,16 +3861,12 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     Ok(())
 }
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
-    if p.family >= 5
-        || room_only
-            && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())
-                <= p.family as usize
-    {
-        return Err("family growth not permitted".into());
-    }
-    p.family += 1;
-    p.newborns += 1;
-    Ok(())
+    // One growth rule for the whole engine: `Player::grow_family` owns the
+    // five-person cap and the empty-housing check (rooms + B010 extra housing
+    // + A085 Homekeeper capacity, see `Player::empty_rooms`). The action
+    // validation contract keeps its single generic message.
+    p.grow_family(room_only)
+        .map_err(|_| "family growth not permitted".to_string())
 }
 fn renovate(p: &mut Player) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
