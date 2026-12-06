@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AnimalThreshold, CardDefinition, CardEffect,
+    CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -752,6 +752,66 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     rounds: 5,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A057 搾乳施設 (Milking Parlor): cost 2 wood, requires at least 4
+        // unused farmyard spaces, prints 1 VP. On play, 1/3/4+ sheep give
+        // 2/3/4 food and 1/2/3+ cattle give 2/3/4 food; per animal type only
+        // the highest stage reached applies once, and sheep and cattle are
+        // never mixed. Spec: data/bga-card-specs/A057.json (threshold_table
+        // custom amount on the sheep and the cattle count) and the printed
+        // text transcribed in data/bga-card-base-ledger.csv card_text
+        // (「羊1/3/4以上いれば食料2/3/4」「牛1/2/3以上も同様」, source
+        // agricola.cloudfree.jp ?p=3368). The two halves are separate
+        // OnPlayGainAnimalThreshold effects because the card pays per animal
+        // type instead of summing a shared count.
+        CardDefinition {
+            use_limit: None,
+            id: "A057".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumUnusedFarmyardSpaces(4),
+                },
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal: Animal::Sheep,
+                    thresholds: [
+                        AnimalThreshold {
+                            threshold: 1,
+                            amount: 2,
+                        },
+                        AnimalThreshold {
+                            threshold: 3,
+                            amount: 3,
+                        },
+                        AnimalThreshold {
+                            threshold: 4,
+                            amount: 4,
+                        },
+                    ],
+                    good: Good::Food,
+                },
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal: Animal::Cattle,
+                    thresholds: [
+                        AnimalThreshold {
+                            threshold: 1,
+                            amount: 2,
+                        },
+                        AnimalThreshold {
+                            threshold: 2,
+                            amount: 3,
+                        },
+                        AnimalThreshold {
+                            threshold: 3,
+                            amount: 4,
+                        },
+                    ],
+                    good: Good::Food,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

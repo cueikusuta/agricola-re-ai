@@ -1265,3 +1265,200 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Grain), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// A057 搾乳施設 (Milking Parlor): cost wood 2, printed 1 VP, prerequisite
+// 「未使用の農場スペース4以上」. On play, per animal type the single highest
+// reached threshold stage pays once — stages never stack and sheep/cattle are
+// never mixed: sheep 1/3/4+ -> 2/3/4 food, cattle 1/2/3+ -> 2/3/4 food.
+// Printed text: data/bga-card-base-ledger.csv card_text (source
+// agricola.cloudfree.jp ?p=3368); effect table: data/bga-card-specs/A057.json.
+// ---------------------------------------------------------------------------
+
+fn a057_definition() -> agricola_re_ai::cards::CardDefinition {
+    use agricola_re_ai::cards::verified_band_a_cards;
+    verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A057")
+        .expect("A057 must exist in band A")
+}
+
+/// Scenario with A057 in seat 0's hand, 2 wood, and the requested animals
+/// standing in two-cell pastures (capacity 4 per type, enough for the top
+/// printed stage of each table).
+fn a057_scenario(sheep: u32, cattle: u32) -> Scenario {
+    let mut s = Scenario::with_extra_cards(2, vec![a057_definition()]);
+    s.give_hand_card(0, "A057").set_good(0, Good::Wood, 2);
+    if sheep > 0 {
+        s.add_pasture(0, 0, vec![2, 3], Some(Animal::Sheep), sheep);
+    }
+    if cattle > 0 {
+        s.add_pasture(0, 1, vec![7, 8], Some(Animal::Cattle), cattle);
+    }
+    s
+}
+
+/// Play A057 through the real engine (`Space::MeetingPlace`) and report the
+/// food the on-play effect granted.
+fn a057_food_gain(sheep: u32, cattle: u32) -> u32 {
+    let mut s = a057_scenario(sheep, cattle);
+    let before = s.good(0, Good::Food);
+    s.play_minor("A057").expect("A057 should play");
+    s.good(0, Good::Food) - before
+}
+
+#[test]
+fn a057_food_changes_at_every_sheep_and_cattle_threshold() {
+    // (sheep, cattle, expected food). Each printed boundary appears with the
+    // value just below it and the value at it, so a shifted or summed table
+    // fails here.
+    let cases = [
+        (0, 0, 0), // A057-zero: no animals -> no food
+        (1, 0, 2), // sheep stage 1 reached
+        (2, 0, 2), // still below the 3-sheep boundary
+        (3, 0, 3), // 3-sheep boundary
+        (4, 0, 4), // 4+ sheep boundary
+        (0, 1, 2), // cattle stage 1 reached
+        (0, 2, 3), // 2-cattle boundary
+        (0, 3, 4), // 3+ cattle boundary
+        (0, 4, 4), // above the top cattle stage: stays 4, never keeps rising
+        (1, 1, 4), // A057-boundary: 2 + 2
+        (3, 2, 6), // A057-normal: 3 + 3
+        (4, 3, 8), // both at the top stage: 4 + 4, stages do not stack
+    ];
+    for (sheep, cattle, expected) in cases {
+        assert_eq!(
+            a057_food_gain(sheep, cattle),
+            expected,
+            "sheep {sheep} / cattle {cattle} must grant {expected} food"
+        );
+    }
+}
+
+#[test]
+fn a057_requires_four_unused_farmyard_spaces_and_wood_two() {
+    // Exactly 4 unused spaces (11 rooms on the 15-cell farm) -> playable.
+    let mut s = a057_scenario(0, 0);
+    let eleven_rooms: Vec<usize> = (0..11).collect();
+    s.set_room_cells(0, &eleven_rooms);
+    s.play_minor("A057")
+        .expect("4 unused farmyard spaces satisfy the prerequisite");
+
+    // 12 rooms leave only 3 unused spaces -> prerequisite unmet.
+    let mut s = a057_scenario(0, 0);
+    let twelve_rooms: Vec<usize> = (0..12).collect();
+    s.set_room_cells(0, &twelve_rooms);
+    assert!(
+        s.play_minor("A057").is_err(),
+        "3 unused spaces must reject A057"
+    );
+
+    // A stable standing on an otherwise empty space counts as used: 11 rooms
+    // plus four stables on the four remaining cells leaves 0 unused spaces.
+    let mut s = a057_scenario(0, 0);
+    s.set_room_cells(0, &eleven_rooms);
+    for cell in [11, 12, 13, 14] {
+        s.set_stable(0, cell);
+    }
+    assert!(
+        s.play_minor("A057").is_err(),
+        "stables occupy the remaining spaces, so the prerequisite fails"
+    );
+
+    // Cost: one wood is not enough for the printed 2 wood.
+    let mut s = a057_scenario(0, 0);
+    s.set_good(0, Good::Wood, 1);
+    assert!(
+        s.play_minor("A057").is_err(),
+        "wood 1 must not pay the cost"
+    );
+}
+
+#[test]
+fn a057_zero_animals_still_plays_and_moves_to_the_played_area() {
+    let mut s = a057_scenario(0, 0);
+    let before = s.good(0, Good::Food);
+    s.play_minor("A057")
+        .expect("A057 stays playable without animals");
+    assert_eq!(s.good(0, Good::Food), before, "A057-zero grants no food");
+    assert_eq!(s.good(0, Good::Wood), 0, "cost wood 2 paid");
+    assert!(
+        s.player(0).played_cards.iter().any(|id| id == "A057"),
+        "A057 moved to the played area"
+    );
+    assert_eq!(s.player(0).card_points, 1, "printed 1 VP");
+    assert!(
+        !s.hand(0).iter().any(|id| id == "A057"),
+        "A057 left the hand"
+    );
+}
+
+#[test]
+fn a057_reachable_via_default_registry() {
+    use agricola_re_ai::cards::{CardEffect, CardKind, CardRequirement};
+    use agricola_re_ai::registry::build_default_registry;
+
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("A057").expect("A057 must be registered");
+    let definition = registry
+        .get(card_id)
+        .expect("registered A057 resolves")
+        .to_card_definition();
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert_eq!(definition.cost, vec![(Good::Wood, 2)], "cost wood 2");
+    assert_eq!(definition.points, 1, "printed 1 VP");
+
+    let mut prerequisite = false;
+    let mut sheep_stages = 0usize;
+    let mut cattle_stages = 0usize;
+    for effect in &definition.effects {
+        match effect {
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumUnusedFarmyardSpaces(4),
+            } => prerequisite = true,
+            CardEffect::OnPlayGainAnimalThreshold {
+                animal: Animal::Sheep,
+                ..
+            } => sheep_stages += 1,
+            CardEffect::OnPlayGainAnimalThreshold {
+                animal: Animal::Cattle,
+                ..
+            } => cattle_stages += 1,
+            _ => {}
+        }
+    }
+    assert!(prerequisite, "prerequisite: >= 4 unused farmyard spaces");
+    assert_eq!(sheep_stages, 1, "one sheep threshold table");
+    assert_eq!(cattle_stages, 1, "one cattle threshold table");
+}
+
+#[test]
+fn a057_play_and_grant_survive_save_and_load() {
+    use agricola_re_ai::model::Game;
+
+    let mut s = a057_scenario(1, 1);
+    let before = s.good(0, Good::Food);
+    s.play_minor("A057").expect("A057 should play");
+    let after = s.good(0, Good::Food);
+    assert_eq!(after - before, 4, "sheep 1 -> 2 food, cattle 1 -> 2 food");
+
+    let hash = s.game.state_hash();
+    let saved = s.game.save_json().expect("save the played game");
+    let loaded = Game::load_json(&saved).expect("load the saved game");
+    assert_eq!(
+        loaded.state_hash(),
+        hash,
+        "resume must reproduce the state hash"
+    );
+    assert_eq!(
+        loaded.public.players[0].supply.food, after,
+        "resume must keep the single on-play grant"
+    );
+    assert!(
+        loaded.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A057"),
+        "resume must keep A057 in the played area"
+    );
+}

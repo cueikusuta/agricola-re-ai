@@ -752,7 +752,10 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
-                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                // A057 搾乳施設: the animal-threshold gain is
+                                // resolved for real by the simulation above.
+                                | CardEffect::OnPlayGainAnimalThreshold { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

@@ -1171,6 +1171,31 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A057 搾乳施設 (Milking Parlor): on play, gain the `amount` paired with
+    /// the highest threshold the owner's `animal` count reaches. Only the
+    /// single highest reached stage pays once — stages never stack — and a
+    /// count below the first threshold grants nothing. Sheep and cattle are
+    /// separate effects (the printed card pays per animal type, never mixed).
+    /// The three printed stages travel as data in `thresholds` (BGA spec
+    /// A057: sheep 1/3/4+ -> 2/3/4 food, cattle 1/2/3+ -> 2/3/4 food).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    OnPlayGainAnimalThreshold {
+        animal: Animal,
+        thresholds: [AnimalThreshold; 3],
+        good: Good,
+    },
+}
+
+/// One stage of an animal-count threshold table (A057 搾乳施設 / Milking
+/// Parlor): when the owner reaches `threshold` of the counted animal, the
+/// stage pays `amount` of the gained good. Mirrors the spec JSON stage
+/// objects (`{threshold, amount}`) and the printed 1/3/4+ (sheep) and 1/2/3+
+/// (cattle) rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnimalThreshold {
+    pub threshold: u32,
+    pub amount: u32,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1383,6 +1408,7 @@ impl CardEffect {
             CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                 "after_worker_space_gain_if_unused_used"
             }
+            CardEffect::OnPlayGainAnimalThreshold { .. } => "on_play_gain_animal_threshold",
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -1795,6 +1821,15 @@ pub enum CardRequirement {
     /// `14 - round` (the current round is being played); unused spaces =
     /// empty cells without a stable (`farmyard_all_used`'s complement).
     UnplayedRoundsMoreThanUnusedFarmSpaces,
+    /// A057 搾乳施設 (Milking Parlor): prerequisite is at least `n` unused
+    /// farmyard spaces (「未使用の農場スペース4以上」). A space is unused
+    /// exactly when the engine's shared helper
+    /// `unused_farm_space_count` counts it: `Tile::Empty` and no stable
+    /// standing on it — rooms, fields and pastures are used spaces, and a
+    /// stable on an otherwise empty space counts as used. Appended at the
+    /// enum tail so existing variants' serialized representation and
+    /// `CardSet::content_hash` stay byte-identical.
+    MinimumUnusedFarmyardSpaces(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2176,6 +2211,14 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
                         CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // A057 搾乳施設: the paid amount comes from the reached
+                        // threshold stage, so the highest printed stage bounds
+                        // the sanity check.
+                        CardEffect::OnPlayGainAnimalThreshold { thresholds, .. } => thresholds
+                            .iter()
+                            .map(|stage| stage.amount)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -2786,6 +2829,11 @@ pub fn can_play(
             CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
                 14u8.saturating_sub(round) as usize > unused_farm_space_count(player)
             }
+            // A057 搾乳施設: 「未使用の農場スペース4以上」 — the same free-space
+            // predicate the engine uses for rooms (empty cell, no stable).
+            CardRequirement::MinimumUnusedFarmyardSpaces(min) => {
+                unused_farm_space_count(player) >= usize::from(*min)
+            }
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -2982,6 +3030,26 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     .checked_mul(*amount)
                     .ok_or("on-play card bonus overflow")?;
                 safe_gain(player, *good, bonus)?;
+            }
+            // A057 搾乳施設: only the highest reached stage of the animal
+            // threshold table applies, once (sheep and cattle are separate
+            // effects and never mixed). The production play path resolves the
+            // same arithmetic in `card_events::handle_on_play_gain_animal_threshold`.
+            CardEffect::OnPlayGainAnimalThreshold {
+                animal,
+                thresholds,
+                good,
+            } => {
+                let count = player.animal_count(*animal);
+                let amount = thresholds
+                    .iter()
+                    .filter(|stage| count >= stage.threshold)
+                    .map(|stage| stage.amount)
+                    .max()
+                    .unwrap_or(0);
+                if amount > 0 {
+                    safe_gain(player, *good, amount)?;
+                }
             }
             // B002 小牧場 (Mini Pasture): free single-cell pasture, cell picked
             // deterministically from the legal candidates (player state only).

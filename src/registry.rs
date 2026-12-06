@@ -378,6 +378,8 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                // A057 搾乳施設: on-play animal-threshold gain.
+                                | crate::cards::CardEffect::OnPlayGainAnimalThreshold { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -831,6 +833,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        // A057 搾乳施設: the amount comes from the reached
+                        // threshold stage, so the highest printed stage bounds
+                        // the sanity check.
+                        crate::cards::CardEffect::OnPlayGainAnimalThreshold {
+                            thresholds, ..
+                        } => thresholds.iter().map(|stage| stage.amount).max().unwrap_or(1),
                         // Zone-move metadata carries no gain amount.
                         crate::cards::CardEffect::PostPlayPassLeft => 1,
                         // A001/C002/E001: the on-play stable build carries its

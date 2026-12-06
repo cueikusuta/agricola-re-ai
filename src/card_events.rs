@@ -66,6 +66,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // phase. Its placement plan is derived and applied via place_animals
         // (the play executor cannot represent a play-time pause).
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        // A057 搾乳施設: the on-play animal-threshold gain is instantaneous at
+        // play time — Before phase, same as the other on-play gains.
+        CardEffect::OnPlayGainAnimalThreshold { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
@@ -801,6 +804,13 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
                     handle_on_play_gain_animal(ctx, animal, *amount)?
                 }
+                // A057 搾乳施設: the highest reached stage of the animal
+                // threshold table, applied once.
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal,
+                    thresholds,
+                    good,
+                } => handle_on_play_gain_animal_threshold(ctx, animal, thresholds, good)?,
                 // D007: effect_condition_holds selected the current round's
                 // single exact-match row, so grant that row unconditionally.
                 CardEffect::OnPlayGainIfRound { good, amount, .. } => {
@@ -2016,6 +2026,10 @@ fn effect_condition_holds(
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
+        // A057 搾乳施設: the animal count is read inside the handler, so the
+        // condition scan reports the on-play effect as always triggerable
+        // (zero animals simply pays nothing).
+        CardEffect::OnPlayGainAnimalThreshold { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
         // t_8614b22b chapter: A020's up-to-2 plow is unconditional at
         // play time; B033/E155 resolve at the CardPlayed site (the
@@ -2376,6 +2390,13 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGainAnimal { animal, amount } => {
                 handle_on_play_gain_animal(ctx, animal, *amount)?
             }
+            // A057 搾乳施設: the highest reached stage of the animal threshold
+            // table, applied once (same handler as the phase-scan arm).
+            CardEffect::OnPlayGainAnimalThreshold {
+                animal,
+                thresholds,
+                good,
+            } => handle_on_play_gain_animal_threshold(ctx, animal, thresholds, good)?,
             // D007: effect_condition_holds selected the current round's
             // single exact-match row, so grant that row unconditionally.
             CardEffect::OnPlayGainIfRound { good, amount, .. } => {
@@ -3245,6 +3266,11 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
             14u8.saturating_sub(ctx.round) as usize > crate::cards::unused_farm_space_count(p)
         }
+        // A057 搾乳施設: 「未使用の農場スペース4以上」 — the same free-space
+        // predicate the engine uses for rooms (empty cell, no stable).
+        crate::cards::CardRequirement::MinimumUnusedFarmyardSpaces(min) => {
+            crate::cards::unused_farm_space_count(p) >= usize::from(*min)
+        }
     };
 
     if !ok {
@@ -3603,6 +3629,39 @@ fn handle_on_play_gain_per_count(
         .supply
         .get(*good)
         .checked_add(bonus)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// A057 搾乳施設 (Milking Parlor): on play, the amount paired with the highest
+/// threshold the owner's `animal` count reaches is gained once. Sheep and
+/// cattle are resolved by separate effects and are never mixed; stages never
+/// stack — only the single highest reached stage pays — and a count below the
+/// first threshold grants nothing (A057-zero).
+fn handle_on_play_gain_animal_threshold(
+    ctx: &mut DispatchContext<'_>,
+    animal: &Animal,
+    thresholds: &[crate::cards::AnimalThreshold; 3],
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let count = ctx.player.animal_count(*animal);
+    // Reached stages only, and just the largest one: the printed card pays a
+    // single amount per animal type instead of summing the stages.
+    let amount = thresholds
+        .iter()
+        .filter(|stage| count >= stage.threshold)
+        .map(|stage| stage.amount)
+        .max()
+        .unwrap_or(0);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
