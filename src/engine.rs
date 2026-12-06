@@ -655,6 +655,19 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
                 extra_discount = sh.discount;
             }
         }
+        // A087 Conservator: the direct wood-to-stone renovation is optional
+        // ("you may also renovate directly to stone"). When the player cannot
+        // afford the stone cost, fall back to the normal wood-to-clay
+        // renovation instead of blocking renovation altogether.
+        if target.0 == House::Stone && p.has_conservator {
+            let stone_cost = (p.rooms() as u32)
+                .saturating_sub(p.stone_cost_discount)
+                .saturating_sub(extra_discount);
+            if p.supply.get(Good::Stone) < stone_cost {
+                target = (House::Clay, Good::Clay);
+                extra_discount = 0;
+            }
+        }
     }
     Some((target.0, target.1, extra_discount))
 }
@@ -1085,30 +1098,37 @@ impl Game {
         } else {
             None
         };
-        // A026 Sleeping Corner: the "Wish for Children" space —
-        // FamilyGrowthWithRoom (Basic Wish for Children, room required) only.
-        // "Urgent Wish for Children" / ModestFamilyGrowth is a different action
-        // space and is not covered by 「子供がほしい」. The single occupant must
-        // be ANOTHER player (occupied_by_others: true) — re-entering a space
-        // the owner's own worker occupies is the base rule's double use.
-        let sleeping_target = me.has_sleeping_corner
-            && self
-                .public
-                .space_occupants
-                .get(&Space::FamilyGrowthWithRoom)
-                .copied()
-                .unwrap_or(0)
-                == 1
-            && self
-                .public
-                .space_occupant_owner
-                .get(&Space::FamilyGrowthWithRoom)
-                .copied()
-                != Some(self.public.active_player);
-        let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
+        // A026 Sleeping Corner: either "Wish for Children" space —
+        // FamilyGrowthWithRoom ("Basic Wish for Children", room required) or
+        // FamilyGrowthNoRoom ("Urgent Wish for Children", no room required;
+        // BGA Bug #69857). ModestFamilyGrowth is an engine-specific extension
+        // space and remains excluded. The single occupant must be ANOTHER
+        // player (occupied_by_others: true) — re-entering a space the owner's
+        // own worker occupies is the base rule's double use.
+        let sleeping_corner_space = |space: Space| {
+            me.has_sleeping_corner
+                && matches!(
+                    space,
+                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+                )
+                && self
+                    .public
+                    .space_occupants
+                    .get(&space)
+                    .copied()
+                    .unwrap_or(0)
+                    == 1
+                && self.public.space_occupant_owner.get(&space).copied()
+                    != Some(self.public.active_player)
+        };
         // Already-used spaces this player may still enter this round via A025/A026.
-        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+        if let Some(target) = bassinet_target {
             if !list.contains(&target) {
+                list.push(target);
+            }
+        }
+        for target in [Space::FamilyGrowthWithRoom, Space::FamilyGrowthNoRoom] {
+            if sleeping_corner_space(target) && !list.contains(&target) {
                 list.push(target);
             }
         }
@@ -1133,8 +1153,8 @@ impl Game {
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
-            // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
-            let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
+            // A026 Sleeping Corner: either Wish-for-Children space with one other occupant.
+            let sleeping_corner_allows = sleeping_corner_space(s);
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
             if (self.public.used.contains(&s)
@@ -1237,19 +1257,17 @@ impl Game {
         if first.accumulation_for(self.config.players).is_some() {
             return None;
         }
-        // The occupant must be ANOTHER player: the Bassinet covers a space
-        // "occupied by exactly one other player"; the owner's own first
-        // placement can never qualify (official text: 他のプレイヤーが1人で
-        // 使っている場合).
-        if self
-            .public
-            .space_occupant_owner
-            .get(&first)
-            .copied()
-            .is_some_and(|owner| owner == player)
-        {
+        // Family growth spaces hold the parent worker PLUS the newborn person
+        // token (2 people total), so they never satisfy "occupied by only 1
+        // person" (printed card / Compendium v4.1).
+        if matches!(
+            first,
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+        ) {
             return None;
         }
+        // Printed card allows sharing a space occupied by 1 person of ANY
+        // player, including the owner themselves (self-share is allowed).
         let occupied = self
             .public
             .space_occupants
@@ -1372,18 +1390,20 @@ impl Game {
         if occupied != 1 {
             return false;
         }
-        // The single occupant must be a DIFFERENT player: both official texts
-        // cover a space "another player is using alone" (A025: 他のプレイヤー
-        // が1人で使っている最初の累積でないアクションスペース, A026: 他のプレイ
-        // ヤーの労働者がいる), and the base rule (2016 Lookout p.8) already
-        // forbids using one space twice in a work phase. A re-entry by the
-        // first occupant themselves is therefore never a share.
-        if self.public.space_occupant_owner.get(&space).copied() == Some(player) {
-            return false;
-        }
-        if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
+        // A026 Sleeping Corner: either Wish-for-Children space occupied by one
+        // OTHER player (self-share is rejected).
+        if me.has_sleeping_corner
+            && matches!(
+                space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+            )
+            && self.public.space_occupant_owner.get(&space).copied() != Some(player)
+        {
             return true;
         }
+        // A025 Bassinet: allows sharing the first non-accumulating space
+        // occupied by 1 person of ANY player (including self-share), excluding
+        // family growth spaces where the newborn counts as a 2nd person.
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
             && !me.bassinet_first_occupied_used
             && space.accumulation_for(self.config.players).is_none()
@@ -1420,6 +1440,29 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// B049 天秤 (Scales): dispatch after-placement triggers when `player`
+    /// places a Major Improvement via `buy_improvement`.
+    fn dispatch_after_major_improvement_placed(&mut self, player: usize) -> Result<()> {
+        if !self.card_set.enabled() {
+            return Ok(());
+        }
+        crate::card_events::dispatch_after_major_improvement_placed(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
             &self.card_use_limits,
             &mut self.pending,
         )?;
@@ -3088,6 +3131,7 @@ impl Game {
                                 mode: PurchaseMode::Auto,
                             },
                         )?;
+                        self.dispatch_after_major_improvement_placed(id)?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -3488,6 +3532,7 @@ impl Game {
                             mode: PurchaseMode::Auto,
                         },
                     )?;
+                    self.dispatch_after_major_improvement_placed(id)?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -3507,6 +3552,7 @@ impl Game {
                             mode: PurchaseMode::Auto,
                         },
                     )?;
+                    self.dispatch_after_major_improvement_placed(id)?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -3527,6 +3573,7 @@ impl Game {
                             mode: *mode,
                         },
                     )?;
+                    self.dispatch_after_major_improvement_placed(id)?;
                 }
                 _ => return Err("improvement required".into()),
             },
@@ -3554,6 +3601,7 @@ impl Game {
                                 mode: PurchaseMode::Auto,
                             },
                         )?;
+                        self.dispatch_after_major_improvement_placed(id)?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -3583,6 +3631,7 @@ impl Game {
                                 mode: *purchase_mode,
                             },
                         )?;
+                        self.dispatch_after_major_improvement_placed(id)?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()
@@ -6026,14 +6075,10 @@ mod grow_with_minor_regression_tests {
         assert!(game.public.players[0].bassinet_first_occupied_used);
     }
 
-    /// Review Round 1 P1 (fix card t_d3205aae): A025 self-share rejection.
-    /// The Bassinet covers a space occupied by exactly one OTHER player
-    /// (「他のプレイヤーが1人で使っている場合」); when the owner's own worker is
-    /// the single occupant, the base rule (one space may not be used twice in
-    /// a work phase) stands and the second worker is rejected: no DayLaborer
-    /// food, no occupant change, the once-per-round ability stays unused.
+    /// A025 Bassinet: printed card covers a non-accumulating space occupied by
+    /// 1 person of ANY player, including the owner themselves (self-share).
     #[test]
-    fn a025_bassinet_self_share_rejected() {
+    fn a025_bassinet_self_share_allowed() {
         let set = verified_basic_card_set(2).unwrap();
         let mut game = Game::with_cards(
             Config {
@@ -6047,8 +6092,6 @@ mod grow_with_minor_regression_tests {
         game.public.active_player = 0;
         game.public.players[0].played_cards.push("A025".to_string());
 
-        // Player 0 places FIRST on DayLaborer: the single occupant is the
-        // Bassinet owner themselves.
         let food_before = game.public.players[0].supply.food;
         assert!(game
             .apply(Action {
@@ -6057,35 +6100,74 @@ mod grow_with_minor_regression_tests {
             })
             .is_ok());
         let food_after_first = game.public.players[0].supply.food;
+        assert_eq!(food_after_first, food_before + 2);
         assert_eq!(
             game.public.space_occupants.get(&Space::DayLaborer).copied(),
             Some(1)
         );
-        assert_eq!(
-            game.public
-                .space_occupant_owner
-                .get(&Space::DayLaborer)
-                .copied(),
-            Some(0)
-        );
 
-        // The owner's second worker may NOT share the space they occupy
-        // themselves.
         game.public.active_player = 0;
-        assert!(!game.legal_spaces().contains(&Space::DayLaborer));
+        assert!(game.legal_spaces().contains(&Space::DayLaborer));
         assert!(game
             .apply(Action {
                 space: Space::DayLaborer,
                 detail: Detail::None,
             })
-            .is_err());
-        // No double +2 food, no extra occupant, ability not consumed.
-        assert_eq!(game.public.players[0].supply.food, food_after_first);
-        assert_ne!(game.public.players[0].supply.food, food_before);
+            .is_ok());
+        assert_eq!(game.public.players[0].supply.food, food_after_first + 2);
         assert_eq!(
             game.public.space_occupants.get(&Space::DayLaborer).copied(),
-            Some(1)
+            Some(2)
         );
+        assert!(game.public.players[0].bassinet_first_occupied_used);
+    }
+
+    /// A025 Bassinet: on a family growth space, the newborn person token also
+    /// occupies the space alongside the parent worker (2 people total), so
+    /// Bassinet must exclude it.
+    #[test]
+    fn a025_bassinet_excludes_family_growth_newborn_counts_as_two() {
+        let set = verified_basic_card_set(2).unwrap();
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 13,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .unwrap();
+        game.hidden_round_deck
+            .retain(|&c| c != RoundCard::FamilyGrowthWithRoom);
+        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        game.public.round = 2;
+        for p in game.public.players.iter_mut().take(2) {
+            p.farm[1].tile = Tile::Room;
+            p.farm[2].tile = Tile::Room;
+            p.farm[3].tile = Tile::Room;
+        }
+        game.public.players[0].played_cards.push("A025".to_string());
+
+        game.public.active_player = 1;
+        assert!(game
+            .apply(Action {
+                space: Space::FamilyGrowthWithRoom,
+                detail: Detail::None,
+            })
+            .is_ok());
+        assert_eq!(
+            game.public.first_non_accum_space_used,
+            Some(Space::FamilyGrowthWithRoom)
+        );
+
+        game.public.active_player = 0;
+        assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+        assert!(game
+            .apply(Action {
+                space: Space::FamilyGrowthWithRoom,
+                detail: Detail::None,
+            })
+            .is_err());
         assert!(!game.public.players[0].bassinet_first_occupied_used);
     }
 
@@ -6413,6 +6495,47 @@ mod grow_with_minor_regression_tests {
                 detail: Detail::None,
             })
             .is_err());
+    }
+
+    /// A026 Sleeping Corner: also covers FamilyGrowthNoRoom ("Urgent Wish for
+    /// Children", BGA Bug #69857) when occupied by one other player, while
+    /// still rejecting self-share.
+    #[test]
+    fn a026_sleeping_corner_covers_family_growth_no_room() {
+        let set = verified_basic_card_set(2).unwrap();
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 19,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .unwrap();
+        game.hidden_round_deck
+            .retain(|&c| c != RoundCard::FamilyGrowthNoRoom);
+        game.public.revealed.push(RoundCard::FamilyGrowthNoRoom);
+        game.public.round = 2;
+        game.public.players[0].played_cards.push("A026".to_string());
+        game.public.players[0].has_sleeping_corner = true;
+
+        game.public.active_player = 1;
+        assert!(game
+            .apply(Action {
+                space: Space::FamilyGrowthNoRoom,
+                detail: Detail::None,
+            })
+            .is_ok());
+
+        game.public.active_player = 0;
+        assert!(game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
+        assert!(game
+            .apply(Action {
+                space: Space::FamilyGrowthNoRoom,
+                detail: Detail::None,
+            })
+            .is_ok());
+        assert_eq!(game.public.players[0].family, 3);
     }
 
     /// P2-6 (engine path): A085 Homekeeper — exactly one clay or stone room
@@ -6795,6 +6918,43 @@ mod grow_with_minor_regression_tests {
         assert_eq!(game.public.players[0].house, House::Wood);
         assert_eq!(game.public.players[0].supply.stone, 3);
         assert_eq!(game.public.players[0].supply.reed, 1);
+    }
+
+    /// A087 Conservator: the direct wood-to-stone ability is optional; when the
+    /// player cannot afford stone but can afford clay, renovation falls back to
+    /// the normal wood-to-clay renovation.
+    #[test]
+    fn a087_conservator_engine_falls_back_to_clay_when_stone_unaffordable() {
+        let set = verified_basic_card_set(2).unwrap();
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 53,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .unwrap();
+        game.public.players[0].has_conservator = true;
+        game.public.players[0].supply.stone = 0;
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.reed = 1;
+        game.public.active_player = 0;
+        game.public.revealed.push(RoundCard::HouseRedevelopment);
+
+        assert!(game.legal_spaces().contains(&Space::HouseRedevelopment));
+        game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].house, House::Clay);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        assert_eq!(game.public.players[0].supply.reed, 0);
     }
 
     /// A025 contract (saved replay): the chronological first-space record and

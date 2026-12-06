@@ -7624,9 +7624,17 @@ pub fn dispatch_play(
     // improvement action paths (MeetingPlace+PlayMinor, MajorImprovement+PlayMinor),
     // not for FamilyGrowthWithRoom/ModestFamilyGrowth+GrowWithMinor (family growth
     // action) or Lessons/ExtraLessons+PlayOccupation (occupation action).
-    if is_improvement_action {
-        if let Some(new_card) = card_set.definition(new_card_id) {
-            if new_card.kind == crate::cards::CardKind::MinorImprovement {
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        if new_card.kind == crate::cards::CardKind::MinorImprovement {
+            // B049 天秤 triggers whenever a minor improvement is placed in
+            // front of the owner — including via Family Growth (GrowWithMinor)
+            // where `is_improvement_action` is false — as long as the card
+            // stays in front of the player (not passed left in 2+ player
+            // games). A109 小商人 (`AfterImprovementPlayedGain`) still requires
+            // `is_improvement_action`.
+            let stays_in_front =
+                !crate::card_zones::card_passes_left(new_card) || all_players.len() <= 1;
+            if is_improvement_action || stays_in_front {
                 let played = ctx.player.played_cards.clone();
                 let owned = played.len().saturating_sub(1); // exclude the new card
                 for id in &played[..owned] {
@@ -7635,7 +7643,9 @@ pub fn dispatch_play(
                     };
                     for effect in &card.effects {
                         match effect {
-                            CardEffect::AfterImprovementPlayedGain { good, amount } => {
+                            CardEffect::AfterImprovementPlayedGain { good, amount }
+                                if is_improvement_action =>
+                            {
                                 consume_budget(ctx.event_budget)?;
                                 let limit = ctx
                                     .card_use_limits
@@ -7652,13 +7662,13 @@ pub fn dispatch_play(
                                 p.supply.set(*good, next);
                             }
                             // B049 天秤: after this improvement's zone move, if
-                            // the improvements in front and the occupations are
-                            // equal (both counts include the new improvement),
-                            // gain food.
+                            // it stays in front of the owner and improvements in
+                            // front equal occupations (both counts include the
+                            // new improvement), gain food.
                             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                                 good,
                                 amount,
-                            } => {
+                            } if stays_in_front => {
                                 handle_after_placement_gain_if_improvements_equal_occupations(
                                     &mut ctx,
                                     id,
@@ -7702,6 +7712,76 @@ pub fn dispatch_play(
             new_card_id,
             seats,
         )?;
+    }
+    Ok(())
+}
+
+/// Dispatch after-placement triggers when `player` places a Major Improvement
+/// in front of them (`engine::buy_improvement`).
+///
+/// B049 天秤 (Scales) triggers whenever the owner places any improvement (minor
+/// or major) or occupation in front of them and improvements in front equal
+/// occupations after the placement.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_major_improvement_placed(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    let mut _card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+    };
+    let played = ctx.player.played_cards.clone();
+    for id in &played {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { good, amount } =
+                effect
+            {
+                handle_after_placement_gain_if_improvements_equal_occupations(
+                    &mut ctx,
+                    id,
+                    EventKind::CardPlayed,
+                    *good,
+                    *amount,
+                )?;
+            }
+        }
     }
     Ok(())
 }

@@ -106,10 +106,19 @@ fn a025_first_non_accum_space_multi_turn_sequence() {
         s.must_apply(Space::GrainSeeds, Detail::None);
         // P0 takes ClayPit
         s.must_apply(Space::ClayPit, Detail::None);
-        // P1 owns DayLaborer itself -> cannot re-enter own occupied space
-        assert!(s.apply(Space::DayLaborer, Detail::None).is_err());
         // P1 cannot enter GrainSeeds (not the 1st non-accum space)
         assert!(s.apply(Space::GrainSeeds, Detail::None).is_err());
+        // P1 owns DayLaborer itself -> printed A025 allows self-share on the 1st non-accum space
+        s.must_apply(Space::DayLaborer, Detail::None);
+        assert_eq!(
+            *s.game
+                .public
+                .space_occupants
+                .get(&Space::DayLaborer)
+                .unwrap(),
+            2
+        );
+        assert!(s.player(1).bassinet_first_occupied_used);
     }
 
     // P0 takes DayLaborer first -> P1 (with A025) CAN share DayLaborer; then P2 (with A025? no, crowded!)
