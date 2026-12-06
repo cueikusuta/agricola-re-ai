@@ -1299,6 +1299,20 @@ fn b116_empty_reed_bed_refill_grants_wood() {
     // The bank is empty before the refill, so this round's +1 reed lands on
     // the empty accumulation space 「葦原」.
     s.game.start_round().expect("round 1 opens");
+    let dbg_standing = s
+        .game
+        .public
+        .accumulations
+        .get(&Space::ReedBank)
+        .copied()
+        .unwrap_or(0);
+    let dbg_played = s.player(0).played_cards.clone();
+    let dbg_round = s.game.public.round;
+    assert_eq!(
+        (dbg_round, dbg_standing, dbg_played),
+        (1, 1, vec!["B116".to_owned()]),
+        "DEBUG probe: (round, reed bank standing, p0 played)"
+    );
     assert_eq!(s.good(0, Good::Wood), 1);
 }
 
