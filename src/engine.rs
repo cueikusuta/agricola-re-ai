@@ -866,9 +866,26 @@ impl Game {
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
         }
-        // Bake trigger: only when this action actually baked bread, matching
-        // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
+            let result = crate::card_events::dispatch_after_bake_bread(
+                &self.card_set,
+                player,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
+            }
+            // Legacy Bake trigger: only the harvest-round gated rewards.
             let result = crate::card_events::dispatch_after_harvest_bake(
                 &self.card_set,
                 player,
@@ -1343,6 +1360,11 @@ impl Game {
             .space_occupant_owner
             .entry(space)
             .or_insert(player);
+        self.public
+            .space_occupant_players
+            .entry(space)
+            .or_default()
+            .push(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
     }
@@ -1528,6 +1550,7 @@ impl Game {
             previous_animal_accumulations: None,
             worker_ordinal: 0,
             fields_gained_this_event: 0,
+            space_occupant_players: None,
         };
         let transition =
             dispatch_field_gained(&mut ctx, player, fields_gained, is_plow, &all_players)?;
@@ -1816,15 +1839,42 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
-        next.execute_work(player, &action)?;
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
-            player,
-            &action,
-            &self.public.players[player],
-            allow_pause,
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
-        )?;
+        let before_transition = if is_bake_bread_detail(&action.detail) && next.card_set.enabled() {
+            crate::card_events::dispatch_before_bake_bread(
+                &next.card_set,
+                player,
+                &mut next.cards,
+                &mut next.public.players,
+                &mut next.public.improvement_market,
+                &mut next.delayed_well,
+                next.public.round,
+                &next.public.used,
+                &next.public.space_occupant_players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                &mut next.pending,
+                allow_pause,
+            )?
+        } else {
+            Transition::Completed
+        };
+        let (card_transition, pause_step) = if matches!(&before_transition, Transition::Paused(_)) {
+            (
+                before_transition,
+                Some(crate::pending::ChainStep::BeforeBakeBread),
+            )
+        } else {
+            next.execute_work(player, &action)?;
+            next.apply_post_work_card_effects(
+                player,
+                &action,
+                &self.public.players[player],
+                allow_pause,
+                &self.public.accumulations,
+                &self.public.animal_accumulations,
+            )?
+        };
         match card_transition {
             Transition::Completed => {}
             Transition::Paused(pending) if !allow_pause => {
@@ -2822,7 +2872,7 @@ impl Game {
         }
         Ok(())
     }
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }

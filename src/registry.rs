@@ -221,6 +221,10 @@ pub enum EventKind {
     /// trigger site (E164 山の耕作者). Appended at the enum tail for serde
     /// stability.
     FieldPlowed,
+    /// A Bake Bread action is about to convert grain (before_bake_bread).
+    BeforeBakeBread,
+    /// A Bake Bread action has finished converting grain (after_bake_bread).
+    AfterBakeBread,
     /// Work phase start: the preparation phase (round card reveal +
     /// accumulation refill) is over and the work phase opens, before the
     /// first worker of the round is placed (A076 わら粘土
@@ -247,6 +251,8 @@ impl EventKind {
             EventKind::RoundEnd,
             EventKind::FieldGained,
             EventKind::FieldPlowed,
+            EventKind::BeforeBakeBread,
+            EventKind::AfterBakeBread,
             EventKind::WorkPhaseStart,
         ]
     }
@@ -508,6 +514,13 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::PersonOnAccumulationSpaceGain { .. }
+                | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                    EventKind::BeforeBakeBread
+                }
+                crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                    EventKind::AfterBakeBread
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
@@ -733,6 +746,11 @@ impl CardRegistryBuilder {
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::FieldGainedProbe { .. } => 0,
+                        crate::cards::CardEffect::PersonOnAccumulationSpaceGain { amount, .. } => *amount,
+                        crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
                         crate::cards::CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
                             if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
                                 0

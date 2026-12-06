@@ -386,6 +386,7 @@ CARDS = {
         ],
     },
     "A030": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_bake_bread", [spend("grain", 1), gain("food", 2), points(1)],
@@ -2535,6 +2536,7 @@ CARDS = {
         ],
     },
     "D066": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("before_bake_bread",

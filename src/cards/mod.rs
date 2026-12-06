@@ -1199,6 +1199,38 @@ pub enum CardEffect {
         good: Good,
         rows: Vec<(u8, u32)>,
     },
+    /// B067 手押し台車 (Hand Truck): immediately before each Bake Bread
+    /// action, gain `amount` of `good` for each of the owner's workers
+    /// currently standing on an accumulation space. The count uses public
+    /// per-space occupant identities and is evaluated before the bake.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    PersonOnAccumulationSpaceGain {
+        good: Good,
+        amount: u32,
+    },
+    /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
+    /// action, the owner may exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` and `bonus_points` bonus points.
+    /// The exchange is skipped when the payment is unavailable.
+    BeforeBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// A030 パン焼き天板 (Baking Sheet) / C061 ビールジョッキ (Beer Stein):
+    /// immediately after a Bake Bread action, the owner may exchange
+    /// `give_amount` of `give` for `receive_amount` of `receive` and
+    /// `bonus_points` bonus points. The exchange is skipped when the payment
+    /// is unavailable. Appended at the enum tail for serde stability.
+    AfterBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// B070 新規購入 (New Purchase): before each round that has a harvest
     /// starts (printed: 「収穫のある各ラウンドがはじまる前に」 — the ledger
     /// `card_text` is the norm, so this is the round start of harvest rounds
@@ -1657,6 +1689,13 @@ impl CardEffect {
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainByRemainingRounds { .. } => "on_play_gain_by_remaining_rounds",
+            CardEffect::PersonOnAccumulationSpaceGain { .. } => "person_on_accumulation_space_gain",
+            CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                "before_bake_bread_optional_exchange"
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                "after_bake_bread_optional_exchange"
+            }
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
@@ -2294,6 +2333,11 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. } => *amount,
                         // On-play cumulative remaining-round tier table: reject empty
                         // tables, zero-amount rows, or any row exceeding the bound.
+                        CardEffect::PersonOnAccumulationSpaceGain { amount, .. } => *amount,
+                        CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
                         CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
                             if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
                                 0
@@ -3516,7 +3560,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // OnPlayGainIfRound precedent). They are resolved by the
             // dispatcher's Before scan (card_events.rs handlers) and no-op here.
             CardEffect::OnPlayGainPointsPerRemainingRound { .. }
-            | CardEffect::OnPlayGainByRemainingRounds { .. } => {}
+            | CardEffect::OnPlayGainByRemainingRounds { .. }
+            | CardEffect::PersonOnAccumulationSpaceGain { .. }
+            | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+            | CardEffect::AfterBakeBreadOptionalExchange { .. } => {}
             CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {}
             // A054 信用貸し: the per-round payment rides the round-end
