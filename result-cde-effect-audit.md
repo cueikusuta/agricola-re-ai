@@ -118,6 +118,7 @@
   - `tests/card_scenarios/band_c.rs` / `band_d.rs`: C004/C005/D005 の期待を「プレイエリアに残る」から「左隣（2人なら相手）の手札に移る」に修正。C005 は粘土の部屋2＋大進歩1＝3粘土、粘土の部屋なし・大進歩なし＝0に修正。
   - `tests/ch03_onplay_per_count.rs`: C005 のカウントを `MajorImprovements` に変更し、旧 P2-8 の「小進歩も数える」解釈を監査結果（印刷は大進歩のみ）で置換。
   - `tests/ch05_build_stable.rs`: `cards::play` を直接呼ぶヘルパは pass-left を適用しない旨のコメントに更新。
+  - `tests/d035_fodder_chamber.rs`: しきい値を 2/3/4人＝5/4/3頭ごとに更新（旧 7/5/4）。
 - 追加テスト
   - `band_c`: `c004_and_c005_pass_left_after_play`、`c005_counts_clay_rooms_and_major_improvements_only`。
   - `band_d`: `d005_passes_left_after_play`、`d035_livestock_threshold_follows_the_printed_player_count_table`。
