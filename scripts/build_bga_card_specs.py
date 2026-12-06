@@ -355,10 +355,11 @@ CARDS = {
         ],
         "notes": (
             "Wish for Children spaces stay usable when one other player occupies them. "
-            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
-            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
-            "not named \"wish_for_children\" in the spec vocabulary, so it is "
-            "intentionally excluded (see PR notes)."
+            "Implemented for both FamilyGrowthWithRoom (\"Basic Wish for Children\", room "
+            "required) and FamilyGrowthNoRoom (\"Urgent Wish for Children\", without room; "
+            "confirmed by BGA Bug #69857). ModestFamilyGrowth is an engine-specific extra "
+            "action space not named \"wish_for_children\" in the spec vocabulary, so it "
+            "remains excluded."
         ),
         "tests": [
             case("A026-normal", {"space_occupied_by_other": True}, {"use_space": "wish_for_children"},
