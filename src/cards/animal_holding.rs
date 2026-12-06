@@ -125,13 +125,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 1,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::SameSpecies,
-                    capacity: SlotCapacity::Fixed(3),
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::SameSpecies,
+                capacity: SlotCapacity::Fixed(3),
+                unused_food_yield: false,
+            }],
         },
         // B086 トリュフ探し (Truffle Searcher), occupation: the card holds
         // boars, up to the number of completed feeding phases.
@@ -142,13 +140,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::Specific(Animal::Boar),
-                    capacity: SlotCapacity::PerFeedingPhase,
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Specific(Animal::Boar),
+                capacity: SlotCapacity::PerFeedingPhase,
+                unused_food_yield: false,
+            }],
         },
         // B115 板金工の親方 (Tinsmith Master), occupation: every pasture
         // without a stable holds one more animal; each sowing places one extra
@@ -222,13 +218,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::Specific(Animal::Cattle),
-                    capacity: SlotCapacity::PerPasture,
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Specific(Animal::Cattle),
+                capacity: SlotCapacity::PerPasture,
+                unused_food_yield: false,
+            }],
         },
         // C086 家畜の餌係 (Livestock Feeder), occupation: immediately gain 1
         // grain; the card holds one animal of any species per grain in the
@@ -275,13 +269,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::Specific(Animal::Sheep),
-                    capacity: SlotCapacity::PerOccupationWithoutHolding,
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Specific(Animal::Sheep),
+                capacity: SlotCapacity::PerOccupationWithoutHolding,
+                unused_food_yield: false,
+            }],
         },
         // D148 屋内飼育の専門家 (Domestician Expert), occupation: two sheep
         // per fence space between two orthogonally adjacent rooms.
@@ -313,13 +305,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::Mixed,
-                    capacity: SlotCapacity::PerRoomWithAdjacentPasture,
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Mixed,
+                capacity: SlotCapacity::PerRoomWithAdjacentPasture,
+                unused_food_yield: false,
+            }],
         },
         // E012 家畜の寝床 (Animal Bedding), minor, free, 1 point, requires 1
         // grain field: an unfenced stable holds one extra animal; a pasture
@@ -383,13 +373,11 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             use_limit: None,
-            effects: vec![
-                CardEffect::AnimalHolding {
-                    kind: SlotKind::Mixed,
-                    capacity: SlotCapacity::TwoPerWoodOnCard,
-                    unused_food_yield: false,
-                },
-            ],
+            effects: vec![CardEffect::AnimalHolding {
+                kind: SlotKind::Mixed,
+                capacity: SlotCapacity::TwoPerWoodOnCard,
+                unused_food_yield: false,
+            }],
         },
     ]
 }

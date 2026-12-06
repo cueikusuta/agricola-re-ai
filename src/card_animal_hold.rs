@@ -238,8 +238,7 @@ pub fn sync_from_card_set(player: &mut Player, set: &CardSet) {
             )
         })
         .collect();
-    for (holding, (front, holding_animals)) in
-        player.card_animal_holdings.iter_mut().zip(per_card)
+    for (holding, (front, holding_animals)) in player.card_animal_holdings.iter_mut().zip(per_card)
     {
         holding.occupations_in_front = front;
         holding.occupations_holding_animals = holding_animals;
@@ -344,11 +343,7 @@ pub fn register(player: &mut Player, holding: CardAnimalHolding) {
 /// space exists only where the card itself is playable. Called when a card
 /// enters the played area, so every route that plays a card (engine play
 /// chain, harness, replay) agrees.
-pub fn register_from_definition(
-    player: &mut Player,
-    card: &CardDefinition,
-    players: usize,
-) {
+pub fn register_from_definition(player: &mut Player, card: &CardDefinition, players: usize) {
     let mut allowed = true;
     for effect in &card.effects {
         if let crate::cards::CardEffect::Prerequisite { rule } = effect {
@@ -420,11 +415,7 @@ pub fn place(player: &mut Player, card_id: &str, animal: Animal) -> Result<(), S
 
 /// Can this final animal list live in the holding right now? Used by the
 /// rearrangement API, which submits a complete final state.
-pub fn accepts_state(
-    player: &Player,
-    holding: &CardAnimalHolding,
-    animals: &[Animal],
-) -> bool {
+pub fn accepts_state(player: &Player, holding: &CardAnimalHolding, animals: &[Animal]) -> bool {
     if animals.len() as u32 > holding.capacity(player) {
         return false;
     }

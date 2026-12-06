@@ -2997,10 +2997,11 @@ pub fn can_play(
 fn player_seat_count(card: &CardDefinition) -> usize {
     let mut seats = 2;
     for effect in &card.effects {
-        if let CardEffect::Prerequisite { rule } = effect {
-            if let CardRequirement::MinimumPlayers(min) = rule {
-                seats = seats.max(usize::from(*min));
-            }
+        if let CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(min),
+        } = effect
+        {
+            seats = seats.max(usize::from(*min));
         }
     }
     seats
@@ -3293,8 +3294,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                             player.supply.set(*g, next);
                         }
                         ExchangeResource::Animal(a) => {
-                            let plan =
-                                crate::card_events::auto_animal_plan(player, *a, units);
+                            let plan = crate::card_events::auto_animal_plan(player, *a, units);
                             crate::engine::place_animals(player, &plan, units).map_err(|e| {
                                 format!("on-play exchange animal placement failed: {e}")
                             })?;

@@ -3651,8 +3651,7 @@ fn handle_on_play_exchange(
                 // OnPlayGainAnimal / the animal market): a received animal must
                 // never manufacture a pasture with no farm cells (capacity 0),
                 // which would violate the pasture invariant (Round 1 review P2).
-                let plan =
-                    crate::card_events::auto_animal_plan(p, *a, total_receive);
+                let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
                 crate::engine::place_animals(p, &plan, total_receive)
                     .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
             }
@@ -3854,20 +3853,14 @@ fn handle_passive(
         crate::cards::PassiveRule::LawnFertilizer => p.lawn_fertilizer = true,
         // B115 板金工の親方: the pasture bonus and the extra-sow rule are read
         // live by `Player::pasture_capacity` / `engine::sow`.
-        crate::cards::PassiveRule::PastureWithoutStableBonus(_) => {
-            p.b115_tinsmith = true
-        }
+        crate::cards::PassiveRule::PastureWithoutStableBonus(_) => p.b115_tinsmith = true,
         crate::cards::PassiveRule::ExtraSowCropPerField(_) => p.b115_extra_sow = true,
         // E012 家畜の寝床: the extra stable / pasture-with-stable capacity is
         // read live by `Player::stable_capacity` / `Player::pasture_capacity`.
         crate::cards::PassiveRule::UnfencedStableBonus(_) => p.animal_bedding = true,
-        crate::cards::PassiveRule::PastureWithStableBonus(_) => {
-            p.animal_bedding = true
-        },
+        crate::cards::PassiveRule::PastureWithStableBonus(_) => p.animal_bedding = true,
         // E084 ドリーの母: sheep breed from one animal (`breeding`).
-        crate::cards::PassiveRule::SheepBreedingRequirement(_) => {
-            p.sheep_breed_from_one = true
-        }
+        crate::cards::PassiveRule::SheepBreedingRequirement(_) => p.sheep_breed_from_one = true,
     }
     Ok(EffectResult::Resolved)
 }
@@ -9170,9 +9163,7 @@ pub mod legacy {
                     // D011 / B115 / E012 / E084: the continuous halves are
                     // read live by `pasture_capacity`, `stable_capacity`,
                     // `engine::sow` and `breeding`.
-                    crate::cards::PassiveRule::LawnFertilizer => {
-                        player.lawn_fertilizer = true
-                    }
+                    crate::cards::PassiveRule::LawnFertilizer => player.lawn_fertilizer = true,
                     crate::cards::PassiveRule::PastureWithoutStableBonus(_) => {
                         player.b115_tinsmith = true
                     }

@@ -37,20 +37,20 @@ fn chapter_set(players: usize) -> CardSet {
     // projected so the projection stays a no-op.
     let mut definitions: Vec<CardDefinition> =
         agricola_re_ai::cards::verified_animal_holding_cards()
-        .into_iter()
-        .filter(|card| {
-            card.effects.iter().all(|effect| {
-                let CardEffect::Prerequisite { rule } = effect else {
-                    return true;
-                };
-                match rule {
-                    CardRequirement::MinimumPlayers(min) => usize::from(*min) <= players,
-                    CardRequirement::MaximumPlayers(max) => usize::from(*max) >= players,
-                    _ => true,
-                }
+            .into_iter()
+            .filter(|card| {
+                card.effects.iter().all(|effect| {
+                    let CardEffect::Prerequisite { rule } = effect else {
+                        return true;
+                    };
+                    match rule {
+                        CardRequirement::MinimumPlayers(min) => usize::from(*min) <= players,
+                        CardRequirement::MaximumPlayers(max) => usize::from(*max) >= players,
+                        _ => true,
+                    }
+                })
             })
-        })
-        .collect();
+            .collect();
     definitions.extend_from_slice(&[
         // A plain free occupation and a fire, so the played-occupation count
         // and cooking paths have real cards to work with.
@@ -314,7 +314,12 @@ fn b011_pays_food_for_unused_spots_after_breeding() {
     // after the breeding phase, independent of anything else.
     assert_eq!(card_animal_hold::post_breeding_food(s.player(0)), 2);
 
-    set_cards(&mut s, 0, "B011", vec![Animal::Sheep, Animal::Boar, Animal::Cattle]);
+    set_cards(
+        &mut s,
+        0,
+        "B011",
+        vec![Animal::Sheep, Animal::Boar, Animal::Cattle],
+    );
     assert_eq!(card_animal_hold::post_breeding_food(s.player(0)), 0);
 }
 
@@ -327,7 +332,8 @@ fn b011_pays_food_for_unused_spots_after_breeding() {
 fn a086_holds_one_animal_per_room() {
     let mut s = ready(2);
     s.give_hand_card(0, "A086");
-    s.play_occupation("A086").expect("A086 is a free occupation");
+    s.play_occupation("A086")
+        .expect("A086 is a free occupation");
     let rooms = s.player(0).rooms() as u32;
     assert!(rooms >= 1);
     assert_eq!(holding(&s, 0, "A086").capacity(s.player(0)), rooms);
@@ -355,7 +361,8 @@ fn a086_capacity_follows_room_construction() {
 fn c086_holds_one_animal_per_grain_in_supply() {
     let mut s = ready(2);
     s.give_hand_card(0, "C086");
-    s.play_occupation("C086").expect("C086 is a free occupation");
+    s.play_occupation("C086")
+        .expect("C086 is a free occupation");
     let grain = s.good(0, Good::Grain);
     assert_eq!(holding(&s, 0, "C086").capacity(s.player(0)), grain);
     // The on-play grain is included, so a grain-less owner still gets 1.
@@ -424,7 +431,8 @@ fn d086_holds_sheep_only_on_occupations_without_their_own_space() {
     // cannot hold animals) plus D086 itself.
     s.place_played_card(0, "X201").place_played_card(0, "X202");
     s.give_hand_card(0, "D086");
-    s.play_occupation("D086").expect("D086 is a free occupation");
+    s.play_occupation("D086")
+        .expect("D086 is a free occupation");
     assert_eq!(
         s.player(0)
             .played_cards
@@ -468,20 +476,30 @@ fn c011_holds_one_sheep_one_boar_one_cattle() {
     let mut s = ready(2);
     s.add_played_occupations(0, 2, &["C011"]);
     s.give_hand_card(0, "C011");
-    s.play_minor("C011").expect("C011 costs 2 wood with 2 occupations");
+    s.play_minor("C011")
+        .expect("C011 costs 2 wood with 2 occupations");
     assert_eq!(holding(&s, 0, "C011").capacity(s.player(0)), 3);
     let p = &mut s.game.public.players[0];
     card_animal_hold::place(p, "C011", Animal::Sheep).expect("one sheep");
     card_animal_hold::place(p, "C011", Animal::Boar).expect("one boar");
     card_animal_hold::place(p, "C011", Animal::Cattle).expect("one cattle");
     assert!(card_animal_hold::place(p, "C011", Animal::Sheep).is_err());
-    assert_eq!(holding(&s, 0, "C011").room_for(Animal::Sheep, s.player(0)), 0);
+    assert_eq!(
+        holding(&s, 0, "C011").room_for(Animal::Sheep, s.player(0)),
+        0
+    );
 
     // The per-species cap is independent of the total: a space emptied of its
     // sheep takes a sheep again.
     set_cards(&mut s, 0, "C011", vec![Animal::Boar, Animal::Cattle]);
-    assert_eq!(holding(&s, 0, "C011").room_for(Animal::Sheep, s.player(0)), 1);
-    assert_eq!(holding(&s, 0, "C011").room_for(Animal::Boar, s.player(0)), 0);
+    assert_eq!(
+        holding(&s, 0, "C011").room_for(Animal::Sheep, s.player(0)),
+        1
+    );
+    assert_eq!(
+        holding(&s, 0, "C011").room_for(Animal::Boar, s.player(0)),
+        0
+    );
 }
 
 #[test]
@@ -507,7 +525,8 @@ fn c012_holds_one_cattle_per_pasture() {
 fn b086_capacity_equals_completed_feeding_phases() {
     let mut s = ready(2);
     s.give_hand_card(0, "B086");
-    s.play_occupation("B086").expect("B086 is a free occupation");
+    s.play_occupation("B086")
+        .expect("B086 is a free occupation");
     assert_eq!(holding(&s, 0, "B086").capacity(s.player(0)), 0);
     s.game.public.players[0].feeding_phases_completed = 2;
     assert_eq!(holding(&s, 0, "B086").capacity(s.player(0)), 2);
@@ -538,7 +557,8 @@ fn a148_holds_sheep_up_to_completed_feeding_phases() {
 fn e086_two_animals_per_wood_placed_on_the_card() {
     let mut s = ready(2);
     s.give_hand_card(0, "E086");
-    s.play_occupation("E086").expect("E086 is a free occupation");
+    s.play_occupation("E086")
+        .expect("E086 is a free occupation");
     assert_eq!(holding(&s, 0, "E086").capacity(s.player(0)), 0);
 
     let wood_before = s.good(0, Good::Wood);
@@ -555,7 +575,8 @@ fn e086_two_animals_per_wood_placed_on_the_card() {
     let mut poor = ready(2);
     poor.set_good(0, Good::Wood, 0);
     poor.give_hand_card(0, "E086");
-    poor.play_occupation("E086").expect("E086 is a free occupation");
+    poor.play_occupation("E086")
+        .expect("E086 is a free occupation");
     assert!(card_animal_hold::store_wood(&mut poor.game.public.players[0], "E086", 1).is_err());
     assert_eq!(holding(&poor, 0, "E086").capacity(poor.player(0)), 0);
 }
@@ -570,7 +591,8 @@ fn e012_lets_an_unfenced_stable_hold_two_animals() {
     s.set_field(0, 0, Some((Crop::Grain, 1)));
     s.set_stable(0, 14);
     s.give_hand_card(0, "E012");
-    s.play_minor("E012").expect("E012 requires one grain field and costs nothing");
+    s.play_minor("E012")
+        .expect("E012 requires one grain field and costs nothing");
 
     // One sheep on the stable is legal, and the card lets that same cell keep
     // a second one of the same species.
@@ -610,7 +632,9 @@ fn e012_extra_animals_are_counted_and_validated() {
         p.farm[14].stable_extra = 1;
     }
     assert_eq!(s.player(0).animal_count(Animal::Sheep), 2);
-    s.game.validate().expect("two sheep on a bedding stable is legal");
+    s.game
+        .validate()
+        .expect("two sheep on a bedding stable is legal");
 
     // Extra animals on a cell with no species, or beyond the raised limit,
     // are rejected.
@@ -679,7 +703,8 @@ fn b115_animals_may_stand_on_pastures_without_a_stable() {
     s.add_pasture(0, 0, vec![13], None, 0);
     s.set_stable(0, 14);
     s.give_hand_card(0, "B115");
-    s.play_occupation("B115").expect("B115 is a free occupation");
+    s.play_occupation("B115")
+        .expect("B115 is a free occupation");
 
     // With the card, the pasture takes an extra animal and the unused stable
     // takes one; without it the pasture would stop at its printed capacity.
@@ -693,7 +718,8 @@ fn b115_grants_one_extra_crop_per_sow() {
     s.set_field(0, 0, None);
     s.set_good(0, Good::Grain, 2);
     s.give_hand_card(0, "B115");
-    s.play_occupation("B115").expect("B115 is a free occupation");
+    s.play_occupation("B115")
+        .expect("B115 is a free occupation");
     // GrainUtilization is dealt from stage 1 on (round 4); reveal it into this
     // round, then let seat 1 take a space so seat 0 acts again.
     s.reveal_round_card(RoundCard::GrainUtilization);
@@ -731,7 +757,8 @@ fn e084_allows_sheep_breeding_from_one_sheep() {
     s.set_good(0, Good::Food, 20);
     s.add_pasture(0, 0, vec![13, 14], Some(Animal::Sheep), 1);
     s.give_hand_card(0, "E084");
-    s.play_minor("E084").expect("E084 requires one sheep and costs nothing");
+    s.play_minor("E084")
+        .expect("E084 requires one sheep and costs nothing");
     assert!(s.player(0).sheep_breed_from_one);
 
     assert_eq!(
