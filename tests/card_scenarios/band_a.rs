@@ -3,10 +3,7 @@
 //! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155).
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::{
-    card_set_for_game, remaining_rounds, remaining_rounds_gain, verified_exchange_cards,
-    CardEffect, CardKind, CardRequirement, CountKind,
-};
+use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
 use agricola_re_ai::model::{Animal, Crop, Game, Good, House, Improvement, RoundCard, Space};
@@ -236,6 +233,10 @@ fn fill_farmyard_mixed(s: &mut Scenario, player: usize) {
 
 #[test]
 fn a033_registry_definition_and_prereq_boundary() {
+    use agricola_re_ai::cards::{
+        card_set_for_game, CardEffect, CardKind, CardRequirement, CountKind,
+    };
+
     let registry = build_default_registry().expect("default registry builds");
     let card_id = registry.card_id("A033").expect("A033 must be registered");
     let card = registry.get(card_id).expect("A033 must be retrievable");
@@ -287,6 +288,8 @@ fn a033_registry_definition_and_prereq_boundary() {
 
 #[test]
 fn a033_scales_bonus_points_and_food_across_round_boundaries() {
+    use agricola_re_ai::cards::remaining_rounds;
+
     // Verify the shared helper and every single round 1..=14 through the real
     // engine play path (`MeetingPlace` -> `PlayMinor`), including key specs:
     // - R1 (13 left) -> +13 bonus pts, +26 food
@@ -325,7 +328,7 @@ fn a033_scales_bonus_points_and_food_across_round_boundaries() {
             expected_food,
             "round {round} (remaining {expected_remaining}) food"
         );
-        assert_eq!(s.good(0, Good::Wood), 0, "unrelated goods stay unchanged");
+        assert_eq!(s.good(0, Good::Wood), 0, "wood unchanged");
         assert_eq!(
             s.score(0).categories.get("bonus_points").copied(),
             Some(expected_points),
@@ -333,15 +336,16 @@ fn a033_scales_bonus_points_and_food_across_round_boundaries() {
         );
     }
 
-    // Save/load preserves A033's bonus_points and food after round-12 play.
+    // Serialized round-trip preserves A033's bonus_points and food after round-12 play.
     let mut s = Scenario::new(2);
     fill_farmyard_mixed(&mut s, 0);
     s.set_round(12)
         .set_good(0, Good::Food, 0)
         .give_hand_card(0, "A033");
     s.play_minor("A033").expect("A033 plays in round 12");
-    let saved = s.game.save_json().expect("save_json succeeds");
-    let restored = Game::load_json(&saved).expect("load_json succeeds");
+    let json = serde_json::to_string(&s.game).expect("serialize game");
+    let restored: Game = serde_json::from_str(&json).expect("deserialize game");
+    restored.validate().expect("restored game validates");
     assert_eq!(restored.state_hash(), s.game.state_hash());
     assert_eq!(restored.public.players[0].bonus_points, 2);
     assert_eq!(restored.public.players[0].supply.food, 4);
@@ -1277,6 +1281,8 @@ fn a134_on_play_and_full_pasture_scoring() {
 
 #[test]
 fn a135_eligibility_and_on_play_round_tier_boundaries() {
+    use agricola_re_ai::cards::{card_set_for_game, remaining_rounds, remaining_rounds_gain};
+
     // 3+ players only.
     assert!(card_set_for_game(2, true).definition("A135").is_none());
     assert!(card_set_for_game(3, true).definition("A135").is_some());
@@ -1318,19 +1324,20 @@ fn a135_eligibility_and_on_play_round_tier_boundaries() {
             expected_wood,
             "round {round} (remaining {expected_rem}) wood should be {expected_wood} (non-stacking)"
         );
-        assert_eq!(s.good(0, Good::Clay), 0, "unrelated goods stay unchanged");
+        assert_eq!(s.good(0, Good::Clay), 0, "clay unchanged");
         assert_eq!(s.player(0).card_points, 0);
     }
 
-    // Save/load round-trip after round-8 play (6 remaining -> 3 wood).
+    // Serialized round-trip after round-8 play (6 remaining -> 3 wood).
     let mut s = Scenario::new(3);
     s.set_round(8)
         .set_good(0, Good::Wood, 0)
         .set_good(0, Good::Food, 0)
         .give_hand_card(0, "A135");
     s.play_occupation("A135").expect("A135 plays in round 8");
-    let saved = s.game.save_json().expect("save_json succeeds");
-    let restored = Game::load_json(&saved).expect("load_json succeeds");
+    let json = serde_json::to_string(&s.game).expect("serialize game");
+    let restored: Game = serde_json::from_str(&json).expect("deserialize game");
+    restored.validate().expect("restored game validates");
     assert_eq!(restored.state_hash(), s.game.state_hash());
     assert_eq!(restored.public.players[0].supply.wood, 3);
 }
