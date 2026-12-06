@@ -205,6 +205,17 @@ pub enum CardEffect {
     /// PlayMinor/PlayOccupation arms move the card after the play chain
     /// completes, and every dispatcher/policy match treats it as a no-op.
     PostPlayPassLeft,
+    /// on_play `grant_action` (A139 窪地のみはり / D002 住居計画 / D003 あぜの溝):
+    /// the owner immediately gets one extra action — a (possibly
+    /// fireplace-only) major improvement, a renovation, or a sow in at most
+    /// `fields` fields. The request is recorded on the owner while the
+    /// action's card-effect chain runs; once the chain finishes the engine
+    /// turns it into a `PendingKind::GrantAction` decision, so the owner (or
+    /// the headless default) pays the normal cost and takes the action, or
+    /// declines it. Nothing is granted passively in this handler.
+    OnPlayGrantAction {
+        grant: crate::model::OnPlayGrant,
+    },
     /// A145 綱作り (Ropemaker): at the end of each harvest (After phase of
     /// EventKind::Harvest), gain `amount` of `good`. The generic condition
     /// scan reports it as triggerable for Harvest; the handler performs the
@@ -1362,6 +1373,7 @@ impl CardEffect {
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
+            CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
             CardEffect::AfterHarvestGainIfAtLeast { .. } => "after_harvest_gain_if_at_least",
             CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
@@ -2117,6 +2129,9 @@ impl CardSet {
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
+                        // on_play grant_action hands out one action, not
+                        // resources; nothing to bound beyond the single grant.
+                        CardEffect::OnPlayGrantAction { .. } => 1,
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
@@ -3261,6 +3276,16 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            CardEffect::OnPlayGrantAction { grant } => {
+                // Record the grant; the engine turns the recorded request into
+                // a `PendingKind::GrantAction` decision once the play's effect
+                // chain finishes (the legacy hand-less projection has no
+                // decision channel of its own).
+                player.pending_grants.push(crate::model::PendingGrant {
+                    card_id: id.to_owned(),
+                    grant: *grant,
+                });
             }
             _ => {}
         }

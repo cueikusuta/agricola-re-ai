@@ -354,6 +354,22 @@ pub struct Player {
     /// captured by `state_hash`, keeping save/load/replay reproducible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub granted_actions: Vec<GrantedAction>,
+    /// on-play `grant_action` grants (A139 窪地のみはり / D002 住居計画 /
+    /// D003 あぜの溝) recorded by the dispatcher while the action that played
+    /// the card is still resolving. The engine converts them into a
+    /// [`crate::pending::PendingKind::GrantAction`] decision once the action's
+    /// card-effect chain has finished (`Game::take_grant_pending`), so the list
+    /// is empty between actions.
+    ///
+    /// Serialization follows the `granted_actions` pattern: skipped when empty
+    /// so existing saves keep byte-identical JSON, and it is deliberately NOT
+    /// part of `PlayerHashMaterialV5`, so LOG_VERSION=5 `state_hash` values are
+    /// unchanged for games without these cards. A non-empty list only exists
+    /// inside one uninterruptible action window: an error in that window throws
+    /// the working clone away, and the decision itself (which carries the grant)
+    /// is serialized with the pause, so a save/load can never lose it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_grants: Vec<PendingGrant>,
 }
 
 /// What a card places on a future round space.
@@ -427,6 +443,59 @@ pub struct GrantedAction {
     pub source_card: String,
 }
 
+/// Which major improvement a granted `major_improvement` action may build.
+/// A139 窪地のみはり (Hollow Warden) prints "a Major Improvement action where you
+/// may only build a fireplace"; the vocabulary keeps the general `Any` case for
+/// future cards that grant an unrestricted major improvement action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MajorImprovementRestriction {
+    /// Any major improvement still in the market and payable.
+    Any,
+    /// Only a fireplace (Fireplace2 / Fireplace3).
+    Fireplace,
+}
+
+impl MajorImprovementRestriction {
+    /// Does this restriction allow building `improvement`?
+    pub fn allows(self, improvement: Improvement) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Fireplace => {
+                matches!(improvement, Improvement::Fireplace2 | Improvement::Fireplace3)
+            }
+        }
+    }
+}
+
+/// An action granted by an on-play `grant_action` card effect
+/// (spec `steps[].operation = "grant_action"`). A139/D002/D003 are the first
+/// three cards using it; the effect is resolved immediately after the play that
+/// triggered it, through a [`crate::pending::PendingKind::GrantAction`]
+/// decision, so the owner (not a default heuristic) chooses whether and how to
+/// use the action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnPlayGrant {
+    /// A Major Improvement action, possibly restricted to fireplaces.
+    MajorImprovement {
+        restriction: MajorImprovementRestriction,
+    },
+    /// A Renovation (house upgrade) action at the normal cost.
+    Renovation,
+    /// A Sow action limited to `fields` fields (D003 prints exactly 1).
+    Sow { fields: u8 },
+}
+
+/// One recorded on-play `grant_action` request: the card that printed it and
+/// the grant itself. Consumed by `Game::take_grant_pending`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct PendingGrant {
+    pub card_id: String,
+    pub grant: OnPlayGrant,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -471,6 +540,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             granted_actions: Vec::new(),
+            pending_grants: Vec::new(),
         }
     }
 
@@ -2469,7 +2539,15 @@ impl Game {
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
-        let start_index = steps.iter().position(|s| *s == resume.step).unwrap_or(0);
+        // on_play grant_action (A139/D002/D003) pauses AFTER the chain has
+        // completed: re-scanning it would double-apply every post-work card
+        // effect of the action that played the card. Skip straight to the
+        // harvest/round-end completion, exactly like the "all steps done" case.
+        let start_index = if resume.chain_completed {
+            steps.len()
+        } else {
+            steps.iter().position(|s| *s == resume.step).unwrap_or(0)
+        };
 
         for (i, &step) in steps.iter().enumerate().skip(start_index) {
             let is_paused_step = i == start_index;
@@ -3031,6 +3109,7 @@ impl Game {
             phase,
             after: after_pos,
             space_applied: true,
+            chain_completed: false,
         };
         let continuation = crate::pending::Continuation::PostWork {
             player,
@@ -3464,6 +3543,93 @@ impl Game {
                 // acquisition route.
                 crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
                 Ok(())
+            }
+            (
+                PendingKind::GrantAction {
+                    grant,
+                    improvements,
+                    ..
+                },
+                PendingResolution::GrantAction { choice },
+            ) => {
+                // A139/D002/D003: execute the granted action through the same
+                // engine helpers the corresponding action spaces use, so the
+                // normal cost is paid and the farm/supply changes are identical.
+                // The decision's own validation already refused anything that
+                // was not offered, so a stale or tampered answer cannot buy a
+                // different improvement, renovate impossibly, or sow elsewhere.
+                match (grant, choice) {
+                    (
+                        crate::model::OnPlayGrant::MajorImprovement { .. },
+                        crate::pending::GrantActionChoice::MajorImprovement { improvement },
+                    ) => {
+                        let Some(improvement) = improvement else {
+                            // Declining the grant changes nothing.
+                            return Ok(());
+                        };
+                        if !improvements.contains(improvement) {
+                            return Err("improvement was not offered by the decision".into());
+                        }
+                        // Snapshot for the construction trigger: buying through a
+                        // Major Improvement action is a construction event, so the
+                        // after-construction dispatcher must see the pre-purchase
+                        // player exactly as a space purchase would.
+                        let previous = self.public.players[pending.player].clone();
+                        let mut market = self.public.improvement_market.clone();
+                        let mut well_food_schedule = self.public.well_food_schedule.clone();
+                        crate::engine::buy_improvement(
+                            &mut self.public.players[pending.player],
+                            &mut market,
+                            &mut self.delayed_well,
+                            &mut well_food_schedule,
+                            self.public.round,
+                            *improvement,
+                            crate::engine::PurchaseArgs {
+                                instant_bake: 0,
+                                allocation: None,
+                                mode: crate::engine::PurchaseMode::Pay,
+                            },
+                        )?;
+                        self.public.improvement_market = market;
+                        self.public.well_food_schedule = well_food_schedule;
+                        self.dispatch_after_constructing_improvement(
+                            pending.player,
+                            &previous,
+                            Some(*improvement),
+                        )
+                    }
+                    (
+                        crate::model::OnPlayGrant::Renovation,
+                        crate::pending::GrantActionChoice::Renovation { accept },
+                    ) => {
+                        if !*accept {
+                            return Ok(());
+                        }
+                        // D002 grants the action, not the payment: the normal
+                        // renovation cost is paid here.
+                        let previous = self.public.players[pending.player].clone();
+                        crate::engine::renovate(&mut self.public.players[pending.player])?;
+                        self.dispatch_after_constructing_improvement(
+                            pending.player,
+                            &previous,
+                            None,
+                        )
+                    }
+                    (
+                        crate::model::OnPlayGrant::Sow { .. },
+                        crate::pending::GrantActionChoice::Sow { plantings },
+                    ) => {
+                        if plantings.is_empty() {
+                            return Ok(());
+                        }
+                        // D003 plants in exactly one field; the granted amount
+                        // bounds the list and the engine's sow validates each
+                        // cell/crop again.
+                        crate::engine::sow(&mut self.public.players[pending.player], plantings)?;
+                        self.dispatch_after_sow(pending.player)
+                    }
+                    _ => Err("granted action choice type mismatch".into()),
+                }
             }
             (
                 PendingKind::AfterRenovationBuildStable { .. },

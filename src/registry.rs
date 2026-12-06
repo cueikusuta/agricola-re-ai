@@ -400,6 +400,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
+                                // A139/D002/D003: on_play grant_action fires at
+                                // the card-play event.
+                                | crate::cards::CardEffect::OnPlayGrantAction { .. }
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
@@ -852,6 +855,10 @@ impl CardRegistryBuilder {
                         }
                         // Zone-move metadata carries no gain amount.
                         crate::cards::CardEffect::PostPlayPassLeft => 1,
+                        // on_play grant_action hands out one action, not
+                        // resources: bound it like the other single-grant
+                        // play effects.
+                        crate::cards::CardEffect::OnPlayGrantAction { .. } => 1,
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,

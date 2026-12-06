@@ -1,4 +1,4 @@
-//! Band D card scenario tests (4 cards: D005, D009, D038, D109).
+//! Band D card scenario tests (6 cards: D002, D003, D005, D009, D038, D109).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -346,4 +346,212 @@ fn d038_registered_with_the_printed_shape_and_eligible_everywhere() {
             "D038 is eligible at {players} players"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// D002 住居計画 (Dwelling Plan): cost 1 food; on play the owner immediately
+// takes a Renovation action at the normal cost, and the card passes to the left
+// neighbour's hand. Source: agricola.cloudfree.jp ?p=2919 (BGA card wiki).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d002_normal_renovation_granted() {
+    use agricola_re_ai::pending::{GrantActionChoice, PendingKind, PendingResolution, Transition};
+
+    let mut s = Scenario::new(2);
+    s.set_house(0, House::Wood)
+        .set_good(0, Good::Food, 1)
+        .set_good(0, Good::Clay, 2)
+        .set_good(0, Good::Reed, 1)
+        .give_hand_card(0, "D002");
+    let transition = s
+        .apply_with_decisions(
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D002".into(),
+            },
+        )
+        .expect("D002 should play");
+    let Transition::Paused(pending) = transition else {
+        panic!("the granted Renovation action must pause the play");
+    };
+    assert!(
+        matches!(pending.kind, PendingKind::GrantAction { .. }),
+        "expected a GrantAction decision, got {:?}",
+        pending.kind
+    );
+    assert_eq!(s.good(0, Good::Food), 0, "D002 costs 1 food");
+
+    let completed = s
+        .resolve_pending(PendingResolution::GrantAction {
+            choice: GrantActionChoice::Renovation { accept: true },
+        })
+        .expect("the granted renovation should resolve");
+    assert_eq!(completed, Transition::Completed);
+    assert_eq!(s.player(0).house, House::Clay, "wood house -> clay house");
+    assert_eq!(s.good(0, Good::Clay), 0, "2 rooms cost 2 clay");
+    assert_eq!(s.good(0, Good::Reed), 0, "a renovation costs 1 reed");
+    assert!(
+        s.hand(1).iter().any(|id| id == "D002"),
+        "D002 passes to the left neighbour's hand"
+    );
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D002"));
+}
+
+#[test]
+fn d002_declined_renovation_changes_nothing() {
+    use agricola_re_ai::pending::{GrantActionChoice, PendingResolution, Transition};
+
+    let mut s = Scenario::new(2);
+    s.set_house(0, House::Wood)
+        .set_good(0, Good::Food, 1)
+        .set_good(0, Good::Clay, 0)
+        .set_good(0, Good::Reed, 0)
+        .give_hand_card(0, "D002");
+    let transition = s
+        .apply_with_decisions(
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D002".into(),
+            },
+        )
+        .expect("D002 should play");
+    assert!(matches!(transition, Transition::Paused(_)));
+
+    let completed = s
+        .resolve_pending(PendingResolution::GrantAction {
+            choice: GrantActionChoice::Renovation { accept: false },
+        })
+        .expect("declining must resolve");
+    assert_eq!(completed, Transition::Completed);
+    assert_eq!(s.player(0).house, House::Wood);
+    assert_eq!(s.good(0, Good::Clay), 0);
+    assert!(s.hand(1).iter().any(|id| id == "D002"));
+}
+
+// ---------------------------------------------------------------------------
+// D003 あぜの溝 (Furrows): no cost; on play the owner sows exactly 1 field and
+// the card passes to the left neighbour's hand.
+// Source: agricola.cloudfree.jp ?p=2918 (BGA card wiki).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d003_normal_sows_exactly_one_field() {
+    use agricola_re_ai::engine::Plant;
+    use agricola_re_ai::pending::{GrantActionChoice, PendingKind, PendingResolution, Transition};
+
+    let mut s = Scenario::new(2);
+    s.set_field(0, 1, None)
+        .set_field(0, 2, None)
+        .set_good(0, Good::Grain, 2)
+        .give_hand_card(0, "D003");
+    let transition = s
+        .apply_with_decisions(
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D003".into(),
+            },
+        )
+        .expect("D003 should play");
+    let Transition::Paused(pending) = transition else {
+        panic!("the granted Sow action must pause the play");
+    };
+    let PendingKind::GrantAction { sow_options, .. } = &pending.kind else {
+        panic!("expected a GrantAction decision, got {:?}", pending.kind);
+    };
+    assert!(
+        sow_options.contains(&Plant {
+            cell: 1,
+            crop: Crop::Grain
+        }),
+        "an empty field with grain in supply must be offered, got {sow_options:?}"
+    );
+
+    // Two plantings exceed the printed "only 1 field" restriction.
+    let too_many = s.resolve_pending(PendingResolution::GrantAction {
+        choice: GrantActionChoice::Sow {
+            plantings: vec![
+                Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                },
+                Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                },
+            ],
+        },
+    });
+    assert!(too_many.is_err(), "D003 sows exactly one field");
+    assert!(s.game.has_pending());
+
+    let completed = s
+        .resolve_pending(PendingResolution::GrantAction {
+            choice: GrantActionChoice::Sow {
+                plantings: vec![Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                }],
+            },
+        })
+        .expect("the granted sow should resolve");
+    assert_eq!(completed, Transition::Completed);
+    assert_eq!(
+        s.player(0).farm[1].tile,
+        agricola_re_ai::model::Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3
+        },
+        "one grain field with 3 grain left"
+    );
+    assert_eq!(
+        s.player(0).farm[2].tile,
+        agricola_re_ai::model::Tile::Field {
+            crop: None,
+            remaining: 0
+        },
+        "the second field is untouched"
+    );
+    assert_eq!(s.good(0, Good::Grain), 1);
+    assert!(
+        s.hand(1).iter().any(|id| id == "D003"),
+        "D003 passes to the left neighbour's hand"
+    );
+}
+
+#[test]
+fn d003_no_field_declines_without_change() {
+    use agricola_re_ai::pending::{GrantActionChoice, PendingKind, PendingResolution, Transition};
+
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Grain, 1).give_hand_card(0, "D003");
+    let transition = s
+        .apply_with_decisions(
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D003".into(),
+            },
+        )
+        .expect("D003 should play");
+    let Transition::Paused(pending) = transition else {
+        panic!("D003 always offers the grant decision");
+    };
+    let PendingKind::GrantAction { sow_options, .. } = &pending.kind else {
+        panic!("expected a GrantAction decision");
+    };
+    assert!(
+        sow_options.is_empty(),
+        "no empty field -> nothing to sow, got {sow_options:?}"
+    );
+
+    let completed = s
+        .resolve_pending(PendingResolution::GrantAction {
+            choice: GrantActionChoice::Sow {
+                plantings: vec![],
+            },
+        })
+        .expect("declining must resolve");
+    assert_eq!(completed, Transition::Completed);
+    assert_eq!(s.good(0, Good::Grain), 1);
+    assert!(s.hand(1).iter().any(|id| id == "D003"));
 }

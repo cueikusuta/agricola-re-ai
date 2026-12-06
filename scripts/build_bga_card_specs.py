@@ -1053,6 +1053,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain a Major Improvement action restricted to a Fireplace; each Hollow use gives 1 food.",
+        "implementation_status": "implemented",
         "tests": [
             case("A139-normal", {"food": 0}, {"play": "A139"},
                  {"major_improvement_granted": True, "only": "fireplace"}),
@@ -1674,6 +1675,7 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [action("renovation")])],
         "notes": "Immediately take a Renovation action; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("D002-normal", {"house": "wood", "clay": 2, "reed": 1},
                  {"play": "D002", "renovate": True},
@@ -1686,6 +1688,7 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [action("sow", fields=1)])],
         "notes": "Immediately sow in exactly 1 field; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("D003-normal", {"empty_fields": 1, "grain": 1},
                  {"play": "D003", "sow": 1}, {"sown_fields": 1, "grain_delta": -1}),

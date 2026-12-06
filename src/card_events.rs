@@ -172,6 +172,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
         CardEffect::PostPlayPassLeft => TriggerPhase::Before,
+        // on_play grant_action: the granted action resolves immediately after
+        // the play, so the grant is recorded in the play's Before phase.
+        CardEffect::OnPlayGrantAction { .. } => TriggerPhase::Before,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
         CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
@@ -1483,6 +1486,9 @@ fn resolve_phase_scan(
                     // Zone move executed by the engine play arm, not here.
                     EffectResult::Resolved
                 }
+                CardEffect::OnPlayGrantAction { grant } => {
+                    handle_on_play_grant_action(ctx, card_id, *grant)?
+                }
                 // B-band ch01 remaining effects (B054/B117/B160)
                 CardEffect::AfterSowGainPerStable { good, amount } => {
                     handle_after_sow_gain_per_stable(ctx, good, *amount)?
@@ -2166,6 +2172,9 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
+        // on_play grant_action has no condition: the printed grant always
+        // happens (the owner may still decline the action when resolving it).
+        CardEffect::OnPlayGrantAction { .. } => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
         //
         // Optional round-start actions stay dormant in the generic scan for
@@ -3054,6 +3063,9 @@ pub fn execute_chosen_triggers(
                 // Zone move executed by the engine play arm, not here.
                 EffectResult::Resolved
             }
+            CardEffect::OnPlayGrantAction { grant } => {
+                handle_on_play_grant_action(ctx, card_id, *grant)?
+            }
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { good, amount } => {
                 handle_after_sow_gain_per_stable(ctx, good, *amount)?
@@ -3303,6 +3315,27 @@ fn handle_field_gained_probe(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// on_play `grant_action` (A139 窪地のみはり / D002 住居計画 / D003 あぜの溝):
+/// record the granted action on the owner. The grant itself changes no
+/// resources or persistent state: the engine turns the recorded request into a
+/// `PendingKind::GrantAction` decision after the play's card-effect chain
+/// finishes, so the owner pays the normal cost (and chooses the target) in the
+/// ordinary resolution window instead of mid-play (a Before-phase pause inside
+/// a play is not supported by the work executor).
+fn handle_on_play_grant_action(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    grant: crate::model::OnPlayGrant,
+) -> Result<EffectResult, String> {
+    ctx.player
+        .pending_grants
+        .push(crate::model::PendingGrant {
+            card_id: card_id.to_owned(),
+            grant,
+        });
     Ok(EffectResult::Resolved)
 }
 

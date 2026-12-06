@@ -73,6 +73,43 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
+        // D002 住居計画 (Dwelling Plan): cost 1 food, minor improvement,
+        // 0 points. On play the owner immediately takes a Renovation action at
+        // the normal cost; the card itself is not kept in front of the owner but
+        // passed to the left neighbor's hand (agricola.cloudfree.jp ?p=2919:
+        // 「すぐに、「改築」アクションを行える」/ 左隣の手札へ).
+        CardDefinition {
+            use_limit: None,
+            id: "D002".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGrantAction {
+                    grant: crate::model::OnPlayGrant::Renovation,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // D003 あぜの溝 (Furrows): no cost, minor improvement, 0 points. On play
+        // the owner may sow exactly one field (no more); the card is passed to
+        // the left neighbor's hand (agricola.cloudfree.jp ?p=2918: 「すぐに、
+        // 畑1つだけに種をまける」/ 左隣の手札へ).
+        CardDefinition {
+            use_limit: None,
+            id: "D003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGrantAction {
+                    grant: crate::model::OnPlayGrant::Sow { fields: 1 },
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
         card(
             "D005",

@@ -1121,6 +1121,9 @@ fn card_priority(
                                 CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
+                                // A139/D002/D003: an on_play grant_action is worth
+                                // roughly one extra action in the play phase.
+                                CardEffect::OnPlayGrantAction { .. } => horizon * 4,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

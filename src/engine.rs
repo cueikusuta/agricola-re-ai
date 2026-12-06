@@ -658,7 +658,7 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     }
     Some((target.0, target.1, extra_discount))
 }
-fn can_renovate(p: &Player) -> bool {
+pub(crate) fn can_renovate(p: &Player) -> bool {
     let Some((_, g, extra_discount)) = renovation_target(p) else {
         return false;
     };
@@ -829,6 +829,100 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
 }
 
 impl Game {
+    /// Turn an on_play `grant_action` grant (A139/D002/D003) recorded by the
+    /// dispatcher into a [`crate::pending::PendingKind::GrantAction`] decision
+    /// for `player`, or return `None` when the action granted nothing.
+    ///
+    /// The legal options are frozen here, before the decision is offered: only
+    /// improvements the grant allows and the owner can pay for, only a
+    /// renovation the owner can currently pay for, and only plantings that are
+    /// legal right now (empty field x crop in supply, honouring B068's
+    /// vegetable-only fields). [`crate::pending::PendingKind::default_resolution`]
+    /// has no game-state access, so freezing the options is what keeps the
+    /// headless one-shot `apply` path from ever guessing an illegal default.
+    fn take_grant_pending(
+        &mut self,
+        player: usize,
+    ) -> Result<Option<crate::pending::PendingDecision>, String> {
+        let grants = std::mem::take(&mut self.public.players[player].pending_grants);
+        let Some(first) = grants.first() else {
+            return Ok(None);
+        };
+        let (source_card, grant) = (first.card_id.clone(), first.grant);
+        // Every implemented grant_action card prints exactly one grant. Two
+        // different grants in one action window would need a decision queue the
+        // engine does not have, so refuse instead of silently dropping one.
+        if grants.iter().any(|other| *other != *first) {
+            return Err("multiple different on_play grant_action effects in one action".into());
+        }
+        let owner = self.public.players[player].clone();
+        let mut improvements = Vec::new();
+        let mut renovation_possible = false;
+        let mut sow_options = Vec::new();
+        match grant {
+            crate::model::OnPlayGrant::MajorImprovement { restriction } => {
+                improvements = self
+                    .public
+                    .improvement_market
+                    .iter()
+                    .copied()
+                    .filter(|&improvement| {
+                        restriction.allows(improvement) && affordable(&owner, improvement)
+                    })
+                    .collect();
+            }
+            crate::model::OnPlayGrant::Renovation => {
+                renovation_possible = can_renovate(&owner);
+            }
+            crate::model::OnPlayGrant::Sow { .. } => {
+                let crops: Vec<Crop> = [Crop::Grain, Crop::Vegetable]
+                    .into_iter()
+                    .filter(|crop| match crop {
+                        Crop::Grain => owner.supply.grain > 0,
+                        Crop::Vegetable => owner.supply.vegetable > 0,
+                    })
+                    .collect();
+                for (cell, farm_cell) in owner.farm.iter().enumerate() {
+                    if !matches!(
+                        farm_cell.tile,
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    ) {
+                        continue;
+                    }
+                    for &crop in &crops {
+                        // B068 マメ畑: a vegetable-only field rejects grain at
+                        // the sow choke point, so it is not offered here either.
+                        if crop == Crop::Grain && owner.vegetable_only_fields.contains(&cell) {
+                            continue;
+                        }
+                        sow_options.push(Plant { cell, crop });
+                    }
+                }
+            }
+        }
+        // The id and `state_hash_before` are stamped by `commit_pause_decision`
+        // when the paused state is committed; nothing here allocates an id.
+        Ok(Some(crate::pending::PendingDecision {
+            id: self.next_decision_id,
+            player,
+            kind: crate::pending::PendingKind::GrantAction {
+                source_card,
+                grant,
+                improvements,
+                renovation_possible,
+                sow_options,
+            },
+            // Stamped by `commit_pause_decision` once the paused state is
+            // committed; the game hash excludes pending decisions.
+            state_hash_before: String::new(),
+            context: serde_json::json!({ "grant_action": true }),
+            continuation: crate::pending::Continuation::None,
+        }))
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -1409,8 +1503,9 @@ impl Game {
     /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
     /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
     /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
-    /// after `engine::sow` succeeded with at least one planting.
-    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
+    /// after `engine::sow` succeeded with at least one planting, and by a
+    /// granted sow resolved through a pending decision (D003 あぜの溝).
+    pub(crate) fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
         crate::card_events::dispatch_after_sow(
             &self.card_set,
             player,
@@ -1426,6 +1521,42 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        Ok(())
+    }
+
+    /// `after_clay_construction` trigger for an improvement bought (or a house
+    /// renovated) through a pending decision rather than a work action — the
+    /// on_play `grant_action` cards A139/D002 resolve their purchase/renovation
+    /// after the play, so the ordinary post-work dispatcher has already run.
+    /// The `ChooseTriggerOrder` pause is disabled: a grant resolution is atomic,
+    /// and returning `Paused` here would have no resolution window.
+    pub(crate) fn dispatch_after_constructing_improvement(
+        &mut self,
+        player: usize,
+        previous: &Player,
+        improvement: Option<Improvement>,
+    ) -> Result<()> {
+        let result = crate::card_events::dispatch_after_clay_construction(
+            &self.card_set,
+            player,
+            previous,
+            improvement,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        if let Transition::Paused(_) = result {
+            return Err("granted construction cannot pause on a trigger-order choice".into());
+        }
         Ok(())
     }
 
@@ -1859,6 +1990,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
+                    false,
                 )?;
                 // Resolve the default and run its continuation. The resumed
                 // chain may pause again on another default-resolvable decision
@@ -1892,9 +2024,63 @@ impl Game {
                     pause_step,
                     before,
                     record,
+                    false,
                 )?;
                 return Ok(transition);
             }
+        }
+        // on_play grant_action (A139/D002/D003): the play's card-effect chain
+        // has completed, so a grant the played card recorded in its Before
+        // phase is now due. Pause here — before the space/worker bookkeeping
+        // and the harvest/round-end logic — so the owner takes (or declines)
+        // the granted action in the ordinary pending window, and resume the
+        // remainder of the action afterwards. The chain itself has already
+        // run, hence `chain_completed: true`.
+        if let Some(grant_pending) = next.take_grant_pending(player)? {
+            if !allow_pause {
+                // The one-shot API cannot represent a pause: refuse BEFORE the
+                // pause is committed so the game stays byte-for-byte unchanged,
+                // unless the decision has a legal deterministic default (all
+                // three grant_action cards do), which is then resolved in this
+                // same transaction like the #392 headless contract.
+                if grant_pending.kind.default_resolution().is_none() {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an \
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                }
+            }
+            let transition = self.commit_pause_decision(
+                next,
+                Box::new(grant_pending),
+                player,
+                &action,
+                &forced,
+                &forced_breeding,
+                Some(crate::pending::ChainStep::AfterWorker),
+                before,
+                record,
+                true,
+            )?;
+            if allow_pause {
+                return Ok(transition);
+            }
+            let mut transition = transition;
+            for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                let Transition::Paused(ref paused) = transition else {
+                    return Ok(transition);
+                };
+                let Some(default) = paused.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an \
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                };
+                transition = self.resolve_pending_and_resume(default)?;
+            }
+            return Err("headless default resolution did not converge".into());
         }
         // A025 Bassinet: consume the once-per-round ability when this
         // placement enters the round's first non-accumulating space through
@@ -2017,6 +2203,9 @@ impl Game {
         pause_step: Option<crate::pending::ChainStep>,
         before: String,
         record: bool,
+        // The on-play `grant_action` pause is created AFTER the post-work card
+        // chain completed, so its resume must not re-scan the chain.
+        chain_completed: bool,
     ) -> Result<Transition> {
         // P1-3 FIX (origin/main): capture the pre-action player BEFORE the
         // commit, so the ClayConstruction trigger on resume sees the player
@@ -2073,6 +2262,7 @@ impl Game {
             // bookkeeping has NOT been applied yet (it happens at
             // completion in `resume_post_work`).
             space_applied: false,
+            chain_completed,
         };
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
@@ -3960,7 +4150,7 @@ fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     p.newborns += 1;
     Ok(())
 }
-fn renovate(p: &mut Player) -> Result<()> {
+pub(crate) fn renovate(p: &mut Player) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
     let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
         p.stone_cost_discount
@@ -4126,10 +4316,10 @@ pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
     let food_baked = p.supply.get(Good::Food) - food_before;
     Ok((grain_baked, food_baked))
 }
-struct PurchaseArgs<'a> {
-    instant_bake: u32,
-    allocation: Option<&'a [BakeAllocation]>,
-    mode: PurchaseMode,
+pub(crate) struct PurchaseArgs<'a> {
+    pub(crate) instant_bake: u32,
+    pub(crate) allocation: Option<&'a [BakeAllocation]>,
+    pub(crate) mode: PurchaseMode,
 }
 /// D026 / E024 passive: may a played card let the owner build `improvement`
 /// with a Minor Improvement (MeetingPlace) action? Queried from played card
@@ -4164,7 +4354,7 @@ fn major_improvement_allowed_via_minor(
     })
 }
 
-fn buy_improvement(
+pub(crate) fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,

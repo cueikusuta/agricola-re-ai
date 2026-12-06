@@ -1,6 +1,6 @@
-//! Band A card scenario tests (27 cards: A008, A012, A025, A026, A032, A036,
+//! Band A card scenario tests (28 cards: A008, A012, A025, A026, A032, A036,
 //! A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110, A112,
-//! A116, A118, A119, A125, A133, A134, A143, A145, A155).
+//! A116, A118, A119, A125, A133, A134, A139, A143, A145, A155).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -1264,4 +1264,110 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// A139 窪地のみはり (Hollow Warden): on play, immediately take a Major
+// Improvement action that may only build a fireplace; each Hollow use pays 1
+// extra food. Eligible at 3-4 players only (BGA spec eligibility.2 = no).
+// Source: agricola.cloudfree.jp ?p=3286 (BGA card wiki).
+// ---------------------------------------------------------------------------
+
+/// Play A139 through the real engine and assert that the play pauses on the
+/// granted-action decision, offering only fireplaces the owner can pay for.
+#[test]
+fn a139_normal_grant_offers_only_fireplaces() {
+    use agricola_re_ai::model::{MajorImprovementRestriction, OnPlayGrant};
+    use agricola_re_ai::pending::{GrantActionChoice, PendingKind, PendingResolution, Transition};
+
+    let mut s = Scenario::new(3);
+    s.set_good(0, Good::Clay, 5)
+        .set_good(0, Good::Food, 0)
+        .give_hand_card(0, "A139");
+    let transition = s
+        .apply_with_decisions(
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A139".into(),
+            },
+        )
+        .expect("A139 should play");
+    let Transition::Paused(pending) = transition else {
+        panic!("the granted Major Improvement action must pause the play");
+    };
+    let PendingKind::GrantAction {
+        grant,
+        improvements,
+        ..
+    } = &pending.kind
+    else {
+        panic!("expected a GrantAction decision, got {:?}", pending.kind);
+    };
+    assert_eq!(
+        *grant,
+        OnPlayGrant::MajorImprovement {
+            restriction: MajorImprovementRestriction::Fireplace
+        }
+    );
+    assert!(
+        improvements
+            .iter()
+            .all(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3)),
+        "only fireplaces may be offered, got {improvements:?}"
+    );
+    assert!(improvements.contains(&Improvement::Fireplace2));
+
+    // A non-fireplace major improvement is refused, and the decision survives.
+    let rejected = s.resolve_pending(PendingResolution::GrantAction {
+        choice: GrantActionChoice::MajorImprovement {
+            improvement: Some(Improvement::ClayOven),
+        },
+    });
+    assert!(rejected.is_err(), "ClayOven must not be buyable via A139");
+    assert!(s.game.has_pending(), "the decision must stay resolvable");
+
+    // Taking the fireplace pays its normal cost and finishes the action.
+    let completed = s
+        .resolve_pending(PendingResolution::GrantAction {
+            choice: GrantActionChoice::MajorImprovement {
+                improvement: Some(Improvement::Fireplace2),
+            },
+        })
+        .expect("Fireplace2 purchase should resolve");
+    assert_eq!(completed, Transition::Completed);
+    assert!(s.player(0).improvements.contains(&Improvement::Fireplace2));
+    assert_eq!(s.good(0, Good::Clay), 3, "Fireplace2 costs 2 clay");
+    assert!(
+        s.player(0).played_cards.iter().any(|id| id == "A139"),
+        "A139 stays in front of the owner"
+    );
+}
+
+/// A139-hollow: every use of the Hollow accumulation space pays 1 extra food.
+#[test]
+fn a139_hollow_use_pays_one_extra_food() {
+    let mut s = Scenario::new(3);
+    s.place_played_card(0, "A139").set_good(0, Good::Food, 0);
+    s.must_apply(Space::Hollow, Detail::None);
+    assert_eq!(s.good(0, Good::Food), 1);
+}
+
+/// A139-not-triggered: a different space pays no extra food.
+#[test]
+fn a139_not_triggered_on_other_spaces() {
+    let mut s = Scenario::new(3);
+    s.place_played_card(0, "A139").set_good(0, Good::Food, 0);
+    s.must_apply(Space::Forest, Detail::None);
+    assert_eq!(s.good(0, Good::Food), 0);
+    // The headless one-shot `apply` also declines/accepts the grant with its
+    // deterministic default: playing A139 without a decision window must not
+    // fail (the AI/simulator path).
+    let mut s = Scenario::new(3);
+    s.set_good(0, Good::Clay, 0).give_hand_card(0, "A139");
+    s.play_occupation("A139")
+        .expect("headless apply resolves the grant with its legal default");
+    assert!(
+        s.player(0).improvements.is_empty(),
+        "no clay -> no affordable fireplace -> the default declines"
+    );
 }

@@ -231,6 +231,39 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A139 窪地のみはり (Hollow Warden): no cost, occupation, 0 points.
+        // On play, the owner immediately takes a Major Improvement action that
+        // may only build a fireplace; each use of the Hollow accumulation space
+        // then pays 1 extra food (agricola.cloudfree.jp ?p=3286: 「すぐに
+        // かまどだけを建設できる「大きい進歩」アクションを得る」/ 「窪地を使う
+        // たびに、追加で食料1を得る」). Eligibility 3-4 players only (BGA spec
+        // eligibility.2 = no), enforced by the card-set pool projection.
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // BGA spec eligibility.2 = no: the pool projection drops the
+                // card at 2 players, and this guard keeps a hand-built set honest
+                // (same pattern as A135/A140).
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGrantAction {
+                    grant: crate::model::OnPlayGrant::MajorImprovement {
+                        restriction: crate::model::MajorImprovementRestriction::Fireplace,
+                    },
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Hollow,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A140 ショベル運搬人 (Shovel Bearer): after using ClayPit, food equal
         // to the clay left on Hollow; after using Hollow, food equal to the
         // clay left on ClayPit (the printed card pays the OTHER accumulation's
