@@ -1296,23 +1296,13 @@ fn b116_empty_reed_bed_refill_grants_wood() {
     let mut s = Scenario::new(2);
     s.place_played_card(0, "B116");
     s.set_good(0, Good::Wood, 0);
-    // The bank is empty before the refill, so this round's +1 reed lands on
-    // the empty accumulation space 「葦原」.
-    s.game.start_round().expect("round 1 opens");
-    let dbg_standing = s
-        .game
-        .public
-        .accumulations
-        .get(&Space::ReedBank)
-        .copied()
-        .unwrap_or(0);
-    let dbg_played = s.player(0).played_cards.clone();
-    let dbg_round = s.game.public.round;
-    assert_eq!(
-        (dbg_round, dbg_standing, dbg_played),
-        (1, 1, vec!["B116".to_owned()]),
-        "DEBUG probe: (round, reed bank standing, p0 played)"
-    );
+    // The scenario opens after the first preparation phase (the bank already
+    // holds its round's reed). An empty-bed refill is therefore simulated the
+    // way it arises in play: the standing reed is consumed during the work
+    // phase, and the NEXT round's preparation puts its +1 reed onto the now
+    // empty accumulation space 「葦原」.
+    s.game.public.accumulations.insert(Space::ReedBank, 0);
+    s.game.start_round().expect("next round opens");
     assert_eq!(s.good(0, Good::Wood), 1);
 }
 
