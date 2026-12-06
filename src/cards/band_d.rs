@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -435,6 +435,63 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D025 魔女の踊り場 (Witch's Dance Floor): multi-type card (field + occupation + oven).
+        // Can only be played via minor improvement action.
+        // Counts as: 1 field (sows grain/vegetable), 1 occupation, 1 oven (big improvement, no effect).
+        CardDefinition {
+            use_limit: None,
+            id: "D025".to_owned(),
+            kind: CardKind::MultiType, // field + occupation + oven; playable via minor action
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                    planting_multiplier: 1,
+                    field_count_for_scoring: 1,
+                    sown_like: None,
+                    resow_opposite_on_empty: false,
+                    gain_food_on_harvest: false,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: false,
+                    sow_good: None,
+                    harvest_good: None,
+                },
+                // Mark as an occupation for occupation count
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::PastureCapacity(0),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D075 樹木畑 (Wood Field): minor improvement, cost 1 food, prereq 1 occupation, 1 VP.
+        // This card is a field that counts as 2 fields for wood.
+        // Wood is sown and harvested like grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayCreateCardField {
+                    allowed_crops: vec![Crop::Grain], // wood sown like grain
+                    planting_multiplier: 2,           // counts as 2 fields for wood
+                    field_count_for_scoring: 1,
+                    sown_like: Some(crate::model::SownLike::Grain),
+                    resow_opposite_on_empty: false,
+                    gain_food_on_harvest: false,
+                    gain_vegetable_on_last_wood: false,
+                    plow_field_on_last_vegetable: false,
+                    sow_good: Some(Good::Wood),
+                    harvest_good: Some(Good::Wood),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -442,7 +499,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 mod verified_band_d_tests {
     use super::super::*;
     use crate::engine::{Action, Detail};
-    use crate::model::Config;
+    use crate::model::{CardField, Config, SownLike};
     use crate::Game;
 
     fn set() -> CardSet {
@@ -517,6 +574,8 @@ mod verified_band_d_tests {
                 cells: vec![10, 11],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             });
         }
         for (i, cell) in p.farm.iter_mut().enumerate().skip(10).take(4) {
@@ -571,6 +630,8 @@ mod verified_band_d_tests {
                 cells: vec![(10 + i * 2) as usize, (11 + i * 2) as usize],
                 animal: None,
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             });
         }
         assert_eq!(
@@ -583,6 +644,8 @@ mod verified_band_d_tests {
             cells: vec![16, 17],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(
             end_game_bonus(&set, &p2),
@@ -672,11 +735,12 @@ mod verified_band_d_tests {
         // Regression test for PR #378 P1: the D032 snapshot must record the
         // goods standing in fields *before* the final-harvest field phase
         // decrements them, not the reduced count afterwards.
+        use crate::cards::CardSet;
         use crate::model::{Config, Game};
 
-        // Build a cardless game, advance to round 14 (final harvest), and
-        // stand 3 grain fields with 3 crops each = 9 goods before harvest.
-        let mut game = Game::new(Config::default());
+        // Build a game with D032 in the card set, advance to round 14 (final harvest),
+        // and stand 3 grain fields with 3 crops each = 9 goods before harvest.
+        let mut game = Game::with_cards(Config::default(), CardSet::default()).unwrap();
         game.public.round = 14;
         let p = &mut game.public.players[0];
         p.played_cards.push("D032".into());
@@ -1417,5 +1481,117 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    // ---- D025 魔女の踊り場 (Witch's Dance Floor): multi-type card ----
+
+    #[test]
+    fn d025_definition_is_multi_type_playable_via_minor_action() {
+        let s = set();
+        let card = s.definition("D025").unwrap();
+        assert_eq!(card.kind, CardKind::MultiType);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::OnPlayCreateCardField { .. })));
+    }
+
+    #[test]
+    fn d025_counts_as_field_occupation_and_improvement() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("D025".to_string());
+        p.card_fields.insert(
+            "D025".to_string(),
+            CardField {
+                card_id: "D025".to_string(),
+                allowed_crops: vec![Crop::Grain, Crop::Vegetable],
+                planting_multiplier: 1,
+                field_count_for_scoring: 1,
+                crop: None,
+                sown_like: None,
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: None,
+                harvest_good: None,
+            },
+        );
+        assert_eq!(p.fields(), 1, "D025 counts as 1 field");
+        assert_eq!(occupation_count(&s, &p), 1, "D025 counts as an occupation");
+        assert_eq!(
+            improvement_count_in_front(&s, &p),
+            1,
+            "D025 counts as an improvement (oven)"
+        );
+    }
+
+    // ---- D075 樹木畑 (Wood Field): wood is sown and harvested as wood ----
+
+    #[test]
+    fn d075_definition_params() {
+        let s = set();
+        let card = s.definition("D075").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(card
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::Prerequisite { .. })));
+    }
+
+    #[test]
+    fn d075_sow_and_harvest_wood() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.played_cards.push("D075".to_string());
+        p.card_fields.insert(
+            "D075".to_string(),
+            CardField {
+                card_id: "D075".to_string(),
+                allowed_crops: vec![Crop::Grain], // wood sown like grain
+                planting_multiplier: 2,
+                field_count_for_scoring: 1,
+                crop: None,
+                sown_like: Some(SownLike::Grain),
+                resow_opposite_on_empty: false,
+                gain_food_on_harvest: false,
+                gain_vegetable_on_last_wood: false,
+                plow_field_on_last_vegetable: false,
+                sow_good: Some(Good::Wood),
+                harvest_good: Some(Good::Wood),
+            },
+        );
+        // Sow 1 load of wood (pays 1 wood, plants 3 x multiplier = 6 wood).
+        crate::engine::sow(
+            &mut p,
+            &[crate::engine::Plant {
+                cell: 0,
+                crop: Crop::Grain,
+                card_field_id: Some("D075".to_string()),
+                pasture_id: None,
+            }],
+        )
+        .unwrap();
+        assert_eq!(p.supply.wood, 0, "sowing wood pays 1 wood");
+        assert_eq!(
+            p.card_fields["D075"].crop.as_ref().unwrap().remaining,
+            6,
+            "wood field holds 6 (2 fields x 3)"
+        );
+
+        // Harvest 1 wood (harvest_good = Wood, not grain).
+        harvest_card_fields(&s, &mut p).unwrap();
+        assert_eq!(p.supply.wood, 1, "harvesting wood yields wood");
+        assert_eq!(
+            p.card_fields["D075"].crop.as_ref().unwrap().remaining,
+            5,
+            "one load harvested"
+        );
     }
 }

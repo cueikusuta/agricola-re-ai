@@ -43,33 +43,38 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "choice_gain",
           "target": "owner",
           "params": {
             "options": [
               { "cost": { "food": 1 }, "gain": { "good": "grain", "amount": 1 } },
               { "cost": { "food": 3 }, "gain": { "good": "vegetable", "amount": 1 } }
             ],
-            "choose": 1,
-            "description": "gain_resource_choice"
+            "choose": 1
           }
         },
         {
-          "operation": "other",
+          "operation": "create_card_field",
           "target": "owner",
           "params": {
-            "fields": 1,
-            "description": "counts_as_field"
+            "crops": [
+              "grain",
+              "vegetable"
+            ],
+            "sown_like": "crop_specific",
+            "harvest_good": "crop_specific",
+            "planting_multiplier": 1,
+            "field_count_for_scoring": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "once",
-      "duration": "persistent",
-      "snapshot": "after_event",
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On play: pay 1 food for 1 grain or 3 food for 1 vegetable. Counts as 1 field."
+      "notes": "On play: pay 1 food for 1 grain or 3 food for 1 vegetable (player chooses). This card counts as 1 field (sows grain/vegetable)."
     }
   ],
   "post_play": {
@@ -77,15 +82,19 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [],
+    "unresolved_fields": [
+      "Engine does not support optional on-play choice in legacy path; implemented via PlayMinorChoice in engine and auto-selects option 0 in legacy apply_on_play_effects",
+      "Engine does not support optional card field effects; field creation is automatic on play"
+    ],
     "test_case_ids": [
       "B113-on-play-buy-grain",
       "B113-on-play-buy-vegetable",
-      "B113-counts-as-field"
+      "B113-counts-as-field",
+      "B113-sow-on-card-field"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. On play: pay 1 food for 1 grain or 3 food for 1 vegetable. Counts as 1 field."
+    "implementation_status": "implemented",
+    "notes": "Implemented with OnPlayChoiceGain (cost support added for pay-then-gain) and OnPlayCreateCardField. Card field: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1. Cost: none. Prerequisite: none. Printed points: 0."
   }
 }

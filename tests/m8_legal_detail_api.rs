@@ -394,10 +394,14 @@ fn sow_detail_can_choose_a_layout_the_default_policy_never_picks() {
         Plant {
             cell: 1,
             crop: Crop::Vegetable,
+            card_field_id: None,
+            pasture_id: None,
         },
         Plant {
             cell: 2,
             crop: Crop::Grain,
+            card_field_id: None,
+            pasture_id: None,
         },
     ];
     assert_ne!(default_plantings, &chosen);
@@ -448,16 +452,22 @@ fn sow_detail_rejects_a_duplicate_or_non_field_cell() {
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
             },
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
             },
         ],
         // A room is not a field.
         vec![Plant {
             cell: 0,
             crop: Crop::Grain,
+            card_field_id: None,
+            pasture_id: None,
         }],
     ] {
         let action = Action {

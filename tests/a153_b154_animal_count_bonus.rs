@@ -110,6 +110,8 @@ fn give_seat0_boars(game: &mut Game, n: u32) {
         cells: vec![0, 1, 2],
         animal: Some(Animal::Boar),
         quantity: n,
+        sown_as_field: false,
+        sown_crop: None,
     });
 }
 
@@ -125,6 +127,8 @@ fn give_seat0_sheep(game: &mut Game, n: u32) {
         cells: vec![5, 6, 7, 8],
         animal: Some(Animal::Sheep),
         quantity: n,
+        sown_as_field: false,
+        sown_crop: None,
     });
 }
 
@@ -308,6 +312,8 @@ fn once_per_game_blocks_re_award_after_count_drops_and_recovers() {
         cells: vec![0, 1, 2],
         animal: Some(Animal::Boar),
         quantity: 4, // below the 5-boar threshold
+        sown_as_field: false,
+        sown_crop: None,
     });
     player.fences.extend(pasture_border(&[0, 1, 2]));
     assert_eq!(player.animal_count(Animal::Boar), 4);
@@ -389,6 +395,8 @@ fn unit_scan_awards_when_threshold_met() {
         cells: vec![0, 1, 2],
         animal: Some(Animal::Boar),
         quantity: 5,
+        sown_as_field: false,
+        sown_crop: None,
     });
     award_animal_acquisition_bonuses(&set, &mut player).expect("scan must not fail");
     assert_eq!(player.animal_acquisition_bonus_points, 3);
@@ -405,6 +413,8 @@ fn unit_scan_does_not_award_below_threshold() {
         cells: vec![3, 4, 5],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     award_animal_acquisition_bonuses(&set, &mut player).expect("scan must not fail");
     assert_eq!(player.animal_acquisition_bonus_points, 0);
@@ -421,6 +431,8 @@ fn unit_scan_idempotent_after_fire() {
         cells: vec![0, 1, 2],
         animal: Some(Animal::Boar),
         quantity: 5,
+        sown_as_field: false,
+        sown_crop: None,
     });
     award_animal_acquisition_bonuses(&set, &mut player).unwrap();
     award_animal_acquisition_bonuses(&set, &mut player).unwrap();
@@ -439,6 +451,8 @@ fn breeding_birth_triggers_a153() {
         cells: vec![0, 1, 2],
         animal: Some(Animal::Boar),
         quantity: 4,
+        sown_as_field: false,
+        sown_crop: None,
     });
     assert_eq!(player.animal_count(Animal::Boar), 4);
     let plan = BreedingPlan::simple(&player);

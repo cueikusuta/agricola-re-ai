@@ -205,12 +205,16 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             result.push(Plant {
                 cell,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
             });
             gr -= 1
         } else if ve > 0 {
             result.push(Plant {
                 cell,
                 crop: Crop::Vegetable,
+                card_field_id: None,
+                pasture_id: None,
             });
             ve -= 1
         }
@@ -1119,6 +1123,9 @@ fn card_priority(
                                 CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
+                                // New card field effects: neutral valuation (depends on specific card implementation)
+                                CardEffect::OnPlayCreateCardField { .. } => 0,
+                                CardEffect::OnPlayAllowSowOnPastures { .. } => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
