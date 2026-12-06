@@ -1284,20 +1284,6 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C141 羊の世話人: AfterAnyWorkerGain SheepMarket -> gain grain 1
-        CardDefinition {
-            use_limit: None,
-            id: "C141".into(),
-            kind: occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterAnyWorkerGain {
-                space: Space::SheepMarket,
-                good: Good::Grain,
-                amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A050 ミルクがめ: AfterAnyWorkerGain CattleMarket -> gain food 3 (self) + AfterAnyWorkerOthersGain CattleMarket -> gain food 1 (others)
         CardDefinition {
             use_limit: None,
@@ -1563,106 +1549,6 @@ mod round_and_harvest_card_tests {
         p.farm[1].tile = Tile::Room;
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.wood, 1);
-    }
-
-    // C141 羊の世話人: AfterAnyWorkerGain SheepMarket -> gain grain 1
-    #[test]
-    fn c141_gains_grain_when_any_player_uses_sheep_market() {
-        use crate::card_events::dispatch_after_worker;
-        use crate::cards::CardState;
-        use std::collections::BTreeMap;
-
-        let definitions = verified_round_and_harvest_cards();
-        let set = CardSet { definitions };
-        let mut cards = CardState::default();
-        let mut players = vec![Player::new(0, 0), Player::new(1, 1)];
-        players[0].played_cards.push("C141".into());
-        let mut used_spaces = std::collections::BTreeSet::new();
-        let mut event_budget = 100;
-        let mut card_uses = BTreeMap::new();
-        let mut card_uses_game = BTreeMap::new();
-        let card_use_limits = BTreeMap::new();
-        let mut pending = None;
-
-        // Player 0 (C141 owner) uses SheepMarket -> should gain 1 grain
-        dispatch_after_worker(
-            &set,
-            0,
-            Space::SheepMarket,
-            None,
-            &mut cards,
-            &mut players,
-            &mut vec![],
-            &mut BTreeMap::new(),
-            1,
-            0,
-            &used_spaces,
-            &mut BTreeMap::new(),
-            &BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            true,
-            &mut BTreeMap::new(),
-        )
-        .unwrap();
-        assert_eq!(players[0].supply.grain, 1);
-
-        // Player 1 uses SheepMarket -> player 0 (C141 owner) should gain 1 grain
-        used_spaces.clear();
-        dispatch_after_worker(
-            &set,
-            1,
-            Space::SheepMarket,
-            None,
-            &mut cards,
-            &mut players,
-            &mut vec![],
-            &mut BTreeMap::new(),
-            1,
-            0,
-            &used_spaces,
-            &mut BTreeMap::new(),
-            &BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            true,
-            &mut BTreeMap::new(),
-        )
-        .unwrap();
-        assert_eq!(players[0].supply.grain, 2);
-
-        // Player 0 uses Forest -> should not trigger
-        used_spaces.clear();
-        dispatch_after_worker(
-            &set,
-            0,
-            Space::Forest,
-            None,
-            &mut cards,
-            &mut players,
-            &mut vec![],
-            &mut BTreeMap::new(),
-            1,
-            0,
-            &used_spaces,
-            &mut BTreeMap::new(),
-            &BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            true,
-            &mut BTreeMap::new(),
-        )
-        .unwrap();
-        assert_eq!(players[0].supply.grain, 2);
     }
 
     // A050 ミルクがめ: AfterAnyWorkerGain CattleMarket -> gain food 3 (self) + AfterAnyWorkerOthersGain CattleMarket -> gain food 1 (others)
@@ -2757,8 +2643,10 @@ mod simple_occupation_tests {
         // A025/A026 (minors) + A085/A087 (occupations) join via
         // verified_passive_cards (PR #472): 51 -> 55 total (occupations
         // 19 -> 21, minors 32 -> 34).
-        assert_eq!(total, 55);
-        assert_eq!(occ, 21);
+        // C141 羊の世話人 moved to 3+ pool only (eligible_2=no): 55 - 1 = 54
+        // total (occupations 21 -> 20, minors 34 unchanged).
+        assert_eq!(total, 54);
+        assert_eq!(occ, 20);
         assert_eq!(minor, 34);
         assert!(verified_basic_card_set(3).is_err());
     }
@@ -2956,22 +2844,44 @@ pub fn verified_multiplayer_passive_cards(players: usize) -> Vec<CardDefinition>
     if players < 3 {
         return vec![];
     }
-    vec![CardDefinition {
-        use_limit: None,
-        id: "A143".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::StoneDiscount(1),
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "A143".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::StoneDiscount(1),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C141 羊の世話人: AfterAnyWorkerGain SheepMarket -> gain grain 1
+        // Spec eligibility: 2=no, 3=yes, 4=yes → only in 3+ player pool
+        CardDefinition {
+            use_limit: None,
+            id: "C141".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyWorkerGain {
+                    space: Space::SheepMarket,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 #[cfg(test)]
 mod m6_extra_passive_tests {
@@ -3015,6 +2925,36 @@ mod m6_extra_passive_tests {
         )
         .unwrap();
         assert_eq!(p.stone_cost_discount, 1);
+    }
+
+    #[test]
+    fn c141_only_three_plus_and_gains_grain_from_sheep_market() {
+        assert!(verified_multiplayer_passive_cards(2).is_empty());
+        let definitions = verified_multiplayer_passive_cards(3);
+        let set = CardSet { definitions };
+        // C141 should be present in 3+ player pool
+        assert!(set.definition("C141").is_some());
+        let card = set.definition("C141").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // Should have MinimumPlayers(3) prerequisite and AfterAnyWorkerGain SheepMarket -> grain 1
+        assert!(matches!(
+            card.effects.as_slice(),
+            [
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3)
+                },
+                CardEffect::AfterAnyWorkerGain {
+                    space: Space::SheepMarket,
+                    good: Good::Grain,
+                    amount: 1
+                }
+            ]
+        ));
+        // C141 must be absent from the two-player preset (eligible_2=no)
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("C141").is_none());
     }
 }
 

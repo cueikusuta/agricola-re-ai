@@ -4914,11 +4914,13 @@ mod p1_2_repro_tests {
         // 後に再計測。
         // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
         // 後に再計測。
+        // C141 羊の世話人を3人以上プールのみへ移動（eligible_2=no、defs 55 -> 54）
+        // 後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "434757e2209ac7752345d4aa38ab9fac1da4ed4110cc58e7c2ede4ba26f47a96",
+            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect; re-measured after C141 moved to the 3+ pool)"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。
