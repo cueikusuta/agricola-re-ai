@@ -55,5 +55,19 @@
 
 ## ゲートと PR
 
-- PR: 作成後に追記。
-- CI: 作成後に追記（docs のみの変更のため、Actions の判定をそのまま記録する）。
+- PR: **#732**（base `main`、head `docs/pr-overlap-map`）。**マージしない。**
+- 初回 push 時点の HEAD: `16d1547`（以降のコミットは本節の追記のみで、同じチェック構成が走る）
+- GitHub Actions（run https://github.com/cueikusuta/agricola-re-ai/actions/runs/47589738340 、pipeline gates は https://github.com/cueikusuta/agricola-re-ai/actions/runs/47589738347 ）:
+
+| チェック | 結論 |
+|---|---|
+| Detect changed files | pass |
+| CI required | pass |
+| Pipeline gates (spec/catalog/blockers) | pass |
+| cargo test | skipping（docs のみのため） |
+| clippy | skipping |
+| rustfmt | skipping |
+| M1/M2/M7 seeded performance | skipping |
+
+- ローカルでは `cargo fmt` / `clippy` / `cargo test` を実行していない（コード・データ・テストを変更していないため、AGENTS.md §18 のdocs変更扱い）。
+- `mergeable` は `MERGEABLE`。
