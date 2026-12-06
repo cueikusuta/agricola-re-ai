@@ -21,8 +21,9 @@ fn d005_normal_sown_fields_and_pass_left() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    // Printed: the card is handed to the left neighbour (player 1 in a 2p game).
+    assert!(s.hand(1).iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 #[test]
@@ -35,8 +36,8 @@ fn d005_zero_sown_fields() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 0);
-    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
-    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
+    assert!(s.hand(1).iter().any(|id| id == "D005"));
+    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 // ---------------------------------------------------------------------------
