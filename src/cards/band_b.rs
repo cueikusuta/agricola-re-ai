@@ -26,6 +26,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B067 手押し台車 (Hand Truck): cost 1 wood, no prerequisite, 0 points.
+        // Before every Bake Bread action, gain 1 grain for each of the owner's
+        // workers currently standing on a goods or animal accumulation space.
+        // Spec: data/bga-card-specs/B067.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B067".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PersonOnAccumulationSpaceGain {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.

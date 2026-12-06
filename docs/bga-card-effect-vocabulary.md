@@ -612,3 +612,20 @@
 | `on_card_field_harvest` / `on_card_field_last_good_removed` (`trigger`) | 当該カード畑から品物を収穫したとき（`on_card_field_harvest`）、または収穫に限らず最後の品物を取り除いたとき（`on_card_field_last_good_removed`） | `C070` レタス畑（収穫野菜→4食料）、`E068` サクランボ果樹園（最後の木収穫→野菜1）、`E069` スイカ畑（最後の野菜収穫→畑1耕作）、`E070` 輪作畑（最後の小麦/野菜除去→自動再種まき）、`E072` アーティチョーク畑（1品以上収穫→食料1） |
 
 - **この語彙のみで確定可能になるカード（単独3件）**: `C070` レタス畑 / `D075` 樹木畑 / `E080` 石の庭。複合関与を含む全8件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
+
+---
+
+## 2026-12-06追補：パン焼き前後フックとポイント付き交換（A030/B067/C061/D066）
+
+本節は、既存の `before_bake_bread` / `after_bake_bread` trigger を使う4枚について、仕様JSONとRust実装を対応付ける確定済みの語彙契約である。各カードの効果・費用・出典は `data/bga-card-specs/{A030,B067,C061,D066}.json` を正本とする。
+
+| 語彙 / Rust変種 | タイミング・引数 | 対象カードと契約 |
+|---|---|---|
+| `PersonOnAccumulationSpaceGain { good, amount }` | `EventKind::BeforeBakeBread`。パン焼き変換の前に、所有者の人物が占有している資源・家畜の累積スペースを数え、人物1人ごとに `good` を `amount` 得る。公開の `space_occupant_players` を使い、他プレイヤーの人物は数えない | `B067` 手押し台車（小麦1） |
+| `BeforeBakeBreadOptionalExchange { give, give_amount, receive, receive_amount, bonus_points }` | `EventKind::BeforeBakeBread` の Interrupt phase。支払可能なときだけ `PendingKind::BeforeBakeBreadOptionalExchange` を提示し、承認時に一括交換、辞退時に無効果。支払不能なら選択を提示しない | `D066` 陶磁器（レンガ1→小麦1） |
+| `AfterBakeBreadOptionalExchange { give, give_amount, receive, receive_amount, bonus_points }` | `EventKind::AfterBakeBread` の Interrupt phase。通常のパン焼き変換後に、同じ型の `PendingKind::AfterBakeBreadOptionalExchange` で任意交換を解決する | `A030` パン焼き天板、`C061` ビールジョッキ（各 小麦1→食料2＋ボーナス1点） |
+
+- `A030` の `grain_field_count: 0` は `CardRequirement::MinimumCropFields { crop: Grain, number: 0 }` で表現する（常に満たす0件の下限であり、畑を追加で要求しない）。
+- 交換で得る点は `Player::bonus_points` に加算し、カードの印刷点を保持する `card_points` へ混ぜない。
+- パン焼き前の任意交換を保留した場合、続行は残りの交換選択を解決してから元のパン焼きアクションを1回だけ実行する。パン焼き後の保留はアクション本体を再実行しない。いずれも `resolve_pending_and_resume` と保存・再開の型付き continuation を通す。
+- ワンショットAI経路の既定選択は任意交換の辞退とする。実際の `apply_with_decisions` では所有者が承認・辞退を選択できる。
