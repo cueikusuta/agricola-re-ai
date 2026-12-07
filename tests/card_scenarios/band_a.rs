@@ -1559,7 +1559,11 @@ fn a132_accept_gift_can_fund_the_sow_and_roundtrips_pending() {
         .expect("the Publican choice should pause before Sow");
     assert!(matches!(transition, Transition::Paused(_)));
     assert_eq!(s.game.pending().expect("owner choice").player, 1);
-    assert_eq!(s.good(0, Good::Grain), 0, "Sow has not run before the choice");
+    assert_eq!(
+        s.good(0, Good::Grain),
+        0,
+        "Sow has not run before the choice"
+    );
     assert!(matches!(
         s.player(0).farm[2].tile,
         Tile::Field {
@@ -1570,7 +1574,10 @@ fn a132_accept_gift_can_fund_the_sow_and_roundtrips_pending() {
 
     // The appended continuation variant is save/load compatible and resumes
     // the frozen worker action only once.
-    let save = s.game.save_json().expect("serialize pending Publican decision");
+    let save = s
+        .game
+        .save_json()
+        .expect("serialize pending Publican decision");
     s.game = Game::load_json(&save).expect("restore pending Publican decision");
     let transition = s
         .resolve_pending(PendingResolution::Custom {

@@ -3457,10 +3457,9 @@ impl Game {
             .and_then(|value| serde_json::from_value(value).ok())
             .ok_or("cross-player grain decision missing space")?;
         let (continuation_player, action) = match (card_id, &pending.continuation) {
-            (
-                "A132",
-                crate::pending::Continuation::BeforeWork { player, completion },
-            ) => (*player, &completion.action),
+            ("A132", crate::pending::Continuation::BeforeWork { player, completion }) => {
+                (*player, &completion.action)
+            }
             (
                 "A154",
                 crate::pending::Continuation::PostWork {
@@ -3470,7 +3469,10 @@ impl Game {
                 },
             ) if resume.step == crate::pending::ChainStep::AfterBakeBread
                 && resume.phase == crate::card_events::TriggerPhase::Interrupt
-                && !resume.space_applied => (*player, &completion.action),
+                && !resume.space_applied =>
+            {
+                (*player, &completion.action)
+            }
             _ => return Err("cross-player grain decision has the wrong continuation".into()),
         };
         if owner >= self.public.players.len()
@@ -3491,8 +3493,7 @@ impl Game {
             _ => return Err("cross-player grain decision is not custom".into()),
         };
         if source_card != card_id
-            || kind_payload.get("type").and_then(serde_json::Value::as_str)
-                != Some(expected_type)
+            || kind_payload.get("type").and_then(serde_json::Value::as_str) != Some(expected_type)
             || !self.public.players[owner]
                 .played_cards
                 .iter()
@@ -3750,7 +3751,10 @@ impl Game {
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if matches!(
-                    pending.context.get("type").and_then(serde_json::Value::as_str),
+                    pending
+                        .context
+                        .get("type")
+                        .and_then(serde_json::Value::as_str),
                     Some("publican_before_sow" | "paymaster_after_food_accumulation")
                 ) {
                     self.apply_cross_player_grain_gift(pending, payload)

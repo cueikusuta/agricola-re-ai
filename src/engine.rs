@@ -1934,12 +1934,7 @@ impl Game {
         {
             return None;
         }
-        self.cross_player_grain_decision(
-            actor,
-            action,
-            "A154",
-            "paymaster_after_food_accumulation",
-        )
+        self.cross_player_grain_decision(actor, action, "A154", "paymaster_after_food_accumulation")
     }
 
     /// Shared implementation of the transactional apply. `allow_pause` selects
@@ -1956,14 +1951,7 @@ impl Game {
         policy: &dyn HarvestDetailPolicy,
         allow_pause: bool,
     ) -> std::result::Result<Transition, String> {
-        self.apply_with_plans_impl_mode(
-            action,
-            forced,
-            forced_breeding,
-            policy,
-            allow_pause,
-            false,
-        )
+        self.apply_with_plans_impl_mode(action, forced, forced_breeding, policy, allow_pause, false)
     }
 
     /// Same transaction with a one-shot bypass for a pre-work prompt that has
