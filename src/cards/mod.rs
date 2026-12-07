@@ -1242,6 +1242,24 @@ pub enum ScoreBonusRule {
     /// lowest reached threshold scores (not cumulative). Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     AllAnimalThresholds,
+    /// A031 担保 (Debt Security): at final scoring, gain 1 bonus point per
+    /// owned major improvement, capped at the number of unused farmyard spaces
+    /// (`min(major_improvements, unused_spaces)`). Appended at the enum tail
+    /// so existing serde variants and saved-game bytes are unchanged.
+    MajorImprovementsCappedByUnusedFarmyardSpaces,
+    /// C031 書斎 (Writing Chamber): at final scoring, gain bonus points equal
+    /// to the player's total negative points, capped at `cap` (7 for C031).
+    /// Sums negative standard categories, begging penalties, individual
+    /// negative printed card points (not offset by positive cards), net
+    /// negative `bonus_points`, and negative values from other `EndGameBonus`
+    /// rules without erasing the negative categories. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    NegativePointsTotalCapped(u32),
+    /// C033 緑化計画 (Greening Plan): at final scoring, gain 1/2/3/5 bonus
+    /// points for at least 2/4/5/6 empty plowed fields (`crop: None` and
+    /// `field_stones == 0`). Non-cumulative. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    EmptyFieldsTiered,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2495,7 +2513,9 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// scale with the size of the card pool.
 pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
-    player
+    let mut negative_end_game_bonuses = 0u32;
+    let mut negative_caps: Vec<u32> = Vec::new();
+    let mut total = player
         .played_cards
         .iter()
         .filter_map(definition)
@@ -2700,10 +2720,88 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         _ => 5,
                     }
                 }
+                ScoreBonusRule::MajorImprovementsCappedByUnusedFarmyardSpaces => {
+                    let unused = player
+                        .farm
+                        .iter()
+                        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
+                        .count();
+                    player.improvements.len().min(unused) as i32
+                }
+                ScoreBonusRule::NegativePointsTotalCapped(cap) => {
+                    negative_caps.push(*cap);
+                    0
+                }
+                ScoreBonusRule::EmptyFieldsTiered => {
+                    let empty_fields = player
+                        .farm
+                        .iter()
+                        .filter(|cell| {
+                            matches!(cell.tile, Tile::Field { crop: None, .. })
+                                && cell.field_stones == 0
+                        })
+                        .count();
+                    match empty_fields {
+                        0..=1 => 0,
+                        2..=3 => 1,
+                        4 => 2,
+                        5 => 3,
+                        _ => 5,
+                    }
+                }
             },
             _ => 0,
         })
-        .sum()
+        .fold(0i32, |acc, pts| {
+            if pts < 0 {
+                negative_end_game_bonuses =
+                    negative_end_game_bonuses.saturating_add(pts.unsigned_abs());
+            }
+            acc + pts
+        });
+    if !negative_caps.is_empty() {
+        let negative_total =
+            negative_points_total(definitions, player).saturating_add(negative_end_game_bonuses);
+        for cap in negative_caps {
+            total += i32::try_from(negative_total.min(cap)).unwrap_or(i32::MAX);
+        }
+    }
+    total
+}
+
+fn negative_points_total(definitions: &[CardDefinition], player: &Player) -> u32 {
+    let categories = &crate::score::score(player).categories;
+    let mut total = 0u32;
+    for name in [
+        "fields",
+        "pastures",
+        "grain",
+        "vegetables",
+        "sheep",
+        "boar",
+        "cattle",
+        "unused",
+        "begging",
+    ] {
+        let value = categories.get(name).copied().unwrap_or(0);
+        if value < 0 {
+            total = total.saturating_add(value.unsigned_abs());
+        }
+    }
+    // Count each played card's negative printed points individually so positive
+    // printed cards cannot mask negative ones (C031 BGA/Compendium ruling).
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    for card in player.played_cards.iter().filter_map(definition) {
+        if card.points < 0 {
+            total = total.saturating_add(card.points.unsigned_abs());
+        }
+    }
+    // `Player::bonus_points` stores a net accumulator; count it when negative.
+    // (No implemented card currently subtracts from `bonus_points`.)
+    if player.bonus_points < 0 {
+        total = total.saturating_add(player.bonus_points.unsigned_abs());
+    }
+    total
 }
 
 #[cfg(test)]
