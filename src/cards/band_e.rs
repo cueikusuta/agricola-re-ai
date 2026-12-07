@@ -323,6 +323,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E028 しおり (Bookmark): minor improvement, cost 1 wood, 0 printed
+        // points, no prerequisite. Playing it marks the round space three
+        // rounds ahead (current round + 3); when that round starts the owner
+        // may play one occupation without paying the occupation cost. BGA
+        // wiki ?p=2725, the page data/bga-card-specs/E028.json cites; the
+        // ledger's `card_text` column carries the same reading.
+        //
+        // The mark is an ordinary round-space reservation: a `Marker` payload
+        // plus the `FreeOccupation` granted action, offered at that round's
+        // start through the existing `PendingKind::RoundSpace` channel (the
+        // engine plays the occupation with a zero fee; declining just consumes
+        // the mark). `Offsets` needs no play-time selection and a target past
+        // round 14 is dropped by `RoundSpaceTargets::resolve`, so the card
+        // needs neither new vocabulary nor an engine change.
+        CardDefinition {
+            use_limit: None,
+            id: "E028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets(vec![3]),
+                action: Some(crate::model::RoundSpaceAction::ChooseAction {
+                    options: vec![crate::model::RoundSpaceGrantedAction::FreeOccupation],
+                }),
+                from_supply: false,
+                payloads: vec![crate::model::RoundSpacePayload::Marker],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -913,6 +943,32 @@ mod verified_band_e_tests {
         assert!(
             preset.definition("E077").is_none(),
             "E077 must stay out of the A/B two-player preset"
+        );
+    }
+
+    #[test]
+    fn e028_reserves_a_free_occupation_three_rounds_ahead() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E028").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        let expected = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: crate::cards::RoundSpaceTargets::Offsets(vec![3]),
+            action: Some(crate::model::RoundSpaceAction::ChooseAction {
+                options: vec![crate::model::RoundSpaceGrantedAction::FreeOccupation],
+            }),
+            from_supply: false,
+            payloads: vec![crate::model::RoundSpacePayload::Marker],
+        }];
+        assert_eq!(card.effects, expected);
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E028").is_none(),
+            "E028 must stay out of the A/B two-player preset"
         );
     }
 }

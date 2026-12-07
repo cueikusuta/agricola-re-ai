@@ -1,9 +1,13 @@
-//! Band E card scenario tests (E077).
+//! Band E card scenario tests (E077, E028, E168).
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::card_set_for_game;
+use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space};
+use agricola_re_ai::model::{
+    Config, Game, Good, RoundCard, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload,
+    Space,
+};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 // ---------------------------------------------------------------------------
 // E077 根掘り鍬 (Mattock): minor improvement, cost 1 wood, 0 points, no
@@ -377,4 +381,339 @@ fn e168_definition_matches_the_printed_card() {
         card.effects,
         vec![agricola_re_ai::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom]
     );
+}
+
+// ---------------------------------------------------------------------------
+// E028 しおり (Bookmark): minor improvement, cost 1 wood, 0 printed points, no
+// prerequisite. Playing it marks the round space three rounds ahead; when that
+// round starts the owner may play one occupation without paying the occupation
+// cost (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=2725; data/bga-card-specs/E028.json).
+//
+// The mark is a `Marker` reservation carrying the `FreeOccupation` granted
+// action, so that round's start pauses on `PendingKind::RoundSpace` and the
+// engine plays the chosen occupation with a zero Lessons fee.
+// ---------------------------------------------------------------------------
+
+/// Filler spaces in the order the tests use them. The first four only hand out
+/// building materials, so a filler placement never changes anyone's food; the
+/// two food spaces are last-resort fallbacks.
+const E028_FILLER_SPACES: [Space; 6] = [
+    Space::Forest,
+    Space::ClayPit,
+    Space::ReedBank,
+    Space::GrainSeeds,
+    Space::Fishing,
+    Space::DayLaborer,
+];
+
+/// Whether `card_id` is in `cards`.
+fn e028_has(cards: &[String], card_id: &str) -> bool {
+    cards.iter().any(|id| id == card_id)
+}
+
+/// Sum of a per-player counter vector.
+fn e028_total(counters: &[u8]) -> u32 {
+    counters.iter().map(|&n| u32::from(n)).sum()
+}
+
+/// Place one worker for the active player on the first legal filler space and
+/// return the transition it produced (a pause only when that placement opens
+/// the next round).
+fn e028_place_filler(s: &mut Scenario) -> Transition {
+    for &space in &E028_FILLER_SPACES {
+        if s.game.public.used.contains(&space) {
+            continue;
+        }
+        if let Ok(transition) = s.apply_with_decisions(space, Detail::None) {
+            return transition;
+        }
+    }
+    panic!("no filler space in round {}", s.game.public.round);
+}
+
+/// One filler placement that must not pause.
+fn e028_filler_step(s: &mut Scenario) {
+    let transition = e028_place_filler(s);
+    assert!(
+        matches!(transition, Transition::Completed),
+        "unexpected pause in round {}",
+        s.game.public.round
+    );
+}
+
+/// Finish the current round with filler placements and return the transition of
+/// the placement that opens the next round.
+fn e028_finish_round(s: &mut Scenario) -> Transition {
+    let round = s.game.public.round;
+    loop {
+        let placed = e028_total(&s.game.public.workers_placed);
+        let quota = e028_total(&s.game.public.work_quota);
+        let transition = e028_place_filler(s);
+        if placed + 1 == quota {
+            return transition;
+        }
+        assert!(
+            matches!(transition, Transition::Completed),
+            "unexpected mid-round pause in round {round}"
+        );
+        assert_eq!(s.game.public.round, round, "the round advanced early");
+    }
+}
+
+#[test]
+fn e028_play_marks_the_round_three_ahead() {
+    // The printed 1 wood is required.
+    let mut no_wood = Scenario::new(2);
+    no_wood.set_good(0, Good::Wood, 0);
+    no_wood.give_hand_card(0, "E028");
+    assert!(no_wood.play_minor("E028").is_err(), "needs 1 wood");
+
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 1);
+    s.give_hand_card(0, "E028");
+    s.play_minor("E028").expect("E028 plays");
+    assert_eq!(s.good(0, Good::Wood), 0, "1 wood cost paid");
+    assert_eq!(s.player(0).card_points, 0, "0 printed points");
+    assert!(e028_has(&s.player(0).played_cards, "E028"));
+    assert!(!e028_has(s.hand(0), "E028"));
+
+    // Round 1 + 3 = round 4, and only that round is marked.
+    let deliveries = &s.player(0).round_space_deliveries;
+    let marked: Vec<u8> = deliveries.keys().copied().collect();
+    assert_eq!(marked, vec![4]);
+    let entry = &deliveries.get(&4u8).expect("round 4 is marked")[0];
+    assert_eq!(entry.card_id, "E028");
+    assert_eq!(entry.payload, RoundSpacePayload::Marker);
+    assert_eq!(
+        entry.action,
+        Some(RoundSpaceAction::ChooseAction {
+            options: vec![RoundSpaceGrantedAction::FreeOccupation],
+        })
+    );
+}
+
+#[test]
+fn e028_marker_past_the_last_round_is_dropped() {
+    let mut s = Scenario::new(2);
+    s.set_round(12);
+    s.set_good(0, Good::Wood, 1);
+    s.give_hand_card(0, "E028");
+    s.play_minor("E028").expect("E028 plays");
+    assert!(
+        s.player(0).round_space_deliveries.is_empty(),
+        "round 15 never starts, so nothing is reserved"
+    );
+}
+
+#[test]
+fn e028_round_start_plays_one_occupation_without_the_occupation_cost() {
+    let mut s = Scenario::new(2);
+    s.give_hand_card(0, "E028");
+    s.give_hand_card(0, "E168");
+    s.place_played_card(0, "E117");
+    s.set_good(0, Good::Wood, 1);
+    s.play_minor("E028").expect("E028 plays");
+    // E117 is already in front, so Lessons would charge 1 food; seat 0 has
+    // none, so only the free play can put E168 on the table.
+    s.set_good(0, Good::Food, 0);
+
+    // Rounds 2 and 3 open without a decision: the mark is on round 4.
+    for expected in [2u8, 3] {
+        let transition = e028_finish_round(&mut s);
+        assert!(
+            matches!(transition, Transition::Completed),
+            "no decision at the start of round {expected}"
+        );
+        assert_eq!(s.game.public.round, expected);
+    }
+
+    // The last placement of round 3 opens round 4, where the mark is due.
+    let transition = e028_finish_round(&mut s);
+    let Transition::Paused(pending) = transition else {
+        panic!("expected the round-start decision");
+    };
+    assert_eq!(s.game.public.round, 4);
+    assert_eq!(pending.player, 0);
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        panic!("expected a round-space decision, got {:?}", pending.kind);
+    };
+    assert_eq!(*round, 4);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "E028");
+    assert_eq!(entries[0].payload, RoundSpacePayload::Marker);
+
+    let food_before = s.good(0, Good::Food);
+    let resolution = PendingResolution::RoundSpace {
+        entry: 0,
+        detail: Some(Detail::PlayOccupation {
+            card_id: "E168".to_owned(),
+        }),
+    };
+    let resumed = s.resolve_pending(resolution).expect("resolves");
+    assert!(matches!(resumed, Transition::Completed));
+    assert!(e028_has(&s.player(0).played_cards, "E168"));
+    assert!(!e028_has(s.hand(0), "E168"));
+    assert_eq!(
+        s.good(0, Good::Food),
+        food_before,
+        "the free play charges no Lessons fee"
+    );
+    let deliveries = &s.player(0).round_space_deliveries;
+    assert!(!deliveries.contains_key(&4u8), "the mark is consumed");
+
+    // Control: the same occupation through Lessons is refused with 0 food.
+    let mut control = Scenario::new(2);
+    control.give_hand_card(0, "E168");
+    control.place_played_card(0, "E117");
+    control.set_good(0, Good::Food, 0);
+    assert!(
+        control.play_occupation("E168").is_err(),
+        "Lessons charges 1 food once an occupation is in front"
+    );
+}
+
+#[test]
+fn e028_round_start_decline_leaves_the_hand_untouched() {
+    let mut s = Scenario::new(2);
+    s.give_hand_card(0, "E028");
+    s.give_hand_card(0, "E168");
+    s.set_good(0, Good::Wood, 1);
+    s.play_minor("E028").expect("E028 plays");
+
+    for expected in [2u8, 3] {
+        let transition = e028_finish_round(&mut s);
+        assert!(matches!(transition, Transition::Completed));
+        assert_eq!(s.game.public.round, expected);
+    }
+    let transition = e028_finish_round(&mut s);
+    assert!(matches!(transition, Transition::Paused(_)));
+    assert_eq!(s.game.public.round, 4);
+
+    let played_before = s.player(0).played_cards.clone();
+    let food_before = s.good(0, Good::Food);
+    let resolution = PendingResolution::RoundSpace {
+        entry: 0,
+        detail: None,
+    };
+    let resumed = s.resolve_pending(resolution).expect("resolves");
+    assert!(matches!(resumed, Transition::Completed));
+    assert!(
+        e028_has(s.hand(0), "E168"),
+        "declining keeps the occupation in hand"
+    );
+    assert_eq!(s.player(0).played_cards, played_before);
+    assert_eq!(s.good(0, Good::Food), food_before);
+    let deliveries = &s.player(0).round_space_deliveries;
+    assert!(!deliveries.contains_key(&4u8));
+}
+
+#[test]
+fn e028_free_occupation_decision_survives_replay() {
+    // A fully recorded two-player game with fixed hands: every state change
+    // below is a real action, so the event log replays to the same state.
+    let card_set = card_set_for_game(2, true);
+    let occupations: Vec<String> = card_set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::Occupation)
+        .map(|card| card.id.clone())
+        .filter(|id| id != "E117" && id != "E168")
+        .collect();
+    let minors: Vec<String> = card_set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .map(|card| card.id.clone())
+        .filter(|id| id != "E028")
+        .collect();
+    assert!(
+        occupations.len() >= 12 && minors.len() >= 13,
+        "the pool must hold enough cards for two seven-card hands"
+    );
+    let mut hand0 = vec!["E117".to_owned(), "E168".to_owned()];
+    hand0.extend(occupations[..5].iter().cloned());
+    hand0.push("E028".to_owned());
+    hand0.extend(minors[..6].iter().cloned());
+    let mut hand1 = occupations[5..12].to_vec();
+    hand1.extend(minors[6..13].iter().cloned());
+    let hands = vec![hand0, hand1];
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let game = Game::with_cards_and_hands_with_start_player(
+        config.clone(),
+        card_set.clone(),
+        hands.clone(),
+        0,
+    )
+    .expect("fixed-hand game");
+    let mut s = Scenario { game };
+
+    // Round 1: seat 0 takes wood, then plays E117 as its first occupation.
+    assert_eq!(s.game.public.active_player, 0);
+    s.must_apply(Space::Forest, Detail::None);
+    e028_filler_step(&mut s);
+    s.must_apply(
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E117".to_owned(),
+        },
+    );
+    e028_filler_step(&mut s);
+    assert_eq!(s.game.public.round, 2);
+
+    // Round 2: seat 0 plays E028, marking round 5.
+    assert_eq!(s.game.public.active_player, 0);
+    s.must_apply(
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E028".to_owned(),
+        },
+    );
+    let deliveries = &s.player(0).round_space_deliveries;
+    assert!(deliveries.contains_key(&5u8));
+    e028_filler_step(&mut s);
+    e028_filler_step(&mut s);
+    e028_filler_step(&mut s);
+    assert_eq!(s.game.public.round, 3);
+
+    // Round 3 opens without a decision.
+    let transition = e028_finish_round(&mut s);
+    assert!(matches!(transition, Transition::Completed));
+    assert_eq!(s.game.public.round, 4);
+
+    // The round-4 harvest feeds seat 0's two family members with its two food,
+    // then round 5 opens and the mark is due.
+    let transition = e028_finish_round(&mut s);
+    let Transition::Paused(pending) = transition else {
+        panic!("expected the round-start decision");
+    };
+    assert_eq!(s.game.public.round, 5);
+    assert_eq!(pending.player, 0);
+    let food_before = s.good(0, Good::Food);
+    assert_eq!(food_before, 0);
+    let resolution = PendingResolution::RoundSpace {
+        entry: 0,
+        detail: Some(Detail::PlayOccupation {
+            card_id: "E168".to_owned(),
+        }),
+    };
+    let resumed = s.resolve_pending(resolution).expect("resolves");
+    assert!(matches!(resumed, Transition::Completed));
+    assert!(e028_has(&s.player(0).played_cards, "E168"));
+    assert_eq!(s.good(0, Good::Food), food_before);
+
+    let replay = Game::replay_with_setup_and_start_player(
+        config,
+        card_set,
+        Some(hands),
+        Some(0),
+        &s.game.log.events,
+    )
+    .expect("the recorded game replays");
+    assert_eq!(replay.public, s.game.public);
+    assert_eq!(replay.integrity_hash(), s.game.integrity_hash());
 }

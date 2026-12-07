@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost."
+    "implementation_status": "in_progress",
+    "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost (no Lessons fee). Registered in verified_band_e_cards(); the round-start grant is resolved through PendingKind::RoundSpace, but the browser selection screen and the CPU fire-time choice are not connected yet (Issue #635), so the status stays in_progress."
   }
 }

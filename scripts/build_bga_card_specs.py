@@ -2282,7 +2282,11 @@ CARDS = {
                    optional=True, freq="every_round", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost.",
+        "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost "
+                 "(no Lessons fee). Registered in verified_band_e_cards(); the round-start grant is "
+                 "resolved through PendingKind::RoundSpace, but the browser selection screen and the "
+                 "CPU fire-time choice are not connected yet (Issue #635), so the status stays "
+                 "in_progress.",
         "tests": [
             case("E028-normal", {"round": 4}, {"play": "E028"},
                  {"marked_round": 7}),
