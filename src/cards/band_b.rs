@@ -35,10 +35,15 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceGrantRenovation {
-                space: Space::MajorImprovement,
-                discount: 2,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpaceGrantRenovation {
+                    space: Space::MajorImprovement,
+                    discount: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B067 手押し台車 (Hand Truck): cost 1 wood, no prerequisite, 0 points.
