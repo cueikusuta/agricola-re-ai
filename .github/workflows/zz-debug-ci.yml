@@ -2,6 +2,9 @@ name: zz-debug-ci
 on:
   push:
     branches: [arena/af428d00-agricola-re-ai]
+permissions:
+  issues: write
+  pull-requests: write
 jobs:
   debug:
     runs-on: ubuntu-latest
