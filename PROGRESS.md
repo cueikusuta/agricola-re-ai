@@ -14,3 +14,21 @@
 - **触っていない範囲**: A021（同じ `after_worker_space` 束だが依頼の9枚外・台帳 `not_started` のまま）、`docs/card-catalog-ae-preliminary.csv` などの別台帳、オープンPR #386 / #395 / #409 / #474 の差分。
 - **再開方法**: `git switch data/deepai-ledger-status-sync-9` → `python tests/test_bga_card_specs_builder.py` → Pythonゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）。Rust 変更なしのため cargo は Actions に任せる。
 - **次の一歩**: PR #612 の Actions 結果をPR本文へ追記。レビュー指摘は同じブランチへ追加コミット（main へは push しない）。
+
+## docs/replenishment-plan-1207 — 未着手カードの補充原案（2026-12-07 開始）
+
+- 目的: 台帳の未着手カード・Hermes キュー・オープンPRを突き合わせ、2026-12-06 版の補充原案を更新する。**カード実装・台帳・仕様JSONは変更しない。** PR は作成まで、マージ禁止。
+- 基点: `origin/main` = `40513fc3`。ブランチ `docs/replenishment-plan-1207`。章ごとに commit + push。
+- 成果物: `docs/replenishment-plan.md`、結果ログ `result-replenishment-plan.md`。
+- 実装判定: `3142d04` の `scripts/sync_card_implementation_status.py` を `--check` で使用（main と `3142d04` の和集合206枚）。台帳の `implementation_status` は PR #548 マージで退行しているため使わない。
+- 触らない範囲: Hermes キュー、開いている PR、DeepAI・Arena・Neon の各セット、台帳同期。
+
+| 章 | 内容 | 状態 |
+|---|---|---|
+| 1 | 目的・方法・出発点の3点突き合わせ | 完了 |
+| 2 | 機械判定と突き合わせ結果（退行の記録を含む） | 完了 |
+| 3 | 2026-12-06 原案の復元と処分 | 未着手 |
+| 4 | 補充原案の束（仕組み・カード・難易度） | 未着手 |
+| 5 | 除外したカードと理由（重なり疑いを含む） | 未着手 |
+| 6 | 送付前の確認事項・限界 | 未着手 |
+| 7 | 検証（Pythonゲート）とPR | 未着手 |
