@@ -323,6 +323,31 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
+        // On play (at game start): gain wood by remaining complete rounds
+        // table 1/3/6/9 -> 1/2/3/4 wood (uses shared `remaining_rounds` helper;
+        // current round not counted, so round 1 -> 13 remaining, etc.).
+        // At end scoring: 3 bonus points to every player tied for most total
+        // vegetables (field vegetables + supply vegetables). Cross-player
+        // comparison; 0 vegetables is a valid score (if all have 0, all gain 3).
+        // BGA wiki ?p=2618; Compendium v4.1 p.11.
+        CardDefinition {
+            use_limit: None,
+            id: "E135".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostTotalVegetables,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -914,5 +939,332 @@ mod verified_band_e_tests {
             preset.definition("E077").is_none(),
             "E077 must stay out of the A/B two-player preset"
         );
+    }
+
+    // E135 ピクルス作り (Pickler) tests
+    // Spec: E135-pre-rounds / E135-scoring
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_1() {
+        // Round 1: remaining = 13 -> highest tier 9 -> 4 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        // Simulate play at round 1 (during setup, before round 1 starts)
+        // remaining_rounds(1) = 13
+        let remaining = crate::cards::remaining_rounds(1);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 13);
+        assert_eq!(gain, 4);
+        // Apply gain
+        p.supply.wood = gain;
+        assert_eq!(p.supply.wood, 4);
+    }
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_5() {
+        // Round 5: remaining = 9 -> tier 9 -> 4 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        let remaining = crate::cards::remaining_rounds(5);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 9);
+        assert_eq!(gain, 4);
+    }
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_8() {
+        // Round 8: remaining = 6 -> tier 6 -> 3 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        let remaining = crate::cards::remaining_rounds(8);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 6);
+        assert_eq!(gain, 3);
+    }
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_11() {
+        // Round 11: remaining = 3 -> tier 3 -> 2 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        let remaining = crate::cards::remaining_rounds(11);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 3);
+        assert_eq!(gain, 2);
+    }
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_13() {
+        // Round 13: remaining = 1 -> tier 1 -> 1 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        let remaining = crate::cards::remaining_rounds(13);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 1);
+        assert_eq!(gain, 1);
+    }
+
+    #[test]
+    fn e135_pre_rounds_wood_gain_round_14() {
+        // Round 14: remaining = 0 -> no tier -> 0 wood
+        let _set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E135".into());
+        let remaining = crate::cards::remaining_rounds(14);
+        let gain =
+            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
+        assert_eq!(remaining, 0);
+        assert_eq!(gain, 0);
+    }
+
+    #[test]
+    fn e135_scoring_single_winner_most_vegetables() {
+        // Single player has most vegetables -> gets 3 points
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        p1.played_cards.push("E135".into());
+        // p1: 3 vegetables on fields + 2 in supply = 5 total
+        p1.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.supply.vegetable = 2;
+        // p2: 1 vegetable on field + 0 in supply = 1 total
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        // p1 should have +3 cross_player_card_bonus
+        assert_eq!(
+            standings.scores[0]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        assert_eq!(
+            standings.scores[1]
+                .categories
+                .get("cross_player_card_bonus"),
+            None
+        );
+    }
+
+    #[test]
+    fn e135_scoring_tie_for_most_vegetables() {
+        // Two players tied for most vegetables -> both get 3 points
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        let mut p3 = Player::new(2, 0);
+        p1.played_cards.push("E135".into());
+        p2.played_cards.push("E135".into());
+        // p1: 4 vegetables total
+        p1.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.supply.vegetable = 2;
+        // p2: 4 vegetables total (tied)
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p2.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p2.supply.vegetable = 2;
+        // p3: 2 vegetables total
+        p3.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p3.supply.vegetable = 1;
+
+        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        // p1 and p2 should both have +3 cross_player_card_bonus
+        assert_eq!(
+            standings.scores[0]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        assert_eq!(
+            standings.scores[1]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        assert_eq!(
+            standings.scores[2]
+                .categories
+                .get("cross_player_card_bonus"),
+            None
+        );
+    }
+
+    #[test]
+    fn e135_scoring_all_zero_vegetables() {
+        // All players have 0 vegetables -> all tied at 0 -> all get 3 points
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        p1.played_cards.push("E135".into());
+        p2.played_cards.push("E135".into());
+        // No vegetables for either player
+
+        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        // Both should have +3 cross_player_card_bonus (tied at 0)
+        assert_eq!(
+            standings.scores[0]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        assert_eq!(
+            standings.scores[1]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+    }
+
+    #[test]
+    fn e135_scoring_only_some_players_have_card() {
+        // Only players with E135 should be considered for the bonus
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p1 = Player::new(0, 0);
+        let mut p2 = Player::new(1, 0);
+        let mut p3 = Player::new(2, 0);
+        p1.played_cards.push("E135".into());
+        p2.played_cards.push("E135".into());
+        // p3 does NOT have E135
+        // p1: 5 vegetables
+        p1.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.supply.vegetable = 2;
+        // p2: 3 vegetables
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p2.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p2.supply.vegetable = 1;
+        // p3: 10 vegetables (most, but doesn't have E135)
+        for i in 1..=5 {
+            p3.farm[i].tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+        p3.supply.vegetable = 5;
+
+        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        // Only p1 (among E135 holders) has most vegetables -> p1 gets 3, p2 gets 0, p3 gets 0
+        assert_eq!(
+            standings.scores[0]
+                .categories
+                .get("cross_player_card_bonus"),
+            Some(&3)
+        );
+        assert_eq!(
+            standings.scores[1]
+                .categories
+                .get("cross_player_card_bonus"),
+            None
+        );
+        assert_eq!(
+            standings.scores[2]
+                .categories
+                .get("cross_player_card_bonus"),
+            None
+        );
+    }
+
+    #[test]
+    fn e135_card_definition() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E135").unwrap();
+        assert_eq!(card.id, "E135");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 2);
+        // First effect: OnPlayGainByRemainingRounds for wood
+        assert!(matches!(
+            card.effects[0],
+            CardEffect::OnPlayGainByRemainingRounds {
+                good: Good::Wood,
+                ref rows
+            } if rows == &[(1, 1), (3, 2), (6, 3), (9, 4)]
+        ));
+        // Second effect: EndGameBonus with MostTotalVegetables
+        assert!(matches!(
+            card.effects[1],
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MostTotalVegetables
+            }
+        ));
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 }
