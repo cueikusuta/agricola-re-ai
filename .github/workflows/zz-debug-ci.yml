@@ -11,12 +11,20 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: emit diagnostics as annotations
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - << 'PY'
           import subprocess
           subprocess.run(["cargo","fmt"], check=False)
-          out1 = subprocess.run(["git","diff","--stat"], capture_output=True, text=True)
-          print(out1.stdout)
+          diff = subprocess.run(["git","diff"], capture_output=True, text=True).stdout
+          import os, json, urllib.request
+          body = "## fmt diff (temporary debug)\n\n```diff\n" + diff[:60000] + "\n```"
+          req = urllib.request.Request(
+              "https://api.github.com/repos/cueikusuta/agricola-re-ai/issues/809/comments",
+              data=json.dumps({"body": body}).encode(), method="POST",
+              headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+          urllib.request.urlopen(req)
           out = subprocess.run(["cargo","clippy","--locked","--all-targets","--all-features","--","-D","warnings"], capture_output=True, text=True)
           text = out.stdout + out.stderr
           import re
