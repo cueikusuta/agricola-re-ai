@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 E051 entry: before playing an occupation, gain food equal to the amount on this card (from general supply; card food is not removed)."
       }
     ]
   },
@@ -93,13 +87,13 @@
                 "food_on_card"
               ]
             },
-            "source": "general_supply"
+            "source": "card"
           }
         }
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "permanent",
+      "duration": "instant",
       "snapshot": "before_event",
       "order": 1,
       "decision_owner": "none",
@@ -117,8 +111,8 @@
       "E051-occupation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain food equal to the amount on this card from the general supply (card food stays)."
+    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain all the food on it."
   }
 }

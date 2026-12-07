@@ -1,9 +1,8 @@
 //! E-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Good, Space};
+use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -103,6 +102,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E061 揚げ床 (Raised Bed): minor improvement, cost 2 clay + 2 stone,
+        // 1 printed point, prerequisite 2 grain fields. At the start of each
+        // harvest, gain 4 food (no condition). BGA wiki E061.
+        CardDefinition {
+            use_limit: None,
+            id: "E061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::HarvestStartGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E034 登記簿 (Land Register): cost 1 wood; at scoring, +2 points if
         // every farmyard space is used.
         CardDefinition {
@@ -170,114 +192,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E050 野草 (Wild Greens): each time you sow, gain 1 food per distinct
-        // crop type sown in that action. Minor improvement, 0 points.
-        CardDefinition {
-            use_limit: None,
-            id: "E050".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
-        // 2 occupations. Each time the owner uses the Fishing accumulation
-        // space with 0/1/2/3 food standing on it, gain an additional 4/3/2/1
-        // food from the general supply (BGA wiki E055 p=2698 and the English
-        // list). The pre-placement count is the amount standing, because the
-        // Fishing space pays out what it holds.
-        CardDefinition {
-            use_limit: None,
-            id: "E055".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Stone, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(2),
-                },
-                CardEffect::AfterWorkerAccumulationCountGain {
-                    matcher: AccumulationMatcher::Space(Space::Fishing),
-                    mode: AccumulationCountMode::Exact,
-                    tiers: vec![
-                        (0, vec![(Good::Food, 4)]),
-                        (1, vec![(Good::Food, 3)]),
-                        (2, vec![(Good::Food, 2)]),
-                        (3, vec![(Good::Food, 1)]),
-                    ],
-                    bonus_same_good: 0,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E059 刃付き櫛 (Comb and Cutter): cost 1 wood, 0 points. Each time the
-        // owner uses the Day Laborer action space, gain 1 food per sheep
-        // standing on the Sheep Market accumulation space, up to 4 (BGA wiki
-        // E059 p=2694 and the English list). The sheep ledger is read from the
-        // animal-market accumulations the dispatcher threads.
-        CardDefinition {
-            use_limit: None,
-            id: "E059".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerGainPerMarketAnimal {
-                space: Space::DayLaborer,
-                market: Space::SheepMarket,
-                good: Good::Food,
-                amount: 1,
-                cap: 4,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E067 穀物袋 (Grain Bag): cost 1 reed, 1 bonus point. Each time the
-        // owner uses the Grain Seeds action space, gain 1 grain per baking
-        // improvement the owner has (BGA wiki E067 p=2686 and the English list:
-        // fireplace / cooking hearth / clay oven / stone oven).
-        CardDefinition {
-            use_limit: None,
-            id: "E067".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Reed, 1)],
-            points: 1,
-            effects: vec![CardEffect::AfterWorkerGainPerBakingImprovement {
-                space: Space::GrainSeeds,
-                good: Good::Grain,
-                amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E116 もみの木切り (Fir Cutter): no cost, 0 points. On play gain 1 food
-        // immediately; each time the owner uses an animal accumulation space
-        // with their 1st/2nd/3rd/4th/5th person, gain 1/1/2/2/3 wood (BGA wiki
-        // E116 p=2637 and the English list). The on-play gain is the plain
-        // OnPlayGain; the wood rows read the worker ordinal and the animal
-        // markets, which pay no good accumulation so no pre-count applies.
-        CardDefinition {
-            use_limit: None,
-            id: "E116".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerOrdinalAccumulationGain {
-                    matcher: AccumulationMatcher::Livestock,
-                    tiers: vec![
-                        (None, vec![(Good::Wood, 1)]),
-                        (None, vec![(Good::Wood, 1)]),
-                        (None, vec![(Good::Wood, 2)]),
-                        (None, vec![(Good::Wood, 2)]),
-                        (None, vec![(Good::Wood, 3)]),
-                    ],
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
     ]
 }
 
@@ -327,9 +241,7 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         let preset = verified_basic_card_set(2).unwrap();
-        for id in [
-            "E107", "E111", "E113", "E117", "E118", "E034", "E035", "E050",
-        ] {
+        for id in ["E107", "E111", "E113", "E117", "E118", "E034", "E035"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -660,152 +572,65 @@ mod verified_band_e_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("E032").is_none());
     }
-    /// Run one completed worker action through the engine's after-worker scan
-    /// (the firing point the sow effects are wired to), with the sow payload
-    /// the engine would extract for sow spaces.
-    fn dispatch_sow_action(
-        set: &CardSet,
-        p: &mut Player,
-        space: Space,
-        sow_detail: Option<crate::engine::Detail>,
-    ) {
-        use crate::pending::PendingDecision;
-        let mut cards = crate::cards::CardState::default();
-        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
-        players[0] = std::mem::replace(p, Player::new(0, 0));
-        let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
-        let mut event_budget = 64u32;
-        let mut card_uses = std::collections::BTreeMap::new();
-        let mut card_uses_game = std::collections::BTreeMap::new();
-        let card_use_limits = std::collections::BTreeMap::new();
-        let mut pending: Option<PendingDecision> = None;
-        crate::card_events::dispatch_after_worker(
-            set,
-            0,
-            space,
-            sow_detail,
-            &mut cards,
-            &mut players,
-            &mut improvement_market,
-            &mut delayed_well,
-            1,
-            0,
-            &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
-            &std::collections::BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &card_use_limits,
-            &mut pending,
-            false,
-            &mut std::collections::BTreeMap::new(),
-        )
-        .unwrap();
-        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
-    }
-
-    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
-        Some(crate::engine::Detail::Sow {
-            plantings: plantings
-                .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
-                .collect(),
-            bake: 0,
-        })
-    }
 
     #[test]
-    fn e050_food_per_distinct_crop_sown() {
+    fn e061_cost_points_prerequisite_and_unconditional_harvest_food() {
+        use super::super::*;
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::{BTreeMap, BTreeSet};
+
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E050".into());
-        p.supply.grain = 2;
-        p.supply.vegetable = 2;
-        // Sow 1 grain: 1 distinct crop -> 1 food
-        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
-        assert_eq!(p.supply.food, 1);
-        // Sow 1 vegetable: 1 distinct crop -> 1 food (total 2)
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::VegetableSeeds,
-            sow(vec![(2, Crop::Vegetable)]),
-        );
-        assert_eq!(p.supply.food, 2);
-        // Verify card definition
-        let card = set.definition("E050").unwrap();
+        let card = set.definition("E061").unwrap();
         assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 1);
-        matches!(
-            card.effects[0],
-            CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }
-        );
-    }
+        assert_eq!(card.cost, vec![(Good::Clay, 2), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
 
-    /// 境界（単一種）: two plantings of the SAME crop still count one distinct
-    /// type -> exactly 1 food per action.
-    #[test]
-    fn e050_two_plantings_of_same_crop_give_one_food() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
+        // Prerequisite: at least 2 grain fields (BGA wiki: 小麦畑2).
         let mut p = Player::new(0, 0);
-        p.played_cards.push("E050".into());
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::GrainSeeds,
-            sow(vec![(1, Crop::Grain), (2, Crop::Grain)]),
-        );
-        assert_eq!(p.supply.food, 1);
-    }
+        p.supply.clay = 2;
+        p.supply.stone = 2;
+        p.supply.food = 0;
+        assert!(!can_play(&set, card, &p, 0));
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 0));
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 0));
 
-    /// 境界（複数種）: one cultivation sowing both grain and vegetable yields
-    /// 2 food in a single action.
-    #[test]
-    fn e050_two_distinct_crops_in_one_action_give_two_food() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E050".into());
-        dispatch_sow_action(
-            &set,
-            &mut p,
-            Space::Cultivation,
-            Some(crate::engine::Detail::Cultivate {
-                plow: Some(5),
-                plantings: vec![
-                    crate::engine::Plant {
-                        cell: 1,
-                        crop: Crop::Grain,
-                    },
-                    crate::engine::Plant {
-                        cell: 2,
-                        crop: Crop::Vegetable,
-                    },
-                ],
-            }),
-        );
-        assert_eq!(p.supply.food, 2);
-    }
-
-    /// 不発: non-sow actions never carry a sow payload and never fire E050.
-    #[test]
-    fn e050_not_triggered_by_non_sow_action() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E050".into());
-        dispatch_sow_action(&set, &mut p, Space::Forest, None);
-        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
-        assert_eq!(p.supply.food, 0);
+        // Harvest start: 4 food each harvest, with or without fields.
+        let mut cards = CardState::default();
+        let mut players = vec![Player::new(0, 0)];
+        players[0].played_cards.push("E061".into());
+        let used_spaces = BTreeSet::new();
+        let mut event_budget = 100;
+        let mut card_uses = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        for expected in [4, 8] {
+            dispatch_harvest_field(
+                &set,
+                0,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                4,
+                &used_spaces,
+                &BTreeMap::new(),
+                &mut event_budget,
+                &mut card_uses,
+                &card_use_limits,
+                &mut pending,
+            )
+            .unwrap();
+            assert_eq!(players[0].supply.food, expected);
+        }
     }
 }

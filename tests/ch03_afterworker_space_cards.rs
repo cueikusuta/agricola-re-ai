@@ -173,7 +173,6 @@ fn dispatch_aw(
         &game.card_set,
         player,
         space,
-        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -181,7 +180,7 @@ fn dispatch_aw(
         game.public.round,
         start_player,
         &game.public.used,
-        &mut game.public.accumulations,
+        &game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -189,7 +188,6 @@ fn dispatch_aw(
         &game.card_use_limits,
         &mut game.pending,
         false,
-        &mut game.public.well_food_schedule,
     )
 }
 
@@ -1128,7 +1126,7 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
-    for seed in 0..128u64 {
+    for seed in 0..4096u64 {
         let game = game_with_valid_cards(2, seed);
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
@@ -1151,7 +1149,7 @@ fn forest_action() -> Action {
 /// so the resulting game saves, loads and replays exactly.
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
-        dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
+        dealt_game_with_card(card_id).expect("card is dealt to a start player within 4096 seeds");
     game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
     game.apply(Action {
         space: Space::GrainSeeds,

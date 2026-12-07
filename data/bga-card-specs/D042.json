@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,7 +57,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイした職業の累計順位（1〜6枚目）に応じた個別報酬付与（特に6枚目での畑1獲得）と非遡及カウンタが語彙・エンジンに未定義"
+      "whether 6th occupation gives vegetable",
+      "exact trigger timing"
     ],
     "test_case_ids": [
       "D042-cost-prereq"
@@ -71,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 非遡及で、1〜6枚目の職業プレイ時に順に小麦1・レンガ1・葦1・石1・野菜1・畑1（6枚目は野菜ではなく畑）を得る。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "When you play your 1st/2nd/3rd/4th/5th/6th occupation, gain 1 grain/1 clay/1 reed/1 stone/1 vegetable respectively."
   }
 }

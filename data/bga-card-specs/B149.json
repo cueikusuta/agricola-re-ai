@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B149 entry: if at least 3 stables in supply, remove 3 stables and build a 2-space pasture for 2 wood."
       }
     ]
   },
@@ -46,14 +40,7 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "stable_in_supply_at_least",
-          "params": {
-            "n": 3
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "other",
@@ -64,12 +51,18 @@
           }
         },
         {
-          "operation": "other",
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "operation": "build_stable",
           "target": "board",
           "params": {
-            "kind": "fence_pasture",
-            "spaces": 2,
-            "wood_cost": 2
+            "count": 1
           }
         }
       ],
@@ -88,11 +81,9 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [
-      "B149-normal"
-    ],
+    "test_case_ids": ["B149-normal"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
     "notes": "On play: remove 3 stables from stock, pay wood 2, build 1 pasture. Eligibility 2=no, 3=no, 4=yes (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

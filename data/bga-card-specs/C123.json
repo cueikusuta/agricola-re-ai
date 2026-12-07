@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C123 entry; living in exactly 2-room clay/stone house grants 2 clay/stone at start of each work phase"
       }
     ]
   },
@@ -45,18 +39,13 @@
   },
   "effects": [
     {
-      "trigger": "work_phase_start",
+      "trigger": "passive",
       "conditions": [
         {
-          "predicate": "house_is",
+          "predicate": "house_type",
           "params": {
-            "house": "clay"
-          }
-        },
-        {
-          "predicate": "room_count",
-          "params": {
-            "n": 2
+            "type": "clay",
+            "rooms": 2
           }
         }
       ],
@@ -71,26 +60,21 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_round",
+      "frequency": "per_phase",
       "duration": "permanent",
-      "snapshot": "before_effect",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At start of each work phase, if living in a 2-room clay house, gain 2 clay."
+      "notes": "At start of each Work Phase, if living in a 2-room clay house, gain 2 clay"
     },
     {
-      "trigger": "work_phase_start",
+      "trigger": "passive",
       "conditions": [
         {
-          "predicate": "house_is",
+          "predicate": "house_type",
           "params": {
-            "house": "stone"
-          }
-        },
-        {
-          "predicate": "room_count",
-          "params": {
-            "n": 2
+            "type": "stone",
+            "rooms": 2
           }
         }
       ],
@@ -105,28 +89,32 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_round",
+      "frequency": "per_phase",
       "duration": "permanent",
-      "snapshot": "before_effect",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At start of each work phase, if living in a 2-room stone house, gain 2 stone."
+      "notes": "At start of each Work Phase, if living in a 2-room stone house, gain 2 stone"
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: exact timing of 'start of Work Phase' (before or after placing people)",
+      "effects: whether both clay and stone house conditions can be met simultaneously",
+      "effects: whether renovation to 2-room clay/stone house triggers immediately"
+    ],
     "test_case_ids": [
       "C123-normal",
       "C123-clay-house",
       "C123-stone-house"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: mutually exclusive 2-room clay/stone house bonus at start of each work phase (after preparation/accumulation, before first placement). See docs/rule-decisions.md."
+    "notes": "While living in exactly 2-room clay house: gain 2 clay at start of each Work Phase. While in exactly 2-room stone house: gain 2 stone at start of each Work Phase."
   }
 }

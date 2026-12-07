@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A166 entry: Immediately before each harvest, you can buy 1 cattle for 4 food minus 1 food per pasture (min 0)."
       }
     ]
   },
@@ -45,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_start",
+      "trigger": "harvest_end",
       "conditions": [],
       "steps": [
         {
@@ -54,20 +48,13 @@
           "params": {
             "good": "food",
             "amount": {
-              "op": "max",
+              "op": "table",
               "args": [
-                0,
+                "animal_price",
                 {
-                  "op": "sub",
-                  "args": [
-                    4,
-                    {
-                      "op": "count",
-                      "args": [
-                        "pasture"
-                      ]
-                    }
-                  ]
+                  "sheep": 4,
+                  "wild_boar": 4,
+                  "cattle": 4
                 }
               ]
             }
@@ -77,7 +64,17 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "cattle",
+            "good": {
+              "op": "table",
+              "args": [
+                "market_animal",
+                {
+                  "sheep": "sheep",
+                  "pig": "wild_boar",
+                  "cattle": "cattle"
+                }
+              ]
+            },
             "amount": 1
           }
         }
@@ -88,7 +85,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Buy 1 cattle for max(0, 4 - pasture count) food immediately before each harvest."
+      "notes": "food cost is capped by the number of animals already owned (minimum 0)"
     }
   ],
   "post_play": {
@@ -102,8 +99,8 @@
       "A166-free"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Immediately before each harvest, may buy 1 cattle for 4 food minus 1 per pasture (min 0)."
+    "notes": "At harvest end: may buy 1 animal for 4 food minus the number already owned (minimum 0)."
   }
 }

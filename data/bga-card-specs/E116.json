@@ -239,7 +239,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "On play: gain 1 food. Workers 1-5 using animal accumulation spaces (Sheep/Boar/Cattle) gain 1/1/2/2/3 wood respectively. Ordinal is per-round worker placement order. Classified as Stage 4 (P1) in classification doc."
   }
 }

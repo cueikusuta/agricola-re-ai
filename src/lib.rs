@@ -12,7 +12,6 @@ pub mod draft_ai;
 pub mod draft_game;
 pub mod engine;
 pub mod episode_data;
-pub mod eval_harness;
 pub mod evaluation;
 pub mod harvest;
 pub mod hints;

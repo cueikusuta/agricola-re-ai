@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each Grain Utilization use also gives 2 clay and 1 wood."
   }
 }

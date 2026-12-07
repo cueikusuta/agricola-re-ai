@@ -62,7 +62,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &set,
         0,
         Space::ExtraLessons,
-        None,
         &mut cards,
         &mut players,
         &mut vec![],
@@ -70,7 +69,7 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         1,
         0,
         &used_spaces,
-        &mut BTreeMap::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &mut event_budget,
         &mut card_uses,
@@ -78,7 +77,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &card_use_limits,
         &mut pending,
         true,
-        &mut BTreeMap::new(),
     )
     .unwrap();
     assert_eq!(players[0].supply.clay, 1, "the owner gains the clay");
@@ -90,7 +88,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &set,
         1,
         Space::ExtraLessons,
-        None,
         &mut cards,
         &mut players,
         &mut vec![],
@@ -98,7 +95,7 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         1,
         0,
         &used_spaces,
-        &mut BTreeMap::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &mut event_budget,
         &mut card_uses,
@@ -106,7 +103,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &card_use_limits,
         &mut pending,
         true,
-        &mut BTreeMap::new(),
     )
     .unwrap();
     assert_eq!(
@@ -120,7 +116,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &set,
         0,
         Space::Forest,
-        None,
         &mut cards,
         &mut players,
         &mut vec![],
@@ -128,7 +123,7 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         1,
         0,
         &used_spaces,
-        &mut BTreeMap::new(),
+        &BTreeMap::new(),
         &BTreeMap::new(),
         &mut event_budget,
         &mut card_uses,
@@ -136,7 +131,6 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &card_use_limits,
         &mut pending,
         true,
-        &mut BTreeMap::new(),
     )
     .unwrap();
     assert_eq!(players[0].supply.clay, 1, "Forest does not trigger");

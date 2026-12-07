@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "At scoring, 2 bonus points if at least 7 goods stood in the fields before the final harvest."
   }
 }

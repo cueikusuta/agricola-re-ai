@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -57,11 +51,7 @@
         {
           "predicate": "accumulation_space_has_exactly_one",
           "params": {
-            "animal_type": [
-              "sheep",
-              "boar",
-              "cattle"
-            ]
+            "animal_type": ["sheep", "boar", "cattle"]
           }
         }
       ],
@@ -107,7 +97,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 家畜累積スペースに家畜がちょうど1頭ある条件での「スペース上の家畜を残したままストックから同種1頭＋食料3＋小麦1獲得」置換処理が語彙・エンジンに未定義"
+      "effects[0].conditions: action_space_name and accumulation_space_has_exactly_one predicates need to be in vocabulary",
+      "effects[0].steps[0].params: same_animal_as_space reference needs formalization",
+      "effects[0].conditions: whether this applies to ALL accumulation spaces with exactly 1 animal or specific named ones (Sheep 1, Boar 1, Cattle 1)"
     ],
     "test_case_ids": [
       "D138-sheep-1-gain",
@@ -118,6 +110,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 家畜がちょうど1頭置かれた任意の家畜累積スペース使用時、スペース上の家畜を取らずに残し、一般ストックから同種の家畜1頭と食料3・小麦1を得る。残課題は語彙・基盤不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using an accumulation space with exactly 1 sheep/boar/cattle, leave it and gain 1 from supply + 3 food + 1 grain. Effect formalization needs resolution."
   }
 }

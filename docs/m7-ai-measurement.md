@@ -1,6 +1,6 @@
 # M7：非公開カード下でのAI選択・対戦評価
 
-正本は `docs/design.md`。この文書はM7実装の仕様・検証方法・限界を記録する。公式カード原文・画像は含まない。台帳 `data/bga-card-base-ledger.csv` の `card_text` 列への第三者のBGA向けWikiの日本語参照文の転記（`source_url` 付き・原文どおり）は、`AGENTS.md` §6 の台帳層の例外（転記規則は `docs/card-text-transcription.md`）。
+正本は `docs/design.md`。この文書はM7実装の仕様・検証方法・限界を記録する。公式カード原文・画像は含まない。
 
 ## 実装範囲
 

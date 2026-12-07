@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -64,7 +58,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: 語彙・基盤不足 — 未使用農場スペース数 < 未プレイラウンド数（unused_farm_spaces < remaining_rounds）の比較述語が語彙に未定義"
+      "effects: play condition \"未使用の農場スペースより未プレイのラウンドが多い場合のみ\" - comparison of unused farm spaces vs unplayed rounds needs formalization",
+      "effects: card grants 2 points but wiki lists it under 勝利点 role; whether points are printed or end-game need confirmation (ledger says printed_points 2)",
+      "play.prerequisites: predicate uses raw_text; round/space comparison not in vocabulary"
     ],
     "test_case_ids": [
       "D037-playable",
@@ -73,6 +69,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 未使用の農場スペース数より未プレイのラウンド数が多いときのみプレイ可能。勝利点2点はカード記載の印刷点（printed_points: 2）。残課題は前提条件述語の語彙不足のみ。"
+    "notes": "Cost stone1. Prereq: unused farm spaces fewer than unplayed rounds. Effect: playable only when unplayed rounds exceed unused farm spaces; worth 2 points. Play-condition formalization needs resolution."
   }
 }

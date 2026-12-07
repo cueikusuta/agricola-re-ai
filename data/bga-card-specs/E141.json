@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -43,73 +37,23 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "major_improvement"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "vegetable",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "vegetable_seeds"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action": "major_or_minor_improvement"
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "every_use",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "owner"
-    }
-  ],
+  "effects": null,
   "post_play": {
-    "destination": "played_area"
+    "destination": "unknown",
+    "notes": "Destination not confirmed; typical occupation stays in played area."
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects",
+      "post_play.destination"
+    ],
     "test_case_ids": [
       "E141-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Using Major Improvement space grants +1 vegetable; using Vegetable Seeds grants an optional additional Major or Minor Improvement action. Verified against Compendium v4.1."
+    "notes": "Occupation card. BGA rating 7.50. Goods hint: 野菜. Upgrade hint: 野菜の種大進歩. Effect details unresolved pending official source verification."
   }
 }

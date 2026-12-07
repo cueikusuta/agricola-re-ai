@@ -39,39 +39,22 @@ class BuilderTest(unittest.TestCase):
             self.builder.TESTS = Path(tmp) / "tests"
             code = self.builder.main(["build_bga_card_specs.py", "--force"])
             self.assertEqual(code, 0)
-            migrated = self.builder.rust_scenario_migrated_cards()
             for card_id in self.builder.CARDS:
-                built_spec = self.builder.SPECS / f"{card_id}.json"
-                committed_spec = SPEC_DIR / f"{card_id}.json"
-                self.assertTrue(built_spec.exists(), f"{card_id}: builder produced no spec")
-                self.assertTrue(committed_spec.exists(), f"{card_id}: committed spec is missing")
-                self.assertEqual(
-                    json.loads(built_spec.read_text(encoding="utf-8")),
-                    json.loads(committed_spec.read_text(encoding="utf-8")),
-                    f"{card_id}: committed spec differs from the builder output",
-                )
-                built_test = self.builder.TESTS / f"{card_id}.json"
-                committed_test = TEST_DIR / f"{card_id}.json"
-                if card_id in migrated:
-                    self.assertFalse(
-                        built_test.exists(),
-                        f"{card_id}: builder must not regenerate retired test JSON",
+                for built, committed in (
+                    (self.builder.SPECS / f"{card_id}.json", SPEC_DIR / f"{card_id}.json"),
+                    (self.builder.TESTS / f"{card_id}.json", TEST_DIR / f"{card_id}.json"),
+                ):
+                    self.assertTrue(built.exists(), f"{card_id}: builder produced no file")
+                    self.assertTrue(
+                        committed.exists(), f"{card_id}: committed file is missing"
                     )
-                    self.assertFalse(
-                        committed_test.exists(),
-                        f"{card_id}: retired test JSON must stay deleted",
-                    )
-                else:
-                    self.assertTrue(built_test.exists(), f"{card_id}: builder produced no test")
-                    self.assertTrue(committed_test.exists(), f"{card_id}: committed test is missing")
                     self.assertEqual(
-                        json.loads(built_test.read_text(encoding="utf-8")),
-                        json.loads(committed_test.read_text(encoding="utf-8")),
-                        f"{card_id}: committed test differs from the builder output",
+                        json.loads(built.read_text(encoding="utf-8")),
+                        json.loads(committed.read_text(encoding="utf-8")),
+                        f"{card_id}: committed file differs from the builder output",
                     )
 
     def test_every_card_has_referenced_tests(self) -> None:
-        migrated = self.builder.rust_scenario_migrated_cards()
         for card_id, entry in self.builder.CARDS.items():
             ids = [case["id"] for case in entry["tests"]]
             self.assertTrue(ids, f"{card_id}: no test cases")
@@ -90,21 +73,15 @@ class BuilderTest(unittest.TestCase):
                         "privacy",
                     ),
                 )
-            if card_id in migrated:
-                self.assertFalse(
-                    (TEST_DIR / f"{card_id}.json").exists(),
-                    f"{card_id}: migrated card should not retain test JSON",
-                )
-            else:
-                self.assertEqual(
-                    sorted(ids),
-                    sorted(
-                        json.loads(
-                            (TEST_DIR / f"{card_id}.json").read_text(encoding="utf-8")
-                        )["cases"][i]["id"]
-                        for i in range(len(ids))
-                    ),
-                )
+            self.assertEqual(
+                sorted(ids),
+                sorted(
+                    json.loads(
+                        (TEST_DIR / f"{card_id}.json").read_text(encoding="utf-8")
+                    )["cases"][i]["id"]
+                    for i in range(len(ids))
+                ),
+            )
 
     def test_contract_validator_passes(self) -> None:
         result = subprocess.run(

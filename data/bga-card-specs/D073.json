@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -69,32 +63,36 @@
       ],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "choice",
             "options": [
               {
-                "give": {
-                  "good": "food",
-                  "amount": 1
-                },
-                "receive": {
-                  "good": "grain",
-                  "amount": 1
+                "action": "buy_grain",
+                "effect": {
+                  "operation": "exchange",
+                  "params": {
+                    "give": { "good": "food", "amount": 1 },
+                    "receive": { "good": "grain", "amount": 1 }
+                  }
                 }
               },
               {
-                "give": {
-                  "good": "food",
-                  "amount": 3
-                },
-                "receive": {
-                  "good": "vegetable",
-                  "amount": 1
+                "action": "buy_vegetable",
+                "effect": {
+                  "operation": "exchange",
+                  "params": {
+                    "give": { "good": "food", "amount": 3 },
+                    "receive": { "good": "vegetable", "amount": 1 }
+                  }
                 }
+              },
+              {
+                "action": "decline",
+                "effect": null
               }
-            ],
-            "mutually_exclusive": true
+            ]
           }
         }
       ],
@@ -111,8 +109,12 @@
     "notes": "回る進歩: use once then pass to left neighbor"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].conditions: worker_space_used with 'fishing' space needs exact space identifier",
+      "effects[0].steps[0].params.options: exchange operation for buy choices needs validation against vocabulary",
+      "effects[0].trigger: after_worker_space timing for post-fishing resolution needs confirmation"
+    ],
     "test_case_ids": [
       "D073-fishing-buy-grain",
       "D073-fishing-buy-vegetable",
@@ -122,6 +124,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. Prereq: >=1 occupation. 1 VP. After using Fishing, may buy 1 grain for 1 food OR 1 vegetable for 3 food. Passes to left neighbor after play (left_neighbor_hand). Verified against Compendium v4.1."
+    "notes": "Cost: 1 wood. Prereq: at least 1 occupation. Printed points: 1. Effect: After using the fishing space, may pay 1 food for 1 grain, or 3 food for 1 vegetable. Passes to left neighbor."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,7 +57,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 1ラウンド1回の任意タイミング発動（once_per_round_anytime）で葦1を支払い次4ラウンドスペースへ食料1を予約配置する操作が語彙・エンジンに未定義"
+      "whether reed payment is optional each round",
+      "exact timing of food placement"
     ],
     "test_case_ids": [
       "D046-cost-prereq"
@@ -71,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各ラウンド1回までいつでも任意で葦1を支払い、次の4ラウンドスペースに食料1ずつ置ける。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "Once per round, you may pay 1 reed. If you do, place 1 food on each of the next 4 round spaces. At the start of those rounds, gain that food."
   }
 }
