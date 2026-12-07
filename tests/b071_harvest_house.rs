@@ -93,8 +93,7 @@ fn play_card(set: &CardSet, players: &mut [Player], card_id: &str, round: u8) {
 
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![card_id.to_owned()], vec![]],
-        ..Default::default(),
-        discarded: Default::default(),
+        ..Default::default()
     };
     let mut market = vec![];
     let mut well = BTreeMap::new();

@@ -1292,7 +1292,9 @@ pub enum CardEffect {
     StartRoundGainAnimalPerEmptyRoom,
     /// Card-specific worker trigger from the 2026-12 cumulative-space batch.
     /// The stable card ID selects the printed rule in the dispatcher.
-    AfterWorkerCumulativeSpace { card_id: String },
+    AfterWorkerCumulativeSpace {
+        card_id: String,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1659,9 +1661,7 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
-            CardEffect::AfterWorkerCumulativeSpace { .. } => {
-                "after_worker_cumulative_space"
-            }
+            CardEffect::AfterWorkerCumulativeSpace { .. } => "after_worker_cumulative_space",
         }
     }
 }
@@ -2758,7 +2758,11 @@ impl CardState {
             .undealt
             .iter()
             .chain(self.hands.iter().flat_map(|hand| hand.iter()))
-            .chain(self.discarded.values().flat_map(|discarded| discarded.iter()))
+            .chain(
+                self.discarded
+                    .values()
+                    .flat_map(|discarded| discarded.iter()),
+            )
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {

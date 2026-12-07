@@ -3994,8 +3994,11 @@ fn handle_cumulative_space_card(
             gain(&mut ctx.player, Good::Food, family)?;
             gain(&mut ctx.player, Good::Reed, 1)?;
         }
-        "A147" if matches!(space, Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
-            && ctx.player.supply.food > 0 =>
+        "A147"
+            if matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            ) && ctx.player.supply.food > 0 =>
         {
             ctx.player.supply.pay(Good::Food, 1)?;
             let animal = match space {
@@ -4013,7 +4016,11 @@ fn handle_cumulative_space_card(
             ) =>
         {
             let good = space.accumulation().expect("matched accumulation").0;
-            let hand = ctx.cards.hands.get(owner).ok_or("B146 owner hand missing")?;
+            let hand = ctx
+                .cards
+                .hands
+                .get(owner)
+                .ok_or("B146 owner hand missing")?;
             if let Some(discard_id) = hand.first().cloned() {
                 crate::card_zones::discard_hand_card(ctx.cards, owner, &discard_id)
                     .map_err(|e| e.to_string())?;
@@ -4059,8 +4066,13 @@ fn apply_cross_player_cumulative_card(
         Ok(())
     };
     match card_id {
-        "A142" if space == Space::ReedBank
-            && previous_accumulations.and_then(|m| m.get(&space)).copied().unwrap_or(0) >= 2 =>
+        "A142"
+            if space == Space::ReedBank
+                && previous_accumulations
+                    .and_then(|m| m.get(&space))
+                    .copied()
+                    .unwrap_or(0)
+                    >= 2 =>
         {
             // The deterministic policy prefers the vegetable exchange when
             // affordable; otherwise it takes the free grain option.
@@ -4080,7 +4092,9 @@ fn apply_cross_player_cumulative_card(
             }
         }
         "B079"
-            if space.accumulation().is_some_and(|(good, _)| good == Good::Stone)
+            if space
+                .accumulation()
+                .is_some_and(|(good, _)| good == Good::Stone)
                 && previous_accumulations
                     .and_then(|m| m.get(&space))
                     .copied()
@@ -8410,7 +8424,10 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
                     CardEffect::AfterWorkerCumulativeSpace { card_id }
-                        if matches!(card_id.as_str(), "A142" | "A160" | "B079" | "C164") => space,
+                        if matches!(card_id.as_str(), "A142" | "A160" | "B079" | "C164") =>
+                    {
+                        space
+                    }
                     _ => continue,
                 };
 

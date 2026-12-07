@@ -154,8 +154,7 @@ fn dispatch_chapter_card(set: &CardSet, player: &mut Player, id: &str) {
 
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![id.to_owned()], vec![]],
-        ..Default::default(),
-        discarded: Default::default(),
+        ..Default::default()
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].played_cards.push(id.to_owned());

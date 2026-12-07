@@ -6,8 +6,9 @@
 //! `Player.played_cards`, `Game.improvement_market` must route through the
 //! canonical movement helpers.
 //!
-//! The module operates on existing storage (no struct layout changes) to
-//! preserve `LOG_VERSION=5` save format.
+//! The module operates on the canonical card-state storage, including a
+//! backward-compatible discard pile, while keeping `LOG_VERSION=5` saves
+//! readable through serde defaults.
 
 use crate::cards::{CardSet, CardState};
 use crate::model::{Improvement, Player};
@@ -404,7 +405,10 @@ pub fn discard_hand_card(
         )));
     };
     let Some(position) = hand.iter().position(|card| card == id) else {
-        return Err(CardZoneError::CardNotInZone(id.to_string(), CardZone::Hand { player }));
+        return Err(CardZoneError::CardNotInZone(
+            id.to_string(),
+            CardZone::Hand { player },
+        ));
     };
     let card = hand.remove(position);
     cards.discarded.entry(player).or_default().push(card);
