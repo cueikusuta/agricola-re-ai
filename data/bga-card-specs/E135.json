@@ -182,7 +182,7 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "resolved",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "E135-pre-rounds",
