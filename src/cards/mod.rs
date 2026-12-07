@@ -4552,8 +4552,8 @@ mod card_prerequisite_tests {
             quantity: 1,
         });
         // Fill remaining cells with grain fields to avoid unused penalty
-        for i in 6..15 {
-            p1.farm[i].tile = Tile::Field {
+        for cell in p1.farm.iter_mut().skip(6) {
+            cell.tile = Tile::Field {
                 crop: Some(Crop::Grain),
                 remaining: 0,
             };
