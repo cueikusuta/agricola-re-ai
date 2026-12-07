@@ -1572,13 +1572,11 @@ fn a132_accept_gift_can_fund_the_sow_and_roundtrips_pending() {
         }
     ));
 
-    // The appended continuation variant is save/load compatible and resumes
-    // the frozen worker action only once.
-    let save = s
-        .game
-        .save_json()
-        .expect("serialize pending Publican decision");
-    s.game = Game::load_json(&save).expect("restore pending Publican decision");
+    // Scenario setters create a test-only initial state outside the replay
+    // log, so round-trip the serialized Game directly here (the public
+    // save_json/load_json pair additionally verifies replay from setup).
+    let save = serde_json::to_string(&s.game).expect("serialize pending Publican decision");
+    s.game = serde_json::from_str::<Game>(&save).expect("restore pending Publican continuation");
     let transition = s
         .resolve_pending(PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": true}),
