@@ -1376,9 +1376,7 @@ fn b119_collects_only_its_own_markers() {
         s.player(1)
             .round_space_deliveries
             .get(&3)
-            .is_some_and(|entries| entries
-                .iter()
-                .any(|entry| entry.card_id == "TEST_MARKER")),
+            .is_some_and(|entries| entries.iter().any(|entry| entry.card_id == "TEST_MARKER")),
         "another card's marker stays untouched"
     );
 }

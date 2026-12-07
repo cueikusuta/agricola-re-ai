@@ -1590,7 +1590,8 @@ mod verified_band_b_tests {
             payloads,
             action,
             from_supply,
-        } = &card.effects[1] else {
+        } = &card.effects[1]
+        else {
             panic!("B119 must place goods on future round spaces");
         };
         assert_eq!(targets, &RoundSpaceTargets::PerFenceBuilt);
