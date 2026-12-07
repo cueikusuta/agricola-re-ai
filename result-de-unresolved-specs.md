@@ -89,7 +89,7 @@ python scripts/validate_bga_card_specs.py
 - `python scripts/validate_card_catalog.py`: `errors: []`。
 - Rust変更なし。`cargo fmt` / `clippy` / テストのローカル実行対象なし。
 
-### Actions（最新HEAD `40a55427`、workflow_dispatch）
+### Actions（実行HEAD `40a55427`、workflow_dispatch。以降はdocsのみ）
 
 - Pipeline Gates: success（job `Pipeline gates (spec/catalog/blockers)`）https://github.com/cueikusuta/agricola-re-ai/actions/runs/47902082814
 - Rust CI: success（rustfmt / clippy / nextest / seeded performance）https://github.com/cueikusuta/agricola-re-ai/actions/runs/47902320563

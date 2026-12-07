@@ -23,5 +23,5 @@
 - **変更範囲**: 対象20枚の仕様JSON、D113/D115/E052/E121/E122のテスト契約、解釈記録、語彙追補、結果ファイル、本節のみ。Rustコード・ゲーム挙動・実装状態は変更していない。
 - **触っていない範囲**: 対象20枚以外のカード、他担当のオープンPR、`main`。マージは行わない。
 - **残作業（基盤）**: `any_time` のフリーアクション窓、`harvest_feeding_phase_start` / `harvest_breeding_phase`、`newborn_animals_gained`、`score_categories_at_max`、`space_kind`、`vegetable_sown_this_action`、`gained_good_from_action_space`、`optional_repeatable_purchase`、E052のコストOR。実装は次工程。
-- **Actions**: PRの `pull_request` イベントではチェック未登録。最新HEAD `40a55427` で `workflow_dispatch` を実行し、Pipeline Gates success（run 47902082814）、Rust CI success（run 47902320563）、Script test suites failure（run 47902327943）。failureはC071欠落とA134不一致で、`origin/main` `40513fc3` でも再現する既存不具合。
+- **Actions**: PRの `pull_request` イベントではチェック未登録。Actions実行HEAD `40a55427` で `workflow_dispatch` を実行し（以降はdocsのみ）、Pipeline Gates success（run 47902082814）、Rust CI success（run 47902320563）、Script test suites failure（run 47902327943）。failureはC071欠落とA134不一致で、`origin/main` `40513fc3` でも再現する既存不具合。
 - **次の一歩**: PR #844 のレビュー指摘に対応する場合は同じブランチへ追加コミット（mainへはpushしない）。Actionsの必須チェックは未登録のためマージしない。
