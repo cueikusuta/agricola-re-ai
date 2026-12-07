@@ -801,6 +801,45 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A095 釣り師 (Angler): after Fishing held at most 2 food before
+        // collection, grant one Major or Minor Improvement action. The
+        // pre-action accumulation snapshot keeps the boundary at the pile
+        // the player actually saw, not the now-empty space.
+        CardDefinition {
+            use_limit: None,
+            id: "A095".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceImprovementPlay {
+                space: Space::Fishing,
+                max_accumulation: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A115 森林官 (Chief Forester): after each Forest/Copse/Grove use,
+        // grant one Sow action restricted to exactly one field. The grant is
+        // stored even when sowing is not currently possible so it can be
+        // executed later if the owner obtains an empty field and seed.
+        CardDefinition {
+            use_limit: None,
+            id: "A115".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpaceGrantSowOneField {
+                    space: Space::Forest,
+                },
+                CardEffect::AfterWorkerSpaceGrantSowOneField {
+                    space: Space::Copse,
+                },
+                CardEffect::AfterWorkerSpaceGrantSowOneField {
+                    space: Space::Grove,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

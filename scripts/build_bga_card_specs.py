@@ -3736,6 +3736,7 @@ CARDS = {
         ],
     },
     "A115": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("sow", fields=1)],

@@ -1098,6 +1098,15 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                CardEffect::AfterWorkerSpaceImprovementPlay { .. } => {
+                                    // A095: one major-or-minor improvement action on
+                                    // qualifying Fishing uses.
+                                    horizon * 5
+                                }
+                                CardEffect::AfterWorkerSpaceGrantSowOneField { .. } => {
+                                    // A115: extra one-field Sow action after wood use.
+                                    horizon * 4
+                                }
                                 // C083/C147 (main b876a46/f03d65b): animal gain variants from main.
                                 CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { good, amount, .. } => {
                                     // D065 麦ふるい: conditional on harvesting 2+ grain this

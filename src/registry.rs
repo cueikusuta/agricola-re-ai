@@ -449,6 +449,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOneField { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceImprovementPlay { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -943,6 +945,8 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOneField { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceImprovementPlay { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,

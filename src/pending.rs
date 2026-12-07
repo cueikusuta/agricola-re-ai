@@ -263,6 +263,14 @@ pub enum PendingKind {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// A095: choose one affordable major improvement from the market or one
+    /// minor improvement from hand. Appended at the enum tail so existing
+    /// pending-decision saves keep their variant bytes.
+    AfterWorkerSpaceImprovementPlay {
+        source_card: String,
+        options: Vec<ImprovementPlayOption>,
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -289,6 +297,29 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// The exact improvement play offered by A095. Major improvements come from
+/// the public market; minor improvements come from the owner's hand. A minor
+/// with an on-play gain choice is offered once per choice index so the
+/// pending resolution remains a single typed decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ImprovementPlayTarget {
+    Major {
+        improvement: crate::model::Improvement,
+    },
+    Minor {
+        card_id: String,
+        choice: Option<usize>,
+    },
+}
+
+/// One legal A095 improvement-play candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImprovementPlayOption {
+    pub target: ImprovementPlayTarget,
+    pub cost: BTreeMap<Good, u32>,
 }
 
 /// A pending decision awaiting resolution.
@@ -363,6 +394,10 @@ pub enum PendingResolution {
     AfterBakeBreadOptionalExchange {
         confirmed: bool,
     },
+    /// A095: index into the pending decision's legal improvement options.
+    AfterWorkerSpaceImprovementPlay {
+        option_index: usize,
+    },
 }
 
 impl PendingKind {
@@ -419,6 +454,11 @@ impl PendingKind {
             }
             Self::AfterBakeBreadOptionalExchange { .. } => {
                 Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
+            }
+            // A095 only offers legal, payable improvement plays; take the
+            // first on the one-shot headless path, matching A023.
+            Self::AfterWorkerSpaceImprovementPlay { .. } => {
+                Some(PendingResolution::AfterWorkerSpaceImprovementPlay { option_index: 0 })
             }
             _ => None,
         }
@@ -582,6 +622,16 @@ impl PendingDecision {
                 PendingKind::AfterBakeBreadOptionalExchange { .. },
                 PendingResolution::AfterBakeBreadOptionalExchange { .. },
             ) => Ok(()),
+            (
+                PendingKind::AfterWorkerSpaceImprovementPlay { options, .. },
+                PendingResolution::AfterWorkerSpaceImprovementPlay { option_index },
+            ) => {
+                if *option_index < options.len() {
+                    Ok(())
+                } else {
+                    Err("invalid improvement-play option index".into())
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

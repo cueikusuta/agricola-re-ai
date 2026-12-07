@@ -159,6 +159,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGrantSow { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGrantSowOneField { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceImprovementPlay { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
@@ -1030,6 +1032,20 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpaceGrantSow { n } => {
                     handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
                 }
+                // A115 森林官: wood accumulation use -> one-field Sow grant.
+                CardEffect::AfterWorkerSpaceGrantSowOneField { space } => {
+                    handle_after_worker_space_grant_sow_one_field(ctx, *space, trigger_data)?
+                }
+                // A095 釣り師: low-food Fishing use -> major/minor improvement play.
+                CardEffect::AfterWorkerSpaceImprovementPlay {
+                    space,
+                    max_accumulation,
+                } => handle_after_worker_space_improvement_play(
+                    ctx,
+                    *space,
+                    *max_accumulation,
+                    trigger_data,
+                )?,
                 // C048 農園: 未使用農場スペース使用後に food 1。
                 CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
                     handle_after_worker_space_gain_if_unused_used(
@@ -2211,6 +2227,16 @@ fn effect_condition_holds(
                     became_used >= *n
                 })
         }
+        // A115: the handler records the grant for the matching wood space.
+        CardEffect::AfterWorkerSpaceGrantSowOneField { space } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // A095: the pre-action Fishing count is only available in the
+        // dispatch context, so the scan gates the site/space and the handler
+        // performs the <=2 boundary check.
+        CardEffect::AfterWorkerSpaceImprovementPlay { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // C048 農園: after any action that made at least one unused farmyard
         // space used.
         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
@@ -2689,6 +2715,20 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpaceGrantSow { n } => {
                 handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
             }
+            // A115 森林官: wood accumulation use -> one-field Sow grant.
+            CardEffect::AfterWorkerSpaceGrantSowOneField { space } => {
+                handle_after_worker_space_grant_sow_one_field(ctx, *space, trigger_data)?
+            }
+            // A095 釣り師: low-food Fishing use -> major/minor improvement play.
+            CardEffect::AfterWorkerSpaceImprovementPlay {
+                space,
+                max_accumulation,
+            } => handle_after_worker_space_improvement_play(
+                ctx,
+                *space,
+                *max_accumulation,
+                trigger_data,
+            )?,
             // C048 農園: 未使用農場スペース使用後に food 1。
             CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
                 handle_after_worker_space_gain_if_unused_used(
@@ -5520,6 +5560,147 @@ fn handle_after_worker_space_grant_sow(
             source_card: "A073".to_string(),
         });
     Ok(EffectResult::Resolved)
+}
+
+// A115 森林官: after Forest/Copse/Grove, grant one Sow action restricted to
+// exactly one field. Unlike A073's opportunistic grant, the printed card does
+// not require an empty field or seed in supply at grant time; legality is
+// checked when the stored action is executed.
+fn handle_after_worker_space_grant_sow_one_field(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow_one_field".to_string(),
+            source_card: "A115".to_string(),
+        });
+    Ok(EffectResult::Resolved)
+}
+
+// A095 釣り師: after Fishing held at most `max_accumulation` food BEFORE the
+// core action collected it, offer one legal major-or-minor improvement play.
+// The pre-action snapshot is runtime-only, so this condition adds no save
+// format field and cannot be confused with the now-empty Fishing pile.
+fn handle_after_worker_space_improvement_play(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    max_accumulation: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(pre_count) = accumulation_pre_count(ctx, space) else {
+        return Ok(EffectResult::Resolved);
+    };
+    if pre_count > max_accumulation {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let owner = ctx.card_owner;
+    let mut options = Vec::new();
+    for improvement in ctx.improvement_market.iter().copied() {
+        if let Some(cost) = crate::engine::major_purchase_cost(ctx.player, improvement) {
+            options.push(crate::pending::ImprovementPlayOption {
+                target: crate::pending::ImprovementPlayTarget::Major { improvement },
+                cost: cost.into_iter().collect(),
+            });
+        }
+    }
+
+    // Minor improvements must come from hand and obey the normal play cost
+    // and prerequisites. On-play choice cards are offered once per choice
+    // index; deterministic on-play effects (animals, stables, pastures, ...)
+    // use the same no-pause resolution as ordinary MeetingPlace plays. Only
+    // round-space effects that still require an explicit target selection are
+    // excluded: this pending path has no play-time target picker.
+    let mut hand = ctx.cards.hands[owner].clone();
+    hand.sort();
+    for card_id in hand {
+        let Some(card) = ctx.card_set.definition(&card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement
+            || !crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        {
+            continue;
+        }
+        let choice_options: Vec<crate::cards::ChoiceGainOption> = card
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let cost = crate::cards::card_costs(card, ctx.player, ctx.round, 0);
+        if choice_options.is_empty() {
+            options.push(crate::pending::ImprovementPlayOption {
+                target: crate::pending::ImprovementPlayTarget::Minor {
+                    card_id,
+                    choice: None,
+                },
+                cost,
+            });
+        } else {
+            for choice in 0..choice_options.len() {
+                options.push(crate::pending::ImprovementPlayOption {
+                    target: crate::pending::ImprovementPlayTarget::Minor {
+                        card_id: card_id.clone(),
+                        choice: Some(choice),
+                    },
+                    cost: cost.clone(),
+                });
+            }
+        }
+    }
+
+    options.retain(|option| match &option.target {
+        crate::pending::ImprovementPlayTarget::Major { .. } => true,
+        crate::pending::ImprovementPlayTarget::Minor { card_id, .. } => ctx
+            .card_set
+            .definition(card_id)
+            .is_none_or(|card| {
+                !card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::OnPlayPlaceOnRoundSpaces {
+                            targets:
+                                crate::cards::RoundSpaceTargets::ChooseOffsets { .. }
+                                | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
+                                | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. },
+                            ..
+                        }
+                    )
+                })
+            }),
+    });
+    if options.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        owner,
+        PendingKind::AfterWorkerSpaceImprovementPlay {
+            source_card: "A095".to_string(),
+            options,
+            trigger_space: space,
+        },
+        String::new(),
+        serde_json::json!({
+            "card": "A095",
+            "space": space,
+            "max_accumulation": max_accumulation,
+            "accumulation_before": pre_count,
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 // C048 農園: 未使用農場スペースを使用した各アクション後に food 1。

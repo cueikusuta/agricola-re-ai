@@ -546,6 +546,12 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// A115 森林官: a card-granted Sow action that may plant on exactly one
+    /// field. Appended at the enum tail so existing free-action serialization
+    /// and replay payloads stay unchanged.
+    SowOneField {
+        plantings: Vec<Plant>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -808,16 +814,11 @@ fn can_bake(p: &Player) -> bool {
         })
 }
 fn can_buy(p: &Player, market: &[Improvement]) -> bool {
-    market.iter().any(|&i| {
-        affordable(p, i)
-            || i.is_cooking()
-                && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
-                && p.improvements
-                    .iter()
-                    .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
-    })
+    market
+        .iter()
+        .any(|&i| major_purchase_cost(p, i).is_some())
 }
-fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
+pub(crate) fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     i.cost()
         .into_iter()
         .map(|(good, amount)| {
@@ -843,6 +844,24 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
 // engine considers legal (can_buy uses the same math) always admits a detail.
 pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
     major_cost(p, i).iter().all(|&(g, n)| p.supply.get(g) >= n)
+}
+
+/// Canonical major-improvement purchase options: pay the discounted cost, or
+/// exchange an owned Fireplace for a Hearth without paying resources. `None`
+/// means the purchase is unavailable. Card-granted Major Improvement actions
+/// use this same predicate so their legal choices match the ordinary space.
+pub(crate) fn major_purchase_cost(p: &Player, i: Improvement) -> Option<Vec<(Good, u32)>> {
+    if matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
+        && p.improvements
+            .iter()
+            .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
+    {
+        Some(Vec::new())
+    } else if affordable(p, i) {
+        Some(major_cost(p, i))
+    } else {
+        None
+    }
 }
 
 impl Game {
@@ -1495,6 +1514,110 @@ impl Game {
         Ok(())
     }
 
+    /// Execute the improvement play chosen for A095's typed after-worker
+    /// decision. Both branches reuse the canonical purchase/play paths, so
+    /// discounts, zone movement, points, post-play destinations and
+    /// after-placement triggers cannot diverge from ordinary actions.
+    pub(crate) fn execute_pending_improvement_play(
+        &mut self,
+        player: usize,
+        option: &crate::pending::ImprovementPlayOption,
+    ) -> Result<()> {
+        match &option.target {
+            crate::pending::ImprovementPlayTarget::Major { improvement } => {
+                buy_improvement(
+                    &mut self.public.players[player],
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
+                    self.public.round,
+                    *improvement,
+                    PurchaseArgs {
+                        instant_bake: 0,
+                        allocation: None,
+                        mode: PurchaseMode::Auto,
+                    },
+                )?;
+                self.dispatch_after_major_improvement_placed(player)
+            }
+            crate::pending::ImprovementPlayTarget::Minor { card_id, choice } => {
+                // A095's grant bypasses execute_work, so repeat the normal
+                // any-player C032 gate here before paying or moving the card.
+                if card_id == "C032" && crate::cards::c032_play_blocked(&self.public.players) {
+                    return Err(
+                        "C032 cannot be played while any player has 5+ cards in front".into(),
+                    );
+                }
+                let card = self
+                    .card_set
+                    .definition(card_id)
+                    .cloned()
+                    .ok_or("unknown minor improvement")?;
+                let choice_options: Vec<crate::cards::ChoiceGainOption> = card
+                    .effects
+                    .iter()
+                    .find_map(|effect| match effect {
+                        crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                            Some(options.clone())
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                match choice {
+                    None if choice_options.is_empty() => {}
+                    None => return Err("minor improvement requires an on-play choice".into()),
+                    Some(selected) if *selected >= choice_options.len() => {
+                        return Err("invalid minor improvement choice".into())
+                    }
+                    Some(_) => {}
+                }
+
+                crate::cards::play_validate_pay(
+                    &self.card_set,
+                    &mut self.cards.hands[player],
+                    &mut self.public.players[player],
+                    card_id,
+                    crate::cards::CardKind::MinorImprovement,
+                    self.public.round,
+                    0,
+                )?;
+                let mut ctx = CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                play_from_hand(&mut ctx, player, card_id)?;
+                // dispatch_play applies the card's on-play effects, updates
+                // points, and performs the canonical post-play destination.
+                crate::card_events::dispatch_play(
+                    &self.card_set,
+                    player,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    self.public.round,
+                    &self.public.used,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                    true,
+                )?;
+                if let Some(selected) = choice {
+                    crate::cards::apply_choice_gain(
+                        &mut self.public.players[player],
+                        &choice_options,
+                        *selected,
+                    )?;
+                }
+                Ok(())
+            }
+        }
+    }
+
     /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
     /// trigger for every player (`card_events::dispatch_round_end`). Called by
     /// `next_worker_or_round` after the harvest (if any) resolved and before
@@ -1726,14 +1849,7 @@ impl Game {
                     .improvement_market
                     .iter()
                     .copied()
-                    .filter(|&i| {
-                        affordable(me, i)
-                            || i.is_cooking()
-                                && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
-                                && me.improvements.iter().any(|c| {
-                                    matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)
-                                })
-                    })
+                    .filter(|&i| major_purchase_cost(me, i).is_some())
                     .collect();
             }
             Space::MeetingPlace | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
@@ -3893,6 +4009,30 @@ impl Game {
                     player.granted_actions.remove(idx);
                 }
                 sow(player, plantings)?;
+                self.dispatch_after_sow(id)?
+            }
+            // A115 森林官: consume only the one-field grant and reject an
+            // empty or multi-field plan before mutating the stored grant.
+            FreeAction::SowOneField { plantings } => {
+                let player = &mut self.public.players[id];
+                let Some(idx) = player
+                    .granted_actions
+                    .iter()
+                    .position(|a| a.kind == "sow_one_field")
+                else {
+                    return Err("no granted one-field sow action available".into());
+                };
+                if plantings.len() != 1 {
+                    return Err("A115 sow action requires exactly one field".into());
+                }
+                // Validate against a scratch copy before consuming the grant:
+                // apply_free is transactional, but keeping this executor's
+                // own error paths mutation-free also protects callers that
+                // invoke it inside a larger committed transaction.
+                let mut planted = player.clone();
+                sow(&mut planted, plantings)?;
+                *player = planted;
+                player.granted_actions.remove(idx);
                 self.dispatch_after_sow(id)?
             }
         }

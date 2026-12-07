@@ -1231,6 +1231,25 @@ pub enum CardEffect {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// A115 森林官 (Chief Forester): after the owner uses one of `space`
+    /// (Forest/Copse/Grove), grant one extra Sow action that may plant on
+    /// exactly one field. The grant uses the existing granted-action store;
+    /// execution is the tail variant [`crate::engine::FreeAction::SowOneField`].
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unchanged.
+    AfterWorkerSpaceGrantSowOneField {
+        space: Space,
+    },
+    /// A095 釣り師 (Angler): after the owner uses Fishing and the Fishing
+    /// accumulation held at most `max_accumulation` food before collection,
+    /// grant one Major or Minor Improvement action. The pre-action count is
+    /// read from `DispatchContext.previous_accumulations`; the improvement
+    /// choice resolves through the typed pending variant at the enum tail.
+    /// Appended at the enum tail for save compatibility.
+    AfterWorkerSpaceImprovementPlay {
+        space: Space,
+        max_accumulation: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1584,6 +1603,13 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
+            }
+            // Tail-added granted-action effects.
+            CardEffect::AfterWorkerSpaceGrantSowOneField { .. } => {
+                "after_worker_space_grant_sow_one_field"
+            }
+            CardEffect::AfterWorkerSpaceImprovementPlay { .. } => {
+                "after_worker_space_improvement_play"
             }
         }
     }
@@ -2295,7 +2321,9 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterWorkerSpaceGrantSowOneField { .. }
+                        | CardEffect::AfterWorkerSpaceImprovementPlay { .. } => 1,
                         CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                         // B092 / C021 grant one growth step each, no material

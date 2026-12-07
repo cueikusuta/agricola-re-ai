@@ -3770,6 +3770,15 @@ impl Game {
                 player.improvements.push(improvement);
                 Ok(())
             }
+            (
+                PendingKind::AfterWorkerSpaceImprovementPlay { options, .. },
+                PendingResolution::AfterWorkerSpaceImprovementPlay { option_index },
+            ) => {
+                let option = options
+                    .get(*option_index)
+                    .ok_or("invalid improvement-play option index")?;
+                self.execute_pending_improvement_play(pending.player, option)
+            }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
