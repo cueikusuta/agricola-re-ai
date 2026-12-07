@@ -22,7 +22,8 @@
 - 成果物: `docs/replenishment-plan.md`、結果ログ `result-replenishment-plan.md`。
 - 実装判定: `3142d04` の `scripts/sync_card_implementation_status.py` を `--check` で使用（main と `3142d04` の和集合206枚）。台帳の `implementation_status` は PR #548 マージで退行しているため使わない。
 - 触らない範囲: Hermes キュー、開いている PR、DeepAI・Arena・Neon の各セット、台帳同期。
-- 結果: 補充原案は2束・5枚（A055/B075/E122、C161/E076）。PR を作成済み（マージしない）。
+- 結果: 補充原案は2束・5枚（A055/B075/E122、C161/E076）。PR #843 を作成（マージしない）。
+- 検証: Pythonゲート3本は終了コード0。GitHub Actions はリポジトリ全体で `startup_failure` のため未起動（check-runs 0件）。
 
 | 章 | 内容 | 状態 |
 |---|---|---|

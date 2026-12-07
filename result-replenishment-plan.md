@@ -27,3 +27,9 @@
 - DeepAI・Arena・Neon の正確な対象一覧は repo・Gist・PR から特定できないため、送付前の人手確認事項として第6章に記録した。あわせて、PR #548 による現行 main の退行54枚と台帳 `card_text` 列の消失も記録した。
 - 検証: `validate_bga_card_specs.py`・`card_verification_blockers.py`・`validate_card_catalog.py` の3本が終了コード0（errors/problems なし）。Rust・データ・仕様は無変更のため cargo はローカル実行せず、Actions を正とする。
 - 第5〜7章と付録A・Bを追記し、コミット・push。PR を作成（マージしない）。
+
+## 4. PR と Actions の状態
+
+- PR #843 を作成（base `main`、head `docs/replenishment-plan-1207`）。マージしない。
+- GitHub Actions は**この PR で起動していない**。リポジトリ全体で `startup_failure`（0秒、"workflow file issue"）が継続しており、他ブランチの実行も同様（例: Rust CI run 47900433334）。head の check-runs は0件。Actions 復旧後に再実行し、結果を追記する。
+- ローカルの Python ゲート3本は終了コード0（`errors: []` / `problems: []` / `errors: {}`）。Rust・データ・仕様は無変更。
