@@ -427,6 +427,18 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                     EventKind::RoundStart
                 }
+                // C157 資源分析者 / C159 漁師の友人 / D048 市民のはりぼて /
+                // E168 見習い調教師: round-start gains (cross-player supply
+                // comparison, accumulation difference, hand counts, empty-room
+                // animals).
+                crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+                | crate::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+                | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    ..
+                }
+                | crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                    EventKind::RoundStart
+                }
                 // C021 石の心臓: the growth fires from the round-start scan
                 // when the newly revealed round card is a stone quarry.
                 crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => {
@@ -920,6 +932,22 @@ impl CardRegistryBuilder {
                                 .unwrap_or(1)
                         }
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // C157/C159/D048 print a fixed 1-good grant; E168 grants
+                        // animals (neutral unit, the animal-acquisition
+                        // precedent).
+                        crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainAccumulationDifference {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,

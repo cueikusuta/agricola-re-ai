@@ -588,3 +588,358 @@ fn a021_growth_uses_the_shared_rule_and_grants_food() {
     assert_eq!(s.player(0).newborns, 1);
     assert_eq!(s.good(0, Good::Food), food_before + 1);
 }
+
+// ---------------------------------------------------------------------------
+// C157 資源分析者 (Resource Analyzer): occupation, no cost, 0 printed points.
+//
+// Printed text (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=2932): 「各ラウンドの開始前、あなたの所有する建築
+// 資材2種類以上が他の全てのプレイヤーより多ければ、食料1を得る。」 Before each
+// round starts, gain 1 food when the owner holds strictly more than EVERY other
+// player in at least 2 of the 4 building resources (wood/clay/reed/stone).
+// Printed for 4 players only (Consul Dirigens card-number rule 148-168).
+// ---------------------------------------------------------------------------
+
+/// Drive the real round-start dispatcher with one C157 holder at seat 0 and
+/// the given supplies for the other three seats. Returns player 0's food.
+fn c157_round_start_food(owner_supply: &[(Good, u32)], rivals: &[[(Good, u32); 4]; 3]) -> u32 {
+    use agricola_re_ai::card_events::dispatch_start_round;
+    use agricola_re_ai::cards::{CardSet, CardState};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: agricola_re_ai::cards::verified_band_c_cards(),
+    };
+    let mut players = vec![
+        Player::new(0, 0),
+        Player::new(1, 0),
+        Player::new(2, 0),
+        Player::new(3, 0),
+    ];
+    players[0].played_cards.push("C157".into());
+    for (good, amount) in owner_supply {
+        players[0].supply.set(*good, *amount);
+    }
+    for (seat, supply) in rivals.iter().enumerate() {
+        for (good, amount) in supply {
+            players[seat + 1].supply.set(*good, *amount);
+        }
+    }
+    let mut cards = CardState::default();
+    let mut accumulations = std::collections::BTreeMap::new();
+    let mut market = vec![];
+    let mut well = std::collections::BTreeMap::new();
+    let mut event_budget = 100;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        &set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        2,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round start dispatch");
+    players[0].supply.food
+}
+
+/// A rival row that holds nothing of any building resource.
+const C157_NOTHING: [(Good, u32); 4] = [
+    (Good::Wood, 0),
+    (Good::Clay, 0),
+    (Good::Reed, 0),
+    (Good::Stone, 0),
+];
+
+#[test]
+fn c157_gains_food_with_two_leading_building_resources() {
+    // Wood 5 and clay 5, every rival strictly lower: two classes lead -> 1 food.
+    let food = c157_round_start_food(
+        &[(Good::Wood, 5), (Good::Clay, 5)],
+        &[
+            [
+                (Good::Wood, 4),
+                (Good::Clay, 4),
+                (Good::Reed, 0),
+                (Good::Stone, 0),
+            ],
+            [
+                (Good::Wood, 0),
+                (Good::Clay, 2),
+                (Good::Reed, 0),
+                (Good::Stone, 0),
+            ],
+            [
+                (Good::Wood, 0),
+                (Good::Clay, 0),
+                (Good::Reed, 0),
+                (Good::Stone, 9),
+            ],
+        ],
+    );
+    assert_eq!(food, 1, "two leading building resources pay 1 food");
+}
+
+#[test]
+fn c157_requires_strictly_more_than_every_other_player() {
+    // A tie with any single rival on clay kills that class, leaving only wood.
+    let food = c157_round_start_food(
+        &[(Good::Wood, 5), (Good::Clay, 5)],
+        &[
+            [
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Reed, 0),
+                (Good::Stone, 0),
+            ],
+            [
+                (Good::Wood, 0),
+                (Good::Clay, 5),
+                (Good::Reed, 0),
+                (Good::Stone, 0),
+            ],
+            C157_NOTHING,
+        ],
+    );
+    assert_eq!(food, 0, "a tie is not a lead");
+}
+
+#[test]
+fn c157_needs_two_classes_not_one() {
+    // One dominant class is not enough: the printed card asks for two.
+    let food = c157_round_start_food(
+        &[(Good::Wood, 9)],
+        &[
+            C157_NOTHING,
+            [
+                (Good::Wood, 0),
+                (Good::Clay, 0),
+                (Good::Reed, 0),
+                (Good::Stone, 9),
+            ],
+            C157_NOTHING,
+        ],
+    );
+    assert_eq!(food, 0);
+}
+
+#[test]
+fn c157_counts_reed_and_stone_as_building_resources() {
+    // "Building resources" is the four-resource class, so reed + stone alone
+    // satisfies the printed condition.
+    let food = c157_round_start_food(
+        &[(Good::Reed, 3), (Good::Stone, 3)],
+        &[
+            [
+                (Good::Wood, 0),
+                (Good::Clay, 0),
+                (Good::Reed, 2),
+                (Good::Stone, 0),
+            ],
+            [
+                (Good::Wood, 7),
+                (Good::Clay, 0),
+                (Good::Reed, 0),
+                (Good::Stone, 0),
+            ],
+            C157_NOTHING,
+        ],
+    );
+    assert_eq!(food, 1);
+}
+
+#[test]
+fn c157_is_four_player_only() {
+    // Printed for 4 players only: the MinimumPlayers(4) guard makes the card
+    // ineligible below four seats (registry review + experimental pool, the
+    // A155/C142 pattern) and the 4-player projection keeps the gain.
+    use agricola_re_ai::card_pool::Eligibility;
+    use agricola_re_ai::registry::{build_default_registry, CardPool};
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("C157").expect("C157 must be registered");
+    let review = registry.review(card_id).expect("C157 review metadata");
+    for players in [2usize, 3] {
+        assert_eq!(
+            review.eligibility_at(players),
+            Some(Eligibility::No),
+            "C157 must not be eligible at {players} players"
+        );
+        assert!(
+            !CardPool::new(&registry, players, true).contains(card_id),
+            "C157 must not be in the experimental {players}-player pool"
+        );
+    }
+    assert_eq!(review.eligibility_at(4), Some(Eligibility::Yes));
+    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    let projected = registry
+        .get(card_id)
+        .expect("C157 registered")
+        .to_card_definition_for_players(4)
+        .effects;
+    assert!(
+        projected.iter().any(|effect| matches!(
+            effect,
+            agricola_re_ai::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        )),
+        "the 4-player projection keeps the round-start gain"
+    );
+}
+
+#[test]
+fn c157_definition_matches_the_printed_card() {
+    let card = agricola_re_ai::cards::verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C157")
+        .expect("C157 definition");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+}
+
+// ---------------------------------------------------------------------------
+// C159 漁師の友人 (Fisherman's Friend): occupation, no cost, 0 printed points.
+//
+// Printed text (agricola.cloudfree.jp ?p=2930): 「各ラウンドの開始時、置いて
+// ある食料が累積スペース「漁」よりも「小劇場」のほうが多い場合、その差分の
+// 食料を共通のストックから得る。」 At each round start, when 小劇場 (Small
+// Theater = Space::TravelingPlayers) holds more food than 漁 (Fishing), gain the
+// difference from the general supply. Printed for 4 players only.
+// ---------------------------------------------------------------------------
+
+/// Drive the real round-start dispatcher with a C159 holder at seat 0 and the
+/// given standing food on the two accumulation spaces. Returns player 0's food.
+fn c159_round_start_food(
+    theater: u32,
+    fishing: u32,
+) -> (u32, std::collections::BTreeMap<Space, u32>) {
+    use agricola_re_ai::card_events::dispatch_start_round;
+    use agricola_re_ai::cards::{CardSet, CardState};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: agricola_re_ai::cards::verified_band_c_cards(),
+    };
+    let mut players = vec![
+        Player::new(0, 0),
+        Player::new(1, 0),
+        Player::new(2, 0),
+        Player::new(3, 0),
+    ];
+    players[0].played_cards.push("C159".into());
+    let mut cards = CardState::default();
+    let mut accumulations = std::collections::BTreeMap::from([
+        (Space::TravelingPlayers, theater),
+        (Space::Fishing, fishing),
+    ]);
+    let mut market = vec![];
+    let mut well = std::collections::BTreeMap::new();
+    let mut event_budget = 100;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        &set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        2,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round start dispatch");
+    (players[0].supply.food, accumulations)
+}
+
+#[test]
+fn c159_gains_the_accumulation_difference() {
+    let (food, accumulations) = c159_round_start_food(4, 1);
+    assert_eq!(food, 3, "theater 4 vs fishing 1 pays the 3-food difference");
+    // Reading the ledger must not consume it: both spaces keep their counts.
+    assert_eq!(accumulations.get(&Space::TravelingPlayers), Some(&4));
+    assert_eq!(accumulations.get(&Space::Fishing), Some(&1));
+}
+
+#[test]
+fn c159_pays_nothing_when_fishing_is_not_behind() {
+    assert_eq!(c159_round_start_food(2, 2).0, 0, "a tie pays nothing");
+    assert_eq!(c159_round_start_food(0, 5).0, 0, "a deficit pays nothing");
+    assert_eq!(c159_round_start_food(2, 1).0, 1, "a one-food lead pays one");
+}
+
+#[test]
+fn c159_is_four_player_only() {
+    // 小劇場 is a 4-player board space, so the card carries the same guard as
+    // C157: ineligible below four seats, gain intact at four.
+    use agricola_re_ai::card_pool::Eligibility;
+    use agricola_re_ai::registry::{build_default_registry, CardPool};
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("C159").expect("C159 must be registered");
+    let review = registry.review(card_id).expect("C159 review metadata");
+    for players in [2usize, 3] {
+        assert_eq!(
+            review.eligibility_at(players),
+            Some(Eligibility::No),
+            "C159 must not be eligible at {players} players"
+        );
+        assert!(
+            !CardPool::new(&registry, players, true).contains(card_id),
+            "C159 must not be in the experimental {players}-player pool"
+        );
+    }
+    assert_eq!(review.eligibility_at(4), Some(Eligibility::Yes));
+    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    let projected = registry
+        .get(card_id)
+        .expect("C159 registered")
+        .to_card_definition_for_players(4)
+        .effects;
+    assert!(
+        projected.iter().any(|effect| matches!(
+            effect,
+            agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+        )),
+        "the 4-player projection keeps the round-start gain"
+    );
+}
+
+#[test]
+fn c159_definition_matches_the_printed_card() {
+    let card = agricola_re_ai::cards::verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C159")
+        .expect("C159 definition");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![
+            agricola_re_ai::cards::CardEffect::Prerequisite {
+                rule: agricola_re_ai::cards::CardRequirement::MinimumPlayers(4),
+            },
+            agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference {
+                space_a: Space::TravelingPlayers,
+                space_b: Space::Fishing,
+                good: Good::Food,
+                amount: 1,
+            }
+        ]
+    );
+}

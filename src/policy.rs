@@ -1183,6 +1183,25 @@ fn card_priority(
                                                                     amount,
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                // C157 資源分析者 / C159 漁師の友人 / D048 市民のはりぼて:
+                                // conditional round-start gains, valued like the sibling
+                                // conditional arms above (one grant per remaining round).
+                                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                                    good, amount, ..
+                                }
+                                | CardEffect::StartRoundGainAccumulationDifference {
+                                    good, amount, ..
+                                }
+                                | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                                    good,
+                                    amount,
+                                } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                // E168 見習い調教師: animals per empty room. The heuristic
+                                // cannot count empty rooms and usually cannot house the
+                                // animals either, so it values a single animal unit only.
+                                CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                                    card_good_value(Good::Food) * horizon
+                                }
                                                                 // A001/C002/E001: a free stable carries the same
                                                                                                 // ongoing value as a built one (~2 wood saved +
                                                                                                 // 2-animal capacity); E001's 3-stable "up to"

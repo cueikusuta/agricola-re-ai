@@ -305,6 +305,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E168 見習い調教師 (Animal Tamer's Apprentice): occupation, no cost,
+        // 0 printed points. 「各ラウンドのはじめに、家族のいない木/レンガ/石の
+        // 部屋1つごとに、羊/猪 /牛1を得る。」 — at each round start, gain 1
+        // sheep per empty wooden room, 1 wild boar per empty clay room and
+        // 1 cattle per empty stone room (the doubled space before 牛 is in the
+        // source text and is transcribed as-is, docs/card-text-transcription.md).
+        // An empty room is a room with no family member in it, so the count is
+        // `rooms - family` and only the current house material's animal is
+        // granted. BGA wiki ?p=2585; Compendium v4.1 agrees.
+        CardDefinition {
+            use_limit: None,
+            id: "E168".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
