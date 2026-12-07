@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -73,14 +67,14 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_scoring",
+      "trigger": "end_game_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "points": -1,
+            "amount": -1,
             "per_resource": "wood"
           }
         },
@@ -88,7 +82,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "points": -1,
+            "amount": -1,
             "per_resource": "stone"
           }
         }
@@ -108,7 +102,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 資材の任意破棄禁止制約（forbid_discard: wood/stone、コスト支払いは可）および終了時の個人ストック木・石1個につき-1点計算が語彙・エンジンに未定義"
+      "effects: cannot discard wood/stone until game end - mechanism for this restriction unclear",
+      "effects: exact scoring penalty calculation timing"
     ],
     "test_case_ids": [
       "E124-normal",
@@ -117,6 +112,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に木2・石2獲得。木と石は任意破棄不可（コストとしての支払いは可）。ゲーム終了時、個人ストックに残る木・石1個につき-1点。残課題は語彙・基盤不足のみ。"
+    "notes": "On play: gain 2 wood and 2 stone. At scoring: -1 point per wood and per stone in stock. Cannot discard wood/stone until game end. Occupations stay in play area."
   }
 }

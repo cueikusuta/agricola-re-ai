@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -87,8 +81,11 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "wiki shows prerequisite '小麦畑2' (2 grain fields) - using grain_field_count predicate",
+      "cost shows '2 レンガ + 2 石' (2 brick + 2 stone) but ledger shows clay:2, stone:2 - using ledger values with alternative_cost_notes"
+    ],
     "test_case_ids": [
       "E061-harvest",
       "E061-prereq",
@@ -96,7 +93,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 2 clay + 2 stone ('レンガ' in Japanese Agricola corresponds directly to 'clay'; no discrepancy). Prereq: 2 grain fields (grain_field_count). 1 VP. At start of each harvest, gain 4 food. Verified against Compendium v4.1."
+    "implementation_status": "implemented",
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. Implemented in band_e.rs (E061, Prerequisite MinimumCropFields grain 2, HarvestStartGain food 4). BGA wiki (cardlist_733, 2024/10) confirms prerequisite 小麦畑2 and unconditional harvest-start gain; the wiki writes レンガ for the clay cost, consistent with its other cards (e.g. A064 Barley Mill 1木+4レンガ), so ledger clay:2 is used."
   }
 }

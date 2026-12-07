@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost stone1. Prereq: 3 occupations. Effect: end-game scoring: holding 3/4/5 major improvements on the bottom row of the supply board gives bonus 2/5/8 points. Formalized as count of major_improvement_bottom_row with a points table."
   }
 }

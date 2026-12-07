@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 非収穫ラウンド終了時トリガー（end_of_non_harvest_round）での任意1種家畜繁殖（breed_one_animal_type、繁殖フェイズ扱いではない）が語彙・エンジンに未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D167-on-play-wood",
@@ -59,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に木1獲得。収穫のないラウンドの終了時に、2頭以上所有する家畜1種のみ繁殖できる（通常の繁殖フェイズとは別扱い）。残課題は語彙・基盤不足のみ。"
+    "notes": "On-play gain 1 wood. End of non-harvest rounds: breed exactly 1 animal type. Not a breeding phase. Round classification and breeding rules unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

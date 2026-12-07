@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -73,7 +67,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 柵建設イベント終了トリガー（after_fence_build_action）および木材コスト0の厩建設（build_stable wood_cost=0）の標準語彙化が未完了"
+      "effects[0].trigger: after_fence_build for '柵を1本以上建てるたび' - trigger on each fence built or per build action?",
+      "effects[0].steps[0].params: build_stable with wood_cost=0 for free stable needs vocabulary confirmation",
+      "effects[0].frequency: 'every_fence_build' vs 'every_build_action_with_fence' needs clarification"
     ],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
@@ -83,6 +79,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 柵を1本以上建てるアクション（イベント）ごとに1回、無料で厩1つを建てられる（柵1本ごとではない）。残課題はイベントトリガーおよび無料厩建設の語彙・基盤不足のみ。"
+    "notes": "Cost: none. Prereq: none. Effect: Whenever you build 1+ fences, may build 1 stable for free (no wood cost). Stage外: single site fence building / stable building. Stays in play area."
   }
 }

@@ -54,12 +54,6 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
-    /// General after-bake choices (A030/C061), before the harvest-only Bake
-    /// site. Appended at the enum tail for save compatibility.
-    AfterBakeBread,
-    /// Choices that must resolve before the bake conversion itself (D066).
-    /// A resume from this step still owes the core work action.
-    BeforeBakeBread,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -122,8 +116,6 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
-    /// Continue resolving reservations due at this round's start.
-    RoundSpace,
 }
 
 /// The kind of decision pending.
@@ -239,30 +231,6 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
-    /// The owner chooses which of their simultaneous reservations resolves.
-    RoundSpace {
-        round: u8,
-        entries: Vec<crate::model::RoundSpaceDelivery>,
-    },
-    /// D066: before baking, choose whether to make one printed exchange.
-    /// Appended at the enum tail so existing saves keep their variant bytes.
-    BeforeBakeBreadOptionalExchange {
-        source_card: String,
-        give: Good,
-        give_amount: u32,
-        receive: Good,
-        receive_amount: u32,
-        bonus_points: i32,
-    },
-    /// A030/C061: after baking, choose whether to make one printed exchange.
-    AfterBakeBreadOptionalExchange {
-        source_card: String,
-        give: Good,
-        give_amount: u32,
-        receive: Good,
-        receive_amount: u32,
-        bonus_points: i32,
-    },
 }
 
 /// A single gain option.
@@ -352,17 +320,6 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
-    /// `None` declines the optional action (goods are still collected).
-    RoundSpace {
-        entry: usize,
-        detail: Option<crate::engine::Detail>,
-    },
-    BeforeBakeBreadOptionalExchange {
-        confirmed: bool,
-    },
-    AfterBakeBreadOptionalExchange {
-        confirmed: bool,
-    },
 }
 
 impl PendingKind {
@@ -409,17 +366,6 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
-            Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
-                entry: 0,
-                detail: None,
-            }),
-            // Optional bakery exchanges decline on the one-shot AI path.
-            Self::BeforeBakeBreadOptionalExchange { .. } => {
-                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
-            }
-            Self::AfterBakeBreadOptionalExchange { .. } => {
-                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
-            }
             _ => None,
         }
     }
@@ -448,16 +394,6 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
-            (
-                PendingKind::RoundSpace { entries, .. },
-                PendingResolution::RoundSpace { entry, .. },
-            ) => {
-                if *entry < entries.len() {
-                    Ok(())
-                } else {
-                    Err("invalid reservation index".into())
-                }
-            }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
                 if options.iter().any(|o| o == chosen) {
                     Ok(())
@@ -574,14 +510,6 @@ impl PendingDecision {
                     }
                 }
             }
-            (
-                PendingKind::BeforeBakeBreadOptionalExchange { .. },
-                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
-            )
-            | (
-                PendingKind::AfterBakeBreadOptionalExchange { .. },
-                PendingResolution::AfterBakeBreadOptionalExchange { .. },
-            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -1046,7 +974,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
             &mut uses_game,
@@ -1080,7 +1008,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
             &mut uses_game2,

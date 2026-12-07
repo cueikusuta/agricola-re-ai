@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -46,34 +40,46 @@
   "effects": [
     {
       "trigger": "round_start",
-      "conditions": [
-        {
-          "predicate": "empty_room_count_at_least",
-          "params": {
-            "n": 1
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": {
-              "op": "custom",
-              "args": [
-                "empty_room_animal",
-                {
-                  "wood": "sheep",
-                  "clay": "wild_boar",
-                  "stone": "cattle"
-                }
-              ]
-            },
+            "good": "sheep",
             "amount": {
               "op": "custom",
               "args": [
-                "empty_room_count"
+                "count",
+                "empty_wood_rooms"
+              ]
+            }
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wild_boar",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "empty_clay_rooms"
+              ]
+            }
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "cattle",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "empty_stone_rooms"
               ]
             }
           }
@@ -82,26 +88,29 @@
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "before_event",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At the start of each round: 1 sheep per empty wooden room, 1 wild boar per empty clay room, 1 cattle per empty stone room. Every room in the house carries the house material, so exactly one animal type is granted per round; an empty room is a room without a family member (rooms - family). Overflow beyond the farmyard's capacity is discarded, as for any animal acquisition."
+      "notes": "At the start of each round: 1 sheep per unoccupied wood room, 1 wild boar per unoccupied clay room, 1 cattle per unoccupied stone room."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.amount: count sources empty_wood_rooms / empty_clay_rooms / empty_stone_rooms have no precedent (nearest: room / clay_room / stone_room counts and the rooms_exceed_people predicate); rooms without a family member must be derived per material",
+      "effects.0: the material-to-animal mapping (wood to sheep, clay to wild boar, stone to cattle) is taken from the parallel order in the source text; it is not stated separately per material"
+    ],
     "test_case_ids": [
       "E168-wood-clay",
       "E168-stone",
       "E168-none"
     ],
-    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2585 + Compendium v4.1)",
-    "checked_on": "2026-12-07",
-    "implementation_status": "implemented",
-    "notes": "At the start of each round, for each room of your house with no family member in it: 1 sheep (wooden house), 1 wild boar (clay house) or 1 cattle (stone house). BGA eligibility is unrecorded (the card is never in the 2-player preset)."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "not_started",
+    "notes": "Start of each round: 1 sheep/wild boar/cattle per unoccupied wood/clay/stone room. Status: needs_resolution due to the new empty-room count sources. Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

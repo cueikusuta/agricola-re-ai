@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C143 entry; effect semantics confirmed"
       }
     ]
   },
@@ -107,16 +101,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.trigger: once-per-round anytime exchange window (2 food -> 1 stone from next round on) lacks anytime free-action API vocabulary (timing confirmed in docs/rule-decisions.md)"
+      "effects.1.purchase_window: the exact moment within each round when the 2-food stone purchase may happen is not stated by the wiki (same class as C009 Automatic Water Trough)"
     ],
     "test_case_ids": [
       "C143-on-play",
       "C143-roundly",
       "C143-timing-pending"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: on play buy 2 stone for 1 food; from next round on, once per round at any time buy 1 stone for 2 food. Kept needs_resolution due to missing anytime window API."
+    "notes": "On play you can buy exactly 2 stone for 1 food; from the next round on, once per round, you can buy 1 stone for 2 food."
   }
 }

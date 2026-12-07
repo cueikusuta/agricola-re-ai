@@ -20,38 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2814",
         "language": "ja",
-        "checked_on": "2026-12-06",
-        "note": "BGA wiki card page; effect: each return home phase, if have 1+ clay (レンガ), may discard all for 3 food or 1 VP"
+        "checked_on": "2026-11-20",
+        "note": "BGA wiki card page; effect: each return home phase, if have 1+ brick, may discard all for 3 food or 1 VP"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
-      },
-      {
-        "url": "http://play-agricola.com/Agricola/Cards/index.php?id=6713",
-        "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "PlayAgricola card DB entry for Bellfounder (D107); confirms no clay is stored on this card and all personal-supply clay is discarded"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "Unofficial Compendium v4.1 D107 entry; confirms returning home phase discard of all personal-supply clay for 3 food or 1 bonus point"
-      },
-      {
-        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
-        "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "Official Revised Edition Appendix p.3 ('Supply'); goods placed on cards are not in personal supply"
-      },
-      {
-        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?p=123389",
-        "language": "en",
-        "checked_on": "2026-12-06",
-        "note": "BGA forum gameplay report confirming personal-supply clay discard in returning home phase for 3 food or 1 bonus point"
       }
     ]
   },
@@ -87,12 +63,7 @@
                     "target": "owner",
                     "params": {
                       "good": "brick",
-                      "amount": {
-                        "op": "resource_count",
-                        "args": [
-                          "brick"
-                        ]
-                      }
+                      "amount": {"op": "resource_count", "args": ["brick"]}
                     }
                   },
                   {
@@ -112,12 +83,7 @@
                     "target": "owner",
                     "params": {
                       "good": "brick",
-                      "amount": {
-                        "op": "resource_count",
-                        "args": [
-                          "brick"
-                        ]
-                      }
+                      "amount": {"op": "resource_count", "args": ["brick"]}
                     }
                   },
                   {
@@ -146,16 +112,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "D107-choose-food",
-      "D107-choose-vp",
-      "D107-no-brick"
-    ],
-    "checked_by": "BGA wiki + PlayAgricola DB + Unofficial Compendium v4.1 + BGA forum cross-check",
-    "checked_on": "2026-12-06",
-    "implementation_status": "not_started",
-    "notes": "Confirmed (BGA wiki, PlayAgricola DB id=6713, Compendium v4.1, Official Appendix p.3, BGA forum p=123389): D107 stores no clay on itself (no STACK). In the returning home phase of each round, if the owner has at least 1 clay ('brick' in spec/test tokens) in personal supply, they may discard all clay from personal supply to general supply to get 3 food or 1 bonus point. Clay stored on other cards is outside personal supply and unaffected. See docs/rule-decisions.md (2026-12-06)."
-  }
+      "status": "needs_resolution",
+      "unresolved_fields": [
+        "effects: whether 'all bricks' includes bricks on this card (STACK) unresolved - no MQ-14 reference exists in repository"
+      ],
+      "test_case_ids": [
+        "D107-choose-food",
+        "D107-choose-vp",
+        "D107-no-brick"
+      ],
+      "checked_by": "AI source comparison",
+      "checked_on": "2026-11-20",
+      "implementation_status": "not_started",
+      "notes": "Classification: stage 3 (return home phase). Uses RH. Whether 'all bricks' includes bricks on this card (STACK) is unresolved."
+    }
 }

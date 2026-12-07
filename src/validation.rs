@@ -89,16 +89,12 @@ pub fn check_full(game: &Game) -> Result<(), String> {
 /// new round (last placement, harvest, round reveal), the cheap checks
 /// cannot decide and return [`Verdict::Unsure`].
 ///
-/// Soundness contract (review P1-2 / PR #358 cross-cutting audit 4/4): `Pass`
-/// is returned only when every difference between `pre` and `post` has been
-/// *proven legal* by the checks below — including the Step 3 bookkeeping
-/// fields `animal_accumulations`, `well_food_schedule`, `pending`,
-/// `event_budget` cap, `card_uses`, `card_use_limits`, `next_decision_id`
-/// and `record_events` (checks 11b and 15a–15h). Any component the
-/// incremental layer does not explicitly verify is either shown unchanged, or
-/// downgrades the verdict to `Unsure` so the full validator arbitrates.
-/// Deltas that no committed transition can produce are definite Fail. A
-/// `Pass` is never reachable from a post state that `check_full` rejects.
+/// Soundness contract (review P1-2): `Pass` is returned only when every
+/// difference between `pre` and `post` has been *proven legal* by the checks
+/// below. Any component the incremental layer does not explicitly verify is
+/// either shown unchanged, or downgrades the verdict to `Unsure` so the full
+/// validator arbitrates. A `Pass` is never reachable from a post state that
+/// `check_full` rejects.
 pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
     check_incremental_impl(post, pre, PLAIN_MOVE)
 }
@@ -318,7 +314,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.stables_committed() > 4
+                || player.occupied_stables() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -560,102 +556,6 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.delayed_well != pre.delayed_well {
         return Verdict::Unsure;
     }
-    // 15. Bookkeeping integrity (cross-cutting audit 4/4): Step 3 fields that
-    //     state_hash omits for v5 compatibility. Deltas that no committed
-    //     transition can produce are definite Fail; deltas whose legality the
-    //     transition layer cannot decide (provenance questions) decline to
-    //     Unsure, which the _or_full wrapper resolves against check_full.
-    // 15a. animal_accumulations: the animal markets (Sheep/Pig/Cattle)
-    //      accumulate only at start_round and a work move can only take from
-    //      them (the take action removes the key when the market empties).
-    //      Close-out (PR #358 review): growth is no longer a decline — the
-    //      only writer is start_round, and a round change already returned
-    //      Unsure at check 2, so any growth/new key on a same-round transition
-    //      is not producible by any work move → definite Fail. (Full
-    //      validation accepts any market-key accumulation, so an Unsure here
-    //      used to let the tamper through.)
-    for (space, post_n) in &post.public.animal_accumulations {
-        match pre.public.animal_accumulations.get(space) {
-            Some(pre_n) if post_n <= pre_n => {}
-            _ => return Verdict::Fail("animal accumulation grew mid-round".into()),
-        }
-    }
-    // 15b. post.well_food_schedule: public mirror of delayed_well (Finding A).
-    //     Reachable only when delayed_well is unchanged (check 14 above). The
-    //     only mid-round writer is the Well purchase, which writes both maps in
-    //     the same step, and the round-start payout removes them together —
-    //     but a round change already returned Unsure at check 2. A mirror
-    //     delta on a delayed_well-stable, same-round transition is therefore
-    //     not producible by any work move: definite Fail (close-out: full
-    //     validation deliberately tolerates in-range orphan mirrors for legacy
-    //     saves, so Unsure→full used to accept this tamper).
-    if post.public.well_food_schedule != pre.public.well_food_schedule {
-        return Verdict::Fail("well_food_schedule changed without paired delayed_well".into());
-    }
-    // 15c. post.pending: a committed work move that pauses never reaches this
-    //     validator (apply commits the paused state directly), and the resume
-    //     path enters with the decision already cleared, so both sides are None
-    //     here. Any pending drift is therefore not producible on a validated
-    //     transition: definite Fail (close-out: full validation deliberately
-    //     does not inspect `pending`, so Unsure→full used to accept it).
-    if post.pending != pre.pending {
-        return Verdict::Fail("pending decision drifted on a committed transition".into());
-    }
-    // 15d. post.event_budget: replenished to DEFAULT_EVENT_BUDGET at the start
-    //     of every committed action and only ever spent downward
-    //     (consume_budget), so a value above the cap cannot be produced by any
-    //     transition. The exact remaining budget is not provable (legit chains
-    //     consume freely, like player supplies) and is left to the full
-    //     validator, which enforces the same cap.
-    if post.event_budget > crate::model::DEFAULT_EVENT_BUDGET {
-        return Verdict::Fail("event_budget above replenish cap".into());
-    }
-    // 15e. post.card_uses: the per-round use ledger is written only inside the
-    //     card-event chains (check_card_use increments entries); a chain that
-    //     pauses commits its mid-action state directly and never reaches this
-    //     validator. On any validated transition the ledger entries that exist
-    //     in `pre` therefore never decrease (a decrease or a vanished key
-    //     re-opens a card's use budget, which no committed transition produces):
-    //     definite Fail. New keys and growth are legitimate when a card effect
-    //     resolves and are delegated to check_full for provenance arbitration.
-    for (id, pre_n) in &pre.public.card_uses {
-        match post.public.card_uses.get(id) {
-            Some(post_n) if post_n >= pre_n => {}
-            _ => return Verdict::Fail("card use ledger decreased mid-round".into()),
-        }
-    }
-    // Note: new keys in card_uses are NOT checked here (Unsure would be too
-    // aggressive for legitimate card effects). They are validated in check_full
-    // which enforces card_use_limits and card set membership.
-    // 15f. post.card_use_limits: derived from CardDefinition::use_limit at game
-    //     construction and never written again. With card_set pointer-identical
-    //     (checked above), any drift is tampering.
-    //     Deliberately NOT compared here (axiomatic, cross-cutting audit 4/4):
-    //     `rng` and `log` (including GameLog::initial_state_hash) are
-    //     history-borne state whose legitimacy cannot be decided from a single
-    //     transition — fabricating a delta rule would be unsound. Their defense
-    //     line is integrity_hash (stamped on save, verified in load_json) and
-    //     the replay chain, not this layer.
-    if post.card_use_limits != pre.card_use_limits {
-        return Verdict::Fail("card_use_limits mutated mid-game".into());
-    }
-    // 15g. post.next_decision_id: the counter only advances when a pause is
-    //     committed (apply's Paused branch, engine.rs ~line 900), and that
-    //     branch commits mid-action state directly without ever reaching this
-    //     validator; the resume path enters with the decision resolved and
-    //     the counter already advanced in `pre`. Any drift visible to this
-    //     validator is therefore not producible by any committed transition:
-    //     definite Fail (the full validator does not read the counter, so an
-    //     Unsure here would delegate to a check that cannot see the tamper).
-    if post.next_decision_id != pre.next_decision_id {
-        return Verdict::Fail("next_decision_id drifted on a committed transition".into());
-    }
-    // 15h. post.record_events: serde-skipped search flag; no apply/apply_free
-    //     path writes it, so a flip between pre and post is not producible by
-    //     any committed transition.
-    if post.record_events != pre.record_events {
-        return Verdict::Fail("record_events flipped mid-transition".into());
-    }
     Verdict::Pass
 }
 
@@ -702,24 +602,6 @@ pub fn check_incremental_resume_completion_or_full(post: &Game, pre: &Game) -> R
 /// - Used spaces, workers_placed
 /// - Major improvement multiset
 /// - Accumulations can only decrease
-/// - Step 3 bookkeeping fields (`well_food_schedule`, `pending`, `event_budget` cap,
-///   `card_uses`, `card_use_limits`, `next_decision_id`, `record_events`) —
-///   the free executor touches none of these.
-///
-/// Soundness contract (free-side close-out, PR #358 review): `Pass` is
-/// returned only when every difference between `pre` and `post` has been
-/// proven legal by the checks below — including the Step 3 bookkeeping
-/// fields `well_food_schedule`, `pending`, `event_budget` cap, `card_uses`,
-/// `card_use_limits`, `next_decision_id` and `record_events` (checks
-/// 15b-i–15b-viii), which mirror the transition-layer checks 15a–15h. The only
-/// committed free path (`apply_free`→`execute_free`) resolves no card
-/// effects and never pauses, so unlike a work move it cannot produce any
-/// ledger/budget/decision delta; where the work side must delegate a
-/// provenance question to `check_full` with Unsure (e.g. a first
-/// ledger use), the free side has no such producer and Drift is a definite
-/// Fail. A `Pass` is therefore never reachable from a post state that
-/// `check_full` rejects — the Pass→Ok short-circuit in
-/// `check_free_action_or_full` is sound for the same reason as the work side.
 pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     // 1. Identity of the game itself.
     if post.config != pre.config {
@@ -809,7 +691,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.stables_committed() > 4
+                || player.occupied_stables() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -963,89 +845,6 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     // 15. post.delayed_well: Well purchase not possible in free action, but downgrade.
     if post.delayed_well != pre.delayed_well {
         return Verdict::Unsure;
-    }
-    // 15b. Bookkeeping integrity (free-side close-out, PR #358 review):
-    //     apply_free → execute_free touches NO bookkeeping field, so every
-    //     drift below is unproducible by the only committed free path.
-    //     Where the work side must delegate a provenance question to
-    //     check_full with Unsure (e.g. a first ledger use), the free side
-    //     has no such producer and Drift is a definite Fail.
-    // 15b-i. animal_accumulations: same-decrease rule for the general case,
-    //     but growth is a definite Fail on the free path (work-side parity,
-    //     check 15a): the only writer is start_round, and a round change
-    //     already returned Unsure at check 2, so any same-round growth or
-    //     new key is not producible by any committed free action. (Full
-    //     validation accepts any market-key accumulation, so Unsure→full
-    //     used to accept this tamper on the free path.)
-    for (space, post_n) in &post.public.animal_accumulations {
-        match pre.public.animal_accumulations.get(space) {
-            Some(pre_n) if post_n <= pre_n => {}
-            _ => return Verdict::Fail("animal accumulation grew mid-round".into()),
-        }
-    }
-    // 15b-ii. well_food_schedule: public mirror of delayed_well. The only
-    //     mid-round writer is the Well purchase (a work move), and a round
-    //     change already returned Unsure at check 2, so a mirror delta on a
-    //     delayed_well-stable, same-round free transition is not producible
-    //     by any committed free action: definite Fail (work-side parity,
-    //     check 15b). Full validation tolerates in-range orphan mirrors, so
-    //     Pass used to short-circuit the only check that can see this.
-    if post.public.well_food_schedule != pre.public.well_food_schedule {
-        return Verdict::Fail("well_food_schedule changed without paired delayed_well".into());
-    }
-    // 15b-iii. pending: apply_free rejects a stored decision up front and
-    //     free actions never pause (execute_free has no card chain), so any
-    //     pending drift on a validated free transition is not producible:
-    //     definite Fail (work-side parity, check 15c). Full validation
-    //     deliberately does not inspect `pending`.
-    if post.pending != pre.pending {
-        return Verdict::Fail("pending decision drifted on a committed transition".into());
-    }
-    // 15b-iv. event_budget: replenished to DEFAULT_EVENT_BUDGET at the
-    //     start of every committed action (apply_free resets it exactly like
-    //     apply_with_plans) and only ever spent downward, so a value above
-    //     the cap cannot be produced by any transition. The exact remaining
-    //     budget is not provable (legit chains consume freely) and is left to
-    //     the full validator, which enforces the same cap (work-side parity,
-    //     check 15d — this is review claim (a): Pass used to skip it).
-    if post.event_budget > crate::model::DEFAULT_EVENT_BUDGET {
-        return Verdict::Fail("event_budget above replenish cap".into());
-    }
-    // 15b-v. card_uses: free actions never resolve card effects
-    //     (execute_free contains no card-chain), so the use ledger must be
-    //     byte-identical across a committed free transition. Unlike the
-    //     work side (where a legitimate first use must stay possible and
-    //     unseen keys delegate with Unsure), on the free path NO committed
-    //     action can produce a ledger delta of any kind: any drift is a
-    //     definite Fail. This is strictly stronger than the work side and
-    //     safe for the same soundness reason: a Fail is only ever returned
-    //     for deltas no committed free path can produce.
-    if post.public.card_uses != pre.public.card_uses {
-        return Verdict::Fail("card use ledger drifted in a free action".into());
-    }
-    // 15b-vi. card_use_limits: derived from CardDefinition::use_limit at
-    //     game construction and never written again. With the card set
-    //     pointer-identical (check 14 above), any limits drift is
-    //     tampering: definite Fail (work-side parity, check 15f — review
-    //     claim (b): Pass used to skip the full validator's
-    //     definition-agreement check).
-    if post.card_use_limits != pre.card_use_limits {
-        return Verdict::Fail("card_use_limits mutated mid-game".into());
-    }
-    // 15b-vii. next_decision_id: the counter only advances when a pause is
-    //     committed, and free actions never pause (15b-iii); any drift visible
-    //     to this validator is therefore not producible: definite Fail
-    //     (work-side parity, check 15g; full validation does not read the
-    //     counter, so Pass used to short-circuit the only check that can
-    //     see it).
-    if post.next_decision_id != pre.next_decision_id {
-        return Verdict::Fail("next_decision_id drifted on a committed transition".into());
-    }
-    // 15b-viii. record_events: serde-skipped search flag; no apply/apply_free
-    //     path writes it, so a flip between pre and post is not producible
-    //     by any committed transition (work-side parity, check 15h).
-    if post.record_events != pre.record_events {
-        return Verdict::Fail("record_events flipped mid-transition".into());
     }
     Verdict::Pass
 }
@@ -1306,7 +1105,6 @@ mod tests {
             space: Space::Forest,
             detail: Detail::Fence {
                 pastures: vec![vec![0, 5]],
-                clay_segments: 0,
             },
         };
         assert!(failing.apply(bad).is_err());
