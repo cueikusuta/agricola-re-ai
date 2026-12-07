@@ -1231,6 +1231,65 @@ pub enum CardEffect {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// C157 資源分析者 (Resource Analyzer, BGA wiki `?p=2932`): before the start
+    /// of each round, if the owner holds strictly more building resources than
+    /// EVERY other player in at least `min_distinct_types` of the `goods`
+    /// classes, gain `amount` of `good`. The printed card names four building
+    /// resources (wood, clay, reed, stone: 「建築資材2種類以上」), so `goods`
+    /// carries all four and the comparison is the cross-player one the
+    /// vocabulary's `compare_with_other_players` predicate describes
+    /// (`op: gt`, `scope: all_other`, `min_distinct_types: 2`). The comparison
+    /// needs every player's supply, which the phase scan's `all_players`
+    /// snapshot carries, so the handler is executed from the dedicated
+    /// cross-player chapter of the round-start scan. Appended at the enum tail
+    /// so existing serde variants, saved-game bytes and `content_hash` stay
+    /// byte-identical.
+    StartRoundGainIfBuildingResourcesExceedAll {
+        goods: Vec<Good>,
+        min_distinct_types: u8,
+        good: Good,
+        amount: u32,
+    },
+    /// C159 漁師の友人 (Fisherman's Friend, BGA wiki `?p=2930`): at each round
+    /// start, gain `max(0, food_on(space_a) - food_on(space_b))` food from the
+    /// general supply. The printed card compares the two food accumulation
+    /// spaces 小劇場 (Small Theater = [`Space::TravelingPlayers`]) and 漁
+    /// (Fishing) and pays the difference; the vocabulary's
+    /// `accumulation_space_count_compare` predicate plus the
+    /// `diff_accumulation(a, b)` expression describe exactly that, so the
+    /// handler reads the public accumulation ledger the round-start dispatcher
+    /// threads read-only. Appended at the enum tail for serde stability.
+    StartRoundGainAccumulationDifference {
+        /// Minuend space: pays only when it holds MORE than `space_b`.
+        space_a: Space,
+        /// Subtrahend space.
+        space_b: Space,
+        good: Good,
+        /// Multiplier applied to the difference (1 on the printed card).
+        amount: u32,
+    },
+    /// D048 市民のはりぼて (Civic Facade, BGA wiki `?p=2873`): before the start
+    /// of each round, if the owner's HAND holds more occupations than minor
+    /// improvements, gain `amount` of `good` (printed: 1 food). The counts come
+    /// from `ctx.cards.hands[owner]` classified through the card set, the same
+    /// hand-aware precedent as B005 経験の蓄積's occupancy count. Appended at
+    /// the enum tail for serde stability.
+    StartRoundGainIfHandOccupationsExceedImprovements {
+        good: Good,
+        amount: u32,
+    },
+    /// E168 見習い調教師 (Animal Tamer's Apprentice, BGA wiki `?p=2585`): at
+    /// the start of each round, gain one animal per EMPTY room of the matching
+    /// house material — 1 sheep per empty wooden room, 1 wild boar per empty
+    /// clay room, 1 cattle per empty stone room (「家族のいない木/レンガ/石の
+    /// 部屋1つごとに、羊/猪/牛1を得る」). An empty room is a room tile with no
+    /// family member in it: the owner's family fills their rooms first, so
+    /// `empty_rooms = rooms - family` (floor 0) and only the rooms built in the
+    /// current house material exist at all. Placement follows
+    /// [`CardEffect::OnPlayGainAnimal`] (automatic plan, overflow discarded), so
+    /// the round-start pause prohibition is respected. Appended at the enum
+    /// tail for serde stability.
+    StartRoundGainAnimalPerEmptyRoom,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1585,6 +1644,18 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. } => {
+                "start_round_gain_if_building_resources_exceed_all"
+            }
+            CardEffect::StartRoundGainAccumulationDifference { .. } => {
+                "start_round_gain_accumulation_difference"
+            }
+            CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. } => {
+                "start_round_gain_if_hand_occupations_exceed_improvements"
+            }
+            CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                "start_round_gain_animal_per_empty_room"
+            }
         }
     }
 }
@@ -1892,6 +1963,11 @@ pub enum CardRequirement {
     /// a stable on it). Appended at the enum tail so existing serde variants
     /// are unchanged.
     FarmyardAllUsed,
+    /// D048 市民のはりぼて (Civic Facade): the printed prerequisite 「3部屋」 —
+    /// the player's house must hold at least `n` room tiles
+    /// ([`Player::rooms`]). Appended at the enum tail so existing serde
+    /// variants are unchanged.
+    MinimumRooms(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2312,6 +2388,20 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                         | CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        // C157/C159/D048: the printed grants are fixed supply
+                        // amounts (1 food), so the amount bounds the sanity
+                        // check. E168 grants animals, not a supply good; the
+                        // per-round animal cap is the living-room count, so the
+                        // neutral unit keeps the ceiling meaningful.
+                        CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                            amount, ..
+                        }
+                        | CardEffect::StartRoundGainAccumulationDifference { amount, .. }
+                        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                            amount,
+                            ..
+                        } => *amount,
+                        CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -2923,6 +3013,8 @@ pub fn can_play(
                 usize::from(remaining_rounds(round)) > unused_farm_space_count(player)
             }
             CardRequirement::FarmyardAllUsed => farmyard_all_used(player),
+            // D048 市民のはりぼて: 「3部屋」 — at least `n` room tiles.
+            CardRequirement::MinimumRooms(min) => player.rooms() >= usize::from(*min),
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -3360,6 +3452,15 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // A054 信用貸し: the per-round payment rides the round-end
             // dispatcher, never the play-time projection.
             CardEffect::RoundEndPayFoodOrBegging { .. } => {}
+            // C157/C159/D048/E168: round-start gains need the cross-player
+            // snapshot, the public accumulation ledger, the hand or the
+            // room/family split, none of which this hand-less legacy
+            // projection sees. They are resolved by the round-start
+            // dispatcher (card_events.rs handlers) and no-op here.
+            CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+            | CardEffect::StartRoundGainAccumulationDifference { .. }
+            | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+            | CardEffect::StartRoundGainAnimalPerEmptyRoom => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {

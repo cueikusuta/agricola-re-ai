@@ -46,46 +46,34 @@
   "effects": [
     {
       "trigger": "round_start",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "empty_room_count_at_least",
+          "params": {
+            "n": 1
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "sheep",
-            "amount": {
+            "good": {
               "op": "custom",
               "args": [
-                "count",
-                "empty_wood_rooms"
+                "empty_room_animal",
+                {
+                  "wood": "sheep",
+                  "clay": "wild_boar",
+                  "stone": "cattle"
+                }
               ]
-            }
-          }
-        },
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wild_boar",
+            },
             "amount": {
               "op": "custom",
               "args": [
-                "count",
-                "empty_clay_rooms"
-              ]
-            }
-          }
-        },
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "cattle",
-            "amount": {
-              "op": "custom",
-              "args": [
-                "count",
-                "empty_stone_rooms"
+                "empty_room_count"
               ]
             }
           }
@@ -94,28 +82,26 @@
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At the start of each round: 1 sheep per unoccupied wood room, 1 wild boar per unoccupied clay room, 1 cattle per unoccupied stone room."
+      "notes": "At the start of each round: 1 sheep per empty wooden room, 1 wild boar per empty clay room, 1 cattle per empty stone room. Every room in the house carries the house material, so exactly one animal type is granted per round; an empty room is a room without a family member (rooms - family). Overflow beyond the farmyard's capacity is discarded, as for any animal acquisition."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — ラウンド開始時の空き部屋（unoccupied_room）材質に応じた家畜獲得（木→羊、レンガ→猪、石→牛）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E168-wood-clay",
       "E168-stone",
       "E168-none"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始時、人物が住んでいない空き部屋があれば、家の材質に応じて木=羊1・レンガ=猪1・石=牛1を得る。残課題は空き部屋判定＋材質別家畜獲得の語彙不足のみ。"
+    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2585 + Compendium v4.1)",
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "At the start of each round, for each room of your house with no family member in it: 1 sheep (wooden house), 1 wild boar (clay house) or 1 cattle (stone house). BGA eligibility is unrecorded (the card is never in the 2-player preset)."
   }
 }
