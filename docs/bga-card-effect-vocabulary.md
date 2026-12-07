@@ -625,7 +625,7 @@
 | `BeforeBakeBreadOptionalExchange { give, give_amount, receive, receive_amount, bonus_points }` | `EventKind::BeforeBakeBread` の Interrupt phase。支払可能なときだけ `PendingKind::BeforeBakeBreadOptionalExchange` を提示し、承認時に一括交換、辞退時に無効果。支払不能なら選択を提示しない | `D066` 陶磁器（レンガ1→小麦1） |
 | `AfterBakeBreadOptionalExchange { give, give_amount, receive, receive_amount, bonus_points }` | `EventKind::AfterBakeBread` の Interrupt phase。通常のパン焼き変換後に、同じ型の `PendingKind::AfterBakeBreadOptionalExchange` で任意交換を解決する | `A030` パン焼き天板、`C061` ビールジョッキ（各 小麦1→食料2＋ボーナス1点） |
 
-- `A030` の `grain_field_count: 0` は `CardRequirement::MinimumCropFields { crop: Grain, number: 0 }` で表現する（常に満たす0件の下限であり、畑を追加で要求しない）。
+- `A030` の仕様は「小麦畑が1つもない」という上限条件を `grain_field_count n:1` の `negate: true` で表し、実装は `CardRequirement::MaximumCropFields { crop: Grain, number: 0 }` で判定する（小麦を播いた畑のみを数え、石つき畑は数えない。下限0の `MinimumCropFields` は全員が満たしてしまうため不可）。
 - 交換で得る点は `Player::bonus_points` に加算し、カードの印刷点を保持する `card_points` へ混ぜない。
 - パン焼き前の任意交換を保留した場合、続行は残りの交換選択を解決してから元のパン焼きアクションを1回だけ実行する。パン焼き後の保留はアクション本体を再実行しない。いずれも `resolve_pending_and_resume` と保存・再開の型付き continuation を通す。
 - ワンショットAI経路の既定選択は任意交換の辞退とする。実際の `apply_with_decisions` では所有者が承認・辞退を選択できる。

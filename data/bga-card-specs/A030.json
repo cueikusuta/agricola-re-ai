@@ -38,8 +38,9 @@
       {
         "predicate": "grain_field_count",
         "params": {
-          "n": 0
-        }
+          "n": 1
+        },
+        "negate": true
       }
     ],
     "printed_points": 0
@@ -94,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Each Bake Bread: may exchange exactly 1 grain for 2 food and 1 point."
+    "notes": "Play only with no grain field (printed 「小麦畑がない」); each Bake Bread: may exchange exactly 1 grain for 2 food and 1 point."
   }
 }

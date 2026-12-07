@@ -8,7 +8,7 @@ use agricola_re_ai::cards::{
     CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Improvement, RoundCard, Space};
+use agricola_re_ai::model::{Config, Game, Improvement, RoundCard, Space, Tile};
 use agricola_re_ai::model::{Crop, Good};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
@@ -20,6 +20,28 @@ fn definition(id: &str) -> CardDefinition {
         .chain(verified_band_d_cards())
         .find(|card| card.id == id)
         .unwrap_or_else(|| panic!("{id} must be defined in its band pool"))
+}
+
+fn game_with_card_in_hand(id: &str) -> Game {
+    let mut set = agricola_re_ai::cards::verified_basic_card_set(2).unwrap();
+    set.definitions.retain(|card| card.id != id);
+    set.definitions.push(definition(id));
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 0,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .expect("single-card hand setup");
+    game.public.active_player = 0;
+    for hand in game.cards.hands.iter_mut() {
+        hand.retain(|card_id| card_id != id);
+    }
+    game.cards.undealt.retain(|card_id| card_id != id);
+    game.cards.hands[0].push(id.to_owned());
+    game
 }
 
 fn game_with_cards(ids: &[&str]) -> Game {
@@ -306,6 +328,42 @@ fn c061_no_grain_after_baking_offers_no_choice() {
 }
 
 #[test]
+fn a030_cannot_be_played_with_a_grain_field() {
+    let mut game = game_with_card_in_hand("A030");
+    game.public.players[0].farm[0].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 2,
+    };
+    let error = game
+        .apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A030".to_owned(),
+            },
+        })
+        .expect_err("A030 printed prerequisite is no grain field");
+    assert!(
+        error.contains("prerequisite"),
+        "unexpected rejection: {error}"
+    );
+}
+
+#[test]
+fn a030_can_be_played_without_a_grain_field() {
+    let mut game = game_with_card_in_hand("A030");
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "A030".to_owned(),
+        },
+    })
+    .expect("A030 is legal with no grain field");
+    assert!(game.public.players[0]
+        .played_cards
+        .contains(&"A030".to_owned()));
+}
+
+#[test]
 fn bakery_definitions_match_spec_costs_prerequisites_and_destinations() {
     let a030 = definition("A030");
     assert_eq!(a030.kind, CardKind::MinorImprovement);
@@ -315,7 +373,7 @@ fn bakery_definitions_match_spec_costs_prerequisites_and_destinations() {
     assert!(a030.effects.iter().any(|effect| matches!(
         effect,
         CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumCropFields {
+            rule: CardRequirement::MaximumCropFields {
                 crop: Crop::Grain,
                 number: 0,
             }

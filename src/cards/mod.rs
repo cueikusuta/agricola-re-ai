@@ -666,11 +666,11 @@ pub enum CardEffect {
         scope: StablePlacementScope,
     },
     /// A066 餌皿 (Feeding Dish): after the owner uses a sheep/pig/cattle
-    /// market, if the owner already keeps that animal type
-    /// (`player.animal_count(kind) > 0` after the event resolves — animals
-    /// taken at that same market count), gain `amount` of `good` (printed:
-    /// 1 grain). One variant per market fixes the space→animal mapping; no
-    /// new persistent field or PendingDecision is introduced.
+    /// market, if the owner already kept that animal type before the action
+    /// (`previous_player.animal_count(kind) > 0` — animals taken at that same
+    /// market do NOT count), gain `amount` of `good` (printed: 1 grain). One
+    /// variant per market fixes the space→animal mapping; no new persistent
+    /// field or PendingDecision is introduced.
     AfterWorkerGainIfOwnsAnimal {
         space: Space,
         animal: Animal,
@@ -1917,6 +1917,16 @@ pub enum CardRequirement {
         crop: Crop,
         number: u8,
     },
+    /// A030 パン焼き天板 (Baking Sheet): the printed prerequisite 「小麦畑が
+    /// ない」 is an EMPTY grain-field count, not a minimum — the owner may not
+    /// have a single field sown with grain. A minimum of 0 would be vacuously
+    /// true for every player, which is why this needs its own variant. Serde
+    /// uses variant names, so inserting it here does not change existing
+    /// requirements' serialized representation.
+    MaximumCropFields {
+        crop: Crop,
+        number: u8,
+    },
     /// C007 刈り鋏 (Blade Shears): prerequisite is `pasture_count = n` — the
     /// player must have at least `n` pastures.
     PastureCount(u8),
@@ -2996,6 +3006,19 @@ pub fn can_play(
                     .count()
                     >= usize::from(*number)
             }
+            // A030: count only fields actually sown with the printed crop.
+            // A stone field (C006) is cultivated but is not a grain field, so
+            // it must not satisfy the "no grain fields" gate either.
+            CardRequirement::MaximumCropFields { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
+                    })
+                    .count()
+                    <= usize::from(*number)
+            }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
             }
@@ -3961,6 +3984,40 @@ mod card_prerequisite_tests {
             remaining: 0,
         };
         p.farm[1].field_stones = 1;
+        assert!(can_play(&set, &card, &p, 1, 0));
+    }
+
+    #[test]
+    fn maximum_crop_fields_rejects_a_sown_grain_field() {
+        // A030 「小麦畑がない」: 0 is an upper bound, not a lower bound.
+        let (set, card) = prerequisite_card(CardRequirement::MaximumCropFields {
+            crop: Crop::Grain,
+            number: 0,
+        });
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        assert!(can_play(&set, &card, &p, 1, 0));
+        p.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        assert!(!can_play(&set, &card, &p, 1, 0));
+    }
+
+    #[test]
+    fn maximum_crop_fields_ignores_stone_fields() {
+        // A stone field is cultivated but is not a grain field.
+        let (set, card) = prerequisite_card(CardRequirement::MaximumCropFields {
+            crop: Crop::Grain,
+            number: 0,
+        });
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[0].field_stones = 1;
         assert!(can_play(&set, &card, &p, 1, 0));
     }
 
