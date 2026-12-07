@@ -354,12 +354,13 @@ fn e168_gains_boar_in_a_clay_house_and_cattle_in_a_stone_house() {
 #[test]
 fn e168_discards_animals_the_farmyard_cannot_house() {
     use agricola_re_ai::model::{Animal, House};
-    // 3 empty rooms but only one pasture cell (capacity 2) and an occupied
-    // pet slot: 2 cattle are housed and the third is discarded, never
-    // pocketed as a supply good.
+    // 3 empty rooms but only one pasture cell (capacity 2) and a pet slot
+    // already holding a sheep: 2 cattle are housed and the third is
+    // discarded, never pocketed as a supply good. The pet sheep is still
+    // counted by `animal_count`.
     assert_eq!(
         e168_round_start(House::Stone, 4, 1, vec![10], Some(Animal::Sheep)),
-        (0, 0, 2)
+        (1, 0, 2)
     );
 }
 
