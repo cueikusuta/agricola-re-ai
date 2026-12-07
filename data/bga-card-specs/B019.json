@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "min": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -84,7 +91,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,

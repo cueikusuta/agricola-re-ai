@@ -57,6 +57,10 @@
               5
             ]
           }
+        },
+        {
+          "predicate": "other_player_only",
+          "params": {}
         }
       ],
       "steps": [

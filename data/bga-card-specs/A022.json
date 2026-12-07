@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "ストックに柵が1本以上ある"
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [

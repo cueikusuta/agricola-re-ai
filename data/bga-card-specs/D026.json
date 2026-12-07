@@ -61,6 +61,18 @@
               "well"
             ]
           }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "build_improvements_together",
+            "options": [
+              "joinery",
+              "well"
+            ],
+            "action": "major_improvement"
+          }
         }
       ],
       "optional": false,

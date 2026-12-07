@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "after_renovation",
+      "trigger": "when_buying",
       "conditions": [],
       "steps": [
         {

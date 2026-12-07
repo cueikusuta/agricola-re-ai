@@ -61,16 +61,16 @@
               "args": [
                 "player_count_table",
                 {
+                  "1": {
+                    "animals": 7,
+                    "points": 1
+                  },
                   "2": {
                     "animals": 5,
                     "points": 1
                   },
                   "3": {
                     "animals": 4,
-                    "points": 1
-                  },
-                  "4": {
-                    "animals": 3,
                     "points": 1
                   },
                   "4+": {

@@ -39,27 +39,27 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "after_renovation",
       "conditions": [
         {
-          "predicate": "house_is",
-          "params": {
-            "house": "stone"
-          }
+          "predicate": "has_stone_house",
+          "params": {}
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "place_on_round_spaces",
             "good": "food",
-            "amount": 3
+            "amount": 3,
+            "rounds": "remaining"
           }
         }
       ],
       "optional": false,
-      "frequency": "every_round",
+      "frequency": "once_per_game",
       "duration": "instant",
       "snapshot": "before_event",
       "order": 0,

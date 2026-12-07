@@ -36,9 +36,9 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "field_count",
+        "predicate": "raw_text",
         "params": {
-          "n": 3
+          "text": "ちょうど畑タイル3"
         }
       }
     ],
@@ -58,12 +58,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {

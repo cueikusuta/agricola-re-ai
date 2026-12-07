@@ -58,12 +58,12 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
+      "decision_owner": "none",
       "notes": "Each time you use a Family Growth action space, gain 1 vegetable."
     }
   ],

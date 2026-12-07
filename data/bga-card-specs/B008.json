@@ -48,21 +48,11 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "give": [
-              {
-                "good": "grain",
-                "amount": 1
-              }
-            ],
-            "receive": [
-              {
-                "good": "vegetable",
-                "amount": 1
-              }
-            ]
+            "good": "vegetable",
+            "amount": 1
           }
         }
       ],

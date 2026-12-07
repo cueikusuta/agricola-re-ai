@@ -67,7 +67,7 @@
         },
         {
           "operation": "gain_resource",
-          "target": "owner",
+          "target": "all_other_players",
           "params": {
             "good": "grain",
             "amount": 1,

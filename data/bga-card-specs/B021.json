@@ -39,7 +39,14 @@
         "amount": 3
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "min": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -64,12 +71,12 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_resource_gain",
       "conditions": [
         {
           "predicate": "resource_at_least",
           "params": {
-            "good": "wood",
+            "good": "grain",
             "n": 1
           }
         }
@@ -93,7 +100,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_resource_gain",
       "conditions": [
         {
           "predicate": "card_food_empty",
