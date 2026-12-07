@@ -415,6 +415,15 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
                                 }
+                                // D114 種商人: the on-play stock is placed at the
+                                // CardPlayed site; the anytime purchase is a free
+                                // action (no phase site), indexed under CardPlayed
+                                // but never matched by the scan
+                                // (effect_condition_holds = false).
+                                crate::cards::CardEffect::OnPlayStackGoods { .. }
+                                | crate::cards::CardEffect::CardStockPurchase { .. } => {
+                                    EventKind::CardPlayed
+                                }
                                 crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
                     EventKind::ImprovementPlayed
                 }
@@ -975,6 +984,16 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // D114 種商人: the largest stacked amount bounds the on-play
+                        // stock; the largest food price bounds the purchase rows.
+                        crate::cards::CardEffect::OnPlayStackGoods { goods } => {
+                            goods.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                        }
+                        crate::cards::CardEffect::CardStockPurchase { options } => options
+                            .iter()
+                            .map(|option| option.food_cost)
+                            .max()
+                            .unwrap_or(0),
                     };
                     amount == 0 || amount > 30
                 })
