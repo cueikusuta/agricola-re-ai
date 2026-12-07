@@ -1738,7 +1738,9 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Accumulations and deliveries (no stacks).
+            // Accumulations and deliveries (no stacks). card_stacks が空の間は
+            // main の (false, true) アームとタプル順序を一致させ、旧セーブの
+            // integrity_hash を変化させない (accumulations → deliveries の順)。
             (false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
@@ -1746,8 +1748,8 @@ impl Game {
                 self.event_budget,
                 &self.public.card_uses,
                 &self.public.card_uses_game,
-                &self.round_space_delivery_material(),
                 &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
@@ -4308,4 +4310,70 @@ pub fn pasture_border(cells: &[usize]) -> BTreeSet<(u8, u8)> {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod card_stack_integrity_tests {
+    use super::*;
+
+    /// 回帰テスト (t_d7048e0f レビュー指摘 F3): card_stacks が空のとき、
+    /// (card_accumulations + round-space deliveries) のアームは main の
+    /// レガシー (false, true) アームと同じタプル順序
+    /// (card_accumulations → round_space_delivery_material) を維持し、
+    /// 両レジャー使用中の旧セーブの integrity_hash を変化させないこと。
+    #[test]
+    fn integrity_hash_keeps_legacy_order_when_stacks_empty() {
+        let config = Config {
+            seed: 7,
+            additional_action_space_enabled: false,
+            players: 2,
+        };
+        let card_set = crate::cards::verified_basic_card_set(2).unwrap();
+        let mut game = Game::with_cards(config, card_set).unwrap();
+
+        // accumulations と delivery を両方 non-empty にする (card_stacks は空のまま)
+        game.public.card_accumulations.insert(
+            0,
+            BTreeMap::from([("A001".to_string(), BTreeMap::from([(Good::Food, 1u32)]))]),
+        );
+        game.public.players[0].round_space_deliveries.insert(
+            2,
+            vec![RoundSpaceDelivery {
+                card_id: "A001".to_string(),
+                payload: RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                action: None,
+            }],
+        );
+        assert!(game.public.card_stacks.is_empty());
+        assert!(game.any_deliveries_scheduled());
+        assert!(!game.public.card_accumulations.is_empty());
+
+        // main の (false, true) アームと同じ順序で期待値を組み立てる
+        let expected = format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&(
+                    game.state_hash(),
+                    &game.public.well_food_schedule,
+                    &game.pending,
+                    game.event_budget,
+                    &game.public.card_uses,
+                    &game.public.card_uses_game,
+                    &game.public.card_accumulations,
+                    game.round_space_delivery_material(),
+                    &game.card_use_limits,
+                    game.next_decision_id,
+                ))
+                .unwrap()
+            )
+        );
+        assert_eq!(
+            game.integrity_hash(),
+            expected,
+            "card_stacks が空なら legacy (false,true) と同じタプル順序でなければならない"
+        );
+    }
 }
