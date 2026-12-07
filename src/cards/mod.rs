@@ -1290,6 +1290,45 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// E134 総合農家 (Omnifarmer), harvest half: at each harvest the owner may
+    /// place 1 token of each kind listed in `kinds` on this card
+    /// (printed: 1 harvested crop OR 1 animal offspring, at most
+    /// `max_per_harvest` per harvest). The token is stored in the card-stack
+    /// registry (`PublicState::card_stacks`) as a Multiset on this card.
+    /// Executed plan-driven from `FeedingPlan::e134_place` by the engine's
+    /// harvest step (same dormant-scan pattern as
+    /// `HarvestFeedingOptionalExchange`); the definition stays so the
+    /// registry/draft catalog describe the printed placement.
+    /// Appended at the enum tail for serde stability.
+    HarvestPlaceOnCard {
+        /// What may be placed: harvested crops and/or animal offspring.
+        kinds: Vec<HarvestPlaceKind>,
+        /// Maximum placements per harvest (E134 prints 1).
+        max_per_harvest: u32,
+    },
+    /// E134 総合農家 (Omnifarmer), scoring half: once per game when the game
+    /// ends, the owner may exchange the DIFFERENT kinds of goods stacked on
+    /// this card for bonus points — `rows` pairs a distinct-type count with
+    /// the points it pays (E134 prints 2/3/4/5 -> 3/5/7/9). The engine's
+    /// game-end step (`Game::convert_card_stack_bonuses`) reads this rule,
+    /// counts the stack's distinct types, awards `Player::bonus_points`, and
+    /// clears the stack (the goods are exchanged away). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    EndGameCardStackBonus {
+        /// (distinct kinds on the card, bonus points) rows, ascending.
+        rows: Vec<(u32, i32)>,
+    },
+}
+
+/// What an E134-style harvest placement may put on its card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarvestPlaceKind {
+    /// A harvested crop (grain or vegetable).
+    Crop,
+    /// An animal offspring born in this harvest's breeding phase.
+    AnimalOffspring,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1656,6 +1695,8 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
+            CardEffect::HarvestPlaceOnCard { .. } => "harvest_place_on_card",
+            CardEffect::EndGameCardStackBonus { .. } => "end_game_card_stack_bonus",
         }
     }
 }
@@ -2400,6 +2441,16 @@ impl CardSet {
                             .map(|option| {
                                 option.receive_food + if option.receive_animal { 1 } else { 0 }
                             })
+                            .max()
+                            .unwrap_or(1),
+                        // E134: the placement cap is 1 per harvest; the scoring
+                        // table's largest points row bounds the sanity check.
+                        CardEffect::HarvestPlaceOnCard {
+                            max_per_harvest, ..
+                        } => *max_per_harvest,
+                        CardEffect::EndGameCardStackBonus { rows } => rows
+                            .iter()
+                            .map(|(_, points)| (*points).max(0) as u32)
                             .max()
                             .unwrap_or(1),
                     };

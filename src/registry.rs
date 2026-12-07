@@ -620,13 +620,18 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::Passive { .. }
-                | crate::cards::CardEffect::Prerequisite { .. }
-                | crate::cards::CardEffect::EndGameBonus { .. }
-                | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
-                #[cfg(test)]
-                crate::cards::CardEffect::PendingProbe { .. } => continue,
-            };
+                                | crate::cards::CardEffect::Prerequisite { .. }
+                                | crate::cards::CardEffect::EndGameBonus { .. }
+                                | crate::cards::CardEffect::HarvestFeedingGain { .. }
+                                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                                // E134 総合農家: the placement is executed plan-driven by the
+                                // engine's harvest step (harvest.rs) and the scoring half by
+                                // the engine's game-end step — neither has a dispatcher site.
+                                | crate::cards::CardEffect::HarvestPlaceOnCard { .. }
+                                | crate::cards::CardEffect::EndGameCardStackBonus { .. } => continue,
+                                #[cfg(test)]
+                                crate::cards::CardEffect::PendingProbe { .. } => continue,
+                            };
             self.event_index
                 .by_kind
                 .get_mut(&kind)
@@ -973,9 +978,19 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
-                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
-                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
-                    };
+                                                | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
+                                                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                                                // E134: placement cap per harvest / largest points row.
+                                                | crate::cards::CardEffect::HarvestPlaceOnCard {
+                                                    max_per_harvest,
+                                                    ..
+                                                } => *max_per_harvest,
+                                                | crate::cards::CardEffect::EndGameCardStackBonus { rows } => rows
+                                                    .iter()
+                                                    .map(|(_, points)| (*points).max(0) as u32)
+                                                    .max()
+                                                    .unwrap_or(1),
+                                            };
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {

@@ -1,6 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 use crate::breeding::BreedingPlan;
 use crate::card_events::{dispatch_field_gained, dispatch_play, DispatchContext};
+use crate::card_stack::{CardStackMode, CardStackToken};
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -2711,6 +2712,96 @@ pub fn expected_active_player(
 }
 
 impl Game {
+    /// Card-stacking mechanism (t_8ad80548): place one token onto a played
+    /// card's stack, creating the stack (Multiset mode) on first use. The
+    /// caller has already taken the token off the player's stock or farm —
+    /// this primitive only moves it onto the card, so cards that place goods
+    /// on themselves (E134 総合農家's harvest placement) share one storage
+    /// path. Rejects an unplayed card and a wrong-mode stack.
+    pub fn place_on_card_stack(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        token: CardStackToken,
+    ) -> Result<()> {
+        if player >= self.public.players.len() {
+            return Err(format!(
+                "place_on_card_stack: invalid player index {player}"
+            ));
+        }
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|c| c == card_id)
+        {
+            return Err(format!(
+                "place_on_card_stack: player {player} has not played {card_id}"
+            ));
+        }
+        let stack = crate::card_stack::get_or_create_stack(
+            &mut self.public.card_stacks,
+            player,
+            card_id,
+            CardStackMode::Multiset,
+        );
+        stack.add(token, 1)
+    }
+
+    /// E134 総合農家 (Omnifarmer), scoring half: when the game ends, every
+    /// played card carrying `CardEffect::EndGameCardStackBonus` exchanges the
+    /// DIFFERENT kinds of goods stacked on it for bonus points — E134 prints
+    /// 2/3/4/5 distinct kinds -> 3/5/7/9 points. The highest row the stack's
+    /// distinct-type count reaches is paid (rows are cumulative: reaching 3
+    /// kinds also reaches the 2-kind row), the goods are exchanged away (the
+    /// stack is removed), and the points land in `Player::bonus_points`,
+    /// which `score()` counts at final scoring. A stack below the smallest
+    /// row never converts and simply keeps its goods.
+    ///
+    /// Idempotent: the conversion removes the stacks, so a save/load or a
+    /// replayed round-14 boundary can never pay twice.
+    pub(crate) fn convert_card_stack_bonuses(&mut self) -> Result<()> {
+        if !self.card_set.enabled() {
+            return Ok(());
+        }
+        for player in 0..self.public.players.len() {
+            // Snapshot the rules first: the conversion below mutates the
+            // stack registry, which must not be borrowed while it is edited.
+            let conversions: Vec<(String, Vec<(u32, i32)>)> = self.public.players[player]
+                .played_cards
+                .iter()
+                .filter_map(|card_id| {
+                    self.card_set.definition(card_id).and_then(|card| {
+                        card.effects.iter().find_map(|effect| match effect {
+                            crate::cards::CardEffect::EndGameCardStackBonus { rows } => {
+                                Some((card_id.clone(), rows.clone()))
+                            }
+                            _ => None,
+                        })
+                    })
+                })
+                .collect();
+            for (card_id, rows) in conversions {
+                let Some(stack) =
+                    crate::card_stack::get_stack(&self.public.card_stacks, player, &card_id)
+                else {
+                    continue;
+                };
+                let distinct = stack.distinct_types() as u32;
+                let best = rows
+                    .iter()
+                    .filter(|(kinds, _)| *kinds <= distinct)
+                    .map(|(_, points)| *points)
+                    .max();
+                let Some(points) = best else {
+                    continue;
+                };
+                self.public.players[player].bonus_points += points;
+                crate::card_stack::remove_stack(&mut self.public.card_stacks, player, &card_id);
+            }
+        }
+        Ok(())
+    }
+
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
     pub(crate) fn execute_round_space_delivery(
@@ -2956,6 +3047,13 @@ impl Game {
             self.dispatch_round_end()?;
         }
         if self.public.round == 14 {
+            // E134 総合農家 (Omnifarmer), scoring half: the game has fully
+            // resolved (round 14's harvest included), so exchange the distinct
+            // goods stacked on each played `EndGameCardStackBonus` card for
+            // bonus points before the game is marked finished. Idempotent
+            // (the conversion clears the stacks), so a re-entered round 14
+            // boundary can never pay twice.
+            self.convert_card_stack_bonuses()?;
             self.public.finished = true
         } else {
             self.start_round()?;

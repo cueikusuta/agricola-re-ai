@@ -89,6 +89,16 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// E134 総合農家 (Omnifarmer): during each harvest the owner of the
+    /// played card may place ONE token on the card — a harvested crop
+    /// (`Good::Grain` / `Good::Vegetable`, taken from supply) or an animal
+    /// offspring (a species with a birth in this harvest's breeding plan,
+    /// taken off the farm). None declines. Executed at the end of
+    /// `Game::harvest` (after the breeding phase) into the card's multiset
+    /// in `PublicState::card_stacks`. `validate` rejects a token kind the
+    /// card cannot take (wood/clay/reed/stone/food/marker).
+    #[serde(default)]
+    pub e134_place: Option<crate::card_stack::CardStackToken>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +114,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            e134_place: None,
         }
     }
 }
@@ -138,6 +149,22 @@ impl FeedingPlan {
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
+            }
+        }
+        // E134 総合農家: only the printed kinds may be placed — a harvested
+        // crop (grain/vegetable) or an animal offspring (sheep/boar/cattle).
+        // Wood/clay/reed/stone/food and marker tokens are rejected here so
+        // an illegal plan can never be replayed.
+        if let Some(token) = &self.e134_place {
+            let allowed = match token {
+                crate::card_stack::CardStackToken::Good(good) => {
+                    matches!(good, Good::Grain | Good::Vegetable)
+                }
+                crate::card_stack::CardStackToken::Animal(_) => true,
+                crate::card_stack::CardStackToken::Marker => false,
+            };
+            if !allowed {
+                return Err("e134 placement must be a crop or an animal offspring".into());
             }
         }
         Ok(())
@@ -382,6 +409,12 @@ impl Game {
                 )?;
             }
         }
+        // E134 総合農家 (Omnifarmer): the field phase and the breeding phase
+        // are done, so a crop taken from supply is a harvested one and an
+        // animal taken off the farm is this harvest's offspring. Placement
+        // is plan-driven and optional (FeedingPlan::e134_place); the
+        // "at most 1 per harvest" cap is the plan field's Option shape.
+        self.place_e134_tokens(feeding, breeding)?;
         // Field phase -> feeding -> breeding are done: fire the "end of each
         // harvest" cards (A145 reed, C066 rye bonus). New tail dispatch added
         // by the PR #385 review-fix round (review finding (a)).
@@ -411,6 +444,78 @@ impl Game {
         }
         Ok(())
     }
+
+    /// E134 総合農家 (Omnifarmer): move the requested token onto the player's
+    /// E134 stack (multiset mode in `PublicState::card_stacks`). The card
+    /// must be in play; a crop comes from supply (the field phase has
+    /// already paid every harvested crop into stock), an animal offspring
+    /// must be a species this harvest's breeding plan just birthed and is
+    /// taken off the farm (pasture, then stable, then pet). Conditions that
+    /// do not hold simply skip the placement, so the plan stays legal.
+    fn place_e134_tokens(
+        &mut self,
+        feeding: &[FeedingPlan],
+        breeding: &[BreedingPlan],
+    ) -> Result<()> {
+        if !self.card_set.enabled() {
+            return Ok(());
+        }
+        for id in 0..self.public.players.len() {
+            let Some(token) = feeding.get(id).and_then(|plan| plan.e134_place.clone()) else {
+                continue;
+            };
+            if !self.public.players[id]
+                .played_cards
+                .iter()
+                .any(|c| c == "E134")
+            {
+                continue;
+            }
+            let placed = match token {
+                crate::card_stack::CardStackToken::Good(good) => {
+                    let p = &mut self.public.players[id];
+                    if p.supply.get(good) < 1 {
+                        false
+                    } else {
+                        p.supply.pay(good, 1).is_ok()
+                    }
+                }
+                crate::card_stack::CardStackToken::Animal(species) => {
+                    let born = breeding.get(id).is_some_and(|plan| {
+                        plan.births.iter().any(|birth| birth.species == species)
+                    });
+                    born && take_one_animal(&mut self.public.players[id], species).is_ok()
+                }
+                // A marker is not a finished good; the printed card never
+                // places one.
+                crate::card_stack::CardStackToken::Marker => false,
+            };
+            if !placed {
+                continue;
+            }
+            self.place_on_card_stack(id, "E134", token)?;
+        }
+        Ok(())
+    }
+}
+
+/// Take ONE animal of `kind` off the player's farm: a pasture first, then a
+/// stable, then the pet. Errors when the player keeps none.
+fn take_one_animal(p: &mut Player, kind: Animal) -> std::result::Result<(), String> {
+    if p.remove_animals(kind, 1).is_ok() {
+        return Ok(());
+    }
+    for cell in &mut p.farm {
+        if cell.stable_animal == Some(kind) {
+            cell.stable_animal = None;
+            return Ok(());
+        }
+    }
+    if p.pet == Some(kind) {
+        p.pet = None;
+        return Ok(());
+    }
+    Err("player keeps no animal of that kind".into())
 }
 fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     let spent = created.min(*owed);

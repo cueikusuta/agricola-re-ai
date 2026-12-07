@@ -1,7 +1,7 @@
 //! E-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, HarvestFieldRule, HarvestPlaceKind, ScoreBonusRule,
 };
 use crate::model::{Good, Space};
 
@@ -302,6 +302,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::WesternQuarry, Good::Clay, 1),
                 gain(Space::EasternQuarry, Good::Clay, 1),
                 gain(Space::ResourceMarket, Good::Clay, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E134 総合農家 (Omnifarmer): occupation, no cost, 0 printed points.
+        // 「各収穫において、収穫された農作物1つか家畜の子1頭をこのカードの上に
+        // 置くことができる。ゲーム中に1度、このカードの上にある異なる種類の
+        // 品物2/3/4/5をボーナス3/5/7/9点に換えることができる。」 — at each
+        // harvest the owner may place 1 harvested crop or 1 animal offspring
+        // on this card (stored as a token multiset in the card-stack
+        // registry, PublicState::card_stacks); once per game at game end the
+        // owner exchanges 2/3/4/5 distinct kinds on the card for 3/5/7/9
+        // bonus points. BGA wiki ?p=2619; Compendium v4.1 agrees. The
+        // placement is executed plan-driven (FeedingPlan::e134_place) by the
+        // engine's harvest step; the exchange by the engine's game-end step
+        // (Game::convert_card_stack_bonuses), which awards Player::bonus_points
+        // and clears the stack. Both variants stay dormant in the phase scan.
+        CardDefinition {
+            use_limit: None,
+            id: "E134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestPlaceOnCard {
+                    kinds: vec![HarvestPlaceKind::Crop, HarvestPlaceKind::AnimalOffspring],
+                    max_per_harvest: 1,
+                },
+                CardEffect::EndGameCardStackBonus {
+                    rows: vec![(2, 3), (3, 5), (4, 7), (5, 9)],
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

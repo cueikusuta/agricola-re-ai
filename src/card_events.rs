@@ -202,6 +202,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        // Dormant: E134's harvest placement is executed plan-driven by the
+        // engine's harvest step (harvest.rs) and the scoring half by the
+        // game-end step, never via the phase scan.
+        CardEffect::HarvestPlaceOnCard { .. } | CardEffect::EndGameCardStackBonus { .. } => {
+            TriggerPhase::After
+        }
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -1513,6 +1519,11 @@ fn resolve_phase_scan(
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                // Dormant: E134's harvest placement is executed plan-driven by
+                // the engine's harvest step (harvest.rs) and the scoring half
+                // by the game-end step, never via the phase scan.
+                CardEffect::HarvestPlaceOnCard { .. }
+                | CardEffect::EndGameCardStackBonus { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -2334,6 +2345,8 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // Dormant: E134 runs from the engine's harvest step / game-end step.
+        CardEffect::HarvestPlaceOnCard { .. } | CardEffect::EndGameCardStackBonus { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
@@ -3203,6 +3216,12 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            // Dormant: E134's harvest placement is executed plan-driven by
+            // the engine's harvest step (harvest.rs) and the scoring half
+            // by the game-end step, never via the phase scan.
+            CardEffect::HarvestPlaceOnCard { .. } | CardEffect::EndGameCardStackBonus { .. } => {
+                EffectResult::Resolved
+            }
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
