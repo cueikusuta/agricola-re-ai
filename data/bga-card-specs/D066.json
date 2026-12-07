@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Before each Bake Bread action: may exchange exactly 1 clay for 1 grain."
   }
 }

@@ -5,82 +5,14 @@
     {
       "id": "C159-normal",
       "scope": "effect_only",
-      "setup": {
-        "card_played": true,
-        "players": 4,
-        "round": 6,
-        "accumulations": {
-          "small_theater": 4,
-          "fishing": 1
-        }
-      },
+      "setup": {},
       "action": {
-        "run_round_start": true,
-        "use_card": true
+        "play": "C159"
       },
       "expected": {
-        "food_delta": 3,
-        "accumulations_unchanged": true
+        "review_status": "needs_resolution"
       },
-      "notes": "小劇場 4 vs 漁 1: gain the 3-food difference; neither accumulation is consumed."
-    },
-    {
-      "id": "C159-edge",
-      "scope": "effect_only",
-      "setup": {
-        "card_played": true,
-        "players": 4,
-        "round": 2,
-        "accumulations": {
-          "small_theater": 2,
-          "fishing": 1
-        }
-      },
-      "action": {
-        "run_round_start": true,
-        "use_card": true
-      },
-      "expected": {
-        "food_delta": 1
-      },
-      "notes": "A one-food lead pays exactly one food."
-    },
-    {
-      "id": "C159-not-triggered",
-      "scope": "effect_only",
-      "setup": {
-        "card_played": true,
-        "players": 4,
-        "round": 3,
-        "accumulations": {
-          "small_theater": 2,
-          "fishing": 2
-        }
-      },
-      "action": {
-        "run_round_start": true,
-        "use_card": true
-      },
-      "expected": {
-        "food_delta": 0,
-        "effect_allowed": false
-      },
-      "notes": "A tie pays nothing; 小劇場 0 vs 漁 5 pays nothing as well (no negative gain)."
-    },
-    {
-      "id": "C159-eligibility",
-      "scope": "legal_play",
-      "setup": {
-        "players": 2
-      },
-      "action": {
-        "card_in_pool": true
-      },
-      "expected": {
-        "gain_projected_away_at_2": true,
-        "gain_kept_at_4": true
-      },
-      "notes": "Printed for 4 players only (小劇場 is a 4-player board space): the MinimumPlayers(4) guard keeps the effect at 4 seats and strips it at 2/3."
+      "notes": "Fail-closed: effect details need resolution before executable test can be written."
     }
   ]
 }

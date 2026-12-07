@@ -57,8 +57,8 @@ impl Node {
 
 /// Creates a plausible full state from *only* public information.
 /// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: well_food_schedule (public mirror of delayed_well,
-/// added in PR #265) IS part of Observation and IS reconstructed here.
+/// This is a rollout approximation: past Well purchase times are not part
+/// of Observation, so pending Well rewards cannot be reconstructed.
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.

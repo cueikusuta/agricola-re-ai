@@ -82,12 +82,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A045-normal",
-      "A045-not-triggered",
-      "A045-once-per-game"
+      "A045-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "not_started",
     "notes": "Once the house is no longer wooden: place 1 food on each of the next 6 round spaces."
   }
 }

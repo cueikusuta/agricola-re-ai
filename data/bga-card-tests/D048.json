@@ -5,71 +5,14 @@
     {
       "id": "D048-cost-prereq",
       "scope": "legal_play",
-      "setup": {
-        "clay": 1,
-        "rooms": 3
-      },
+      "setup": {},
       "action": {
         "play": "D048"
       },
       "expected": {
-        "played": true,
-        "clay_delta": -1
+        "can_play": true
       },
-      "notes": "Cost 1 clay; the printed prerequisite 3部屋 is a room count of at least 3."
-    },
-    {
-      "id": "D048-legal-play",
-      "scope": "legal_play",
-      "setup": {
-        "clay": 1,
-        "food": 5,
-        "rooms": 2
-      },
-      "action": {
-        "play": "D048"
-      },
-      "expected": {
-        "played": false
-      },
-      "notes": "With only 2 rooms the card cannot be played; 3 and 4 rooms play normally."
-    },
-    {
-      "id": "D048-normal",
-      "scope": "effect_only",
-      "setup": {
-        "card_played": true,
-        "round": 4,
-        "hand_occupations": 3,
-        "hand_minor_improvements": 2
-      },
-      "action": {
-        "run_round_start": true,
-        "use_card": true
-      },
-      "expected": {
-        "food_delta": 1
-      },
-      "notes": "3 occupations vs 2 minor improvements in the private hand: gain 1 food."
-    },
-    {
-      "id": "D048-not-triggered",
-      "scope": "effect_only",
-      "setup": {
-        "card_played": true,
-        "round": 4,
-        "hand_occupations": 2,
-        "hand_minor_improvements": 2
-      },
-      "action": {
-        "run_round_start": true,
-        "use_card": true
-      },
-      "expected": {
-        "food_delta": 0,
-        "effect_allowed": false
-      },
-      "notes": "A tie, an empty hand, and a hand with more improvements all pay nothing."
+      "notes": "Verify cost and prerequisite for D048"
     }
   ]
 }

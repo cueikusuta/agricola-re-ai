@@ -56,8 +56,8 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
+      "frequency": "per_use",
+      "duration": "persistent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",

@@ -10,7 +10,7 @@
         "food": 0
       },
       "action": {
-        "trigger": "harvest_feeding",
+        "trigger": "harvest_field_phase",
         "convert": true
       },
       "expected": {
@@ -27,7 +27,7 @@
         "food": 5
       },
       "action": {
-        "trigger": "harvest_feeding"
+        "trigger": "harvest_field_phase"
       },
       "expected": {
         "stone_delta": 0,

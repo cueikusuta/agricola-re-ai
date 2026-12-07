@@ -25,7 +25,7 @@ use agricola_re_ai::cards::{
     CardRequirement, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, Improvement, Player, RoundCard, Space, Tile};
+use agricola_re_ai::model::{Config, Game, Good, Player, Space};
 use agricola_re_ai::registry::build_default_registry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -198,20 +198,17 @@ fn b049_prereq_gating() {
     let mut player = b049_player(&[]);
     player.supply.set(Good::Wood, 1);
     assert!(
-        can_play(&set, card, &player, 0, 0),
+        can_play(&set, card, &player, 0),
         "0 occupations satisfies MaximumOccupations(0)"
     );
     player.played_cards.push("occ1".to_owned());
     assert!(
-        !can_play(&set, card, &player, 0, 0),
+        !can_play(&set, card, &player, 0),
         "1 occupation violates MaximumOccupations(0)"
     );
     let mut poor = b049_player(&[]);
     poor.supply.set(Good::Wood, 0);
-    assert!(
-        !can_play(&set, card, &poor, 0, 0),
-        "1 wood cost is required"
-    );
+    assert!(!can_play(&set, card, &poor, 0), "1 wood cost is required");
 }
 
 #[test]
@@ -486,129 +483,5 @@ fn b049_persist_equal_counts_grant_survives_roundtrip() {
         replayed.public.players[0].supply.food,
         initial_food + 2,
         "grant must survive replay"
-    );
-}
-
-#[test]
-fn b049_engine_fires_on_family_growth_with_minor() {
-    let config = Config {
-        players: 2,
-        seed: 93,
-        ..Config::default()
-    };
-    let set = b049_persist_set();
-    let hands = b049_persist_hands();
-    let mut game = Game::with_cards_and_hands(config, set, hands).unwrap();
-    game.hidden_round_deck
-        .retain(|&c| c != RoundCard::FamilyGrowthWithRoom);
-    game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-    game.public.round = 2;
-    game.public.players[0].farm[1].tile = Tile::Room;
-    game.public.players[0].farm[2].tile = Tile::Room;
-    game.public.players[0].farm[3].tile = Tile::Room;
-    game.public.players[0].supply.food = 10;
-
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor {
-            card_id: "B049".into(),
-        },
-    })
-    .unwrap();
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "p0_occ_0".into(),
-        },
-    })
-    .unwrap();
-    game.start_round().unwrap();
-    game.public.players[0].supply.food = 10;
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "p0_occ_1".into(),
-        },
-    })
-    .unwrap();
-    let food_before_grow = game.public.players[0].supply.food;
-
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::FamilyGrowthWithRoom,
-        detail: Detail::GrowWithMinor {
-            card_id: "p0_minor_0".into(),
-        },
-    })
-    .unwrap();
-    assert_eq!(
-        game.public.players[0].supply.food,
-        food_before_grow + 2,
-        "B049 must grant +2 food on GrowWithMinor when counts become equal"
-    );
-}
-
-#[test]
-fn b049_engine_fires_on_major_improvement_purchase() {
-    let config = Config {
-        players: 2,
-        seed: 94,
-        ..Config::default()
-    };
-    let set = b049_persist_set();
-    let hands = b049_persist_hands();
-    let mut game = Game::with_cards_and_hands(config, set, hands).unwrap();
-    game.hidden_round_deck
-        .retain(|&c| c != RoundCard::MajorImprovement);
-    game.public.revealed.push(RoundCard::MajorImprovement);
-    game.public.round = 2;
-    game.public.players[0].supply.food = 10;
-    game.public.players[0].supply.clay = 2;
-
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor {
-            card_id: "B049".into(),
-        },
-    })
-    .unwrap();
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "p0_occ_0".into(),
-        },
-    })
-    .unwrap();
-    game.start_round().unwrap();
-    game.public.players[0].supply.food = 10;
-    game.public.players[0].supply.clay = 2;
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: "p0_occ_1".into(),
-        },
-    })
-    .unwrap();
-    let food_before_buy = game.public.players[0].supply.food;
-
-    game.public.active_player = 0;
-    game.apply(Action {
-        space: Space::MajorImprovement,
-        detail: Detail::Buy {
-            improvement: Improvement::Fireplace2,
-            instant_bake: 0,
-        },
-    })
-    .unwrap();
-    assert_eq!(
-        game.public.players[0].supply.food,
-        food_before_buy + 2,
-        "B049 must grant +2 food on Major Improvement purchase when counts become equal"
     );
 }

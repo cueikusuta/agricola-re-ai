@@ -263,17 +263,16 @@ impl Game {
         Ok(())
     }
 
-    /// Run the harvest sequence up through feeding (C063 field grain take,
-    /// field phase, A118 optional wood buys, feeding-phase card exchanges, and
-    /// family feeding), stopping immediately before the breeding phase.
-    /// Shared by [`Self::harvest`] and the breeding preview so the preview
-    /// cannot diverge from the real harvest.
-    pub(crate) fn harvest_through_feeding(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+    pub(crate) fn harvest(
+        &mut self,
+        feeding: &[FeedingPlan],
+        breeding: &[BreedingPlan],
+    ) -> Result<()> {
         if !HARVEST_ROUNDS.contains(&self.public.round) {
             return Err("harvest in non-harvest round".into());
         }
-        if feeding.len() != self.public.players.len() {
-            return Err("feeding plan per player required".into());
+        if breeding.len() != self.public.players.len() {
+            return Err("breeding plan per player required".into());
         }
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the
@@ -353,21 +352,6 @@ impl Game {
             &self.card_set.definitions,
         )?;
         self.feed_after_fields(feeding)?;
-        Ok(())
-    }
-
-    pub(crate) fn harvest(
-        &mut self,
-        feeding: &[FeedingPlan],
-        breeding: &[BreedingPlan],
-    ) -> Result<()> {
-        if !HARVEST_ROUNDS.contains(&self.public.round) {
-            return Err("harvest in non-harvest round".into());
-        }
-        if breeding.len() != self.public.players.len() {
-            return Err("breeding plan per player required".into());
-        }
-        self.harvest_through_feeding(feeding)?;
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
         }

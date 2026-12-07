@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -86,7 +80,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 各収穫に1回限り石1→食料1＋ボーナス1点（once_per_harvest_exact_one）の複合変換操作が語彙・エンジンに未定義"
+      "effects.0: source text says '各収穫時に、ちょうど石材1を...交換できる' — the phrasing 'ちょうど石材1' (exactly 1 stone) defines the atomic exchange amount, but does not state whether the exchange may be repeated within a single harvest (unlimited per harvest) or is limited to once per harvest; the valuation commentary ('石4で4点4飯') implies cumulative conversion across harvests or multiple times, but the per-harvest limit is not explicit"
     ],
     "test_case_ids": [
       "E153-normal",
@@ -96,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #101727）: 各収穫中に1回限り、ちょうど石1個を食料1とボーナス1点に変換できる（1収穫につき1回上限）。残課題は語彙・基盤不足のみ。"
+    "notes": "Each harvest: exchange exactly 1 stone for 1 food and 1 bonus point. Status: needs_resolution due to the per-harvest repeatability ambiguity. Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

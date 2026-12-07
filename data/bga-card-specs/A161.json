@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A161 entry: Each time you use an accumulation space for the same type of good already taken from another accumulation space that work phase, get 1 vegetable."
       }
     ]
   },
@@ -50,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space_kind": "accumulation"
+            "space": "grain_seeds"
           }
         },
         {
@@ -63,7 +57,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "vegetable",
+            "good": "grain",
             "amount": 1
           }
         }
@@ -87,8 +81,8 @@
       "A161-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Using an accumulation space for the same good type already taken from another accumulation space this work phase gives 1 vegetable."
+    "notes": "Taking a good from an accumulation that was already taken from this work phase: 1 grain."
   }
 }

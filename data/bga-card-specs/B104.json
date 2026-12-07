@@ -63,7 +63,7 @@
       ],
       "optional": true,
       "frequency": "unlimited",
-      "duration": "permanent",
+      "duration": "persistent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
