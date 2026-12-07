@@ -149,9 +149,24 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    // Cross-player card bonuses (A136 監督官): printed "each player" awards are
+    // evaluated for every player, not just the card owner. The
+    // `cross_player_card_bonus` category is inserted only when non-zero so
+    // recorded replays/fixtures without such cards stay byte-identical.
+    let cross = crate::cards::cross_player_end_game_bonus(players, cards);
     let scores = players
         .iter()
-        .map(|p| score_with_cards(p, cards))
+        .enumerate()
+        .map(|(i, p)| {
+            let mut result = score_with_cards(p, cards);
+            if cross[i] != 0 {
+                result
+                    .categories
+                    .insert("cross_player_card_bonus".to_owned(), cross[i]);
+                result.total += cross[i];
+            }
+            result
+        })
         .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {

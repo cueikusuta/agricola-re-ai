@@ -1980,6 +1980,28 @@ pub enum ScoreBonusRule {
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// A136 監督官 (Drudgery Reeve): at end scoring, EVERY player with at
+    /// least 1/2/3 of EACH building material (wood, clay, reed, stone) gets
+    /// 1/3/5 bonus points respectively. Only the highest reached threshold
+    /// scores (not cumulative); a player lacking any one material (min == 0)
+    /// gets nothing. This is a cross-player rule (`applies_to_all_players`):
+    /// the printed text awards each qualifying player, not just the card
+    /// owner, so it is evaluated for all players by
+    /// `cross_player_end_game_bonus` and never in the owner-only path.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    AllBuildingMaterialThresholds,
+}
+
+impl ScoreBonusRule {
+    /// Whether the printed text of this rule awards every qualifying player
+    /// ("each player ... gets ..."), not just the card owner. Cross-player
+    /// rules are evaluated against all players by
+    /// [`cross_player_end_game_bonus`] and return 0 in the owner-only
+    /// [`end_game_bonus_for_definitions`] path so they are never counted twice.
+    pub fn applies_to_all_players(&self) -> bool {
+        matches!(self, ScoreBonusRule::AllBuildingMaterialThresholds)
+    }
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3693,10 +3715,76 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
                 }
+                ScoreBonusRule::AllBuildingMaterialThresholds => {
+                    // A136 監督官: cross-player rule. The owner-only path returns
+                    // 0 so the bonus is never counted twice; every player is
+                    // evaluated by `cross_player_end_game_bonus` instead.
+                    0
+                }
             },
             _ => 0,
         })
         .sum()
+}
+
+/// A136 監督官 (Drudgery Reeve) end-scoring threshold over the four building
+/// materials: the minimum stock across wood, clay, reed and stone decides the
+/// tier — 1+ of each gives 1 point, 2+ gives 3 points, 3+ gives 5 points, and
+/// only the highest reached tier scores (not cumulative). A player with 0 of
+/// any one material (min == 0) gets 0 points.
+fn all_building_materials_bonus(player: &Player) -> i32 {
+    let min_material = player
+        .supply
+        .wood
+        .min(player.supply.clay)
+        .min(player.supply.reed)
+        .min(player.supply.stone);
+    match min_material {
+        0 => 0,
+        1 => 1,
+        2 => 3,
+        _ => 5,
+    }
+}
+
+/// Evaluate one cross-player [`ScoreBonusRule`] against `player`.
+fn cross_player_rule_value(rule: ScoreBonusRule, player: &Player) -> i32 {
+    match rule {
+        ScoreBonusRule::AllBuildingMaterialThresholds => all_building_materials_bonus(player),
+        // 今後 cross-player ルールが増えたらここに追加する。
+        _ => 0,
+    }
+}
+
+/// Cross-player end-game bonuses (A136 監督官): for every player, sum the
+/// cross-player [`ScoreBonusRule`]s found in ANY player's played cards and
+/// evaluate them against that player's own final supply. Returns one entry
+/// per player (0 when no played card carries a cross-player rule). The
+/// owner-only [`end_game_bonus`] path never scores these rules, so combining
+/// the two never double-counts.
+pub fn cross_player_end_game_bonus(players: &[Player], set: &CardSet) -> Vec<i32> {
+    let rules: Vec<ScoreBonusRule> = players
+        .iter()
+        .flat_map(|player| player.played_cards.iter())
+        .filter_map(|id| set.definition(id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            CardEffect::EndGameBonus { rule } if rule.applies_to_all_players() => Some(*rule),
+            _ => None,
+        })
+        .collect();
+    if rules.is_empty() {
+        return vec![0; players.len()];
+    }
+    players
+        .iter()
+        .map(|target| {
+            rules
+                .iter()
+                .map(|rule| cross_player_rule_value(*rule, target))
+                .sum()
+        })
+        .collect()
 }
 
 #[cfg(test)]

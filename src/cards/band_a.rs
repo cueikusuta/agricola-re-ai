@@ -358,6 +358,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A136 監督官 (Drudgery Reeve): occupation (3+ players via
+        // MinimumPlayers(3)), cost none, 0 printed points. On play, gain wood
+        // via the printed cumulative tier table for complete rounds not yet
+        // started (`remaining_rounds(round) = 14 - round`): `3/6/9 -> 2/3/4`
+        // wood ONLY (no `1 -> 1` row, unlike A135; rounds 12-14 -> 0 wood),
+        // non-stacking highest reached tier. At end scoring, EVERY player with
+        // 1/2/3+ of EACH building material (wood, clay, reed, stone) gets
+        // 1/3/5 bonus points (highest tier only, non-cumulative; a player with
+        // 0 of any material gets 0). The bonus is cross-player
+        // (`AllBuildingMaterialThresholds::applies_to_all_players`), evaluated
+        // for all players by `cross_player_end_game_bonus` at standings time.
+        CardDefinition {
+            use_limit: None,
+            id: "A136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::AllBuildingMaterialThresholds,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A066 餌皿 (Feeding Dish): cost 1 wood, no prerequisites, 0 points.
         // After using a sheep/pig/cattle market while already keeping that
         // animal type, gain 1 grain. Snapshot is after_event: animals taken
