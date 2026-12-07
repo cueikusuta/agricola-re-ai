@@ -5370,7 +5370,13 @@ fn handle_after_worker_space_plow_fields(
     *ctx.card_uses_game.entry("A018".to_string()).or_insert(0) += 1;
 
     Ok(queue_plow_fields_decision(
-        ctx, "A018", valid_sites, amount, space, true, None,
+        ctx,
+        "A018",
+        valid_sites,
+        amount,
+        space,
+        true,
+        None,
     ))
 }
 

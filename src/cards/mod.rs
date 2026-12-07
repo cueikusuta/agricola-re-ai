@@ -1533,7 +1533,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
             CardEffect::AfterWorkerSpaceGrantSow { .. } => "after_worker_space_grant_sow",
-            CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => "after_worker_space_grant_sow_on_space",
+            CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+                "after_worker_space_grant_sow_on_space"
+            }
             CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                 "after_worker_space_gain_if_unused_used"
             }
