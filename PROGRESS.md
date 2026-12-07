@@ -18,9 +18,9 @@
 ## spec/de-unresolved-20 — D/E帯 needs_resolution 20枚のBGA照合（2026-12-08）
 
 - **目的**: D039/D058/D059/D060/D067/D069/D083/D110/D113/D115 と E021/E027/E047/E048/E052/E053/E057/E121/E122/E127 の `needs_resolution` を、BGAカードページと英語一覧で確定し、仕様JSON・テスト契約・解釈記録へ反映する。実装はしない。
-- **現在地**: D帯10枚は commit `c9114954` で push 済み。E帯10枚・テスト契約・`docs/rule-decisions.md`・`docs/bga-card-effect-vocabulary.md`・`result-de-unresolved-specs.md` を更新済み。`validate_bga_card_specs.py` は `errors: []`。E帯の commit/push と PR 作成は未実施。
+- **現在地**: D帯10枚は commit `c9114954` で push 済み。E帯10枚・テスト契約・`docs/rule-decisions.md`・`docs/bga-card-effect-vocabulary.md`・`result-de-unresolved-specs.md` を更新済み。`validate_bga_card_specs.py` は `errors: []`。E帯の commit/push と PR 作成（#844）まで完了。
 - **判定**: 19枚を `bga_checked`、E052のみ `partial`。E052の効果は2トリガーに分解して確定したが、コスト「葦1 + 木1または粘土1」の排他的ORを `play.cost` で表現できないため `cost: null` と理由を残した。
 - **変更範囲**: 対象20枚の仕様JSON、D113/D115/E052/E121/E122のテスト契約、解釈記録、語彙追補、結果ファイル、本節のみ。Rustコード・ゲーム挙動・実装状態は変更していない。
 - **触っていない範囲**: 対象20枚以外のカード、他担当のオープンPR、`main`。マージは行わない。
 - **残作業（基盤）**: `any_time` のフリーアクション窓、`harvest_feeding_phase_start` / `harvest_breeding_phase`、`newborn_animals_gained`、`score_categories_at_max`、`space_kind`、`vegetable_sown_this_action`、`gained_good_from_action_space`、`optional_repeatable_purchase`、E052のコストOR。実装は次工程。
-- **再開方法**: `python scripts/validate_bga_card_specs.py` → E帯をcommit/push → `gh pr create` → Actionsのチェック名・結論・run URLをPR本文へ追記。
+- **再開方法**: PR #844 のActionsチェック名・結論・run URLをPR本文へ追記。レビュー指摘は同じブランチへ追加コミット（mainへはpushしない）。

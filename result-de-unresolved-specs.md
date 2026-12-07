@@ -89,5 +89,5 @@ python scripts/validate_bga_card_specs.py
 ## GitHub
 
 - ブランチ: `spec/de-unresolved-20`
-- PR: 作成後にURLを追記する。
+- PR: [#844](https://github.com/cueikusuta/agricola-re-ai/pull/844)
 - マージ禁止。
