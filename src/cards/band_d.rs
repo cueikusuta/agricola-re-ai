@@ -488,6 +488,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D136 家畜活動家 (Animal Activist): no cost; on play, gain wood based on
+        // remaining rounds (3+ rounds -> 2 wood, 6+ -> 3, 9+ -> 4); at scoring,
+        // 2 bonus points to the player(s) with the most fenced stables.
+        card(
+            "D136",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGainByRemainingRounds {
+                    good: Good::Wood,
+                    rows: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostFencedStables,
+                },
+            ],
+        ),
     ]
 }
 

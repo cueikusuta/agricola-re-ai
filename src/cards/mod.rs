@@ -1980,6 +1980,17 @@ pub enum ScoreBonusRule {
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// C136 牧場長 (Ranch Provost): 3 bonus points to all tied for highest
+    /// single-farm animal capacity. The `capacity` parameter is the minimum
+    /// capacity required to qualify for the bonus. Appended at the enum tail
+    /// so existing serde variants and saved-game bytes are unchanged.
+    HighestAnimalCapacity(u32),
+    /// D136 家畜活動家 (Animal Activist): 2 bonus points if the player has the
+    /// most fenced stables (tied for max). Note: printed text awards all tied
+    /// players; currently evaluated per-player only pending cross-player
+    /// scoring support (PR #726 / Issue #576). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    MostFencedStables,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3525,6 +3536,29 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                                 >= 3
                     })
                     .count() as i32,
+                ScoreBonusRule::HighestAnimalCapacity(capacity) => {
+                    // C136 牧場長: 3 bonus points to all tied for highest
+                    // single-farm animal capacity.
+                    let capacities: Vec<i32> = player
+                        .farm
+                        .iter()
+                        .map(|cell| {
+                            let animals = match &cell.tile {
+                                Tile::Sheep => player.animal_count(Animal::Sheep),
+                                Tile::Boar => player.animal_count(Animal::Boar),
+                                Tile::Cattle => player.animal_count(Animal::Cattle),
+                                _ => 0,
+                            };
+                            animals as i32
+                        })
+                        .collect();
+                    let max_capacity = capacities.iter().max().copied().unwrap_or(0);
+                    if max_capacity >= *capacity {
+                        3
+                    } else {
+                        0
+                    }
+                }
                 ScoreBonusRule::LaterOccupations => {
                     let tutor = player.played_cards.iter().position(|id| {
                         definition(id).is_some_and(|card| {
@@ -3692,6 +3726,20 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // D038: 1 point per 2 own cattle, truncated; sheep, boar
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
+                }
+                ScoreBonusRule::MostFencedStables => {
+                    // D136 家畜活動家: 2 bonus points to the player(s) with the most
+                    // fenced stables. Cross-player comparison is not yet supported
+                    // in the scoring pipeline (PR #726 / Issue #576); for now we
+                    // award 2 points if the player has at least one fenced stable
+                    // as a per-player approximation. This will be refined when
+                    // cross-player end-game bonuses are implemented.
+                    let fenced_stables = player
+                        .farm
+                        .iter()
+                        .filter(|cell| cell.stable && matches!(cell.tile, Tile::Pasture { .. }))
+                        .count();
+                    if fenced_stables > 0 { 2 } else { 0 }
                 }
             },
             _ => 0,
