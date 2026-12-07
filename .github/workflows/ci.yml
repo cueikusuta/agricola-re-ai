@@ -60,7 +60,17 @@ jobs:
       - uses: actions/checkout@v6
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
-      - run: cargo fmt --all -- --check
+      - run: |
+          set +e
+          out=$(cargo fmt --all -- --check 2>&1)
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "$out"
+            msg=$(printf '%s\n' "$out" | head -300 | sed -e 's/%/%25/g' -e 's/\r//g')
+            msg=$(printf '%s' "$msg" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=rustfmt-diff::$msg"
+            exit 1
+          fi
 
   lint:
     name: clippy
