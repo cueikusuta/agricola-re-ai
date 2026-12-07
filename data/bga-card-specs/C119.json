@@ -99,7 +99,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "When you play this card, you immediately get 1 wood and 1 clay. Each time after you renovate, you get a number of wood equal to the number of people you placed that round."
   }
 }

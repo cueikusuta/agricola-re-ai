@@ -26,6 +26,21 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B128 配管工 (Plumber): after using the Major Improvement action
+        // space, the owner may immediately renovate without placing another
+        // person; that renovation costs 2 less clay or stone.
+        CardDefinition {
+            use_limit: None,
+            id: "B128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceGrantRenovation {
+                space: Space::MajorImprovement,
+                discount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B067 手押し台車 (Hand Truck): cost 1 wood, no prerequisite, 0 points.
         // Before every Bake Bread action, gain 1 grain for each of the owner's
         // workers currently standing on a goods or animal accumulation space.

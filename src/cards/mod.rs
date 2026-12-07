@@ -1290,6 +1290,28 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// A037 大枠のこぎり: each completed renovation opens an immediate
+    /// optional exchange window. The window is represented by the shared
+    /// granted-action store so one-shot callers may decline without a pause.
+    AfterRenovationGrantExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        points: i32,
+    },
+    /// C119 熟練改築屋: after each renovation gain wood equal to the number
+    /// of this player's workers already placed in the current round.
+    AfterRenovationGainPerWorkerPlaced {
+        good: Good,
+        amount: u32,
+    },
+    /// B128 配管工: using the Major Improvement space grants one immediate
+    /// worker-free renovation with a discount on its house material.
+    AfterWorkerSpaceGrantRenovation {
+        space: Space,
+        discount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1656,6 +1678,15 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
+            CardEffect::AfterRenovationGrantExchange { .. } => {
+                "after_renovation_grant_exchange"
+            }
+            CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+                "after_renovation_gain_per_worker_placed"
+            }
+            CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {
+                "after_worker_space_grant_renovation"
+            }
         }
     }
 }
@@ -1826,6 +1857,9 @@ pub enum PassiveRule {
     /// release condition is live state, read by the engine's growth
     /// gates; no marker field is needed.
     BlockedFamilyGrowthUntilRound11,
+    /// E013: permission to renovate a clay house to stone without placing a
+    /// worker while paying the normal renovation cost.
+    WorkerFreeClayToStoneRenovation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2395,6 +2429,13 @@ impl CardSet {
                             ..
                         } => *amount,
                         CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
+                        CardEffect::AfterRenovationGrantExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        CardEffect::AfterRenovationGainPerWorkerPlaced { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -3417,6 +3458,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::NoRenovation => {}
                 PassiveRule::BlockedRounds12to14 => {}
                 PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                PassiveRule::WorkerFreeClayToStoneRenovation => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -3453,7 +3495,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
             | CardEffect::StartRoundGainAccumulationDifference { .. }
             | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
-            | CardEffect::StartRoundGainAnimalPerEmptyRoom => {}
+            | CardEffect::StartRoundGainAnimalPerEmptyRoom
+            | CardEffect::AfterRenovationGrantExchange { .. }
+            | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
+            | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -4329,6 +4374,44 @@ pub fn after_worker_if_used(
 }
 
 /// One-time reward on the completion of qualifying clay construction.
+/// Apply renovation-only follow-ups for worker-free renovation routes. Normal
+/// worker actions reach the same typed effects through `card_events`; this
+/// helper keeps free-action routes on that vocabulary without card-id checks.
+pub(crate) fn after_renovation_effects(
+    set: &CardSet,
+    current: &mut Player,
+    workers_placed: u8,
+) -> Result<(), String> {
+    for id in current.played_cards.clone() {
+        let card = set.definition(&id).ok_or("unknown played card")?;
+        for effect in &card.effects {
+            match effect {
+                CardEffect::AfterRenovationGrantExchange {
+                    give,
+                    give_amount,
+                    ..
+                } if current.supply.get(*give) >= *give_amount => {
+                    current.granted_actions.push(crate::model::GrantedAction {
+                        kind: "after_renovation_exchange".into(),
+                        source_card: id.clone(),
+                    });
+                }
+                CardEffect::AfterRenovationGainPerWorkerPlaced { good, amount } => {
+                    safe_gain(
+                        current,
+                        *good,
+                        u32::from(workers_placed)
+                            .checked_mul(*amount)
+                            .ok_or("renovation gain overflow")?,
+                    )?;
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn after_clay_construction(
     set: &CardSet,
     previous: &Player,

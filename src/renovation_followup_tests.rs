@@ -504,15 +504,22 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
 }
 
 #[test]
-fn a037_remains_unimplemented_and_does_not_alter_anything() {
+fn a037_registers_typed_optional_post_renovation_exchange() {
     let set = verified_basic_card_set(2).expect("verified 2-player set");
     let card = set.definition("A037").expect("A037 is registered");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Wood, 1)]);
     assert_eq!(card.points, 0);
-    // The exchange effect (pay wood -> gain grain + point) is deliberately not
-    // implemented yet: recorded as needs_resolution in the PR body.
-    assert!(card.effects.is_empty(), "A037's effects stay empty until resolved");
+    assert!(matches!(
+        card.effects.as_slice(),
+        [crate::cards::CardEffect::AfterRenovationGrantExchange {
+            give: Good::Wood,
+            give_amount: 1,
+            receive: Good::Grain,
+            receive_amount: 1,
+            points: 1,
+        }]
+    ));
 }
 
 // A041 キッチンスライサー (Vegetable Slicer): fireplace -> cooking-hearth

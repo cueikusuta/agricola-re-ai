@@ -546,6 +546,16 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// Execute a worker-free renovation granted by a card. E013 is a
+    /// persistent permission; B128 consumes the one-shot grant created by its
+    /// Major Improvement-space trigger.
+    RenovateByCard {
+        source_card: String,
+    },
+    /// Accept A037's optional post-renovation exchange.
+    AfterRenovationExchange {
+        source_card: String,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -676,6 +686,15 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     Some((target.0, target.1, extra_discount))
 }
 fn can_renovate(p: &Player) -> bool {
+    can_renovate_with_card_discount(p, 0)
+}
+
+/// Shared renovation-cost receiver. Permanent discounts and one-shot card
+/// grants are combined here, so legality and payment cannot diverge.
+pub(crate) fn can_renovate_with_card_discount(
+    p: &Player,
+    material_discount: u32,
+) -> bool {
     let Some((_, g, extra_discount)) = renovation_target(p) else {
         return false;
     };
@@ -684,7 +703,9 @@ fn can_renovate(p: &Player) -> bool {
     } else {
         0
     });
-    cost = cost.saturating_sub(extra_discount);
+    cost = cost
+        .saturating_sub(extra_discount)
+        .saturating_sub(material_discount);
     // D081 屋根梯子: the reed due on one renovation is discounted by the
     // accumulated `renovation_reed_discount` (saturates at 0).
     p.supply.reed >= renovation_reed_cost(p) && p.supply.get(g) >= cost
@@ -2963,6 +2984,14 @@ impl Game {
         Ok(())
     }
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        // Optional post-renovation and B128 renovation windows last only until
+        // the next worker action begins. A free action can consume them in the
+        // interval after the triggering action; otherwise this is the decline.
+        for player in &mut self.public.players {
+            player.granted_actions.retain(|grant| {
+                grant.kind != "after_renovation_exchange" && grant.kind != "renovation"
+            });
+        }
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
@@ -3812,6 +3841,7 @@ impl Game {
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        let workers_placed = self.public.workers_placed[id];
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -3894,6 +3924,77 @@ impl Game {
                 }
                 sow(player, plantings)?;
                 self.dispatch_after_sow(id)?
+            }
+            FreeAction::RenovateByCard { source_card } => {
+                let discount = match source_card.as_str() {
+                    "E013" => {
+                        let permitted = p.played_cards.iter().any(|id| {
+                            self.card_set.definition(id).is_some_and(|card| {
+                                card.effects.iter().any(|effect| matches!(
+                                    effect,
+                                    crate::cards::CardEffect::Passive {
+                                        rule: crate::cards::PassiveRule::WorkerFreeClayToStoneRenovation
+                                    }
+                                ))
+                            })
+                        });
+                        if !permitted {
+                            return Err("no worker-free clay-to-stone renovation permission".into());
+                        }
+                        if p.house != House::Clay {
+                            return Err("E013 only renovates a clay house to stone".into());
+                        }
+                        0
+                    }
+                    "B128" => {
+                        let Some(index) = p.granted_actions.iter().position(|grant| {
+                            grant.kind == "renovation" && grant.source_card == "B128"
+                        }) else {
+                            return Err("no B128 renovation grant available".into());
+                        };
+                        p.granted_actions.remove(index);
+                        2
+                    }
+                    _ => return Err("card does not grant a renovation".into()),
+                };
+                if !can_renovate_with_card_discount(p, discount) {
+                    return Err("cannot pay renovation cost".into());
+                }
+                renovate_with_material_discount(p, discount)?;
+                crate::cards::after_renovation_effects(&self.card_set, p, workers_placed)?;
+            }
+            FreeAction::AfterRenovationExchange { source_card } => {
+                let Some(index) = p.granted_actions.iter().position(|grant| {
+                    grant.kind == "after_renovation_exchange"
+                        && grant.source_card == *source_card
+                }) else {
+                    return Err("no post-renovation exchange available".into());
+                };
+                let card = self
+                    .card_set
+                    .definition(source_card)
+                    .ok_or("unknown exchange card")?;
+                let effect = card.effects.iter().find_map(|effect| {
+                    if let crate::cards::CardEffect::AfterRenovationGrantExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        points,
+                    } = effect
+                    {
+                        Some((*give, *give_amount, *receive, *receive_amount, *points))
+                    } else {
+                        None
+                    }
+                }).ok_or("card has no post-renovation exchange")?;
+                p.supply.pay(effect.0, effect.1)?;
+                p.supply.gain(effect.2, effect.3);
+                p.bonus_points = p
+                    .bonus_points
+                    .checked_add(effect.4)
+                    .ok_or("bonus points overflow")?;
+                p.granted_actions.remove(index);
             }
         }
         Ok(())
@@ -4100,13 +4201,19 @@ fn grow(p: &mut Player, room_only: bool) -> Result<()> {
         .map_err(|_| "family growth not permitted".to_string())
 }
 fn renovate(p: &mut Player) -> Result<()> {
+    renovate_with_material_discount(p, 0)
+}
+
+fn renovate_with_material_discount(p: &mut Player, material_discount: u32) -> Result<()> {
     let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
     let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
         p.stone_cost_discount
     } else {
         0
     });
-    cost = cost.saturating_sub(extra_discount);
+    cost = cost
+        .saturating_sub(extra_discount)
+        .saturating_sub(material_discount);
     p.supply.pay(g, cost)?;
     // D081 屋根梯子's printed discount is consumed here, so the legality gate
     // (`can_renovate`) and the payment can never disagree about the reed due.
@@ -8408,5 +8515,134 @@ mod b095_major_stone_discount_boundary_tests {
         );
         p.supply.stone = 5;
         assert!(can_renovate(&p));
+    }
+}
+
+#[cfg(test)]
+mod renovation_cost_trigger_card_tests {
+    use super::*;
+    use crate::cards::{
+        verified_band_b_cards, verified_band_c_cards, verified_band_e_cards,
+        verified_basic_card_set, CardSet,
+    };
+
+    fn game_with(ids: &[&str]) -> Game {
+        let mut definitions = Vec::new();
+        let pools = [
+            verified_basic_card_set(2).unwrap().definitions,
+            verified_band_b_cards(),
+            verified_band_c_cards(),
+            verified_band_e_cards(),
+        ];
+        for id in ids {
+            let card = pools
+                .iter()
+                .flat_map(|pool| pool.iter())
+                .find(|card| card.id == *id)
+                .unwrap_or_else(|| panic!("missing card {id}"))
+                .clone();
+            definitions.push(card);
+        }
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.public.players[0].played_cards = ids.iter().map(|id| (*id).to_string()).collect();
+        game
+    }
+
+    #[test]
+    fn a037_accept_and_decline_windows_are_atomic() {
+        let mut game = game_with(&["A037"]);
+        let p = &mut game.public.players[0];
+        p.supply.wood = 2;
+        crate::cards::after_renovation_effects(&game.card_set, p, 1).unwrap();
+        let before = p.clone();
+        game.apply_free(
+            0,
+            FreeAction::AfterRenovationExchange {
+                source_card: "A037".into(),
+            },
+        )
+        .unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.wood, before.supply.wood - 1);
+        assert_eq!(p.supply.grain, before.supply.grain + 1);
+        assert_eq!(p.bonus_points, before.bonus_points + 1);
+        assert!(game
+            .apply_free(
+                0,
+                FreeAction::AfterRenovationExchange {
+                    source_card: "A037".into(),
+                },
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn c119_counts_workers_on_worker_free_renovation() {
+        let mut game = game_with(&["C119", "E013"]);
+        game.public.workers_placed[0] = 2;
+        let p = &mut game.public.players[0];
+        p.house = House::Clay;
+        p.supply.stone = 2;
+        p.supply.reed = 1;
+        game.apply_free(
+            0,
+            FreeAction::RenovateByCard {
+                source_card: "E013".into(),
+            },
+        )
+        .unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.house, House::Stone);
+        assert_eq!(p.supply.wood, 2);
+    }
+
+    #[test]
+    fn b128_discount_is_shared_by_legality_and_payment_and_consumed_once() {
+        let mut game = game_with(&["B128"]);
+        let p = &mut game.public.players[0];
+        p.house = House::Clay;
+        p.supply.stone = 0; // two rooms minus B128's discount two
+        p.supply.reed = 1;
+        p.granted_actions.push(crate::model::GrantedAction {
+            kind: "renovation".into(),
+            source_card: "B128".into(),
+        });
+        game.apply_free(
+            0,
+            FreeAction::RenovateByCard {
+                source_card: "B128".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(game.public.players[0].house, House::Stone);
+        assert!(game
+            .apply_free(
+                0,
+                FreeAction::RenovateByCard {
+                    source_card: "B128".into(),
+                },
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn e013_requires_clay_house_and_pays_normal_cost() {
+        let mut game = game_with(&["E013"]);
+        let p = &mut game.public.players[0];
+        p.house = House::Clay;
+        p.supply.stone = 2;
+        p.supply.reed = 1;
+        game.apply_free(
+            0,
+            FreeAction::RenovateByCard {
+                source_card: "E013".into(),
+            },
+        )
+        .unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.house, House::Stone);
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.supply.reed, 0);
     }
 }

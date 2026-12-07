@@ -16,6 +16,20 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E013 石の家改築 (Stone House Reconstruction): while this minor
+        // improvement is in play, a clay house may be renovated to stone as a
+        // free action, paying the ordinary renovation cost.
+        CardDefinition {
+            use_limit: None,
+            id: "E013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::WorkerFreeClayToStoneRenovation,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),

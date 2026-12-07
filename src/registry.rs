@@ -461,7 +461,9 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation { .. }
+                | crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -501,6 +503,7 @@ impl CardRegistryBuilder {
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                                | crate::cards::CardEffect::AfterRenovationGrantExchange { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
@@ -975,6 +978,13 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterRenovationGrantExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        crate::cards::CardEffect::AfterRenovationGainPerWorkerPlaced { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                     };
                     amount == 0 || amount > 30
                 })

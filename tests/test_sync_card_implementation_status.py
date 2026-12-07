@@ -337,7 +337,8 @@ class RealRepositorySyncContractTest(unittest.TestCase):
         self.assertEqual(report["files_written"], 0)
 
         undet = {u["card_id"]: u["reason"] for u in report["undetermined_cards"]}
-        self.assertEqual(undet.get("A037"), "registered_without_effects")
+        for implemented_id in ("A037", "B128", "C119", "E013"):
+            self.assertNotIn(implemented_id, undet)
         self.assertEqual(undet.get("A036"), "defined_but_not_registered")
         self.assertEqual(undet.get("D009"), "defined_but_not_registered")
         for dormant_id in ("A090", "A151", "A152", "B097", "B135", "C064"):

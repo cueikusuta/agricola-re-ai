@@ -34,6 +34,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C119 熟練改築屋 (Skillful Renovator): gain wood + clay on play;
+        // after every renovation gain wood per worker placed this round.
+        card(
+            "C119",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterRenovationGainPerWorkerPlaced {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+        ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
         // exchange exactly 1 remaining grain for 2 food and 1 bonus point.

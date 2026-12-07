@@ -235,6 +235,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
         | CardEffect::StartRoundGainAnimalPerEmptyRoom => TriggerPhase::After,
+        CardEffect::AfterRenovationGrantExchange { .. }
+        | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => TriggerPhase::After,
     }
 }
 
@@ -1620,6 +1623,35 @@ fn resolve_phase_scan(
                 CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                     handle_start_round_gain_animal_per_empty_room(ctx)?
                 }
+                CardEffect::AfterRenovationGrantExchange {
+                    give,
+                    give_amount,
+                    ..
+                } => {
+                    if ctx.player.supply.get(*give) >= *give_amount {
+                        ctx.player.granted_actions.push(crate::model::GrantedAction {
+                            kind: "after_renovation_exchange".into(),
+                            source_card: card_id.clone(),
+                        });
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterRenovationGainPerWorkerPlaced { good, amount } => {
+                    let gain = u32::from(ctx.worker_ordinal)
+                        .checked_mul(*amount)
+                        .ok_or("renovation gain overflow")?;
+                    ctx.player.supply.gain(*good, gain);
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => {
+                    if crate::engine::can_renovate_with_card_discount(ctx.player, *discount) {
+                        ctx.player.granted_actions.push(crate::model::GrantedAction {
+                            kind: "renovation".into(),
+                            source_card: card_id.clone(),
+                        });
+                    }
+                    EffectResult::Resolved
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1966,6 +1998,19 @@ fn effect_condition_holds(
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
         | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterRenovationGrantExchange { .. } => {
+            renovation_qualifies(player, trigger)
+        }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| previous.house != player.house)
+        }
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => trigger.site == EventKind::Harvest,
         // D065 麦ふるい: the grain-harvested threshold needs farm state, so the
         // scan reports the effect as triggerable and the handler counts the
@@ -3303,6 +3348,35 @@ pub fn execute_chosen_triggers(
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 handle_start_round_gain_animal_per_empty_room(ctx)?
             }
+            CardEffect::AfterRenovationGrantExchange {
+                give,
+                give_amount,
+                ..
+            } => {
+                if ctx.player.supply.get(*give) >= *give_amount {
+                    ctx.player.granted_actions.push(crate::model::GrantedAction {
+                        kind: "after_renovation_exchange".into(),
+                        source_card: trigger.card_id.clone(),
+                    });
+                }
+                EffectResult::Resolved
+            }
+            CardEffect::AfterRenovationGainPerWorkerPlaced { good, amount } => {
+                let gain = u32::from(ctx.worker_ordinal)
+                    .checked_mul(*amount)
+                    .ok_or("renovation gain overflow")?;
+                ctx.player.supply.gain(*good, gain);
+                EffectResult::Resolved
+            }
+            CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => {
+                if crate::engine::can_renovate_with_card_discount(ctx.player, *discount) {
+                    ctx.player.granted_actions.push(crate::model::GrantedAction {
+                        kind: "renovation".into(),
+                        source_card: trigger.card_id.clone(),
+                    });
+                }
+                EffectResult::Resolved
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -3918,6 +3992,7 @@ fn handle_passive(
         crate::cards::PassiveRule::NoRenovation => {}
         crate::cards::PassiveRule::BlockedRounds12to14 => {}
         crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+        crate::cards::PassiveRule::WorkerFreeClayToStoneRenovation => {}
     }
     Ok(EffectResult::Resolved)
 }
@@ -9355,6 +9430,7 @@ pub mod legacy {
                     crate::cards::PassiveRule::NoRenovation => {}
                     crate::cards::PassiveRule::BlockedRounds12to14 => {}
                     crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                    crate::cards::PassiveRule::WorkerFreeClayToStoneRenovation => {}
                 },
                 _ => {}
             }

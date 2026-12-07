@@ -554,6 +554,7 @@ fn apply_passive_to_player(player: &mut Player, rule: &PassiveRule) {
             });
         }
         PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
+        PassiveRule::WorkerFreeClayToStoneRenovation => {},
         PassiveRule::SleepingCornerWishForChildren => player.has_sleeping_corner = true,
         PassiveRule::HomekeeperRoomCapacity => player.has_homekeeper = true,
         PassiveRule::ConservatorWoodToStone => player.has_conservator = true,
