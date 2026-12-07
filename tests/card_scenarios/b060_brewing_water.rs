@@ -90,7 +90,10 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
         .as_ref()
         .expect("the pause carries a pending decision");
     match &pending.kind {
-        PendingKind::Custom { source_card, payload } => {
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } => {
             assert_eq!(source_card, "B060");
             assert_eq!(
                 payload.get("confirmed").and_then(|v| v.as_bool()),

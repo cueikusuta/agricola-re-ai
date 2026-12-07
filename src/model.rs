@@ -2839,18 +2839,23 @@ impl Game {
                             .context
                             .get("cost_amount")
                             .and_then(|v| v.as_u64())
-                            .ok_or("missing cost_amount in pending context")? as u32;
+                            .ok_or("missing cost_amount in pending context")?
+                            as u32;
                         let rounds = pending
                             .context
                             .get("rounds")
                             .and_then(|v| v.as_u64())
-                            .ok_or("missing rounds in pending context")? as u32;
+                            .ok_or("missing rounds in pending context")?
+                            as u32;
                         let round = pending
                             .context
                             .get("round")
                             .and_then(|v| v.as_u64())
-                            .ok_or("missing round in pending context")? as u8;
-                        self.public.players[owner].supply.pay(cost_good, cost_amount)?;
+                            .ok_or("missing round in pending context")?
+                            as u8;
+                        self.public.players[owner]
+                            .supply
+                            .pay(cost_good, cost_amount)?;
                         for i in 1..=rounds {
                             let target_round = round + i as u8;
                             if target_round <= 14 {

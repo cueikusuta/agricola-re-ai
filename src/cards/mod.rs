@@ -1465,9 +1465,7 @@ impl CardSet {
                         // B060: the grain paid bounds the resource amount the
                         // sanity check measures (same shape as the other
                         // pay-to-trigger variants).
-                        CardEffect::AfterWorkerPayToScheduleFood { pay_amount, .. } => {
-                            *pay_amount
-                        }
+                        CardEffect::AfterWorkerPayToScheduleFood { pay_amount, .. } => *pay_amount,
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
