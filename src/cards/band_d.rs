@@ -515,6 +515,28 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D135 園芸事務長 (Gardening Head Official): no cost, 0 printed points;
+        // occupation. When played in a round where 3/6/9 complete rounds remain,
+        // gain 2/3/4 wood immediately. At end scoring, the player(s) with the
+        // most vegetables on fields gain 2 bonus points (ties shared, all-zero
+        // awards nothing). Spec: data/bga-card-specs/D135.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D135".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainByRemainingRounds {
+                    rows: vec![(3, 2), (6, 3), (9, 4)],
+                    good: Good::Wood,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostVegetablesOnFields(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1542,5 +1564,119 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    /// D135 園芸事務長 (Gardening Head Official): end-game bonus for most
+    /// vegetables on fields. Tests the cross-player "most" category bonus:
+    /// when multiple players tie for the most vegetables, all tied players
+    /// receive the bonus (2 points each). All-zero case awards nothing.
+    #[test]
+    fn d135_most_vegetables_on_fields_cross_player_bonus() {
+        use crate::cards::end_game_cross_player_bonus;
+
+        let set = set();
+
+        // Player 0: D135 played, 3 vegetables on fields
+        let mut p0 = Player::new(0, 0);
+        p0.played_cards.push("D135".into());
+        for cell in &mut p0.farm[1..=3] {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        // Player 1: no D135, 2 vegetables on fields
+        let mut p1 = Player::new(1, 0);
+        for cell in &mut p1.farm[4..=5] {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        // D135's bonus should go to p0 (3 > 2 vegetables)
+        // end_game_cross_player_bonus returns Vec with bonus values indexed by player
+        let bonuses = end_game_cross_player_bonus(&set.definitions, &[p0, p1]);
+        assert_eq!(bonuses.len(), 2, "returns bonuses for both players");
+        assert_eq!(bonuses[0], 2, "winner (p0) gets 2 bonus points");
+        assert_eq!(bonuses[1], 0, "loser (p1) gets 0 bonus points");
+    }
+
+    /// D135: tie case - both players with same highest vegetable count share the bonus.
+    #[test]
+    fn d135_tie_shares_bonus_among_all_tied_players() {
+        use crate::cards::end_game_cross_player_bonus;
+
+        // Player 0: 3 vegetables
+        let mut p0 = Player::new(0, 0);
+        p0.played_cards.push("D135".into());
+        for cell in &mut p0.farm[1..=3] {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        // Player 1: 3 vegetables (tied!)
+        let mut p1 = Player::new(1, 0);
+        for cell in &mut p1.farm[4..=6] {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+        }
+
+        // Both should get 2 points for the tie via end_game_cross_player_bonus
+        let set = set();
+        let bonuses = end_game_cross_player_bonus(&set.definitions, &[p0, p1]);
+        assert_eq!(bonuses.len(), 2, "both players should have bonus entries");
+        assert!(
+            bonuses.iter().all(|&b| b == 2),
+            "all tied players get 2 points"
+        );
+    }
+
+    /// D135: all-zero case awards nothing.
+    #[test]
+    fn d135_all_zero_vegetables_awards_nothing() {
+        let set = set();
+
+        // Player with D135 but no vegetables on fields
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("D135".into());
+        // farm remains empty (no vegetables)
+
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            0,
+            "all-zero case should award nothing"
+        );
+    }
+
+    /// D135 cost and effect verification.
+    #[test]
+    fn d135_definition_matches_the_bga_spec() {
+        let set = set();
+        let card = set.definition("D135").expect("D135 implemented");
+
+        // D135: no cost, no printed points, occupation
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+
+        // Wood table: rows = [(3,2), (6,3), (9,4)]
+        assert!(matches!(
+            card.effects.as_slice(),
+            [
+                CardEffect::OnPlayGainByRemainingRounds {
+                    rows,
+                    good: Good::Wood,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostVegetablesOnFields(2),
+                },
+            ] if rows == &vec![(3, 2), (6, 3), (9, 4)]
+        ));
     }
 }
