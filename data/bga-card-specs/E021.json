@@ -20,20 +20,25 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2732",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": null,
+    "cost": [
+      {
+        "good": "sheep",
+        "amount": 1
+      }
+    ],
     "prerequisites": [
       {
         "predicate": "at_least_animals",
@@ -44,7 +49,7 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 羊"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -66,24 +71,23 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "May use any Wish for Children space even when another player’s person occupies it. The printed cost is the sheep itself, not an alternative to an unstated resource cost."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the wiki shows only the alternative cost (1 sheep); the base resource cost is not stated"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E021-occupied",
       "E021-other-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "All Wish for Children action spaces can be used even when occupied by another player's person."
+    "notes": "BGA page lists 1 sheep as the only cost (not an alternative to a missing base cost). The effect covers every Wish for Children space, occupied by another player or not."
   }
 }

@@ -303,3 +303,52 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：D/E帯20枚の確定語彙
+
+本節はD039/D058/D059/D060/D067/D069/D083/D110/D113/D115/E021/E027/E047/E048/E052/E053/E057/E121/E122/E127の仕様確定で追加・明確化した語彙である。**Rustエンジンでの実装済みを意味しない**。特に `any_time` はフリーアクションの受付窓・連続実行・取消・再演ハッシュが未実装であり、実装時に別途基盤が必要である。
+
+### 追加trigger
+
+| trigger | 意味・参照時点 |
+|---|---|
+| `any_time` | 所有者の手番で、アクション前後の合法なフリーアクション窓。他の処理の解決中には割り込まない。D059/D060/E027で使用。 |
+| `harvest_feeding_phase_start` | 各収穫の食料供給フェイズ開始時。食料を支払う前。E048/E052で使用。 |
+| `harvest_breeding_phase` | 各収穫の繁殖フェイズ。新生児獲得後、食料支払い前。D115で使用。 |
+
+### 追加predicate
+
+| predicate | params・評価 |
+|---|---|
+| `space_kind` | `kind`。使用したアクションスペースの種別。`wood_accumulation` は林・木材累積カード等を含む。D039で使用。 |
+| `vegetable_sown_this_action` | `n`。そのアクションで畑に播いた野菜の個数がn以上。D058で使用。 |
+| `gained_good_from_action_space` | `good,n`。通常アクションスペースの取得で指定品物をn以上得た。カード効果・交換・収穫は含めない。E047で使用。 |
+| `animal_gained_is` | `animal,n`。その家畜取得イベントで指定種をn頭以上得た。E053で使用。 |
+| `phase_is` | `phase`、`negate`。現在のフェイズ識別。`harvest_breeding` は収穫の繁殖フェイズ。E053で「繁殖フェイズ以外」を `negate: true` で表す。 |
+| `newborn_animals_at_least` | `n`。その繁殖フェイズで新生児がn頭以上。D115で使用。 |
+| `rooms_built_this_action` | `n`。その部屋建設イベントで建てた部屋数がn以上。E052で使用。 |
+| `card_food_at_least` | `n`。このカード上の食料がn以上。E052で使用。 |
+| `score_categories_at_max` | `count,max_points,categories`。指定得点カテゴリのうち、ちょうど `max_points` 点のものが `count` 部門以上。E127は8部門・4点・3部門で使用。 |
+
+### 追加 `operation: other` kind
+
+| kind | params・意味 |
+|---|---|
+| `bake_bread_conversion` | `good,amount,food_per_unit,limit`。パン焼きアクション中に使う変換能力。D059は穀物1→食料2、上限なし。単独のパン焼き権限は与えない。 |
+| `optional_repeatable_purchase` | `normal,last,note`。`normal`/`last` はそれぞれ `count,cost,gain`。各購入は独立して任意。D113の通常3食料・畑の最後の1粒2食料を表す。 |
+| `stack_goods_on_card`（拡張） | `amount_per_room,source=general_supply`。部屋1つにつき一般供給から食料1をカードへ置く。E052で使用。 |
+| `move_all_goods_on_card_to_supply` | カード上の指定品物をすべて所有者へ移す。E052の食料供給フェイズ開始で使用。 |
+
+### 追加の数量式・カウント源・頻度
+
+- 数量式 `subtract([a,b])`：算術差。D113の「収穫小麦数 - 最後の1粒だった畑数」で使用。
+- カウント源 `newborn_animals_gained`：その繁殖フェイズで得た新生児数。D115で使用。
+- カウント源 `fields_harvested_last_grain`：最後の小麦1粒を収穫した畑数（既存語彙）。D113で使用。
+- `frequency` の追加：`every_occurrence`（発生ごと）、`every_harvest`（収穫ごと）、`every_round`（ラウンドごと）、`each_time`（any_time能力の各利用。ターン内の回数上限なし）。
+
+### 実装上の未整備（仕様確定とは分離）
+
+- `any_time`：フリーアクションAPI、ターン境界、取消・再演の整合が必要。D059/D060/E027は仕様を確定したが実装しない。
+- `harvest_feeding_phase_start` / `harvest_breeding_phase`：収穫フェイズの細分フックが必要。D115/E048/E052で使用。
+- `newborn_animals_gained` / `score_categories_at_max` / `space_kind` / `vegetable_sown_this_action` / `gained_good_from_action_space`：対応する状態参照またはイベント記録が必要。
+- E052のコストOR：`play.cost` の選択肢表現が未定義。`partial` のまま。

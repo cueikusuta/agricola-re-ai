@@ -10,8 +10,10 @@
       },
       "action": {},
       "expected": {
-        "food_delta": 2
-      }
+        "food_delta": 0,
+        "food_on_card_delta": 2
+      },
+      "notes": "2 rooms built: 2 food from the general supply go on the card, not to the owner immediately"
     },
     {
       "id": "E052-feeding",
@@ -23,8 +25,10 @@
         "run_harvest": true
       },
       "expected": {
-        "food_delta": 3
-      }
+        "food_delta": 3,
+        "food_on_card": 0
+      },
+      "notes": "Start of feeding phase: all 3 food on the card are taken, leaving the card empty"
     }
   ]
 }

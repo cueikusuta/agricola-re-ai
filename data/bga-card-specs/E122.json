@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2631",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -39,60 +39,65 @@
   },
   "effects": [
     {
-      "trigger": "on_card_played_or_built",
+      "trigger": "after_improvement",
       "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "wood",
-            "amount": 1
+            "kind": "choice",
+            "options": [
+              {
+                "steps": [
+                  {
+                    "operation": "gain_resource",
+                    "target": "owner",
+                    "params": {
+                      "good": "wood",
+                      "amount": 1
+                    }
+                  }
+                ]
+              },
+              {
+                "steps": [
+                  {
+                    "operation": "gain_resource",
+                    "target": "owner",
+                    "params": {
+                      "good": "clay",
+                      "amount": 1
+                    }
+                  }
+                ]
+              }
+            ]
           }
         }
       ],
-      "optional": true,
-      "frequency": "once_per_event",
+      "optional": false,
+      "frequency": "every_occurrence",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "on_card_played_or_built",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "brick",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_event",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "After paying for a minor or major improvement, choose exactly one: 1 wood or 1 clay. The choice is exclusive, not two separate gains."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether player chooses wood OR brick (exclusive choice) or can gain both - wiki says '木1かレンガ1を得る' suggesting exclusive choice"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E122-normal"
+      "E122-normal",
+      "E122-clay"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Whenever you play or build an improvement/construction, after paying cost, gain 1 wood or 1 brick. Occupations stay in play area."
+    "notes": "English and Japanese agree on an exclusive choice of 1 wood or 1 clay after paying the improvement cost. The earlier spec incorrectly used a non-existent brick resource and allowed both gains."
   }
 }
