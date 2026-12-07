@@ -1678,7 +1678,7 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
-            CardEffect::AfterRenovationGrantExchange { .. } => "after_renovation_grant_exchange"
+            CardEffect::AfterRenovationGrantExchange { .. } => "after_renovation_grant_exchange",
             CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
                 "after_renovation_gain_per_worker_placed"
             }

@@ -2000,7 +2000,7 @@ fn effect_condition_holds(
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
         | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
-        CardEffect::AfterRenovationGrantExchange { .. } => renovation_qualifies(player, trigger)
+        CardEffect::AfterRenovationGrantExchange { .. } => renovation_qualifies(player, trigger),
         CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger
@@ -3349,9 +3349,7 @@ pub fn execute_chosen_triggers(
                 handle_start_round_gain_animal_per_empty_room(ctx)?
             }
             CardEffect::AfterRenovationGrantExchange {
-                give,
-                give_amount,
-                ..
+                give, give_amount, ..
             } => {
                 if ctx.player.supply.get(*give) >= *give_amount {
                     ctx.player
