@@ -751,7 +751,14 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
-                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                // C081 資源拠点: the trigger depends on every
+                                // player's take amounts; the heuristic does not
+                                // project it (like Prerequisite).
+                                | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+                                // The on-play multiset load carries no
+                                // measurable gain for the projection.
+                                | CardEffect::CardStackLoadMultiset { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

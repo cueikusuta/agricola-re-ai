@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -13,7 +14,7 @@ use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod after_worker_space;
@@ -1290,6 +1291,27 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// C081 資源拠点 (Material Hub) and the other multiset stacking cards:
+    /// on play, place the given tokens on this card as an unordered
+    /// multiset (`CardStackMode::Multiset`; order irrelevant, counts per
+    /// token type). The play executor creates the stack once the card is in
+    /// play. Appended at the enum tail so existing serde variants stay
+    /// byte-identical. (`CardStackLoad` — the ordered LIFO sibling used by
+    /// B083 — lives on that card's own apply branch.)
+    CardStackLoadMultiset {
+        tokens: Vec<CardStackToken>,
+    },
+    /// C081 資源拠点 (Material Hub): whenever ANY player's worker action
+    /// (including the owner's own) takes at least the threshold of a good,
+    /// the owner takes 1 matching token from this card's multiset — no gain
+    /// when the card holds none of that kind. The taken amount is the
+    /// actor's per-good net supply delta against the pre-action snapshot,
+    /// evaluated by the engine's dedicated after-worker scan
+    /// (`dispatch_after_any_take_card_stacks`). Appended at the enum tail
+    /// so existing serde variants stay byte-identical.
+    AfterAnyTakeGainFromCardStack {
+        thresholds: BTreeMap<Good, u32>,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1656,6 +1678,10 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
+            CardEffect::CardStackLoadMultiset { .. } => "card_stack_load_multiset",
+            CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+                "after_any_take_gain_from_card_stack"
+            }
         }
     }
 }
@@ -1968,6 +1994,13 @@ pub enum CardRequirement {
     /// ([`Player::rooms`]). Appended at the enum tail so existing serde
     /// variants are unchanged.
     MinimumRooms(u8),
+    /// C081 資源拠点 (Material Hub): the player's stock of `good` must be at
+    /// least `number` (spec predicate `resource_at_least`). Appended at the
+    /// enum tail so existing variants' serialized shape is unaffected.
+    ResourceAtLeast {
+        good: Good,
+        number: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2194,6 +2227,11 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        // C081 資源拠点: each qualifying take grants exactly
+                        // one marker of one kind; the on-play load carries the
+                        // printed 8 markers.
+                        CardEffect::CardStackLoadMultiset { .. }
+                        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         #[cfg(test)]
@@ -3014,6 +3052,10 @@ pub fn can_play(
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
+            // C081 資源拠点: stock of `good` at least `number`.
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
+            }
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),

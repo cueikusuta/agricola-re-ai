@@ -989,6 +989,7 @@ impl Game {
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             &mut self.public.well_food_schedule,
+            &mut self.public.card_stacks,
             Some(previous.clone()),
             // t_128d1f02 pre-placement snapshots: the caller passes the
             // PRE-action public accumulations (this method runs on the
@@ -3117,6 +3118,28 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        // C081 資源拠点: cards whose on-play effect loads a
+                        // token multiset create it now that the card is in
+                        // play (full game state is available here). Order is
+                        // irrelevant in Multiset mode; `add` accumulates
+                        // counts per token type.
+                        if let Some(card) = self.card_set.definition(card_id) {
+                            for effect in &card.effects {
+                                if let crate::cards::CardEffect::CardStackLoadMultiset { tokens } =
+                                    effect
+                                {
+                                    let stack = crate::card_stack::get_or_create_stack(
+                                        &mut self.public.card_stacks,
+                                        id,
+                                        card_id,
+                                        crate::card_stack::CardStackMode::Multiset,
+                                    );
+                                    for token in tokens {
+                                        stack.add(token.clone(), 1)?;
+                                    }
+                                }
+                            }
+                        }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -3545,6 +3568,27 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
+                    // C081 資源拠点: cards whose on-play effect loads a token multiset
+                    // create it now that the card is in play (full game state is
+                    // available here). This is the arm a 2p card game actually uses
+                    // (MeetingPlace is replaced by Lessons when the card set is on).
+                    if let Some(card) = self.card_set.definition(card_id) {
+                        for effect in &card.effects {
+                            if let crate::cards::CardEffect::CardStackLoadMultiset { tokens } =
+                                effect
+                            {
+                                let stack = crate::card_stack::get_or_create_stack(
+                                    &mut self.public.card_stacks,
+                                    id,
+                                    card_id,
+                                    crate::card_stack::CardStackMode::Multiset,
+                                );
+                                for token in tokens {
+                                    stack.add(token.clone(), 1)?;
+                                }
+                            }
+                        }
+                    }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
