@@ -39,15 +39,17 @@
   },
   "effects": [
     {
-      "trigger": "before_sow",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "other_player_only",
-          "params": {}
-        },
-        {
-          "predicate": "sow_unconditional",
-          "params": {}
+          "predicate": "other_player_uses",
+          "params": {
+            "spaces": [
+              "fishing",
+              "meeting_place",
+              "traveling_players"
+            ]
+          }
         }
       ],
       "steps": [
@@ -85,11 +87,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A154-normal",
-      "A154-declined"
+      "A154-declined",
+      "A154-sow-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point."
+    "implementation_status": "implemented",
+    "notes": "Whenever another player uses a food accumulation space, the owner may give them 1 grain for 1 bonus point. Sow does not trigger this card."
   }
 }

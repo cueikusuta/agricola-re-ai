@@ -124,6 +124,12 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume a worker action after a cross-player pre-action decision. Appended
+    /// so existing serialized continuation tags remain unchanged.
+    BeforeWork {
+        player: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.

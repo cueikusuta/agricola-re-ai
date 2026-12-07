@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point."
+    "implementation_status": "implemented",
+    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 bonus point."
   }
 }

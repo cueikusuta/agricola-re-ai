@@ -1,12 +1,13 @@
-//! Band A card scenario tests (29 cards: A008, A012, A025, A026, A032, A033,
+//! Band A card scenario tests (31 cards: A008, A012, A025, A026, A032, A033,
 //! A036, A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110,
-//! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155).
+//! A112, A116, A118, A119, A125, A132, A133, A134, A135, A143, A145, A154, A155).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Animal, Crop, Game, Good, House, Improvement, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Game, Good, House, Improvement, RoundCard, Space, Tile};
+use agricola_re_ai::pending::{PendingResolution, Transition};
 use agricola_re_ai::registry::build_default_registry;
 
 // ---------------------------------------------------------------------------
@@ -1529,4 +1530,243 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// A132 居酒屋の店主 (Publican): owner may give 1 grain before another player's
+// unconditional Sow; the grain gift and bonus point resolve exactly once.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a132_accept_gift_can_fund_the_sow_and_roundtrips_pending() {
+    let mut s = Scenario::new(3);
+    s.reveal_round_card(RoundCard::GrainUtilization)
+        .set_good(1, Good::Grain, 1)
+        .set_field(0, 2, None)
+        .place_played_card(1, "A132");
+
+    let transition = s
+        .apply_with_decisions(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                }],
+                bake: 0,
+            },
+        )
+        .expect("the Publican choice should pause before Sow");
+    assert!(matches!(transition, Transition::Paused(_)));
+    assert_eq!(s.game.pending().expect("owner choice").player, 1);
+    assert_eq!(s.good(0, Good::Grain), 0, "Sow has not run before the choice");
+    assert!(matches!(
+        s.player(0).farm[2].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    ));
+
+    // The appended continuation variant is save/load compatible and resumes
+    // the frozen worker action only once.
+    let save = s.game.save_json().expect("serialize pending Publican decision");
+    s.game = Game::load_json(&save).expect("restore pending Publican decision");
+    let transition = s
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true}),
+        })
+        .expect("resolve the owner's gift");
+    assert!(matches!(transition, Transition::Completed));
+    assert_eq!(s.good(1, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Grain), 0, "the gifted grain was sown");
+    assert_eq!(s.player(1).bonus_points, 1);
+    assert_eq!(s.player(1).card_points, 0);
+    assert!(matches!(
+        s.player(0).farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a132_declined_gift_leaves_resources_and_points_unchanged_but_sow_resolves() {
+    let mut s = Scenario::new(3);
+    s.reveal_round_card(RoundCard::GrainUtilization)
+        .set_good(0, Good::Vegetable, 1)
+        .set_good(1, Good::Grain, 1)
+        .set_field(0, 2, None)
+        .place_played_card(1, "A132");
+
+    let transition = s
+        .apply_with_decisions(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Vegetable,
+                }],
+                bake: 0,
+            },
+        )
+        .expect("the Publican choice should pause before Sow");
+    assert!(matches!(transition, Transition::Paused(_)));
+    assert_eq!(s.game.pending().expect("owner choice").player, 1);
+    let transition = s
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("decline and continue Sow");
+    assert!(matches!(transition, Transition::Completed));
+    assert_eq!(s.good(1, Good::Grain), 1);
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.player(1).bonus_points, 0);
+    assert!(matches!(
+        s.player(0).farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Vegetable),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a132_decline_cancels_a_sow_that_needs_the_gift_so_the_actor_can_reselect() {
+    let mut s = Scenario::new(3);
+    s.reveal_round_card(RoundCard::GrainUtilization)
+        .set_good(1, Good::Grain, 1)
+        .set_field(0, 2, None)
+        .place_played_card(1, "A132");
+
+    let transition = s
+        .apply_with_decisions(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                }],
+                bake: 0,
+            },
+        )
+        .expect("the Publican choice can supply the actor's missing grain");
+    assert!(matches!(transition, Transition::Paused(_)));
+    let transition = s
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("declining leaves the invalid Sow uncommitted for reselection");
+    assert!(matches!(transition, Transition::Completed));
+    assert!(s.game.pending().is_none());
+    assert_eq!(s.game.public.active_player, 0);
+    assert_eq!(s.game.public.workers_placed[0], 0);
+    assert!(!s.game.public.used.contains(&Space::GrainUtilization));
+    assert_eq!(s.good(1, Good::Grain), 1);
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.player(1).bonus_points, 0);
+    assert!(matches!(
+        s.player(0).farm[2].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    ));
+
+    let transition = s
+        .apply_with_decisions(Space::DayLaborer, Detail::None)
+        .expect("the active player can submit a different action");
+    assert!(matches!(transition, Transition::Completed));
+    assert_eq!(s.game.public.workers_placed[0], 1);
+}
+
+// ---------------------------------------------------------------------------
+// A154 主計官 (Paymaster): food accumulations only, never Sow.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a154_food_accumulation_spaces_offer_grain_for_one_bonus_point() {
+    for space in [Space::Fishing, Space::MeetingPlace, Space::TravelingPlayers] {
+        let mut s = Scenario::new(4);
+        s.place_played_card(1, "A154").set_good(1, Good::Grain, 1);
+        s.game.public.accumulations.insert(space, 3);
+        let food_before = s.good(0, Good::Food);
+
+        let transition = s
+            .apply_with_decisions(space, Detail::None)
+            .expect("another player's food accumulation should prompt Paymaster");
+        assert!(matches!(transition, Transition::Paused(_)), "{space:?}");
+        assert_eq!(s.game.pending().expect("owner choice").player, 1);
+        assert_eq!(
+            s.good(0, Good::Food),
+            food_before + 3,
+            "the food accumulation resolves before the choice"
+        );
+        assert!(
+            !s.game.public.accumulations.contains_key(&space),
+            "the chosen food accumulation has been emptied"
+        );
+
+        let transition = s
+            .resolve_pending(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": true}),
+            })
+            .expect("accept the Paymaster exchange");
+        assert!(matches!(transition, Transition::Completed), "{space:?}");
+        assert_eq!(s.good(1, Good::Grain), 0, "{space:?}");
+        assert_eq!(s.good(0, Good::Grain), 1, "{space:?}");
+        assert_eq!(s.player(1).bonus_points, 1, "{space:?}");
+        assert_eq!(s.good(0, Good::Food), food_before + 3, "{space:?}");
+    }
+}
+
+#[test]
+fn a154_declined_gift_still_resolves_food_accumulation_without_transfer() {
+    let mut s = Scenario::new(4);
+    s.place_played_card(1, "A154").set_good(1, Good::Grain, 1);
+    s.game.public.accumulations.insert(Space::Fishing, 2);
+    let food_before = s.good(0, Good::Food);
+    let transition = s
+        .apply_with_decisions(Space::Fishing, Detail::None)
+        .expect("another player's food accumulation should prompt Paymaster");
+    assert!(matches!(transition, Transition::Paused(_)));
+    let transition = s
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("decline the Paymaster exchange");
+    assert!(matches!(transition, Transition::Completed));
+    assert_eq!(s.good(1, Good::Grain), 1);
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.player(1).bonus_points, 0);
+    assert_eq!(s.good(0, Good::Food), food_before + 2);
+}
+
+#[test]
+fn a154_does_not_trigger_on_another_players_sow() {
+    let mut s = Scenario::new(4);
+    s.reveal_round_card(RoundCard::GrainUtilization)
+        .set_good(0, Good::Grain, 1)
+        .set_good(1, Good::Grain, 1)
+        .set_field(0, 2, None)
+        .place_played_card(1, "A154");
+
+    let transition = s
+        .apply_with_decisions(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                }],
+                bake: 0,
+            },
+        )
+        .expect("Sow is not a Paymaster food-accumulation trigger");
+    assert!(matches!(transition, Transition::Completed));
+    assert!(s.game.pending().is_none());
+    assert_eq!(s.good(1, Good::Grain), 1);
+    assert_eq!(s.player(1).bonus_points, 0);
+    assert_eq!(s.good(0, Good::Grain), 0);
 }

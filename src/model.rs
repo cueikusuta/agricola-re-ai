@@ -2504,6 +2504,20 @@ impl Game {
                 ));
             }
         }
+        if let crate::pending::Continuation::BeforeWork { player, completion } =
+            &pending.continuation
+        {
+            let space = completion.action.space;
+            if *player != self.public.active_player || *player >= self.public.players.len() {
+                return Err("before-work continuation player is not active".into());
+            }
+            let available = self.available_spaces_for_resume();
+            if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
+                return Err(format!(
+                    "before-work action space {space:?} is not available at resume time"
+                ));
+            }
+        }
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
         // in the resume chain restores pending, state, and log completely.
@@ -2529,6 +2543,45 @@ impl Game {
                     return Err(err);
                 }
             },
+            crate::pending::Continuation::BeforeWork { player, completion } => {
+                // A132's gift may be the grain that makes the frozen Sow
+                // legal. If its owner declines and the action cannot run
+                // without that grain, consume the decision but leave the
+                // worker unplaced so the active player can select another
+                // action instead of getting trapped on an unresolvable pause.
+                let declined_publican_gift = pending
+                    .context
+                    .get("type")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("publican_before_sow")
+                    && matches!(
+                        &resolution,
+                        PendingResolution::Custom { payload }
+                            if !payload
+                                .get("confirmed")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false)
+                    );
+                let sow_is_invalid_without_gift = if declined_publican_gift {
+                    let mut probe = self.clone();
+                    probe.pending = None;
+                    probe.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+                    probe.execute_work(player, &completion.action).is_err()
+                } else {
+                    false
+                };
+                if sow_is_invalid_without_gift {
+                    (Transition::Completed, None, None)
+                } else {
+                    match self.resume_before_work(player, *completion, policy) {
+                        Ok(t) => (t, None, None),
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                    }
+                }
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -3364,6 +3417,135 @@ impl Game {
         Ok(())
     }
 
+    fn apply_cross_player_grain_gift(
+        &mut self,
+        pending: &PendingDecision,
+        resolution_payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let decision_type = pending
+            .context
+            .get("type")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("cross-player grain decision missing type")?;
+        let card_id = pending
+            .context
+            .get("card")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("cross-player grain decision missing card")?;
+        let expected_type = match card_id {
+            "A132" => "publican_before_sow",
+            "A154" => "paymaster_after_food_accumulation",
+            _ => return Err("unsupported cross-player grain card".into()),
+        };
+        if decision_type != expected_type {
+            return Err("cross-player grain decision type/card mismatch".into());
+        }
+        let owner = pending
+            .context
+            .get("owner")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("cross-player grain decision missing owner")? as usize;
+        let actor = pending
+            .context
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or("cross-player grain decision missing actor")? as usize;
+        let context_space: Space = pending
+            .context
+            .get("space")
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .ok_or("cross-player grain decision missing space")?;
+        let (continuation_player, action) = match (card_id, &pending.continuation) {
+            (
+                "A132",
+                crate::pending::Continuation::BeforeWork { player, completion },
+            ) => (*player, &completion.action),
+            (
+                "A154",
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    completion,
+                },
+            ) if resume.step == crate::pending::ChainStep::AfterBakeBread
+                && resume.phase == crate::card_events::TriggerPhase::Interrupt
+                && !resume.space_applied => (*player, &completion.action),
+            _ => return Err("cross-player grain decision has the wrong continuation".into()),
+        };
+        if owner >= self.public.players.len()
+            || actor >= self.public.players.len()
+            || owner == actor
+            || pending.player != owner
+            || continuation_player != actor
+            || self.public.active_player != actor
+            || action.space != context_space
+        {
+            return Err("cross-player grain decision has stale player/action context".into());
+        }
+        let (source_card, kind_payload) = match &pending.kind {
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } => (source_card.as_str(), payload),
+            _ => return Err("cross-player grain decision is not custom".into()),
+        };
+        if source_card != card_id
+            || kind_payload.get("type").and_then(serde_json::Value::as_str)
+                != Some(expected_type)
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == card_id)
+            || self.public.players[owner].supply.grain == 0
+        {
+            return Err("cross-player grain decision is no longer valid".into());
+        }
+        let trigger_matches = match card_id {
+            "A132" => {
+                matches!(
+                    action.space,
+                    Space::GrainSeeds
+                        | Space::VegetableSeeds
+                        | Space::GrainUtilization
+                        | Space::Cultivation
+                        | Space::Farmland
+                ) && crate::card_events::is_unconditional_sow(Some(&action.detail))
+            }
+            "A154" => action
+                .space
+                .accumulation()
+                .is_some_and(|(good, _)| good == Good::Food),
+            _ => false,
+        };
+        if !trigger_matches {
+            return Err("cross-player grain decision no longer matches its trigger".into());
+        }
+        let confirmed = resolution_payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !confirmed {
+            return Ok(());
+        }
+
+        let mut owner_next = self.public.players[owner].clone();
+        let mut actor_next = self.public.players[actor].clone();
+        owner_next.supply.pay(Good::Grain, 1)?;
+        actor_next.supply.grain = actor_next
+            .supply
+            .grain
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+        owner_next.bonus_points = owner_next
+            .bonus_points
+            .checked_add(1)
+            .ok_or("bonus points overflow")?;
+        self.public.players[owner] = owner_next;
+        self.public.players[actor] = actor_next;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -3567,12 +3749,12 @@ impl Game {
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
-                // C142 てき屋 (Market Crier): atomic owner yes/no on the
-                // grain+vegetable bundle; other players' grain rides on the
-                // same decision. Declined => nothing at all. The state-hash
-                // check on resolve_pending/replay keeps this from ever
-                // granting twice.
-                if pending.context.get("type").and_then(|v| v.as_str())
+                if matches!(
+                    pending.context.get("type").and_then(serde_json::Value::as_str),
+                    Some("publican_before_sow" | "paymaster_after_food_accumulation")
+                ) {
+                    self.apply_cross_player_grain_gift(pending, payload)
+                } else if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("after_worker_optional_bundle_gain")
                 {
                     let confirmed = payload

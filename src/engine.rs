@@ -1856,6 +1856,92 @@ impl Game {
         self.apply_with_plans_impl(action, forced, forced_breeding, policy, true)
     }
 
+    /// Create the card owner's yes/no decision for a grain gift to another
+    /// player's frozen worker action.
+    fn cross_player_grain_decision(
+        &self,
+        actor: usize,
+        action: &Action,
+        source_card: &'static str,
+        decision_type: &'static str,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !self.card_set.enabled() || actor >= self.public.players.len() {
+            return None;
+        }
+        let owner = self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .find_map(|(owner, player)| {
+                (owner != actor
+                    && player.played_cards.iter().any(|id| id == source_card)
+                    && player.supply.grain > 0)
+                    .then_some(owner)
+            })?;
+        let context = serde_json::json!({
+            "type": decision_type,
+            "card": source_card,
+            "owner": owner,
+            "actor": actor,
+            "space": action.space,
+        });
+        Some(crate::pending::PendingDecision::new(
+            0,
+            owner,
+            crate::pending::PendingKind::Custom {
+                source_card: source_card.to_owned(),
+                payload: context.clone(),
+            },
+            String::new(),
+            context,
+        ))
+    }
+
+    /// A132's narrow pre-Sow decision. The general interrupt queue and the
+    /// shared `before_sow` foundation remain out of scope.
+    fn cross_player_pre_work_decision(
+        &self,
+        actor: usize,
+        action: &Action,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !matches!(
+            action.space,
+            Space::GrainSeeds
+                | Space::VegetableSeeds
+                | Space::GrainUtilization
+                | Space::Cultivation
+                | Space::Farmland
+        ) || !crate::card_events::is_unconditional_sow(Some(&action.detail))
+        {
+            return None;
+        }
+
+        self.cross_player_grain_decision(actor, action, "A132", "publican_before_sow")
+    }
+
+    /// A154 is an after-work trigger: the food accumulation is taken first,
+    /// then the owner may gift grain before the remaining post-work chain.
+    fn cross_player_after_work_decision(
+        &self,
+        actor: usize,
+        action: &Action,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !action
+            .space
+            .accumulation()
+            .is_some_and(|(good, _)| good == Good::Food)
+        {
+            return None;
+        }
+        self.cross_player_grain_decision(
+            actor,
+            action,
+            "A154",
+            "paymaster_after_food_accumulation",
+        )
+    }
+
     /// Shared implementation of the transactional apply. `allow_pause` selects
     /// the interrupt contract: when `true` a pause is committed and returned
     /// (the full API); when `false` a pause is rejected with a precise `Err`
@@ -1869,6 +1955,28 @@ impl Game {
         forced_breeding: Option<Vec<BreedingPlan>>,
         policy: &dyn HarvestDetailPolicy,
         allow_pause: bool,
+    ) -> std::result::Result<Transition, String> {
+        self.apply_with_plans_impl_mode(
+            action,
+            forced,
+            forced_breeding,
+            policy,
+            allow_pause,
+            false,
+        )
+    }
+
+    /// Same transaction with a one-shot bypass for a pre-work prompt that has
+    /// already been resolved. This is intentionally a card-specific hook, not a
+    /// general before-sow event foundation.
+    fn apply_with_plans_impl_mode(
+        &mut self,
+        action: Action,
+        forced: Option<Vec<FeedingPlan>>,
+        forced_breeding: Option<Vec<BreedingPlan>>,
+        policy: &dyn HarvestDetailPolicy,
+        allow_pause: bool,
+        skip_cross_player_pre_work: bool,
     ) -> std::result::Result<Transition, String> {
         let player = self.public.active_player;
         if !self.available_spaces().contains(&action.space)
@@ -1886,6 +1994,27 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        if !skip_cross_player_pre_work {
+            if let Some(pending) = next.cross_player_pre_work_decision(player, &action) {
+                if !allow_pause {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an \
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                }
+                return self.commit_before_work_pause(
+                    next,
+                    pending,
+                    player,
+                    action,
+                    forced,
+                    forced_breeding,
+                    before,
+                    record,
+                );
+            }
+        }
         let before_transition = if is_bake_bread_detail(&action.detail) && next.card_set.enabled() {
             crate::card_events::dispatch_before_bake_bread(
                 &next.card_set,
@@ -1913,6 +2042,31 @@ impl Game {
             )
         } else {
             next.execute_work(player, &action)?;
+            // A154 reacts after the food accumulation has been taken. Pause
+            // before the ordinary post-work effects so the frozen action can
+            // resume through their normal continuation exactly once.
+            if next.pending.is_none() {
+                if let Some(pending) = next.cross_player_after_work_decision(player, &action) {
+                    if !allow_pause {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an \
+                             interrupt — use apply_with_decisions and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    }
+                    return self.commit_pause_decision(
+                        next,
+                        Box::new(pending),
+                        player,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        Some(crate::pending::ChainStep::AfterBakeBread),
+                        before,
+                        record,
+                    );
+                }
+            }
             next.apply_post_work_card_effects(
                 player,
                 &action,
@@ -2099,6 +2253,87 @@ impl Game {
         Ok(transition)
     }
 
+    /// Commit a decision that pauses BEFORE the core work action. Its
+    /// continuation re-enters the same transactional action path after applying
+    /// the owner's yes/no resource exchange.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_before_work_pause(
+        &mut self,
+        next: Game,
+        mut pending: crate::pending::PendingDecision,
+        player: usize,
+        action: Action,
+        forced: Option<Vec<FeedingPlan>>,
+        forced_breeding: Option<Vec<BreedingPlan>>,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        let previous_player = self.public.players[player].clone();
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        pending.continuation = crate::pending::Continuation::BeforeWork {
+            player,
+            completion: Box::new(crate::pending::WorkCompletion {
+                action: action.clone(),
+                previous_player,
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+                logged_before: if record {
+                    before.clone()
+                } else {
+                    String::new()
+                },
+            }),
+        };
+        self.pending = Some(pending.clone());
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action,
+                harvest_plans: forced,
+                breeding_plans: forced_breeding,
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(Box::new(pending)))
+    }
+
+    /// Resume the action frozen in a `BeforeWork` continuation after its
+    /// cross-player choice has been applied. The enclosing pending-resolution
+    /// event spans this re-entry, so suppress a duplicate `work` log entry.
+    pub(crate) fn resume_before_work(
+        &mut self,
+        player: usize,
+        completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition> {
+        if self.public.active_player != player {
+            return Err("before-work continuation player is not active".into());
+        }
+        let record = self.record_events;
+        self.record_events = false;
+        let result = self.apply_with_plans_impl_mode(
+            completion.action,
+            completion.harvest_plans,
+            completion.breeding_plans,
+            policy,
+            true,
+            true,
+        );
+        self.record_events = record;
+        result
+    }
+
     /// Commit the mid-action state of a paused card-effect decision and stamp
     /// the engine-level metadata (Issue #268): the decision id, the
     /// pre-decision `state_hash_before`, the typed post-work continuation, and
@@ -2240,6 +2475,14 @@ impl Game {
                 && !self.passive_shared_space_allowed(id, action.space))
         {
             return Err("not a legal last placement before harvest".into());
+        }
+        if self.cross_player_pre_work_decision(id, action).is_some()
+            || self.cross_player_after_work_decision(id, action).is_some()
+        {
+            return Err(
+                "harvest preview cannot resolve an A132/A154 cross-player decision; use apply_with_decisions"
+                    .into(),
+            );
         }
         let mut next = self.clone();
         let id = next.public.active_player;

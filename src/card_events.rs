@@ -1751,7 +1751,7 @@ fn is_sow_space(space: Option<Space>) -> bool {
 // For pure sow spaces (GrainSeeds, VegetableSeeds, Cultivation, Farmland),
 // any sow detail qualifies. For GrainUtilization, it must have plantings
 // and no bake component.
-fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
+pub(crate) fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
     use crate::engine::Detail;
     match detail {
         Some(Detail::Sow { plantings, bake }) => !plantings.is_empty() && *bake == 0,

@@ -261,6 +261,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A132 居酒屋の店主 (Publican): 3-4 players. The transactional
+        // pre-work hook in `engine.rs` handles the optional grain gift before
+        // another player's unconditional Sow; the generic phase foundation is
+        // deliberately not part of this card registration.
+        CardDefinition {
+            use_limit: None,
+            id: "A132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A154 主計官 (Paymaster): 4 players. The narrow post-work hook offers
+        // its optional grain-for-point exchange after another player takes a
+        // food accumulation; it intentionally has no Sow trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "A154".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A008 食材かご (Food Basket): cost 1 reed; prerequisites 2 occupations and
         // 2 improvements in front; on play gain 1 grain and 1 vegetable.
         CardDefinition {
