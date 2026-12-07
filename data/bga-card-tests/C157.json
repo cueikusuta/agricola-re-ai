@@ -96,6 +96,21 @@
         "effect_allowed": false
       },
       "notes": "A tie on clay leaves only one leading class; and one leading class alone (wood only) is not enough either."
+    },
+    {
+      "id": "C157-eligibility",
+      "scope": "legal_play",
+      "setup": {
+        "players": 2
+      },
+      "action": {
+        "card_in_pool": true
+      },
+      "expected": {
+        "gain_projected_away_at_2": true,
+        "gain_kept_at_4": true
+      },
+      "notes": "Printed for 4 players only: the MinimumPlayers(4) guard keeps the effect at 4 seats and strips it at 2/3."
     }
   ]
 }

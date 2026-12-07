@@ -101,11 +101,12 @@
     "test_case_ids": [
       "C159-normal",
       "C159-edge",
-      "C159-not-triggered"
+      "C159-not-triggered",
+      "C159-eligibility"
     ],
     "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2930 + Compendium v4.1)",
     "checked_on": "2026-12-07",
     "implementation_status": "implemented",
-    "notes": "At the start of each round, if the Small Theater holds more food than Fishing, gain the difference in food from the general supply. The card is printed for 4 players only; the band-C pool it lives in is outside the built-in two-player preset, so no MinimumPlayers guard is attached."
+    "notes": "At the start of each round, if the Small Theater holds more food than Fishing, gain the difference in food from the general supply. Printed for 4 players only; the definition carries a MinimumPlayers(4) prerequisite and 小劇場 only exists on the 4-player board."
   }
 }

@@ -485,21 +485,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // (wood/clay/reed/stone). BGA wiki ?p=2932 and the Compendium v4.1
         // both read "building resources" as the four-resource class, so all
         // four classes are compared. The card is printed for 4 players only
-        // (Consul Dirigens card-number rule: 148-168 -> 4p), but this band pool
-        // (like the other `verified_band_*` pools) is not part of the built-in
-        // two-player preset, so no `MinimumPlayers(4)` guard is attached: a
-        // guard would make the `card_set_for_game(n, true)` projection drop the
-        // card everywhere. See the PR body for the preset note.
+        // (Consul Dirigens card-number rule: 148-168 -> 4p), so the band-C
+        // definition carries the same MinimumPlayers(4) guard as A155/C142: the
+        // player-count projection strips the guarded effect below four seats,
+        // which leaves the card inert there instead of silently playable.
         card(
             "C157",
             occupation,
             vec![],
-            vec![CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
-                goods: vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
-                min_distinct_types: 2,
-                good: Good::Food,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    goods: vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
+                    min_distinct_types: 2,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
         ),
         // C159 漁師の友人 (Fisherman's Friend): occupation, no cost, 0 printed
         // points. 「各ラウンドの開始時、置いてある食料が累積スペース「漁」より
@@ -508,19 +512,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // food than 漁 (Fishing), gain the difference. 小劇場 is the engine's
         // `Space::TravelingPlayers` (docs/rule-decisions.md 2026-12-04 ruling,
         // also the vocabulary's canonical `small_theater` id), a 4-player board
-        // space. Same preset note as C157: printed 4-player only, but no
-        // `MinimumPlayers(4)` guard is attached because the band pools are
-        // outside the built-in two-player preset.
+        // space. Same 4-player guard as C157 (the space itself only exists on
+        // the 4-player board).
         card(
             "C159",
             occupation,
             vec![],
-            vec![CardEffect::StartRoundGainAccumulationDifference {
-                space_a: Space::TravelingPlayers,
-                space_b: Space::Fishing,
-                good: Good::Food,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainAccumulationDifference {
+                    space_a: Space::TravelingPlayers,
+                    space_b: Space::Fishing,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
         ),
     ]
 }

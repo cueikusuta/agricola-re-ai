@@ -66,6 +66,21 @@
         "effect_allowed": false
       },
       "notes": "A tie pays nothing; 小劇場 0 vs 漁 5 pays nothing as well (no negative gain)."
+    },
+    {
+      "id": "C159-eligibility",
+      "scope": "legal_play",
+      "setup": {
+        "players": 2
+      },
+      "action": {
+        "card_in_pool": true
+      },
+      "expected": {
+        "gain_projected_away_at_2": true,
+        "gain_kept_at_4": true
+      },
+      "notes": "Printed for 4 players only (小劇場 is a 4-player board space): the MinimumPlayers(4) guard keeps the effect at 4 seats and strips it at 2/3."
     }
   ]
 }

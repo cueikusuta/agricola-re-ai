@@ -90,11 +90,12 @@
     "test_case_ids": [
       "C157-normal",
       "C157-edge",
-      "C157-not-triggered"
+      "C157-not-triggered",
+      "C157-eligibility"
     ],
     "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2932 + Compendium v4.1)",
     "checked_on": "2026-12-07",
     "implementation_status": "implemented",
-    "notes": "Before the start of each round, if you have more building resources than all other players of at least two types, you get 1 food. The card is printed for 4 players only (card number 148-168 -> 4p); the band-C pool it lives in is outside the built-in two-player preset, so no MinimumPlayers guard is attached (a guard would make the card_set_for_game projection drop the card at every seat count)."
+    "notes": "Before the start of each round, if you have more building resources than all other players of at least two types, you get 1 food. Printed for 4 players only (card number 148-168 -> 4p); the definition carries a MinimumPlayers(4) prerequisite, so the shared player-count projection strips the gain at 2/3 seats."
   }
 }

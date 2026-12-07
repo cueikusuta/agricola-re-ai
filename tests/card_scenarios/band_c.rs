@@ -759,10 +759,29 @@ fn c157_counts_reed_and_stone_as_building_resources() {
 }
 
 #[test]
+fn c157_is_four_player_only() {
+    // Printed for 4 players only: the MinimumPlayers(4) guard strips the gain
+    // at 2/3 seats through the shared projection.
+    let raw = agricola_re_ai::cards::verified_band_c_cards();
+    for players in [2usize, 3, 4] {
+        let set = agricola_re_ai::cards::CardSet {
+            definitions: raw.clone(),
+        }
+        .projected_for_players(players)
+        .expect("band C projects");
+        let card = set.definition("C157").expect("C157 stays in the pool");
+        let keeps_gain = card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                agricola_re_ai::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+            )
+        });
+        assert_eq!(keeps_gain, players == 4, "C157 gain at {players} players");
+    }
+}
+
+#[test]
 fn c157_definition_matches_the_printed_card() {
-    // The band pools are outside the built-in two-player preset and carry no
-    // MinimumPlayers guard, so the definition stays reachable at every player
-    // count that projects the verified pool.
     let card = agricola_re_ai::cards::verified_band_c_cards()
         .into_iter()
         .find(|card| card.id == "C157")
@@ -845,6 +864,26 @@ fn c159_pays_nothing_when_fishing_is_not_behind() {
 }
 
 #[test]
+fn c159_is_four_player_only() {
+    let raw = agricola_re_ai::cards::verified_band_c_cards();
+    for players in [2usize, 3, 4] {
+        let set = agricola_re_ai::cards::CardSet {
+            definitions: raw.clone(),
+        }
+        .projected_for_players(players)
+        .expect("band C projects");
+        let card = set.definition("C159").expect("C159 stays in the pool");
+        let keeps_gain = card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+            )
+        });
+        assert_eq!(keeps_gain, players == 4, "C159 gain at {players} players");
+    }
+}
+
+#[test]
 fn c159_definition_matches_the_printed_card() {
     let card = agricola_re_ai::cards::verified_band_c_cards()
         .into_iter()
@@ -856,6 +895,9 @@ fn c159_definition_matches_the_printed_card() {
     assert_eq!(
         card.effects,
         vec![
+            agricola_re_ai::cards::CardEffect::Prerequisite {
+                rule: agricola_re_ai::cards::CardRequirement::MinimumPlayers(4),
+            },
             agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference {
                 space_a: Space::TravelingPlayers,
                 space_b: Space::Fishing,
