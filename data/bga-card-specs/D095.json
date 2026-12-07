@@ -96,7 +96,7 @@
     ],
     "test_case_ids": [
       "D095-build-major-improvement-substitute-wood",
-      "D095-substitute-all-four-materials",
+      "D095-substitute-two-distinct-materials",
       "D095-cannot-substitute-more-than-one-per-type"
     ],
     "checked_by": "AI source comparison",

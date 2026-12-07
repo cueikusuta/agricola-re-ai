@@ -42,14 +42,15 @@
       "setup": {},
       "action": {
         "trigger": "when_buying",
-        "context": "renovation_improvement",
-        "original_cost": { "wood": 2, "clay": 2 }
+        "context": "house_redevelopment_improvement",
+        "original_cost": { "wood": 2, "clay": 2 },
+        "discount_choice": "wood"
       },
       "expected": {
-        "effective_cost": { "wood": 1, "clay": 1 },
+        "effective_cost": { "wood": 1, "clay": 2 },
         "discount_applied": 1
       },
-      "notes": "Renovation improvement: each building resource costs 1 less (substituted with clay)"
+      "notes": "House Redevelopment improvement: total cost reduced by 1 building resource (not 1 of each type, and not clay substitution)"
     },
     {
       "id": "D082-fence-discount",

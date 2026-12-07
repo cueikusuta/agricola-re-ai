@@ -5,14 +5,37 @@
     {
       "id": "D049-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "wood": 1,
+        "played_occupations": 3
+      },
       "action": {
         "play": "D049"
       },
       "expected": {
-        "can_play": true
+        "can_play": true,
+        "destination": "played_area"
       },
-      "notes": "Verify cost and prerequisite for D049"
+      "notes": "Verify cost (1 wood), prerequisite (3 played occupations), and played_area destination for D049"
+    },
+    {
+      "id": "D049-before-pay-occupation-cost",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 0
+      },
+      "action": {
+        "play_occupation": "D101",
+        "occupation_cost": {
+          "food": 2
+        }
+      },
+      "expected": {
+        "food_gained_before_cost": 3,
+        "food": 1
+      },
+      "notes": "Gain 3 food immediately before paying occupation cost (0 + 3 - 2 = 1 food remaining)"
     }
   ]
 }

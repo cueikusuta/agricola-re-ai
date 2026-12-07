@@ -40,9 +40,17 @@
   "play": {
     "action": "minor_improvement",
     "cost": null,
+    "cost_expr": {
+      "type": "item",
+      "item": {
+        "kind": "return_or_cook_animal",
+        "animal": "boar",
+        "amount": 1
+      }
+    },
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "OR cost: return 1 wild boar to supply OR cook 1 wild boar (meaning unresolved - MQ-12)"
+    "alternative_cost_notes": "猪1頭を返すか調理する"
   },
   "effects": [
     {
@@ -53,10 +61,9 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "substitute_cost",
-            "scope": "renovation_improvements",
-            "material_from": "any_building_resource",
-            "material_to": "clay",
+            "kind": "discount_cost",
+            "scope": "house_redevelopment_improvement",
+            "material": "any_building_resource",
             "amount": 1
           }
         },
@@ -64,10 +71,9 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "substitute_cost",
+            "kind": "discount_cost",
             "scope": "farm_redevelopment_fences",
-            "material_from": "wood",
-            "material_to": "wood",
+            "material": "wood",
             "amount": 3
           }
         }
@@ -82,13 +88,13 @@
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: ongoing cost reduction for renovations and fences"
+    "notes": "継続効果: 家の建て直しでの進歩建設コストを資材1軽減・農場の再開発での柵建設コストを木材3軽減"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: 語彙・基盤不足 — ORコスト（猪1をストックに返す OR 調理して食料にする）の表現が語彙に未定義",
-      "effects: 語彙・基盤不足 — 改築時の進歩コスト置換（建設資材各1→レンガ代替）および農場再開発時の柵コスト置換（木材軽減）のコスト置換語彙が未定義"
+      "play.cost_expr: エンジン基盤不足 — 非資源コスト return_or_cook_animal（猪1をストックへ返却または調理設備で食料化）の支払い選択が Rust エンジン（play_validate_pay）に未実装",
+      "effects: エンジン基盤不足 — HouseRedevelopment での進歩コスト資材1軽減（選択含む）および FarmRedevelopment 限定の柵コスト木材3軽減が Rust エンジンに未実装"
     ],
     "test_case_ids": [
       "D082-pay-return-boar",

@@ -46,31 +46,25 @@
   },
   "effects": [
     {
-      "trigger": "after_occupation",
-      "conditions": [
-        {
-          "predicate": "occupation_played_after_this",
-          "params": {}
-        }
-      ],
+      "trigger": "before_pay_occupation_cost",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "food",
-            "amount": 2,
-            "note": "Gain 2 food before paying the occupation cost"
+            "amount": 2
           }
         }
       ],
       "optional": false,
-      "frequency": "per_occupation_played",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you play an occupation AFTER this card, gain 2 food before paying that occupation's cost. Not eligible for 2-3 player games."
+      "notes": "Each time you play an occupation AFTER this card, gain 2 food immediately before paying that occupation's cost. Not eligible for 2-3 player games."
     }
   ],
   "post_play": {
@@ -79,7 +73,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 以降の任意の職業プレイ時のコスト支払い直前トリガー（before_occupation_cost_payment）が語彙・エンジンに未定義"
+      "effects[0].trigger: エンジン基盤不足 — 以降の職業プレイ時のコスト支払い直前トリガー（before_pay_occupation_cost）が Rust エンジン（play_validate_pay 直前）に未配線"
     ],
     "test_case_ids": [
       "D152-play-occupation-after-gain-food",

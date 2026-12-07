@@ -39,31 +39,32 @@
   },
   "effects": [
     {
-      "trigger": "after_event",
-      "conditions": [
-        {
-          "predicate": "build_room_or_renovate",
-          "params": {}
-        }
-      ],
+      "trigger": "passive",
+      "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "substitute_reed_with_wood",
-            "reed_cost": [1, 2],
-            "wood_cost": 1
+            "kind": "substitute_cost",
+            "scope": "build_one_room_or_renovate",
+            "material_from": "reed",
+            "amount_from": [
+              1,
+              2
+            ],
+            "material_to": "wood",
+            "amount_to": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When renovating or building 1 room, required reed 1 or 2 can be substituted with wood 1 each."
+      "notes": "When renovating or building 1 room, required reed 1 or 2 can be substituted with a single wood 1."
     }
   ],
   "post_play": {

@@ -47,26 +47,47 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "note": "職業3"
-        },
-        "negate": false
+          "n": 3
+        }
       }
     ],
     "printed_points": 1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "before_pay_occupation_cost",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 職業プレイのコスト支払い直前トリガー（before_occupation_cost_payment）が語彙・エンジンに未定義"
+      "effects[0].trigger: エンジン基盤不足 — 職業プレイのコスト支払い直前トリガー（before_pay_occupation_cost）が Rust エンジン（play_validate_pay 直前）に未配線"
     ],
     "test_case_ids": [
-      "D049-cost-prereq"
+      "D049-cost-prereq",
+      "D049-before-pay-occupation-cost"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
