@@ -1,4 +1,4 @@
-//! Band D card scenario tests (4 cards: D005, D009, D038, D109).
+//! Band D card scenario tests (5 cards: D005, D009, D038, D109, D117).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -347,4 +347,20 @@ fn d038_registered_with_the_printed_shape_and_eligible_everywhere() {
             "D038 is eligible at {players} players"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// D117 木の専門家 (Wood Expert): occupation, cost none, 0 points, eligible at
+// 2/3/4. On play gain 2 wood. The printed improvement-cost wood->food
+// substitution is not wired yet (Issue #772 / #758), so the spec stays
+// `in_progress`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d117_on_play_two_wood() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0).give_hand_card(0, "D117");
+    s.play_occupation("D117").expect("D117 plays");
+    assert_eq!(s.good(0, Good::Wood), 2);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D117"));
 }

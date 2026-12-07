@@ -1,6 +1,6 @@
-//! Band A card scenario tests (29 cards: A008, A012, A025, A026, A032, A033,
+//! Band A card scenario tests (30 cards: A008, A012, A025, A026, A032, A033,
 //! A036, A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110,
-//! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155).
+//! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155, A165).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -1529,4 +1529,58 @@ fn a155_traveling_players_vs_forest() {
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// A165 猪飼い (Pig Breeder): occupation, four players only, cost none,
+// 0 points. On play gain 1 wild boar (printed card text; corrected from the
+// earlier food 1). The printed round-12 end breeding is not wired yet
+// (Issue #772), so the spec keeps that effect and stays `in_progress`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a165_eligibility_and_on_play_boar() {
+    use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardRequirement};
+
+    // Printed eligibility 2/3 = no, 4 = yes; the MinimumPlayers(4) guard makes
+    // the merged registry entry eligible only at four players.
+    assert!(card_set_for_game(2, true).definition("A165").is_none());
+    assert!(card_set_for_game(3, true).definition("A165").is_none());
+    let four = card_set_for_game(4, true);
+    let card = four
+        .definition("A165")
+        .expect("A165 is eligible at 4 players");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert!(card.cost.is_empty(), "A165 has no printed cost");
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(4)
+        }
+    )));
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::OnPlayGainAnimal {
+            animal: Animal::Boar,
+            amount: 1,
+        }
+    )));
+
+    // The first occupation at Lessons is free (the fee is charged only for
+    // later occupations), so start from 0 food: any food afterwards would come
+    // from the card itself.
+    let mut s = Scenario::new(4);
+    s.set_good(0, Good::Food, 0).give_hand_card(0, "A165");
+    s.play_occupation("A165").expect("A165 plays at 4 players");
+    let owner = s.player(0);
+    assert_eq!(
+        owner.animal_count(Animal::Boar),
+        1,
+        "on play A165 gains exactly 1 wild boar"
+    );
+    // No pasture or stable at game start: the on-play auto plan keeps the boar
+    // in the pet slot instead of discarding it.
+    assert_eq!(owner.pet, Some(Animal::Boar));
+    assert!(owner.played_cards.iter().any(|id| id == "A165"));
+    assert_eq!(s.good(0, Good::Food), 0, "A165 gains no food");
 }

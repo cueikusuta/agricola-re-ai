@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",
-    "implementation_status": "not_started",
-    "notes": "On play gain 1 food. Each time you use the Day Laborer action space, you may exchange 1 building resource for a different one."
+    "implementation_status": "in_progress",
+    "notes": "On play gain 1 food — implemented with OnPlayGain. Not implemented: after using the Day Laborer action space, exchanging 1 building resource for a different one. The owner must choose both sides, and the existing AfterWorkerOptionalExchange variant only carries one fixed give/receive pair, so no approximation is made (Issue #772; choice-based exchange foundation V04)."
   }
 }

@@ -801,6 +801,40 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A165 猪飼い (Pig Breeder): occupation, printed eligibility 2/3 = no,
+        // 4 = yes (four players only via `MinimumPlayers(4)`), cost none,
+        // 0 printed points. On play gain 1 wild boar — the printed card text
+        // (data/bga-card-base-ledger.csv `card_text`: 「猪1を得る」) and the
+        // corrected spec (data/bga-card-specs/A165.json) say boar, not food.
+        // The placement reuses C083's on-play animal path (free capacity,
+        // then the pet slot, overflow discarded).
+        //
+        // NOT wired here: the printed "at the end of round 12 a boar breeds if
+        // there is room". The engine's only round-end breed path
+        // (`CardEffect::SpecialBreed` -> `handle_special_breed`) is gated to
+        // rounds WITHOUT a harvest and chooses the species from what is
+        // breedable; round 12 is a harvest round, so that variant cannot
+        // express a fixed-species, fixed-round extra breed. Adding the needed
+        // round-end breed hook is a foundation change (Issue #772 / #701 §7),
+        // so only the on-play half is implemented and the spec stays
+        // `in_progress`.
+        CardDefinition {
+            use_limit: None,
+            id: "A165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGainAnimal {
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

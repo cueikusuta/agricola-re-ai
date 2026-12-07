@@ -353,12 +353,17 @@ CARDS = {
                                        occupied_by_others=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
+        # Kept identical to the committed snapshot: the implemented scope now
+        # covers both FamilyGrowthWithRoom ("Basic Wish for Children") and
+        # FamilyGrowthNoRoom ("Urgent Wish for Children"); only the
+        # engine-specific ModestFamilyGrowth space stays out of the vocabulary.
         "notes": (
             "Wish for Children spaces stay usable when one other player occupies them. "
-            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
-            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
-            "not named \"wish_for_children\" in the spec vocabulary, so it is "
-            "intentionally excluded (see PR notes)."
+            "Implemented for both FamilyGrowthWithRoom (\"Basic Wish for Children\", "
+            "room required) and FamilyGrowthNoRoom (\"Urgent Wish for Children\", "
+            "without room; confirmed by BGA Bug #69857). ModestFamilyGrowth is an "
+            "engine-specific extra action space not named \"wish_for_children\" in "
+            "the spec vocabulary, so it remains excluded."
         ),
         "tests": [
             case("A026-normal", {"space_occupied_by_other": True}, {"use_space": "wish_for_children"},
@@ -892,7 +897,12 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=2,
                    decision="owner"),
         ],
-        "notes": "Gain 1 wood and 1 reed on play; declining a minor/major improvement action gives 1 food/vegetable instead.",
+        "notes": (
+            "Gain 1 wood and 1 reed on play; declining a minor/major improvement "
+            "action gives 1 food/vegetable instead. Implemented: the on-play wood 1 "
+            "+ reed 1. Not implemented: the declined-improvement replacement (no "
+            "declined-improvement event or owner choice in the engine; Issue #772)."
+        ),
         "tests": [
             case("B103-normal", {"wood": 0, "reed": 0}, {"play": "B103"},
                  {"wood_delta": 1, "reed_delta": 1}),
@@ -4418,14 +4428,21 @@ CARDS = {
     "A165": {
         "post": "played_area",
         "effects": [
-            effect("on_play", [gain("food", 1)]),
-            effect("round_end", [special("free_breeding_if_room")],
+            effect("on_play", [gain("wild_boar", 1)]),
+            effect("round_end", [special("free_breeding_if_room", animal="boar")],
                    cond=[cond("round_in", values=[12])],
                    freq="once_per_game", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 food on play; at the end of round 12 breed for free if there is room.",
+        "notes": (
+            "On play gain 1 wild boar (printed card text: 猪1を得る; corrected from "
+            "food 1). At the end of round 12 a boar breeds for free if there is room. "
+            "Implemented: on-play wild boar 1 and the four-player-only requirement. "
+            "Not implemented: the round-12 end breed, because the engine "
+            "special-breed path only covers harvest-free rounds and has no "
+            "fixed-species extra breed (Issue #772)."
+        ),
         "tests": [
-            case("A165-normal", {"food": 0}, {"play": "A165"}, {"food_delta": 1}),
+            case("A165-normal", {}, {"play": "A165"}, {"wild_boar_delta": 1}),
             case("A165-breed", {"round": 12, "empty_pasture": True}, {"run_round": True},
                  {"breeding_granted": True}),
             case("A165-not-triggered", {"round": 11}, {"run_round": True},

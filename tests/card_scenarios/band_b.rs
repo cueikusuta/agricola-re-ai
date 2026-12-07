@@ -1,6 +1,6 @@
-//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
-//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
-//! B118, B121, B126, B142, B151, B160).
+//! Band B card scenario tests (26 cards: B006, B007, B010, B013, B037, B049,
+//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B103, B107,
+//! B117, B118, B121, B126, B142, B151, B155, B160).
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::{AnimalPlan, Detail, Plant};
@@ -1102,4 +1102,75 @@ fn b092_is_free_and_playable_at_two_players() {
     assert!(s.player(0).played_cards.iter().any(|id| id == "B092"));
     assert_eq!(s.good(0, Good::Food), food_before, "B092 costs nothing");
     assert_eq!(s.player(0).family, 2, "playing the card does not grow");
+}
+
+// ---------------------------------------------------------------------------
+// B103 畑の取引人 (Field Merchant): occupation, cost none, 0 points. On play
+// gain 1 wood and 1 reed. The printed "decline a minor/major improvement for
+// 1 food/1 vegetable" replacement is not wired yet (Issue #772).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b103_on_play_wood_and_reed() {
+    use agricola_re_ai::cards::CardKind;
+
+    // The first occupation at Lessons is free, so start from 0 food: any food
+    // afterwards would come from the card itself.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Reed, 0)
+        .set_good(0, Good::Food, 0)
+        .set_good(0, Good::Vegetable, 0)
+        .give_hand_card(0, "B103");
+    let card = s
+        .game
+        .card_set
+        .definition("B103")
+        .expect("B103 is in the 2-player pool")
+        .clone();
+    assert_eq!(card.kind, CardKind::Occupation);
+    assert!(card.cost.is_empty(), "B103 has no printed cost");
+
+    s.play_occupation("B103").expect("B103 plays");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert_eq!(s.good(0, Good::Reed), 1);
+
+    // An unrelated action must not produce the unimplemented declined-
+    // improvement replacement.
+    s.must_apply(Space::Forest, Detail::None);
+    assert_eq!(s.good(0, Good::Food), 0);
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+}
+
+// ---------------------------------------------------------------------------
+// B155 美術教師 (Art Teacher): occupation, four players only, cost none,
+// 0 points. On play gain 1 wood and 1 reed. Paying an occupation cost with
+// Traveling Players food (BGA 小劇場) is not wired yet (Issue #772), so the
+// spec stays `in_progress`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b155_eligibility_and_on_play_wood_reed() {
+    use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardRequirement};
+
+    assert!(card_set_for_game(2, true).definition("B155").is_none());
+    assert!(card_set_for_game(3, true).definition("B155").is_none());
+    let four = card_set_for_game(4, true);
+    let card = four
+        .definition("B155")
+        .expect("B155 is eligible at 4 players");
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(4)
+        }
+    )));
+
+    let mut s = Scenario::new(4);
+    s.set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Reed, 0)
+        .give_hand_card(0, "B155");
+    s.play_occupation("B155").expect("B155 plays at 4 players");
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert_eq!(s.good(0, Good::Reed), 1);
 }

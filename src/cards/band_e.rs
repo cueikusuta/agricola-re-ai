@@ -305,6 +305,30 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E082 不当利得 (Profiteering): minor improvement, cost none, 0 printed
+        // points, no prerequisite. On play gain 1 food
+        // (data/bga-card-base-ledger.csv `card_text`: 「すぐに食料1を得る」).
+        //
+        // NOT wired here: 「日雇い労働者」のアクションスペースを使用するたびに、
+        // 建築資材1つを別の建築資材と交換できる. The exchange lets the owner
+        // choose WHICH building resource to give and which different one to
+        // receive; the existing `AfterWorkerOptionalExchange` variant only
+        // carries one fixed (give, receive) pair, so it cannot express the
+        // choice and no approximation is made. That needs a choice-based
+        // exchange foundation (V04; Issues #662 / #772), so only the on-play
+        // half is implemented and the spec stays `in_progress`.
+        CardDefinition {
+            use_limit: None,
+            id: "E082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

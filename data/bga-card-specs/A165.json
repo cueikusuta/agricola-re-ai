@@ -46,7 +46,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "food",
+            "good": "wild_boar",
             "amount": 1
           }
         }
@@ -75,7 +75,8 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "free_breeding_if_room"
+            "kind": "free_breeding_if_room",
+            "animal": "boar"
           }
         }
       ],
@@ -100,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 food on play; at the end of round 12 breed for free if there is room."
+    "implementation_status": "in_progress",
+    "notes": "On play gain 1 wild boar (printed card text: 猪1を得る; corrected from food 1). At the end of round 12 a boar breeds for free if there is room. Implemented: on-play wild boar 1 and the four-player-only requirement. Not implemented: the round-12 end breed, because the engine special-breed path only covers harvest-free rounds and has no fixed-species extra breed (Issue #772)."
   }
 }

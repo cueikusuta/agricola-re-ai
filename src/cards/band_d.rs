@@ -488,6 +488,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D117 木の専門家 (Wood Expert): occupation, cost none, 0 printed
+        // points, eligible at 2/3/4 players. On play gain 2 wood
+        // (data/bga-card-base-ledger.csv `card_text`: 「すぐに木材2を得る」).
+        //
+        // NOT wired here: 進歩を出すたび、進歩コストの木材2までを食料1で代用
+        // できる. Substituting wood in a minor/major improvement's cost with
+        // food needs a cost-substitution rule in the improvement purchase path
+        // (the current `improvement_wood_discount` only discounts wood; it
+        // cannot swap wood for food, and the ledger text does not say "1 food
+        // per wood"). That is the V08/V04 foundation (Issue #758 / #711 /
+        // #772), so only the on-play half is implemented and the spec stays
+        // `in_progress`.
+        card(
+            "D117",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::OnPlayGain {
+                good: Good::Wood,
+                amount: 2,
+            }],
+        ),
     ]
 }
 

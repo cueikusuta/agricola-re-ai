@@ -1,4 +1,4 @@
-//! Band E card scenario tests (E077).
+//! Band E card scenario tests (E077, E082).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::card_set_for_game;
@@ -228,4 +228,28 @@ fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
         assert_eq!(s.good(0, Good::Clay), 0);
         assert_eq!(s.good(1, Good::Clay), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// E082 不当利得 (Profiteering): minor improvement, cost none, 0 points.
+// On play gain 1 food. The printed Day Laborer building-resource exchange is
+// not wired yet (needs a choice-based exchange; Issue #772), so the spec stays
+// `in_progress`.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn e082_on_play_one_food() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 0).give_hand_card(0, "E082");
+    let card = s
+        .game
+        .card_set
+        .definition("E082")
+        .expect("E082 is in the 2-player pool")
+        .clone();
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::MinorImprovement);
+    assert!(card.cost.is_empty(), "E082 has no printed cost");
+
+    s.play_minor("E082").expect("E082 plays");
+    assert_eq!(s.good(0, Good::Food), 1);
 }

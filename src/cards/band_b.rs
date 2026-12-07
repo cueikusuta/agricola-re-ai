@@ -648,6 +648,68 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B103 畑の取引人 (Field Merchant): occupation, cost none, 0 printed
+        // points, eligible at 2/3/4 players. On play gain 1 wood and 1 reed
+        // (data/bga-card-base-ledger.csv `card_text`).
+        //
+        // NOT wired here: 「小さい/大きい進歩」アクションを得るたびに、使わない
+        // ことを選べば、代わりに食料1/野菜1を得る — declining an improvement
+        // action needs a "declined improvement" event and an owner choice, and
+        // the engine currently has neither (the improvement action simply is
+        // not taken, so no hook fires). That is a foundation change
+        // (Issue #772), so only the on-play half is implemented and the spec
+        // stays `in_progress`.
+        CardDefinition {
+            use_limit: None,
+            id: "B103".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B155 美術教師 (Art Teacher): occupation, printed eligibility 2/3 = no,
+        // 4 = yes (four players only via `MinimumPlayers(4)`), cost none,
+        // 0 printed points. On play gain 1 wood and 1 reed
+        // (data/bga-card-base-ledger.csv `card_text`).
+        //
+        // NOT wired here: 職業コストを払うたびに、累積スペース「小劇場」にある
+        // 食料を使って払える. Paying an occupation cost from food accumulated on
+        // the Traveling Players space (the engine token for BGA 小劇場; see the
+        // corrected spec) needs a payment-source choice the occupation-cost
+        // path does not have (it only pays from the supply). That is a
+        // foundation change (Issue #772 / #758), so only the on-play half is
+        // implemented and the spec stays `in_progress`.
+        CardDefinition {
+            use_limit: None,
+            id: "B155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

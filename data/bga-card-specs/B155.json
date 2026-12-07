@@ -75,7 +75,7 @@
           "target": "owner",
           "params": {
             "kind": "use_cumulative_space_food",
-            "space": "small_theater"
+            "space": "traveling_players"
           }
         }
       ],
@@ -85,7 +85,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Whenever paying an occupation cost: may use food from cumulative space 'Small Theater' to pay instead."
+      "notes": "Whenever paying an occupation cost: may use food from the cumulative space BGA calls 小劇場 (Small Theater). The engine token for that space is `traveling_players`; `small_theater` is not an engine space id."
     }
   ],
   "post_play": {
@@ -94,10 +94,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B155-normal", "B155-cost-payment"],
+    "test_case_ids": [
+      "B155-normal",
+      "B155-cost-payment"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: gain wood 1 and reed 1. Occupation cost payment: may use food from cumulative space Small Theater. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "in_progress",
+    "notes": "On play: gain wood 1 and reed 1 — implemented with two OnPlayGain steps and the four-player-only requirement (MinimumPlayers(4)). Not implemented: paying an occupation cost with food accumulated on TravelingPlayers (BGA 小劇場). The spec token was corrected from small_theater to traveling_players; the payment-source choice itself still needs the occupation-cost foundation (Issue #772 / #758). bga_checked is a third-party BGA wiki cross-check, not official Lookout verification."
   }
 }
