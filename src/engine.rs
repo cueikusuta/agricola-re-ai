@@ -2766,9 +2766,14 @@ impl Game {
                 Ok(())
             }
             (RoundSpaceAction::Plow { food_cost }, Detail::Plow { cell }) => {
-                let p = &mut self.public.players[player];
-                p.supply.pay(Good::Food, *food_cost)?;
-                plow(p, *cell)
+                {
+                    let p = &mut self.public.players[player];
+                    p.supply.pay(Good::Food, *food_cost)?;
+                    pay_field_placement_cost(p, 1)?;
+                    plow(p, *cell)?;
+                }
+                self.dispatch_field_gained(player, 1, true)?;
+                Ok(())
             }
             (RoundSpaceAction::ChooseAction { options }, detail) => {
                 let (required, space) = match detail {
@@ -3991,6 +3996,22 @@ fn pay_field_placement_cost(player: &mut Player, fields: u32) -> Result<()> {
     Ok(())
 }
 
+/// Check a field-placement quote without consuming goods. Multiple entries
+/// for the same good are combined so the affordability probe matches the
+/// sequential payment performed by `pay_field_placement_cost`.
+fn can_pay_field_placement_cost(player: &Player, fields: u32) -> Result<bool> {
+    let mut totals = BTreeMap::<Good, u32>::new();
+    for (good, amount) in field_placement_cost(player, fields)? {
+        let total = totals.entry(good).or_default();
+        *total = total
+            .checked_add(amount)
+            .ok_or("field placement cost overflow")?;
+    }
+    Ok(totals
+        .iter()
+        .all(|(&good, &amount)| player.supply.get(good) >= amount))
+}
+
 /// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
 /// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
 /// order and the first legal one is used: empty, no stable, and — unless
@@ -4037,26 +4058,49 @@ pub fn auto_plow_fields(
 }
 
 /// Up-to variant of [`auto_plow_fields`] for A020 畝立て鋤 (「畑2つまで
-/// 耕せる」): places fields in farm order while legal cells remain and
+/// 耕せる」): plans fields in farm order while legal cells remain and
 /// stops early instead of failing when the farm cannot take all
 /// `fields`. Never marks vegetable-only fields (A020 has no such
-/// printed restriction). Returns the number of fields actually placed.
+/// printed restriction). The helper chooses the maximum legal and affordable
+/// count, then pays for that actual count before changing the farm. Returns
+/// the number of fields actually placed.
 pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
-    let mut placed = 0;
+    // Plan on a copy first: an "up to" effect pays only for fields that can
+    // actually be placed, while an insufficient cost must leave the farm
+    // untouched. Applying the same cells after payment preserves the
+    // deterministic farm-order placement policy.
+    let mut preview = p.clone();
+    let mut planned_cells = Vec::new();
     for _ in 0..fields {
         let Some(cell) = (0..FARM_CELLS).find(|&i| {
-            matches!(p.farm[i].tile, Tile::Empty)
-                && !p.farm[i].stable
+            matches!(preview.farm[i].tile, Tile::Empty)
+                && !preview.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || preview.fields() == 0
                     || neighbors(i)
                         .iter()
-                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+                        .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
         }) else {
             break;
         };
+        plow_at(&mut preview, cell, adjacent)?;
+        planned_cells.push(cell);
+    }
+
+    // If a field-cost effect makes the full legal count unaffordable, an
+    // "up to" placement can still use the greatest affordable prefix. This
+    // matters for one-field round-space deliveries (A019/B020) as well as
+    // A020's two-field maximum.
+    let mut placed = planned_cells.len() as u32;
+    while placed > 0 {
+        if can_pay_field_placement_cost(p, placed)? {
+            pay_field_placement_cost(p, placed)?;
+            break;
+        }
+        placed -= 1;
+    }
+    for cell in planned_cells.into_iter().take(placed as usize) {
         plow_at(p, cell, adjacent)?;
-        placed += 1;
     }
     Ok(placed)
 }

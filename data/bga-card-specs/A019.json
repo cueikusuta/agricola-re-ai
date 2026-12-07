@@ -109,7 +109,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
+    "implementation_status": "implemented",
     "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, take it to plow."
   }
 }

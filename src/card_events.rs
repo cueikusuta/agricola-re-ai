@@ -6664,7 +6664,11 @@ fn handle_on_play_plow_up_to_fields(
     fields: u32,
     adjacent: bool,
 ) -> Result<EffectResult, String> {
-    crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
+    let fields_gained = crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
+    if fields_gained > 0 {
+        let player = ctx.card_owner;
+        crate::card_events::dispatch_field_gained(ctx, player, fields_gained, true, &[])?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -7708,11 +7712,21 @@ fn handle_start_round_collect_own_round_space(
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
+            // The action-less A019/B020 field deliveries share the up-to
+            // helper with A020 so placement costs are charged only for actual
+            // fields and successful gains dispatch FieldGained/FieldPlowed.
             crate::model::RoundSpacePayload::FieldTile => {
-                // Result is deliberately ignored: the printed cards are
-                // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch.
-                let _ = ctx.player.plow_field();
+                let fields_gained = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true)?;
+                if fields_gained > 0 {
+                    let player = ctx.card_owner;
+                    crate::card_events::dispatch_field_gained(
+                        ctx,
+                        player,
+                        fields_gained,
+                        true,
+                        &[],
+                    )?;
+                }
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -16828,7 +16842,10 @@ mod field_gain_tests {
         card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, Space};
+    use crate::model::{
+        Config, Game, Good, Player, RoundSpaceAction, RoundSpaceDelivery, RoundSpacePayload, Space,
+        Tile, FARM_CELLS,
+    };
 
     /// テスト用プローブカード。`after_field_gained` / `after_field_plowed` サイトで
     /// `fields_gained_this_event` 枚分の食料をプレイヤー供給に加算する。
@@ -16918,6 +16935,131 @@ mod field_gain_tests {
             6,
             "開始食料 2 + 2回 × fields_gained_this_event=2 = 6"
         );
+    }
+
+    /// A019's current main definition uses an action-less field tile. At the
+    /// scheduled round start it must still pay the shared field-placement
+    /// cost and dispatch one successful plow to both field-gained sites.
+    #[test]
+    fn a019_start_round_field_tile_dispatches_the_gain() {
+        let mut game = probe_game();
+        assert!(game.card_set.definition("A019").is_some());
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "A019");
+        }
+        game.cards.undealt.retain(|id| id != "A019");
+        game.public.players[0].played_cards.push("A019".into());
+        game.public.players[0].schedule_round_space_delivery(
+            2,
+            "A019",
+            RoundSpacePayload::FieldTile,
+        );
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        game.start_round().expect("round start with A019 delivery");
+
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].fields(), 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 2,
+            "one actual plow fires FieldGained and FieldPlowed once each"
+        );
+        assert!(!game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&2));
+    }
+
+    /// The explicit RoundSpaceAction::Plow route is used by reserved field
+    /// deliveries. Keep its action food payment, add the shared placement-cost
+    /// hook, and dispatch the gained field only after it is placed.
+    #[test]
+    fn round_space_plow_action_dispatches_the_gain() {
+        let mut game = probe_game();
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        let delivery = RoundSpaceDelivery {
+            card_id: "A019".into(),
+            payload: RoundSpacePayload::FieldTile,
+            action: Some(RoundSpaceAction::Plow { food_cost: 1 }),
+        };
+
+        game.execute_round_space_delivery(0, delivery, Some(&Detail::Plow { cell: 2 }))
+            .expect("reserved plow delivery");
+
+        assert_eq!(game.public.players[0].fields(), 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 1,
+            "pay 1 action food, then gain 1 on each field event site"
+        );
+    }
+
+    fn put_a020_in_player_zero_hand(game: &mut Game) {
+        assert!(game.card_set.definition("A020").is_some());
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "A020");
+        }
+        game.cards.undealt.retain(|id| id != "A020");
+        game.cards.hands[0].push("A020".into());
+        game.public.players[0].supply.grain = 1;
+    }
+
+    /// A020 places fewer than two fields when only one legal site remains.
+    /// The event count must be the actual one field, not the requested maximum.
+    #[test]
+    fn a020_up_to_plow_dispatches_only_the_field_placed() {
+        let mut game = probe_game();
+        put_a020_in_player_zero_hand(&mut game);
+        for cell in game.public.players[0].farm.iter_mut().take(FARM_CELLS - 1) {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+            cell.stable = false;
+        }
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A020".into(),
+            },
+        })
+        .expect("A020 plays and plows its one remaining legal field");
+
+        assert_eq!(game.public.players[0].fields(), FARM_CELLS);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 2,
+            "one actual field fires FieldGained and FieldPlowed once each"
+        );
+    }
+
+    /// An A020 play with no legal empty farm cell places nothing and must not
+    /// emit a zero-field gain event.
+    #[test]
+    fn a020_with_no_legal_field_does_not_dispatch_a_gain() {
+        let mut game = probe_game();
+        put_a020_in_player_zero_hand(&mut game);
+        for cell in &mut game.public.players[0].farm {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+            cell.stable = false;
+        }
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A020".into(),
+            },
+        })
+        .expect("A020 remains playable when no field can be placed");
+
+        assert_eq!(game.public.players[0].fields(), FARM_CELLS);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
     }
 
     /// 基本ゲームでは畑の耕耘・配置にコストは発生しない（フックは既定で空）。
