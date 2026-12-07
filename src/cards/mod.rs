@@ -2066,6 +2066,44 @@ pub enum ScoreBonusRule {
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// D135 園芸事務長 (2) / E135 ピクルス作り (3): at end scoring, the player(s)
+    /// with the most vegetables on fields gain `bonus` points. Ties are shared
+    /// among all tied players. If all players have 0, the bonus is not awarded.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    MostVegetablesOnFields(u32),
+    /// Cross-player comparison: the player(s) with the most fenced stables gain
+    /// `bonus` points. Ties are shared among all tied players. If all players
+    /// have 0, the bonus is not awarded. Appended at the enum tail for serde
+    /// stability.
+    MostFencedStables(u32),
+    /// Cross-player comparison: the player(s) with the most pastures gain
+    /// `bonus` points. Ties are shared among all tied players. If all players
+    /// have 0, the bonus is not awarded. Appended at the enum tail for serde
+    /// stability.
+    MostPastures(u32),
+    /// B136 執事: at end scoring, the player(s) with the most rooms gain `bonus`
+    /// points. Ties are shared among all tied players. If all players have 0,
+    /// the bonus is not awarded. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    MostRooms(u32),
+    /// C136 牧場長: at end scoring, the player(s) with the highest animal
+    /// capacity (single largest pasture capacity) gain `bonus` points. Ties
+    /// are shared among all tied players. If all players have 0, the bonus is
+    /// not awarded. Appended at the enum tail for serde stability.
+    HighestAnimalCapacity(u32),
+    /// A136 監督官: at end scoring, the player(s) with at least `threshold` of
+    /// each of the four building resources (wood, clay, reed, stone) gain
+    /// bonus points: 1 point for threshold 1, 3 points for threshold 2,
+    /// 5 points for threshold 3. This is a cross-player rule where each
+    /// qualifying player receives the bonus. Appended at the enum tail for
+    /// serde stability.
+    AllResourceThreshold(u32),
+    /// C135 村長: at end scoring, all players with no negative scoring
+    /// categories gain `bonus` points. This is a cross-player rule where
+    /// each qualifying player receives the bonus. Appended at the enum tail for
+    /// serde stability.
+    NoNegativePoints(u32),
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3817,15 +3855,244 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
                 }
+                // Cross-player "most" comparison bonuses are computed in
+                // `end_game_cross_player_bonus` with access to all players.
+                // They return 0 here to keep the single-player function pure.
+                ScoreBonusRule::MostVegetablesOnFields(_)
+                | ScoreBonusRule::MostFencedStables(_)
+                | ScoreBonusRule::MostPastures(_)
+                | ScoreBonusRule::MostRooms(_)
+                | ScoreBonusRule::HighestAnimalCapacity(_)
+                | ScoreBonusRule::AllResourceThreshold(_)
+                | ScoreBonusRule::NoNegativePoints(_) => 0,
             },
             _ => 0,
         })
         .sum()
 }
 
+/// Computes cross-player end-game bonuses for all players.
+///
+/// This function handles `ScoreBonusRule` variants that require comparing
+/// all players against each other ("most" comparisons and threshold checks
+/// where every qualifying player receives the bonus). It returns a vector of
+/// bonus points per player, aligned with the input `players` slice.
+///
+/// The following rules are evaluated here:
+/// - `MostVegetablesOnFields(bonus)`: most vegetables on fields (crop + field tiles)
+/// - `MostFencedStables(bonus)`: most fenced stables
+/// - `MostPastures(bonus)`: most pastures
+/// - `MostRooms(bonus)`: most rooms
+/// - `HighestAnimalCapacity(bonus)`: highest single-pasture animal capacity
+/// - `AllResourceThreshold(threshold)`: at least `threshold` of each building resource
+///   (bonus: 1 for threshold 1, 3 for threshold 2, 5 for threshold 3)
+/// - `NoNegativePoints(bonus)`: having no negative scoring categories
+///
+/// Ties are shared among all tied players (per comment #2265). If all players
+/// have 0 for a "most" category, no bonus is awarded for that rule.
+pub fn end_game_cross_player_bonus(definitions: &[CardDefinition], players: &[Player]) -> Vec<i32> {
+    let mut bonuses = vec![0; players.len()];
+
+    // Collect all cross-player bonus rules from all played cards across all players.
+    let mut cross_rules: Vec<(usize, ScoreBonusRule)> = Vec::new(); // (player_index, rule)
+    for (player_idx, player) in players.iter().enumerate() {
+        let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+        for card_id in &player.played_cards {
+            if let Some(card) = definition(card_id) {
+                for effect in &card.effects {
+                    if let CardEffect::EndGameBonus { rule } = effect {
+                        if matches!(
+                            rule,
+                            ScoreBonusRule::MostVegetablesOnFields(_)
+                                | ScoreBonusRule::MostFencedStables(_)
+                                | ScoreBonusRule::MostPastures(_)
+                                | ScoreBonusRule::MostRooms(_)
+                                | ScoreBonusRule::HighestAnimalCapacity(_)
+                                | ScoreBonusRule::AllResourceThreshold(_)
+                                | ScoreBonusRule::NoNegativePoints(_)
+                        ) {
+                            cross_rules.push((player_idx, *rule));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if cross_rules.is_empty() {
+        return bonuses;
+    }
+
+    // Pre-compute the metric values for each player for each rule type.
+    struct PlayerMetrics {
+        vegetables_on_fields: u32,
+        fenced_stables: u32,
+        pastures_count: u32,
+        rooms: u32,
+        highest_pasture_capacity: u32,
+        wood: u32,
+        clay: u32,
+        reed: u32,
+        stone: u32,
+        has_negative_category: bool,
+    }
+
+    let metrics: Vec<PlayerMetrics> = players
+        .iter()
+        .map(|p| {
+            let vegetables_on_fields = p
+                .farm
+                .iter()
+                .filter_map(|cell| match cell.tile {
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining,
+                    } => Some(u32::from(remaining)),
+                    _ => None,
+                })
+                .sum::<u32>();
+
+            let fenced_stables = p
+                .farm
+                .iter()
+                .filter(|cell| cell.stable && matches!(cell.tile, Tile::Pasture { .. }))
+                .count() as u32;
+
+            let pastures_count = p.pastures.len() as u32;
+
+            let rooms = p.rooms() as u32;
+
+            let highest_pasture_capacity = p
+                .pastures
+                .iter()
+                .map(|pasture| p.pasture_capacity(pasture))
+                .max()
+                .unwrap_or(0);
+
+            let has_negative_category = {
+                let score = crate::score::score(p);
+                score.categories.values().any(|&v| v < 0)
+            };
+
+            PlayerMetrics {
+                vegetables_on_fields,
+                fenced_stables,
+                pastures_count,
+                rooms,
+                highest_pasture_capacity,
+                wood: p.supply.wood,
+                clay: p.supply.clay,
+                reed: p.supply.reed,
+                stone: p.supply.stone,
+                has_negative_category,
+            }
+        })
+        .collect();
+
+    // For each cross-player rule, find the winners and award the bonus.
+    // Each card instance awards its bonus independently.
+    for (_owner_idx, rule) in cross_rules {
+        match rule {
+            ScoreBonusRule::MostVegetablesOnFields(bonus) => {
+                let bonus = bonus as i32;
+                let max_veg = metrics
+                    .iter()
+                    .map(|m| m.vegetables_on_fields)
+                    .max()
+                    .unwrap_or(0);
+                if max_veg > 0 {
+                    for (i, m) in metrics.iter().enumerate() {
+                        if m.vegetables_on_fields == max_veg {
+                            bonuses[i] += bonus;
+                        }
+                    }
+                }
+            }
+            ScoreBonusRule::MostFencedStables(bonus) => {
+                let bonus = bonus as i32;
+                let max_fs = metrics.iter().map(|m| m.fenced_stables).max().unwrap_or(0);
+                if max_fs > 0 {
+                    for (i, m) in metrics.iter().enumerate() {
+                        if m.fenced_stables == max_fs {
+                            bonuses[i] += bonus;
+                        }
+                    }
+                }
+            }
+            ScoreBonusRule::MostPastures(bonus) => {
+                let bonus = bonus as i32;
+                let max_past = metrics.iter().map(|m| m.pastures_count).max().unwrap_or(0);
+                if max_past > 0 {
+                    for (i, m) in metrics.iter().enumerate() {
+                        if m.pastures_count == max_past {
+                            bonuses[i] += bonus;
+                        }
+                    }
+                }
+            }
+            ScoreBonusRule::MostRooms(bonus) => {
+                let bonus = bonus as i32;
+                let max_rooms = metrics.iter().map(|m| m.rooms).max().unwrap_or(0);
+                if max_rooms > 0 {
+                    for (i, m) in metrics.iter().enumerate() {
+                        if m.rooms == max_rooms {
+                            bonuses[i] += bonus;
+                        }
+                    }
+                }
+            }
+            ScoreBonusRule::HighestAnimalCapacity(bonus) => {
+                let bonus = bonus as i32;
+                let max_cap = metrics
+                    .iter()
+                    .map(|m| m.highest_pasture_capacity)
+                    .max()
+                    .unwrap_or(0);
+                if max_cap > 0 {
+                    for (i, m) in metrics.iter().enumerate() {
+                        if m.highest_pasture_capacity == max_cap {
+                            bonuses[i] += bonus;
+                        }
+                    }
+                }
+            }
+            ScoreBonusRule::AllResourceThreshold(threshold) => {
+                // Bonus: 1 for threshold 1, 3 for threshold 2, 5 for threshold 3.
+                let bonus = match threshold {
+                    1 => 1,
+                    2 => 3,
+                    3 => 5,
+                    _ => 0,
+                };
+                for (i, m) in metrics.iter().enumerate() {
+                    if m.wood >= threshold
+                        && m.clay >= threshold
+                        && m.reed >= threshold
+                        && m.stone >= threshold
+                    {
+                        bonuses[i] += bonus;
+                    }
+                }
+            }
+            ScoreBonusRule::NoNegativePoints(bonus) => {
+                let bonus = bonus as i32;
+                for (i, m) in metrics.iter().enumerate() {
+                    if !m.has_negative_category {
+                        bonuses[i] += bonus;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    bonuses
+}
+
 #[cfg(test)]
 mod card_prerequisite_tests {
     use super::*;
+    use crate::model::Pasture;
 
     fn prerequisite_card(rule: CardRequirement) -> (CardSet, CardDefinition) {
         let card = CardDefinition {
@@ -4037,6 +4304,383 @@ mod card_prerequisite_tests {
         });
         let set = CardSet { definitions: cards };
         assert!(set.validate(2).is_err());
+    }
+
+    #[test]
+    fn cross_player_most_vegetables_on_fields_tie_awards_both() {
+        // Two players tie for most vegetables on fields; both get the bonus.
+        // Only player 1 has the card; it compares all players.
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_veg".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MostVegetablesOnFields(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_veg".into());
+        p1.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have the card
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![2, 2],
+            "both tied players should get 2 points from p1's card"
+        );
+    }
+
+    #[test]
+    fn cross_player_most_vegetables_on_fields_all_zero_no_bonus() {
+        // All players have 0 vegetables on fields; no bonus awarded.
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_veg".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MostVegetablesOnFields(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_veg".into());
+        let p2 = Player::new(1, 0);
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(bonuses, vec![0, 0], "no bonus when all have 0");
+    }
+
+    #[test]
+    fn cross_player_most_vegetables_on_fields_one_winner() {
+        // One player has more vegetables on fields; only they get the bonus.
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_veg".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MostVegetablesOnFields(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_veg".into());
+        p1.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have the card
+        p2.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(bonuses, vec![2, 0], "only the leader gets the bonus");
+    }
+
+    #[test]
+    fn cross_player_most_rooms_tie_awards_both() {
+        // B136 執事: most rooms, 3 points bonus.
+        // Player::new starts with 2 rooms (at farm[0] and farm[5]).
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_rooms".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MostRooms(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_rooms".into());
+        p1.house = House::Wood;
+        // p1 keeps initial 2 rooms, adds 1 more at farm[1] = 3 total
+        p1.farm[1].tile = Tile::Room;
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have the card
+        p2.house = House::Wood;
+        // p2 keeps initial 2 rooms, adds 1 more at farm[2] = 3 total (tie)
+        p2.farm[2].tile = Tile::Room;
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![3, 3],
+            "both tied players get 3 points from p1's card"
+        );
+    }
+
+    #[test]
+    fn cross_player_highest_animal_capacity_tie() {
+        // C136 牧場長: highest animal capacity, 3 points bonus.
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_cap".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::HighestAnimalCapacity(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_cap".into());
+        p1.pastures.push(Pasture {
+            id: 0,
+            cells: vec![0, 1, 2],
+            animal: Some(Animal::Sheep),
+            quantity: 2,
+        });
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have the card
+        p2.pastures.push(Pasture {
+            id: 1,
+            cells: vec![3, 4, 5],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![3, 3],
+            "both tied players get 3 points from p1's card"
+        );
+    }
+
+    #[test]
+    fn cross_player_all_resource_threshold_tiers() {
+        // A136 監督官: threshold 1 gives 1 point, threshold 2 gives 3, threshold 3 gives 5.
+        // Only one player has the card; it awards bonus to all qualifying players.
+        let defs_t1 = vec![CardDefinition {
+            use_limit: None,
+            id: "test_res_t1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::AllResourceThreshold(1),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let defs_t2 = vec![CardDefinition {
+            use_limit: None,
+            id: "test_res_t2".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::AllResourceThreshold(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        let defs_t3 = vec![CardDefinition {
+            use_limit: None,
+            id: "test_res_t3".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::AllResourceThreshold(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+
+        // Player with 1 of each resource
+        let mut p1 = Player::new(0, 0);
+        p1.supply.wood = 1;
+        p1.supply.clay = 1;
+        p1.supply.reed = 1;
+        p1.supply.stone = 1;
+        p1.played_cards.push("test_res_t1".into());
+
+        // Player with 2 of each resource
+        let mut p2 = Player::new(1, 0);
+        p2.supply.wood = 2;
+        p2.supply.clay = 2;
+        p2.supply.reed = 2;
+        p2.supply.stone = 2;
+        p2.played_cards.push("test_res_t2".into());
+
+        // Player with 3 of each resource
+        let mut p3 = Player::new(2, 0);
+        p3.supply.wood = 3;
+        p3.supply.clay = 3;
+        p3.supply.reed = 3;
+        p3.supply.stone = 3;
+        p3.played_cards.push("test_res_t3".into());
+
+        let players = vec![p1.clone(), p2.clone(), p3.clone()];
+        // Only p1 has the threshold 1 card (in defs_t1)
+        let bonuses_t1 = end_game_cross_player_bonus(&defs_t1, &players);
+        assert_eq!(
+            bonuses_t1,
+            vec![1, 1, 1],
+            "threshold 1: all qualify for 1 point from p1's card"
+        );
+
+        let players = vec![p1.clone(), p2.clone(), p3.clone()];
+        // Only p2 has the threshold 2 card (in defs_t2)
+        let bonuses_t2 = end_game_cross_player_bonus(&defs_t2, &players);
+        assert_eq!(
+            bonuses_t2,
+            vec![0, 3, 3],
+            "threshold 2: p2 and p3 qualify for 3 points from p2's card"
+        );
+
+        let players = vec![p1, p2, p3];
+        // Only p3 has the threshold 3 card (in defs_t3)
+        let bonuses_t3 = end_game_cross_player_bonus(&defs_t3, &players);
+        assert_eq!(
+            bonuses_t3,
+            vec![0, 0, 5],
+            "threshold 3: only p3 qualifies for 5 points from p3's card"
+        );
+    }
+
+    #[test]
+    fn cross_player_no_negative_points() {
+        // C135 村長: no negative points, 3 points bonus.
+        let defs = vec![CardDefinition {
+            use_limit: None,
+            id: "test_no_neg".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::NoNegativePoints(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+
+        // Player with no negative categories: 2+ fields, 1+ pastures, 1+ grain, 1+ veg, 1+ each animal, no empty spaces
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_no_neg".into());
+        p1.family = 2;
+        // Fill farm to avoid negative categories
+        p1.farm[0].tile = Tile::Room;
+        p1.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p1.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p1.farm[3].tile = Tile::Pasture { id: 0 };
+        p1.pastures.push(Pasture {
+            id: 0,
+            cells: vec![3],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        p1.farm[4].tile = Tile::Pasture { id: 1 };
+        p1.pastures.push(Pasture {
+            id: 1,
+            cells: vec![4],
+            animal: Some(Animal::Boar),
+            quantity: 1,
+        });
+        p1.farm[5].tile = Tile::Pasture { id: 2 };
+        p1.pastures.push(Pasture {
+            id: 2,
+            cells: vec![5],
+            animal: Some(Animal::Cattle),
+            quantity: 1,
+        });
+        // Fill remaining cells with grain fields to avoid unused penalty
+        for cell in p1.farm.iter_mut().skip(6) {
+            cell.tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 0,
+            };
+        }
+
+        // Player with negative categories (empty farm = -1 unused, 0 fields = -1)
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have the card
+        p2.family = 2;
+
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        assert_eq!(
+            bonuses,
+            vec![3, 0],
+            "only player with no negatives gets bonus from p1's card"
+        );
+    }
+
+    #[test]
+    fn cross_player_multiple_cards_stack_bonuses() {
+        // A player with two different cross-player cards gets both bonuses.
+        // Player::new starts with 2 rooms (at farm[0] and farm[5]).
+        let defs = vec![
+            CardDefinition {
+                use_limit: None,
+                id: "test_rooms".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostRooms(3),
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "test_veg".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::MostVegetablesOnFields(2),
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+        ];
+        let mut p1 = Player::new(0, 0);
+        p1.played_cards.push("test_rooms".into());
+        p1.played_cards.push("test_veg".into());
+        p1.house = House::Wood;
+        // p1: initial 2 rooms + 1 at farm[1] = 3 rooms; 2 vegetables at farm[2]
+        p1.farm[1].tile = Tile::Room;
+        p1.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        let mut p2 = Player::new(1, 0);
+        // p2 does NOT have any cross-player cards
+        // p2: initial 2 rooms, no vegetables
+        p2.house = House::Wood;
+        let players = vec![p1, p2];
+        let bonuses = end_game_cross_player_bonus(&defs, &players);
+        // p1 wins rooms (3 vs 2) -> 3 points; wins vegetables (2 vs 0) -> 2 points
+        // p2 gets nothing
+        assert_eq!(
+            bonuses,
+            vec![5, 0],
+            "p1 gets both bonuses (3+2) from their two cards"
+        );
     }
 }
 
