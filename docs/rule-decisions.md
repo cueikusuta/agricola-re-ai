@@ -807,3 +807,64 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
   1. **収穫ラウンド最終手でカードフックが一時停止した際の収穫ポリシー喪失とログ未記録**：`apply_with_harvest_policy` で収穫ラウンド最終手にデフォルト解決可能な `PendingDecision`（例：パン焼き連動 `A030`）が発生した場合、`resume_post_work` が `SimpleHarvestDetails` を固定使用して呼び出し元の `HarvestDetailPolicy` を捨てており、`RecordedAction::PendingResolution` にも `harvest_plans`／`breeding_plans` が記録されなかった。`RecordedAction::PendingResolution` にオプショナルな `harvest_plans`／`breeding_plans`（`skip_serializing_if = "Option::is_none"` で既存ログ互換）と `Game::resolve_pending_and_resume_with_harvest_policy` を追加し、`apply_with_plans_impl` の自動解決ループおよび `apply_recorded` の再演経路で引き回すように修正。
   2. **繁殖計画プレビューと本番 `harvest()` の乖離**：`apply_with_plans_impl`・`resume_post_work`・`preview_harvest` のプレビューが `dispatch_work_phase_end`・`c063_brew`・`a118_wood_buys`・`execute_harvest_feeding_exchanges` を通らずに `feed_after_fields` を実行していたため、`A062` 等の給餌交換で家畜を食べずに繁殖できるケースや `A118` で食料を消費して家畜を食べるケースでプレビューと本番が食い違っていた。共通ヘルパ `Game::harvest_through_feeding` に統合し、プレビューと本番 `harvest()` を単一実装に統一。
 - **回帰テスト**：`tests/card_hooks_harvest_policy_replay.rs`（全5シナリオ、状態改変ゼロの自然な対戦列）。
+
+## 2026-12-07 カード仕様修正（PR #801）に伴う確定記録
+
+PR #801 で `data/bga-card-specs/*.json` を印刷テキスト（`data/bga-card-base-ledger.csv` の `card_text`）に
+合わせて修正した際、解釈を確定したもの／判断を保留したものを記録する。
+
+### A151・A152・A157 の仕様JSONへの反映完了
+
+上記「2026-12-04 A151・A152・A157 の発動タイミング・条件解釈（帰宅フェイズ）」の確定解釈は、
+PR #618 が open のまま `scripts/build_bga_card_specs.py` と重複しない領域だったため、PR #801 で
+**仕様JSONに反映済み**である（#618 が触るのは 3枚の `review.implementation_status` と
+`review.notes` のみで、`effects` は変更しない）。
+
+> **競合注意**: #618 は A157 の `notes` を旧解釈（"Lessons holds at least 1 person"＝逆条件）のまま
+> 更新している。先に #618 が着地した場合は、A157 の `effects` は本記録の解釈が正で、`notes` だけが
+> 旧解釈として残るので、続く PR で `notes` も「授業スペースが空いている」に直すこと。
+
+- `A151.json`: `trigger: "returning_home_phase"`、`optional: true` / `decision_owner: "owner"`、
+  条件 `round_space_in([1,2,3,4])` + `round_space_unused(count: 1)`（「ちょうど1か所」）。
+- `A152.json`: `trigger: "returning_home_phase"`、条件 `lessons_used_by_fewer_players(none: true)`、
+  任意で食料1 → 職業1枚。
+- `A157.json`: `trigger: "returning_home_phase"`、条件 `lessons_space_unoccupied(n: 1)` に修正
+  （旧 `lessons_occupants_at_least: 1` は**逆条件**だった）。
+
+**未解決（実装側）**: エンジンの帰宅フェイズ基盤は休眠中（`src/card_events.rs` の
+`returning_home_phase` ハンドラ、Issue #634 / #685）。とくに A157 の Rust 実装
+`StartRoundGainIfLessonsOccupants { min: 1 }`（`src/cards/presets.rs`）は**逆条件のまま**で、
+仕様に合わせるには「授業スペースが空いている」判定と帰宅フェイズ配線が必要。本 PR は仕様側のみ。
+
+### D009 獲物の交換：費用と交換の二重表記を解消
+
+- **確定**: 印刷テキスト「2羊を1猪＋1牛と交換する」の羊2は**交換の対価**であり、カードの
+  プレイ費用ではない。したがって spec は `play.cost: []` ＋ `play.prerequisites:
+  [animal_count_at_least(sheep, 2)]`、効果は `exchange give: [sheep 2] receive: [wild_boar 1,
+  cattle 1]` とする。旧 spec は `cost: [sheep 2]` と `give: [sheep, sheep]` の**二重表記**で、
+  2羊を2回払う形に読めた。
+- **整合**: Rust 実装（`src/cards/presets.rs` の `verified_exchange_cards`: `cost: vec![]` ＋
+  `Prerequisite::MinimumAnimals(sheep, 2)`）と一致。`tests/ch06_onplay_exchange.rs` の
+  「2 sheep は1つの価格で、1羊ずつ2回引くのではない」というピン留めもそのまま成立する。
+- **表記統一**: 動物名は語彙正本に合わせて `boar` → `wild_boar`（`data/bga-card-effects` 系の
+  既存語彙は `wild_boar` が21件、`boar` が3件）。
+
+### D005 畑の粘土：栽培中畑1の前提を spec に持たせ、実装は hold のまま
+
+- **確定（spec）**: 印刷テキストの「栽培中の畑1」はプレイ前提なので
+  `play.prerequisites: [cultivated_fields_at_least(n: 1)]` を持たせる。
+- **保留（実装）**: `CardRequirement` に「栽培中の畑」述語が無い（`MinimumCropFields` は
+  播種済み穀物畑しか数えず、C006 の石を載せた畑を取りこぼす）。よって実装は前提なしで
+  プレイ可能なままにし、`tests/ch03_onplay_per_count.rs::spec_cost_prereq_parity_with_verified_cards`
+  で **spec の前提と実装ギャップを明示的にピン留め**する（B037 と同じ hold 方式）。
+  許可リストで黙らせない。
+
+### B008 露店：判断保留（Issue #556 P1-2）
+
+- **現状**: `play.cost: [grain 1]` かつ効果 `exchange give: [grain 1] receive: [vegetable 1]`＝
+  合計2麦で野菜1。Rust も同じ（`src/card_events.rs` の `OnPlayExchangeGain` が `give` を
+  印刷コストとは別に支払う）。
+- **判断待ち**: 印刷テキストの総費用が1麦か2麦か。1麦なら spec の `cost` / `give` 整理＋
+  Rust 実装＋`tests/ch02_b_onplay_simple.rs` の期待値修正が必要（`OnPlayExchange { give_is_cost:
+  true }` の既存表現＝A036/D009 の前例に寄せる案あり）。**本 PR では JSON を変更していない**
+  （spec を変えると ch02 のパリティテストが落ちるため、判断とセットでしか着地できない）。
