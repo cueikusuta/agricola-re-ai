@@ -2805,10 +2805,7 @@ impl Game {
                         }
                     }
                     Ok(())
-                } else if pending
-                    .context
-                    .get("type")
-                    .and_then(|v| v.as_str())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("after_worker_pay_to_schedule_food")
                 {
                     // B060 仕込み水: confirming pays the grain and reserves 1
@@ -2842,8 +2839,7 @@ impl Game {
                             .context
                             .get("cost_amount")
                             .and_then(|v| v.as_u64())
-                            .ok_or("missing cost_amount in pending context")?
-                            as u32;
+                            .ok_or("missing cost_amount in pending context")? as u32;
                         let rounds = pending
                             .context
                             .get("rounds")
