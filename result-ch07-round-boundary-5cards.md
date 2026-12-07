@@ -143,7 +143,18 @@ E020・E023・E026 は PR #679 が `EventKind::WorkPhaseEnd` 上に実装中（o
 | ブロッカー | `python3 scripts/card_verification_blockers.py` | pass（`problems: []`） |
 | 台帳整合 | `python3 scripts/validate_card_catalog.py` | pass（`errors: []`） |
 
-Rust 側 3 本は、この実行環境に Rust ツールチェーンが入っていないため**ローカルでは実行できていない**（`cargo` / `rustc` が PATH・`~/.cargo/bin`・`/usr/local/cargo/bin` の何れにも無く、`find / -maxdepth 4 -name cargo -type f` も空。外部からの導入はこの環境の外向き通信制限で不可）。差分はコメントのみで挙動・型・serde 形を変えていないが、fmt / clippy / test の結論は Actions の結果で代替する（下記）。
+Rust 側 3 本は、この実行環境に Rust ツールチェーンが入っていないため**ローカルでは実行できていない**（`cargo` / `rustc` が PATH・`~/.cargo/bin`・`/usr/local/cargo/bin` の何れにも無く、`find / -maxdepth 4 -name cargo -type f` も空。外部からの導入はこの環境の外向き通信制限で不可）。差分はコメントのみで挙動・型・serde 形を変えていないため、fmt / clippy / test の結論は GitHub Actions の結果で代替する（AGENTS.md 第18項）。
+
+GitHub Actions（PR #810、HEAD `b9626f5`、run `47763068388`）:
+
+| チェック | 結論 | run / job |
+| --- | --- | --- |
+| `rustfmt` | pass（7s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068388/job/146441917374 |
+| `clippy`（`-D warnings`） | pass（31s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068388/job/146441917462 |
+| `cargo test`（nextest, release, all-targets） | pass（3m43s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068388/job/146441917362 |
+| `M1/M2/M7 seeded performance` | pass（1m30s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068388/job/146441917376 |
+| `Pipeline gates (spec/catalog/blockers)` | pass（8s） | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068475/job/146441855600 |
+| `CI required`（集約） | pass | https://github.com/cueikusuta/agricola-re-ai/actions/runs/47763068388/job/146443499787 |
 
 全件テスト（`cargo nextest --release --locked --all-targets`）と pipeline ゲートは AGENTS.md 第18項に従い GitHub Actions（`CI required` / `Pipeline Gates`）で確認し、PR 本文にチェック名・結論・run URL を記録する。
 
