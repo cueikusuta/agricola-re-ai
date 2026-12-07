@@ -648,6 +648,57 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B119 杣人 (Lumberjack): occupation, no cost, no prerequisite, 0
+        // printed points. Card text (data/bga-card-base-ledger.csv card_text,
+        // third-party BGA wiki reference for agricola.cloudfree.jp ?p=3138,
+        // transcribed per AGENTS.md §6) reads: on play gain 1 wood, then the
+        // owner places 1 wood on each of the next round spaces up to the number
+        // of fences ALREADY built; at the start of each round, gain the wood
+        // standing on that round's space.
+        //
+        // Both halves reuse the existing `place_on_round_spaces` mechanism the
+        // spec records for A019/A044/A047/B020/D043 — no new CardEffect
+        // variant, event kind or saved field:
+        //  * `OnPlayGain { wood, 1 }` is the unconditional immediate gain
+        //    (spec effect[0], order 0).
+        //  * `OnPlayPlaceOnRoundSpaces` with `RoundSpaceTargets::PerFenceBuilt`
+        //    resolves the printed count from `Player::fences` at play time
+        //    (offsets 1..=fence count, i.e. the rounds AFTER this one), and
+        //    `StartRoundCollectOwnRoundSpace` pays each marker out when its
+        //    round opens. Rounds past 14 are dropped by the schedule helper, so
+        //    a late play simply schedules fewer rounds.
+        //
+        // Spec: data/bga-card-specs/B119.json (review.status bga_checked,
+        // unresolved_fields []). Test contract ids B119-on-play-wood /
+        // B119-place-wood-future-spaces-by-fences /
+        // B119-round-start-gain-wood-from-spaces are covered by the Rust
+        // scenarios in tests/card_scenarios/band_b.rs; per the migration rule
+        // (scripts/build_bga_card_specs.py `rust_scenario_migrated_cards`) the
+        // committed data/bga-card-tests/B119.json is retired with this PR.
+        CardDefinition {
+            use_limit: None,
+            id: "B119".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::PerFenceBuilt,
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -974,6 +1025,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 mod verified_band_b_tests {
     use super::super::*;
+    use crate::model::pasture_border;
 
     /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
     #[allow(dead_code)]
@@ -1520,6 +1572,67 @@ mod verified_band_b_tests {
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
         assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+    }
+    #[test]
+    fn b119_lumberjack_shape_and_on_play_wood() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B119").expect("B119 must be defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "B119 is free");
+        assert_eq!(card.points, 0, "B119 prints no points");
+        assert_eq!(card.effects.len(), 3, "gain + place + collect");
+        assert!(matches!(card.effects[0], CardEffect::OnPlayGain { .. }));
+        assert!(matches!(
+            card.effects[1],
+            CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        ));
+        assert!(matches!(
+            card.effects[2],
+            CardEffect::StartRoundCollectOwnRoundSpace
+        ));
+        let CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets,
+            payloads,
+            action,
+            from_supply,
+        } = &card.effects[1]
+        else {
+            panic!("B119 must carry the round-space placement effect");
+        };
+        assert_eq!(targets, &crate::cards::RoundSpaceTargets::PerFenceBuilt);
+        assert_eq!(payloads.len(), 1, "one wood marker per round");
+        assert!(action.is_none(), "no play-time action is granted");
+        assert!(!from_supply, "the wood comes from the supply, not stock");
+
+        // The on-play half gains exactly 1 wood through the legacy projection.
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 0;
+        apply_on_play_effects(&set, &mut player, "B119").expect("on-play effects");
+        assert_eq!(player.supply.wood, 1);
+    }
+
+    #[test]
+    fn b119_per_fence_offsets_follow_the_built_fence_count() {
+        // The printed count is read from `Player::fences` at play time; the
+        // resolver turns it into offsets +1..=count and the schedule helper
+        // drops rounds past 14.
+        let mut player = Player::new(0, 0);
+        let targets = crate::cards::RoundSpaceTargets::PerFenceBuilt;
+        assert!(targets.resolve(3, &player).is_empty(), "no fences yet");
+        for edge in pasture_border(&[6, 7]).into_iter().take(5) {
+            player.fences.insert(edge);
+        }
+        assert_eq!(
+            targets.resolve(3, &player),
+            vec![Some(4), Some(5), Some(6), Some(7), Some(8)]
+        );
+        assert_eq!(
+            targets.resolve(12, &player),
+            vec![Some(13), Some(14), None, None, None],
+            "rounds past 14 are dropped"
+        );
     }
 }
 

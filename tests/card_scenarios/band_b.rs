@@ -1103,3 +1103,282 @@ fn b092_is_free_and_playable_at_two_players() {
     assert_eq!(s.good(0, Good::Food), food_before, "B092 costs nothing");
     assert_eq!(s.player(0).family, 2, "playing the card does not grow");
 }
+
+// ---------------------------------------------------------------------------
+// B119 杣人 (Lumberjack): occupation, no cost. On play gain 1 wood, then place
+// 1 wood on each of the next round spaces up to the number of fences already
+// built; at the start of each of those rounds, gain that wood.
+//
+// Spec: data/bga-card-specs/B119.json (bga_checked, unresolved_fields []).
+// Test contract ids covered here: B119-on-play-wood /
+// B119-place-wood-future-spaces-by-fences /
+// B119-round-start-gain-wood-from-spaces.
+// ---------------------------------------------------------------------------
+
+/// Build real fenced pastures for player 0 from `blocks` (each entry is one
+/// pasture's cell list). Fence segments are therefore exactly the union of the
+/// pasture perimeters, which is what `validate_player_state` requires and what
+/// the card reads through `Player::fences`. Only previously fenced cells are
+/// reset, so the starting rooms stay where they are.
+fn set_pastures(s: &mut Scenario, player: usize, blocks: &[&[usize]]) {
+    let previous: Vec<usize> = s
+        .player(player)
+        .pastures
+        .iter()
+        .flat_map(|pasture| pasture.cells.iter().copied())
+        .collect();
+    let p = &mut s.game.public.players[player];
+    for cell in previous {
+        p.farm[cell].tile = agricola_re_ai::model::Tile::Empty;
+    }
+    p.fences.clear();
+    p.pastures.clear();
+    for (id, cells) in blocks.iter().enumerate() {
+        s.add_pasture(player, id as u8, cells.to_vec(), None, 0);
+    }
+}
+
+/// Cell layouts used by the B119 tests, in the bottom two farm rows (the
+/// starting rooms sit on cells 0 and 5). One cell is 4 fence segments, a
+/// horizontal pair 6, and a 2x2 block 8.
+const ONE_CELL: &[usize] = &[6];
+const TWO_CELLS: &[usize] = &[6, 7];
+const BLOCK_2X2: &[usize] = &[6, 7, 11, 12];
+
+/// Fence segments the layout above must produce, read back from the player.
+fn assert_fences(s: &Scenario, player: usize, expected: usize) {
+    assert_eq!(
+        s.player(player).fences.len(),
+        expected,
+        "the planted pasture layout must yield exactly {expected} fence segments"
+    );
+}
+
+/// Play B119 through `Space::Lessons` in seat 0's first occupation slot, where
+/// the printed fee is 0 food (2016 Lookout: `Lessons` charges 1 food only once
+/// the owner already has an occupation in front). Seat 0 starts the scenario
+/// with an empty played area, so this is the free path.
+fn play_b119_for_free(s: &mut Scenario) {
+    assert!(
+        s.player(0).played_cards.is_empty(),
+        "the free Lessons slot needs an empty played area"
+    );
+    s.give_hand_card(0, "B119");
+    s.play_occupation("B119").expect("B119 plays for free");
+}
+
+/// Rounds on which `card_id` scheduled a delivery for player 0, ascending.
+fn scheduled_rounds(s: &Scenario, card_id: &str) -> Vec<u8> {
+    let mut rounds: Vec<u8> = s
+        .player(0)
+        .round_space_deliveries
+        .iter()
+        .filter(|(_, entries)| entries.iter().any(|entry| entry.card_id == card_id))
+        .map(|(round, _)| *round)
+        .collect();
+    rounds.sort_unstable();
+    rounds
+}
+
+/// The scheduled wood amount for one round, if `card_id` placed anything.
+fn scheduled_wood(s: &Scenario, card_id: &str, round: u8) -> Option<u32> {
+    use agricola_re_ai::model::RoundSpacePayload;
+    s.player(0)
+        .round_space_deliveries
+        .get(&round)?
+        .iter()
+        .find(|entry| entry.card_id == card_id)
+        .map(|entry| match entry.payload {
+            RoundSpacePayload::Good {
+                good: Good::Wood,
+                amount,
+            } => amount,
+            other => panic!("B119 must schedule wood, found {other:?}"),
+        })
+}
+
+/// B119-on-play-wood: the immediate gain is exactly 1 wood, paid before the
+/// schedule is written, and the card costs nothing itself.
+#[test]
+fn b119_on_play_gains_one_wood() {
+    // Free path: B119 is the owner's first occupation, so Lessons costs 0.
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 0);
+    play_b119_for_free(&mut s);
+    assert_eq!(s.good(0, Good::Wood), 1, "B119-on-play-wood");
+    assert!(s.player(0).played_cards.iter().any(|id| id == "B119"));
+
+    // Paid path: with an occupation already in front the same Lessons slot
+    // costs 1 food. The fee comes out of food only, so the printed 1 wood still
+    // lands on top of whatever the owner held.
+    let mut s = Scenario::new(2);
+    s.add_played_occupations(0, 1, &["B119"])
+        .set_good(0, Good::Wood, 0)
+        .set_good(0, Good::Food, 1)
+        .give_hand_card(0, "B119");
+    s.play_occupation("B119").expect("B119 plays for 1 food");
+    assert_eq!(s.good(0, Good::Wood), 1, "cost never touches the wood");
+    assert_eq!(s.good(0, Good::Food), 0, "the occupation fee is paid");
+}
+
+/// B119-on-play-wood boundary: the gain does not scale with anything, and the
+/// play cost stays 0 (spec play.cost == []).
+#[test]
+fn b119_is_free_and_has_no_prerequisite() {
+    let set = agricola_re_ai::cards::CardSet {
+        definitions: agricola_re_ai::cards::verified_band_b_cards(),
+    };
+    let card = set.definition("B119").expect("B119 must be defined");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert!(card.cost.is_empty(), "B119 is free");
+    assert_eq!(card.points, 0, "B119 prints 0 points");
+    assert!(
+        !card
+            .effects
+            .iter()
+            .any(|e| matches!(e, agricola_re_ai::cards::CardEffect::Prerequisite { .. })),
+        "B119 has no prerequisite (spec prerequisites [])"
+    );
+    assert_eq!(
+        card.post_play,
+        agricola_re_ai::cards::PostPlayDestination::PlayedArea
+    );
+}
+
+/// B119-place-wood-future-spaces-by-fences: with 6 fence segments already built
+/// at play time, 1 wood goes on each of the next 6 round spaces (+1..+6).
+#[test]
+fn b119_places_one_wood_per_already_built_fence() {
+    let mut s = Scenario::new(2);
+    s.set_round(3).set_good(0, Good::Wood, 0);
+    set_pastures(&mut s, 0, &[TWO_CELLS]);
+    assert_fences(&s, 0, 6);
+    play_b119_for_free(&mut s);
+    // The +1 wood of B119-on-play-wood is the only supply gain at play time.
+    assert_eq!(s.good(0, Good::Wood), 1);
+    assert_eq!(
+        scheduled_rounds(&s, "B119"),
+        vec![4, 5, 6, 7, 8, 9],
+        "round 3 + 1..=+6, one marker per built fence segment"
+    );
+    for round in 4..=9 {
+        assert_eq!(scheduled_wood(&s, "B119", round), Some(1));
+    }
+}
+
+/// B119-place-wood-future-spaces-by-fences boundary: a single-cell pasture is 4
+/// segments, so exactly 4 markers are placed; with no fence at all nothing is
+/// placed, and fences built after the play never add markers retroactively.
+#[test]
+fn b119_places_nothing_without_fences() {
+    // Zero fences.
+    let mut s = Scenario::new(2);
+    s.set_round(3).set_good(0, Good::Wood, 0);
+    play_b119_for_free(&mut s);
+    assert_eq!(s.good(0, Good::Wood), 1, "the on-play wood still lands");
+    assert!(scheduled_rounds(&s, "B119").is_empty());
+    // Fences built after the play do not create markers.
+    set_pastures(&mut s, 0, &[ONE_CELL]);
+    assert_fences(&s, 0, 4);
+    assert!(scheduled_rounds(&s, "B119").is_empty());
+
+    // One fenced cell (4 segments) -> 4 markers.
+    let mut s = Scenario::new(2);
+    s.set_round(3).set_good(0, Good::Wood, 0);
+    set_pastures(&mut s, 0, &[ONE_CELL]);
+    play_b119_for_free(&mut s);
+    assert_eq!(scheduled_rounds(&s, "B119"), vec![4, 5, 6, 7]);
+}
+
+/// B119-place-wood-future-spaces-by-fences boundary: a late play only keeps the
+/// rounds the game actually reaches (round 12 + 1..=+8 leaves 13 and 14 only,
+/// even though the 2x2 block gives 8 fence segments).
+#[test]
+fn b119_late_play_keeps_only_rounds_inside_the_game() {
+    let mut s = Scenario::new(2);
+    s.set_round(12).set_good(0, Good::Wood, 0);
+    set_pastures(&mut s, 0, &[BLOCK_2X2]);
+    assert_fences(&s, 0, 8);
+    play_b119_for_free(&mut s);
+    assert_eq!(
+        scheduled_rounds(&s, "B119"),
+        vec![13, 14],
+        "rounds 15..20 never start"
+    );
+}
+
+/// B119-round-start-gain-wood-from-spaces: each marked round pays its own wood
+/// when it opens, exactly once, and nothing is paid before that round.
+#[test]
+fn b119_collects_one_wood_at_each_scheduled_round_start() {
+    // Rounds 3 and 4 are both open below; round 4 is a harvest round, but
+    // each `start_round` call here only opens the round, so no harvest phase
+    // or feeding runs inside the assertions.
+    //
+    // The collection is driven through `Game::start_round` (the production
+    // round boundary that runs `dispatch_start_round`) rather than through a
+    // work action, so the wood payout is isolated from worker placements.
+    let mut s = Scenario::new(4);
+    s.set_round(2).set_good(0, Good::Wood, 0);
+    set_pastures(&mut s, 0, &[ONE_CELL]);
+    play_b119_for_free(&mut s);
+    assert_eq!(scheduled_rounds(&s, "B119"), vec![3, 4, 5, 6]);
+    assert_eq!(s.good(0, Good::Wood), 1, "nothing collected yet");
+
+    s.game.start_round().expect("round 3 starts");
+    assert_eq!(s.good(0, Good::Wood), 2, "round 3 space pays its wood");
+    assert!(!s.player(0).round_space_deliveries.contains_key(&3));
+
+    s.game.start_round().expect("round 4 starts");
+    assert_eq!(s.good(0, Good::Wood), 3, "round 4 space pays its wood");
+    assert_eq!(
+        scheduled_rounds(&s, "B119"),
+        vec![5, 6],
+        "consumed rounds leave the schedule"
+    );
+
+    s.game.start_round().expect("round 5 starts");
+    s.game.start_round().expect("round 6 starts");
+    assert_eq!(s.good(0, Good::Wood), 5, "each marked round pays exactly 1");
+
+    s.game.start_round().expect("round 7 starts");
+    assert_eq!(s.good(0, Good::Wood), 5, "the schedule is exhausted");
+    assert!(s.player(0).round_space_deliveries.is_empty());
+}
+
+/// B119-round-start-gain-wood-from-spaces boundary: only the owner of the
+/// card collects, and the marker belongs to B119 alone even when another
+/// schedule card sits on the same round.
+#[test]
+fn b119_collects_only_its_own_markers() {
+    let mut s = Scenario::new(2);
+    s.set_round(2)
+        .set_good(0, Good::Wood, 0)
+        .set_good(1, Good::Wood, 0);
+    set_pastures(&mut s, 0, &[ONE_CELL]);
+    play_b119_for_free(&mut s);
+
+    // The other seat schedules a wood marker on the same round 3 through the
+    // shared schedule API, exactly as a card of its own would.
+    s.game.public.players[1].schedule_round_space_delivery(
+        3,
+        "TEST_MARKER",
+        agricola_re_ai::model::RoundSpacePayload::Good {
+            good: Good::Wood,
+            amount: 3,
+        },
+    );
+
+    s.game.start_round().expect("round 3 starts");
+    assert_eq!(s.good(0, Good::Wood), 2, "owner takes only B119's 1 wood");
+    assert_eq!(s.good(1, Good::Wood), 0, "a non-owner never collects");
+    assert!(
+        s.player(1)
+            .round_space_deliveries
+            .get(&3)
+            .is_some_and(|entries| entries
+                .iter()
+                .any(|entry| entry.card_id == "TEST_MARKER")),
+        "another card's marker stays untouched"
+    );
+}

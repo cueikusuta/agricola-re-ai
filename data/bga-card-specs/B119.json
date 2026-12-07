@@ -122,7 +122,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Verified against BGA wiki card page. On play: 1 wood + place 1 wood per fence on future spaces. Each round start: gain wood from that space."
   }
 }
