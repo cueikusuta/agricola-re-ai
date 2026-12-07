@@ -13,8 +13,8 @@
     "base_2016": "no",
     "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3230", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      { "url": "https://agricola.cloudfree.jp/?p=3230", "language": "ja", "checked_on": "2026-12-08", "note": "third-party BGA wiki card page" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-12-08", "note": "English list page row" }
     ]
   },
   "play": {
@@ -26,13 +26,16 @@
   },
   "effects": [
     {
-      "trigger": "on_build_room_stable_fence",
-      "conditions": [],
+      "trigger": "on_turn_end",
+      "conditions": [{ "predicate": "raw_text", "params": { "text": "This work-phase turn built at least one room, stable, or fence." }, "negate": false }],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
-          "params": { "description": "After building at least 1 room, stable, or fence in a work phase, may build one of Joinery, Pottery, or Basketmaker's Workshop at end of turn." }
+          "params": {
+            "kind": "build_improvement",
+            "options": ["joinery", "pottery", "basketmakers_workshop"]
+          }
         }
       ],
       "optional": true,
@@ -41,20 +44,20 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "After building room/stable/fence, may build 1 major improvement (Joinery/Pottery/Basketmaker) at turn end"
+      "notes": "BGA text confirms one allowance after each qualifying work-phase turn, even if multiple qualifying buildings were built during that turn, and permits one of the three named major improvements. The source does not make this free: the normal cost of the selected major improvement applies. A formal turn-event predicate and post-turn build-action window are still needed."
     }
   ],
   "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: on_build_room_stable_fence needs formal trigger definition",
-      "effects[0].steps[0].operation: delayed major improvement build at turn end needs formalization"
+      "effects[0].conditions[0]: the source-confirmed qualifying-turn condition is currently raw_text because there is no formal predicate aggregating room/stable/fence builds during the completed turn",
+      "effects[0].steps[0]: build_improvement and the three eligible options are represented, but the engine lacks the post-turn major-improvement build-action window and normal-cost payment flow"
     ],
-    "test_case_ids": ["B027-major-improvement"],
+    "test_case_ids": ["B027-major-improvement", "B027-one-build-per-qualifying-turn"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Effect: after building room/stable/fence, may build Joinery/Pottery/Basketmaker at turn end. Trigger and delayed build need formalization."
+    "notes": "Cost: 1 wood. 0 points. Source-confirmed effect: after each work-phase turn in which at least one room, stable, or fence was built, may build one of Joinery, Pottery, or Basketmaker's Workshop using its normal cost. Multiple qualifying buildings in a turn grant only one build. Remaining items are the event predicate and engine action window/payment flow, not card-text interpretation. No implementation was added."
   }
 }

@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3242",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -40,32 +40,15 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "discount_cost",
-          "target": "owner",
-          "params": { "cost_type": "wooden_room", "amount": 2 }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Wooden room cost reduced by 2 wood (persistent)"
-    },
-    {
-      "trigger": "on_use_wood_accumulation",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [{ "predicate": "worker_space_used", "params": { "space": "wood_accumulation" } }],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "After using a wood accumulation space, may build exactly 1 pasture using only the wood gained from that space."
+            "kind": "fence_pasture_using_only_just_gained_wood",
+            "description": "Immediately after using a wood accumulation space, may build exactly one pasture using only the wood gained from that space; if built, one fence section is free."
           }
         }
       ],
@@ -73,22 +56,21 @@
       "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner",
-      "notes": "After using wood accumulation space, can build 1 pasture with that wood only"
+      "notes": "BGA text confirms the optional pasture is built immediately after the wood accumulation action, uses only the wood gained from that space, is exactly one pasture, and includes one free fence section. The structured operation's resource-source and free-section contract remains an engine/vocabulary gap."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area with persistent effects" },
+  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].trigger: on_use_wood_accumulation needs formal trigger definition",
-      "effects[1].steps[0].operation: building pasture with only newly gained wood needs precise rules"
+      "effects[0].steps[0].operation: source behavior is confirmed, but the engine/vocabulary does not yet formalize exactly one pasture paid only from wood gained by the just-used accumulation space plus one free fence section"
     ],
-    "test_case_ids": ["B015-wooden-room-discount", "B015-pasture-from-wood"],
+    "test_case_ids": ["B015-pasture-from-wood"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Strong ban status. Effects: (1) Wooden room cost -2 wood persistent. (2) After using wood accumulation space, may build 1 pasture using only that wood. Second effect needs formalization."
+    "notes": "Cost: 1 wood. 0 points. Strong ban status. Source-confirmed effect: immediately after using a wood accumulation space, may build exactly one pasture using only wood gained from that space; one fence section is free. No wooden-room discount is printed or described by the checked BGA source; the prior spec effect was erroneous. Only the specialized pasture-operation contract remains unresolved."
   }
 }

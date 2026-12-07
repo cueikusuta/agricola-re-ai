@@ -8,7 +8,15 @@
       "setup": { "wood": 3, "clay": 2 },
       "action": { "build_room": true, "then_build_joinery": true },
       "expected": { "room_built": true, "joinery_built": true },
-      "notes": "Built room, then at turn end built Joinery (major improvement)"
+      "notes": "Built a room, then after that turn built one eligible major improvement at its normal cost."
+    },
+    {
+      "id": "B027-one-build-per-qualifying-turn",
+      "scope": "effect_only",
+      "setup": { "wood": 5, "clay": 4, "reed": 2 },
+      "action": { "build_room": true, "build_stable": true, "build_fence": true, "then_build_joinery": true, "then_build_pottery": false },
+      "expected": { "qualifying_builds": 3, "major_improvements_built": 1, "joinery_built": true, "pottery_built": false },
+      "notes": "Multiple qualifying builds during one work-phase turn still grant only one eligible major-improvement build after the turn."
     }
   ]
 }
