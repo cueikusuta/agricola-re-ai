@@ -450,6 +450,71 @@ fn d048_pays_nothing_when_improvements_match_or_lead() {
 }
 
 #[test]
+fn d048_reads_the_owner_hand_not_the_start_player_hand() {
+    // Round start acts for the start player while it resolves every seat's
+    // cards, so the holder sitting at seat 1 must still be judged on seat 1's
+    // hand. Seat 0's hand is deliberately the opposite shape.
+    use agricola_re_ai::card_events::dispatch_start_round;
+    use agricola_re_ai::cards::{CardKind, CardSet, CardState};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: agricola_re_ai::cards::verified_band_d_cards(),
+    };
+    let ids_of = |kind: CardKind, take: usize| -> Vec<String> {
+        set.definitions
+            .iter()
+            .filter(|card| card.kind == kind)
+            .map(|card| card.id.clone())
+            .cycle()
+            .take(take)
+            .collect()
+    };
+    let mut cards = CardState {
+        hands: vec![
+            ids_of(CardKind::MinorImprovement, 3),
+            ids_of(CardKind::Occupation, 2),
+        ],
+        ..CardState::default()
+    };
+    cards.hands[0].extend(ids_of(CardKind::Occupation, 1));
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[1].played_cards.push("D048".into());
+    let mut accumulations = std::collections::BTreeMap::new();
+    let mut market = vec![];
+    let mut well = std::collections::BTreeMap::new();
+    let mut event_budget = 100;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        &set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        3,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round start dispatch");
+    assert_eq!(
+        players[1].supply.food, 1,
+        "seat 1 holds 2 occupations vs 0 minors"
+    );
+    assert_eq!(
+        players[0].supply.food, 0,
+        "seat 0 is not the holder and holds 3 minors vs 1 occupation"
+    );
+}
+
+#[test]
 fn d048_is_automatic() {
     let (_, pending) = d048_round_start(3, 1);
     assert!(pending.is_none(), "D048 grants food without a decision");

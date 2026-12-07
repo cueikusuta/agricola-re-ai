@@ -6092,7 +6092,11 @@ fn handle_start_round_gain_if_hand_occupations_exceed_improvements(
     good: &Good,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    let owner = ctx.actor;
+    // The hand that counts is the CARD OWNER's, not the acting player's: the
+    // round-start dispatcher acts for the start player while it resolves every
+    // seat's cards, so `ctx.actor` would read the wrong hand whenever the owner
+    // is not the start player.
+    let owner = ctx.card_owner;
     let Some(hand) = ctx.cards.hands.get(owner) else {
         return Ok(EffectResult::Resolved);
     };

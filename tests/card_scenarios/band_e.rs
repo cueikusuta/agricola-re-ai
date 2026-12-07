@@ -241,11 +241,14 @@ fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
 // ---------------------------------------------------------------------------
 
 /// Drive the real round-start dispatcher with an E168 holder at seat 0 and the
-/// given house/family/room configuration. Returns the owner's animals.
+/// given house/family/room configuration plus the pasture the farmyard offers.
+/// Returns the owner's animals.
 fn e168_round_start(
     house: agricola_re_ai::model::House,
     rooms: usize,
     family: u8,
+    pasture_cells: Vec<usize>,
+    pet: Option<agricola_re_ai::model::Animal>,
 ) -> (u32, u32, u32) {
     use agricola_re_ai::card_events::dispatch_start_round;
     use agricola_re_ai::cards::{CardSet, CardState};
@@ -256,12 +259,33 @@ fn e168_round_start(
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("E168".into());
     players[0].house = house;
+    // An occupied pet slot keeps an otherwise homeless animal out of the
+    // farmyard, which is what the discard case needs.
+    players[0].pet = pet;
     players[0].family = family;
     for cell in players[0].farm.iter_mut() {
         cell.tile = Tile::Empty;
     }
     for cell in players[0].farm.iter_mut().take(rooms) {
         cell.tile = Tile::Room;
+    }
+    // Animals are only kept when the farmyard can house them, so every case
+    // that expects a gain gives one pasture of `pasture_cells` cells
+    // (2 animals per cell); the overflow beyond capacity is discarded, like
+    // any other animal acquisition.
+    if !pasture_cells.is_empty() {
+        for &cell in &pasture_cells {
+            players[0].farm[cell].tile = Tile::Pasture { id: 0 };
+        }
+        players[0]
+            .fences
+            .extend(agricola_re_ai::model::pasture_border(&pasture_cells));
+        players[0].pastures.push(agricola_re_ai::model::Pasture {
+            id: 0,
+            cells: pasture_cells,
+            animal: None,
+            quantity: 0,
+        });
     }
     let mut cards = CardState::default();
     let mut accumulations = std::collections::BTreeMap::new();
@@ -300,17 +324,43 @@ fn e168_round_start(
 #[test]
 fn e168_gains_one_sheep_per_empty_wooden_room() {
     use agricola_re_ai::model::House;
-    // Wooden house, 4 rooms, 2 family -> 2 empty rooms -> 2 sheep.
-    assert_eq!(e168_round_start(House::Wood, 4, 2), (2, 0, 0));
+    // Wooden house, 4 rooms, 2 family -> 2 empty rooms -> 2 sheep, and one
+    // pasture cell houses exactly 2 animals.
+    assert_eq!(
+        e168_round_start(House::Wood, 4, 2, vec![10], None),
+        (2, 0, 0)
+    );
     // A fully occupied house grants nothing.
-    assert_eq!(e168_round_start(House::Wood, 4, 4), (0, 0, 0));
+    assert_eq!(
+        e168_round_start(House::Wood, 4, 4, vec![10], None),
+        (0, 0, 0)
+    );
 }
 
 #[test]
 fn e168_gains_boar_in_a_clay_house_and_cattle_in_a_stone_house() {
     use agricola_re_ai::model::House;
-    assert_eq!(e168_round_start(House::Clay, 4, 1), (0, 3, 0));
-    assert_eq!(e168_round_start(House::Stone, 5, 2), (0, 0, 3));
+    // 3 boar need 2 pasture cells (2 animals per cell); 3 cattle need 2 cells.
+    assert_eq!(
+        e168_round_start(House::Clay, 4, 1, vec![10, 11], None),
+        (0, 3, 0)
+    );
+    assert_eq!(
+        e168_round_start(House::Stone, 5, 2, vec![10, 11], None),
+        (0, 0, 3)
+    );
+}
+
+#[test]
+fn e168_discards_animals_the_farmyard_cannot_house() {
+    use agricola_re_ai::model::{Animal, House};
+    // 3 empty rooms but only one pasture cell (capacity 2) and an occupied
+    // pet slot: 2 cattle are housed and the third is discarded, never
+    // pocketed as a supply good.
+    assert_eq!(
+        e168_round_start(House::Stone, 4, 1, vec![10], Some(Animal::Sheep)),
+        (0, 0, 2)
+    );
 }
 
 #[test]

@@ -760,24 +760,39 @@ fn c157_counts_reed_and_stone_as_building_resources() {
 
 #[test]
 fn c157_is_four_player_only() {
-    // Printed for 4 players only: the MinimumPlayers(4) guard strips the gain
-    // at 2/3 seats through the shared projection.
-    let raw = agricola_re_ai::cards::verified_band_c_cards();
-    for players in [2usize, 3, 4] {
-        let set = agricola_re_ai::cards::CardSet {
-            definitions: raw.clone(),
-        }
-        .projected_for_players(players)
-        .expect("band C projects");
-        let card = set.definition("C157").expect("C157 stays in the pool");
-        let keeps_gain = card.effects.iter().any(|effect| {
-            matches!(
-                effect,
-                agricola_re_ai::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
-            )
-        });
-        assert_eq!(keeps_gain, players == 4, "C157 gain at {players} players");
+    // Printed for 4 players only: the MinimumPlayers(4) guard makes the card
+    // ineligible below four seats (registry review + experimental pool, the
+    // A155/C142 pattern) and the 4-player projection keeps the gain.
+    use agricola_re_ai::card_pool::Eligibility;
+    use agricola_re_ai::registry::{build_default_registry, CardPool};
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("C157").expect("C157 must be registered");
+    let review = registry.review(card_id).expect("C157 review metadata");
+    for players in [2usize, 3] {
+        assert_eq!(
+            review.eligibility_at(players),
+            Some(Eligibility::No),
+            "C157 must not be eligible at {players} players"
+        );
+        assert!(
+            !CardPool::new(&registry, players, true).contains(card_id),
+            "C157 must not be in the experimental {players}-player pool"
+        );
     }
+    assert_eq!(review.eligibility_at(4), Some(Eligibility::Yes));
+    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    let projected = registry
+        .get(card_id)
+        .expect("C157 registered")
+        .to_card_definition_for_players(4)
+        .effects;
+    assert!(
+        projected.iter().any(|effect| matches!(
+            effect,
+            agricola_re_ai::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        )),
+        "the 4-player projection keeps the round-start gain"
+    );
 }
 
 #[test]
@@ -813,7 +828,12 @@ fn c159_round_start_food(
     let set = CardSet {
         definitions: agricola_re_ai::cards::verified_band_c_cards(),
     };
-    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    let mut players = vec![
+        Player::new(0, 0),
+        Player::new(1, 0),
+        Player::new(2, 0),
+        Player::new(3, 0),
+    ];
     players[0].played_cards.push("C159".into());
     let mut cards = CardState::default();
     let mut accumulations = std::collections::BTreeMap::from([
@@ -865,22 +885,38 @@ fn c159_pays_nothing_when_fishing_is_not_behind() {
 
 #[test]
 fn c159_is_four_player_only() {
-    let raw = agricola_re_ai::cards::verified_band_c_cards();
-    for players in [2usize, 3, 4] {
-        let set = agricola_re_ai::cards::CardSet {
-            definitions: raw.clone(),
-        }
-        .projected_for_players(players)
-        .expect("band C projects");
-        let card = set.definition("C159").expect("C159 stays in the pool");
-        let keeps_gain = card.effects.iter().any(|effect| {
-            matches!(
-                effect,
-                agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
-            )
-        });
-        assert_eq!(keeps_gain, players == 4, "C159 gain at {players} players");
+    // 小劇場 is a 4-player board space, so the card carries the same guard as
+    // C157: ineligible below four seats, gain intact at four.
+    use agricola_re_ai::card_pool::Eligibility;
+    use agricola_re_ai::registry::{build_default_registry, CardPool};
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("C159").expect("C159 must be registered");
+    let review = registry.review(card_id).expect("C159 review metadata");
+    for players in [2usize, 3] {
+        assert_eq!(
+            review.eligibility_at(players),
+            Some(Eligibility::No),
+            "C159 must not be eligible at {players} players"
+        );
+        assert!(
+            !CardPool::new(&registry, players, true).contains(card_id),
+            "C159 must not be in the experimental {players}-player pool"
+        );
     }
+    assert_eq!(review.eligibility_at(4), Some(Eligibility::Yes));
+    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    let projected = registry
+        .get(card_id)
+        .expect("C159 registered")
+        .to_card_definition_for_players(4)
+        .effects;
+    assert!(
+        projected.iter().any(|effect| matches!(
+            effect,
+            agricola_re_ai::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+        )),
+        "the 4-player projection keeps the round-start gain"
+    );
 }
 
 #[test]
