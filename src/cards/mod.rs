@@ -1290,6 +1290,9 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// Card-specific worker trigger from the 2026-12 cumulative-space batch.
+    /// The stable card ID selects the printed rule in the dispatcher.
+    AfterWorkerCumulativeSpace { card_id: String },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1655,6 +1658,9 @@ impl CardEffect {
             }
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
+            }
+            CardEffect::AfterWorkerCumulativeSpace { .. } => {
+                "after_worker_cumulative_space"
             }
         }
     }
@@ -2183,7 +2189,8 @@ impl CardSet {
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
-                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | CardEffect::AfterWorkerCumulativeSpace { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.
@@ -2394,7 +2401,8 @@ impl CardSet {
                             amount,
                             ..
                         } => *amount,
-                        CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
+                        CardEffect::StartRoundGainAnimalPerEmptyRoom
+                        | CardEffect::AfterWorkerCumulativeSpace { .. } => 1,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -2643,6 +2651,10 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    /// Hand cards discarded by effects, keyed by the discarding seat.
+    /// Omitted when empty so legacy state hashes remain stable.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub discarded: BTreeMap<usize, Vec<String>>,
 }
 
 impl CardState {
@@ -2665,7 +2677,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            discarded: BTreeMap::new(),
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -2719,12 +2735,14 @@ impl CardState {
         Ok(Self {
             hands: hands.to_vec(),
             undealt,
+            discarded: BTreeMap::new(),
         })
     }
 
     /// In-game location validation: every implemented card ID occupies exactly
-    /// one zone (undealt, a hand, or a played area), with no duplicates and no
-    /// orphans. This is the invariant every card move must preserve, so it
+    /// one zone (undealt, a hand, a discard pile, or a played area), with no
+    /// duplicates and no orphans. This is the invariant every card move must
+    /// preserve, so it
     /// holds for the whole game — including positions where cards changed hands
     /// or were acquired after the initial deal.
     pub fn validate_location_invariant(
@@ -2740,6 +2758,7 @@ impl CardState {
             .undealt
             .iter()
             .chain(self.hands.iter().flat_map(|hand| hand.iter()))
+            .chain(self.discarded.values().flat_map(|discarded| discarded.iter()))
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {
@@ -4932,7 +4951,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 15] = [
+        let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -4953,6 +4972,7 @@ mod p1_2_repro_tests {
             // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009)
             verified_b_onplay_simple_cards(),
             verified_after_worker_space_cards(),
+            verified_cumulative_space_cards(),
             // t_8614b22b: play-time constraint / variable-cost /
             // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155)
             // — mirrors build_default_registry's independent_cards collection.

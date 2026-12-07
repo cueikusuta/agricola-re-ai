@@ -92,7 +92,7 @@
     "test_case_ids": ["B166-normal", "B166-not-triggered"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Grain Seeds used: pay food 1 to gain cattle 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

@@ -89,7 +89,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Encoded using established after_worker_space + any_player + worker_space_used vocabulary per Compendium v4.1. See docs/rule-decisions.md."
   }
 }

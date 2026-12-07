@@ -1912,6 +1912,13 @@ impl Game {
                 Some(crate::pending::ChainStep::BeforeBakeBread),
             )
         } else {
+            // C015 猟師の囲い: before Pig Market resolves, the deterministic
+            // AI policy takes the optional Build Fences action when a legal
+            // one-cell pasture is available. The shared build_pastures path
+            // charges the ordinary (discount-aware) fence cost.
+            if action.space == Space::PigMarket {
+                apply_c015_before_pig_market(&next.card_set, &mut next.public.players[player])?;
+            }
             next.execute_work(player, &action)?;
             next.apply_post_work_card_effects(
                 player,
@@ -4534,6 +4541,21 @@ fn fence_proposal(
         cost_wood: cost,
         kind: kind.into(),
     })
+}
+
+/// C015 猟師の囲い: execute the optional one-action Build Fences effect
+/// immediately before Pig Market. The AI uses the first legal single-cell
+/// pasture; ordinary fence legality, discounts and payment are shared with the
+/// normal fencing action. Returns whether the optional action was available.
+fn apply_c015_before_pig_market(set: &crate::cards::CardSet, player: &mut Player) -> Result<bool> {
+    if !set.enabled() || !player.played_cards.iter().any(|id| id == "C015") {
+        return Ok(false);
+    }
+    let Some(cell) = single_cell_pasture(player) else {
+        return Ok(false);
+    };
+    build_pastures(player, &[vec![cell]], None, 0)?;
+    Ok(true)
 }
 
 /// Legal one-cell pasture option used by the default detail policy.
@@ -8408,5 +8430,38 @@ mod b095_major_stone_discount_boundary_tests {
         );
         p.supply.stone = 5;
         assert!(can_renovate(&p));
+    }
+}
+
+#[cfg(test)]
+mod c015_cumulative_space_tests {
+    use super::*;
+
+    #[test]
+    fn pig_market_pre_action_builds_a_pasture_at_normal_cost() {
+        let set = crate::cards::CardSet {
+            definitions: crate::cards::verified_cumulative_space_cards(),
+        };
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("C015".into());
+        player.supply.wood = 15;
+        let wood_before = player.supply.wood;
+        assert!(apply_c015_before_pig_market(&set, &mut player).unwrap());
+        assert!(!player.fences.is_empty());
+        assert!(player.supply.wood < wood_before);
+    }
+
+    #[test]
+    fn c015_does_nothing_when_not_played_or_no_fence_is_affordable() {
+        let set = crate::cards::CardSet {
+            definitions: crate::cards::verified_cumulative_space_cards(),
+        };
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 15;
+        assert!(!apply_c015_before_pig_market(&set, &mut player).unwrap());
+        player.played_cards.push("C015".into());
+        player.supply.wood = 0;
+        assert!(!apply_c015_before_pig_market(&set, &mut player).unwrap());
+        assert!(player.fences.is_empty());
     }
 }

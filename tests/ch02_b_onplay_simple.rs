@@ -63,7 +63,8 @@ fn dispatch_card(
     }
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![hand.to_vec(), vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Caller-side zone move: the new card is already in played_cards when
@@ -741,7 +742,8 @@ fn pass_left_zone_transition_and_card_points() {
     // Need a proper CardState with two hands to test left-neighbor transfer
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![hand.clone(), vec![]], // player 0 hand, player 1 hand
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Pre-place B003 in played_cards as dispatch_play expects
@@ -813,7 +815,8 @@ fn pass_left_with_nonzero_points_subtraction() {
     // Card NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![], vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].played_cards.push("TEST_PASS_LEFT".to_owned());
@@ -882,7 +885,8 @@ fn pass_left_requires_two_players() {
                             // B003 NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec!["test_occ".to_owned()]], // Only 1 hand, B003 not in it
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone()]; // Only 1 player
     players[0].played_cards.push("B003".to_owned());

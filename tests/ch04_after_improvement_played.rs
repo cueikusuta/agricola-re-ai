@@ -63,7 +63,8 @@ fn dispatch_card(
     }
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![hand.to_vec(), vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Caller-side zone move: the new card is already in played_cards when
@@ -334,7 +335,8 @@ fn a109_not_triggered_by_family_growth_growwithminor() {
     // This simulates FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec!["MI1".to_string()], vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].played_cards.push("MI1".to_owned());
@@ -406,7 +408,8 @@ fn a109_triggers_on_major_improvement_play_minor() {
     // Play a minor improvement via MajorImprovement + PlayMinor path (is_improvement_action=true)
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec!["MI1".to_string()], vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].played_cards.push("MI1".to_owned());

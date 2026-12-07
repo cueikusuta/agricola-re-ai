@@ -524,7 +524,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                     EventKind::AfterBakeBread
                 }
-                crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerCumulativeSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // t_8614b22b chapter (A020/A054/B033/E155): the round-window
@@ -947,7 +950,8 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
-                        crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
+                        crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom
+                        | crate::cards::CardEffect::AfterWorkerCumulativeSpace { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
@@ -1350,6 +1354,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_b_onplay_simple_cards(),
         // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
         crate::cards::verified_after_worker_space_cards(),
+        // Cumulative-space worker trigger cards (A103/.../C164).
+        crate::cards::verified_cumulative_space_cards(),
         // t_8614b22b: play-time constraint / variable-cost /
         // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155).
         crate::cards::verified_play_constraint_cards(),

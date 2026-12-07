@@ -132,7 +132,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "When another player uses Traveling Players: 1 food and 1 wood; may then buy 1 vegetable for 2 food."
   }
 }

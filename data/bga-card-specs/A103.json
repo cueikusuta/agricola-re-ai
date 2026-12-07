@@ -111,7 +111,7 @@
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Resolved via Official Appendix p.4 (slash correlation rule) and Compendium v4.1: positional (non-cumulative) mapping of 1/2/3+ food taken from a food accumulation space to 1 vegetable/grain/reed. Uses registered gain_good_by_food_tier vocabulary. See docs/rule-decisions.md."
   }
 }

@@ -2,8 +2,9 @@
 //!
 //! This module enforces the invariant that every implemented card ID exists in
 //! exactly one zone at all times. All direct `Vec` mutations on
-//! `CardState.hands`, `CardState.undealt`, `Player.played_cards`,
-//! `Game.improvement_market` must route through `move_card`.
+//! `CardState.hands`, `CardState.undealt`, `CardState.discarded`,
+//! `Player.played_cards`, `Game.improvement_market` must route through the
+//! canonical movement helpers.
 //!
 //! The module operates on existing storage (no struct layout changes) to
 //! preserve `LOG_VERSION=5` save format.
@@ -134,15 +135,10 @@ pub fn move_card(
         }
     }
 
-    // ImprovementMarket and Discard are not backed by card storage.
-    if matches!(from, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
+    // ImprovementMarket is stored separately from the card-state partition.
+    if matches!(from, CardZone::ImprovementMarket) || matches!(to, CardZone::ImprovementMarket) {
         return Err(CardZoneError::InvalidMove(
-            "source zone is not backed by card storage".into(),
-        ));
-    }
-    if matches!(to, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
-        return Err(CardZoneError::InvalidMove(
-            "destination zone is not backed by card storage".into(),
+            "improvement market is not backed by card-state storage".into(),
         ));
     }
 
@@ -184,7 +180,12 @@ fn card_in_zone(ctx: &CardMoveCtx<'_>, id: &str, zone: CardZone) -> bool {
                     .get(player)
                     .is_some_and(|p| p.played_cards.iter().any(|x| x == id))
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => false,
+        CardZone::Discard { player } => ctx
+            .cards
+            .discarded
+            .get(&player)
+            .is_some_and(|discarded| discarded.iter().any(|x| x == id)),
+        CardZone::ImprovementMarket => false,
     }
 }
 
@@ -211,7 +212,14 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
                 ctx.players[player].played_cards.remove(pos);
             }
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => {}
+        CardZone::Discard { player } => {
+            if let Some(discarded) = ctx.cards.discarded.get_mut(&player) {
+                if let Some(pos) = discarded.iter().position(|x| x == id) {
+                    discarded.remove(pos);
+                }
+            }
+        }
+        CardZone::ImprovementMarket => {}
     }
 }
 
@@ -229,14 +237,21 @@ fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
             );
             played.push(id.to_string());
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => {
+        CardZone::Discard { player } => ctx
+            .cards
+            .discarded
+            .entry(player)
+            .or_default()
+            .push(id.to_string()),
+        CardZone::ImprovementMarket => {
             debug_assert!(false, "move_card pre-validates zone backing");
         }
     }
 }
 
 /// Validate the global card partition invariant:
-/// Every implemented card ID exists in exactly one zone (undealt ∪ all hands ∪ all played_cards).
+/// Every implemented card ID exists in exactly one zone (undealt ∪ all hands
+/// ∪ discards ∪ all played_cards).
 /// Also validates no duplicates in any player's played_cards.
 pub fn validate_card_partition(
     card_set: &CardSet,
@@ -251,6 +266,11 @@ pub fn validate_card_partition(
     }
     for hand in &cards.hands {
         for id in hand {
+            *seen.entry(id.clone()).or_insert(0usize) += 1;
+        }
+    }
+    for discarded in cards.discarded.values() {
+        for id in discarded {
             *seen.entry(id.clone()).or_insert(0usize) += 1;
         }
     }
@@ -369,6 +389,26 @@ pub fn play_from_hand(
         CardZone::Hand { player },
         CardZone::Played { player },
     )
+}
+
+/// Remove a card from a player's hand and move it to their discard pile.
+/// This is the canonical hand-discard route used by B146.
+pub fn discard_hand_card(
+    cards: &mut CardState,
+    player: usize,
+    id: &str,
+) -> Result<(), CardZoneError> {
+    let Some(hand) = cards.hands.get_mut(player) else {
+        return Err(CardZoneError::InvalidMove(format!(
+            "hand index {player} out of bounds"
+        )));
+    };
+    let Some(position) = hand.iter().position(|card| card == id) else {
+        return Err(CardZoneError::CardNotInZone(id.to_string(), CardZone::Hand { player }));
+    };
+    let card = hand.remove(position);
+    cards.discarded.entry(player).or_default().push(card);
+    Ok(())
 }
 
 /// Convenience: deal initial hands from undealt to each player's hand.
@@ -526,6 +566,7 @@ mod tests {
         let cards = CardState {
             hands: vec![vec!["A001".into()], vec!["A002".into()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let players = vec![Player::new(0, 0), Player::new(1, 0)];
         (set, cards, players)
@@ -611,6 +652,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec![], vec![]],
             undealt: vec!["A001".into(), "A002".into()],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
         let mut market = vec![];
@@ -802,6 +844,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec![]],
             undealt: vec!["A001".into()],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];
@@ -837,6 +880,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["D007".into()], vec![], vec![]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
         let mut market = vec![];
@@ -893,6 +937,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["A001".into()], vec![]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
         let mut market = vec![];
@@ -930,6 +975,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["D007".into()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];
@@ -987,6 +1033,7 @@ mod tests {
                             })
                             .collect(),
                         undealt: vec![],
+                        discarded: Default::default(),
                     };
                     let mut player_state: Vec<Player> =
                         (0..players).map(|p| Player::new(p, 0)).collect();
@@ -1037,6 +1084,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["SCORE".into()], vec![], vec![]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
         players[0].card_points = 2;
@@ -1075,6 +1123,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["SCORE".into()], vec![], vec![]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
         let mut market = vec![];
@@ -1109,6 +1158,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["SOLO".into()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];

@@ -107,7 +107,8 @@ fn dispatch_b073(set: &CardSet, player: &mut Player) {
 
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec!["B073".to_owned()], vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Caller-side zone move: dispatch_play runs after the new card has entered

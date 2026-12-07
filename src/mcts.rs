@@ -79,6 +79,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             CardState {
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
+                discarded: Default::default(),
             },
         ));
     }
@@ -231,7 +232,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
     }
 
-    let cards = CardState { hands, undealt };
+    let cards = CardState { hands, undealt, discarded: Default::default() };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))

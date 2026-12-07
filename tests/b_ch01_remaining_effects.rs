@@ -696,6 +696,7 @@ fn dispatch_after_sow_pays_exactly_amount_times_stables() {
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![], vec![]],
         undealt: vec![],
+        discarded: Default::default(),
     };
     let mut players = vec![
         agricola_re_ai::model::Player::new(0, 0),
@@ -744,6 +745,7 @@ fn dispatch_work_phase_end_applies_b117_and_b160_conditions() {
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![], vec![], vec![], vec![]],
         undealt: vec![],
+        discarded: Default::default(),
     };
     let mut players = (0..4)
         .map(|id| agricola_re_ai::model::Player::new(id, 0))

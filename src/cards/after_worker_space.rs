@@ -95,3 +95,56 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
         ),
     ]
 }
+
+/// The cumulative-space worker-trigger batch, aligned to the BGA printed
+/// effects checked on 2026-12-07. C015 is dispatched before the worker action
+/// by the engine and therefore carries only its play prerequisite here.
+pub fn verified_cumulative_space_cards() -> Vec<CardDefinition> {
+    use super::CardRequirement;
+
+    fn card(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            id: id.into(),
+            kind,
+            cost,
+            points: 0,
+            effects,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+    fn trigger(id: &str) -> CardEffect {
+        CardEffect::AfterWorkerCumulativeSpace { card_id: id.into() }
+    }
+
+    vec![
+        card("A103", CardKind::Occupation, vec![], vec![trigger("A103")]),
+        card("A138", CardKind::Occupation, vec![], vec![trigger("A138")]),
+        card("A142", CardKind::Occupation, vec![], vec![trigger("A142")]),
+        card("A147", CardKind::Occupation, vec![], vec![trigger("A147")]),
+        card("A160", CardKind::Occupation, vec![], vec![trigger("A160")]),
+        card(
+            "B079",
+            CardKind::MinorImprovement,
+            vec![(Good::Reed, 1)],
+            vec![trigger("B079")],
+        ),
+        card("B146", CardKind::Occupation, vec![], vec![trigger("B146")]),
+        card("B147", CardKind::Occupation, vec![], vec![trigger("B147")]),
+        card("B166", CardKind::Occupation, vec![], vec![trigger("B166")]),
+        card(
+            "C015",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2),
+            }],
+        ),
+        card("C164", CardKind::Occupation, vec![], vec![trigger("C164")]),
+    ]
+}

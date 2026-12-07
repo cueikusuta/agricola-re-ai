@@ -70,7 +70,8 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
     }
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![hand.to_vec(), vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Caller-side zone move: the new card is already in played_cards when
@@ -558,7 +559,8 @@ fn dispatch_card_result(
     }
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![hand.to_vec(), vec![]],
-        ..Default::default()
+        ..Default::default(),
+        discarded: Default::default(),
     };
     let mut players = vec![player.clone(), Player::new(1, 0)];
     // Caller-side zone move: the new card is already in played_cards when

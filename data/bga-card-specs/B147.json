@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Wood cumulative space used: pay grain 1 to gain boar 1. Ban status weak (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

@@ -398,7 +398,8 @@ fn d048_round_start(occupations: usize, improvements: usize) -> (u32, Option<Pen
     // `CardState::default()` has no seats yet, so build both hands explicitly.
     let mut cards = CardState {
         hands: vec![hand, vec![]],
-        ..CardState::default()
+        ..CardState::default(),
+        discarded: Default::default(),
     };
     let mut accumulations = std::collections::BTreeMap::new();
     let mut market = vec![];
@@ -474,7 +475,8 @@ fn d048_reads_the_owner_hand_not_the_start_player_hand() {
             ids_of(CardKind::MinorImprovement, 3),
             ids_of(CardKind::Occupation, 2),
         ],
-        ..CardState::default()
+        ..CardState::default(),
+        discarded: Default::default(),
     };
     cards.hands[0].extend(ids_of(CardKind::Occupation, 1));
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];

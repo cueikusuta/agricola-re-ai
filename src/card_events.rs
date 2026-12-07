@@ -160,6 +160,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGrantSow { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerCumulativeSpace { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
@@ -895,6 +896,9 @@ fn resolve_phase_scan(
                     good,
                     amount,
                 } => handle_after_worker_gain(ctx, player, space, good, *amount, trigger_data)?,
+                CardEffect::AfterWorkerCumulativeSpace { card_id } => {
+                    handle_cumulative_space_card(ctx, card_id, trigger_data)?
+                }
                 CardEffect::AfterWorkerGainIfUsed {
                     space,
                     required_space,
@@ -1922,6 +1926,11 @@ fn effect_condition_holds(
         // Return false here to prevent double-triggering.
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
+        CardEffect::AfterWorkerCumulativeSpace { card_id } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some()
+                && !matches!(card_id.as_str(), "A142" | "A160" | "B079" | "C164")
+        }
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
@@ -2595,6 +2604,9 @@ pub fn execute_chosen_triggers(
                 good,
                 amount,
             } => handle_after_worker_gain(ctx, player, space, good, *amount, trigger_data)?,
+            CardEffect::AfterWorkerCumulativeSpace { card_id } => {
+                handle_cumulative_space_card(ctx, card_id, trigger_data)?
+            }
             CardEffect::AfterWorkerGainIfUsed {
                 space,
                 required_space,
@@ -3940,6 +3952,149 @@ fn handle_after_worker_gain(
         p.supply.set(*good, next);
     }
     Ok(EffectResult::Resolved)
+}
+
+fn handle_cumulative_space_card(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let gain = |player: &mut Player, good: Good, amount: u32| -> Result<(), String> {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        player.supply.set(good, next);
+        Ok(())
+    };
+    let owner = ctx.card_owner;
+    match card_id {
+        "A103" if matches!(space, Space::Fishing | Space::TravelingPlayers) => {
+            let count = accumulation_pre_count(ctx, space).unwrap_or(0);
+            let reward = match count {
+                1 => Some(Good::Vegetable),
+                2 => Some(Good::Grain),
+                3.. => Some(Good::Reed),
+                _ => None,
+            };
+            if let Some(good) = reward {
+                gain(&mut ctx.player, good, 1)?;
+            }
+        }
+        "A138" if space == Space::Fishing && ctx.player.supply.wood > 0 => {
+            ctx.player.supply.pay(Good::Wood, 1)?;
+            let family = u32::from(ctx.player.family) + u32::from(ctx.player.newborns);
+            gain(&mut ctx.player, Good::Food, family)?;
+            gain(&mut ctx.player, Good::Reed, 1)?;
+        }
+        "A147" if matches!(space, Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
+            && ctx.player.supply.food > 0 =>
+        {
+            ctx.player.supply.pay(Good::Food, 1)?;
+            let animal = match space {
+                Space::SheepMarket => Animal::Sheep,
+                Space::PigMarket => Animal::Boar,
+                Space::CattleMarket => Animal::Cattle,
+                _ => unreachable!(),
+            };
+            grant_card_animal(&mut ctx.player, animal, 1)?;
+        }
+        "B146"
+            if matches!(
+                space.accumulation().map(|(good, _)| good),
+                Some(Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+            ) =>
+        {
+            let good = space.accumulation().expect("matched accumulation").0;
+            let hand = ctx.cards.hands.get(owner).ok_or("B146 owner hand missing")?;
+            if let Some(discard_id) = hand.first().cloned() {
+                crate::card_zones::discard_hand_card(ctx.cards, owner, &discard_id)
+                    .map_err(|e| e.to_string())?;
+                gain(&mut ctx.player, good, 1)?;
+            }
+        }
+        "B147"
+            if matches!(space.accumulation().map(|(good, _)| good), Some(Good::Wood))
+                && ctx.player.supply.grain > 0 =>
+        {
+            ctx.player.supply.pay(Good::Grain, 1)?;
+            grant_card_animal(&mut ctx.player, Animal::Boar, 1)?;
+        }
+        "B166" if space == Space::GrainSeeds && ctx.player.supply.food > 0 => {
+            ctx.player.supply.pay(Good::Food, 1)?;
+            grant_card_animal(&mut ctx.player, Animal::Cattle, 1)?;
+        }
+        _ => {}
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn grant_card_animal(player: &mut Player, animal: Animal, amount: u32) -> Result<(), String> {
+    let plan = auto_animal_plan(player, animal, amount);
+    crate::engine::place_animals(player, &plan, amount).map_err(|e| e.to_string())
+}
+
+fn apply_cross_player_cumulative_card(
+    players: &mut [Player],
+    actor: usize,
+    owner: usize,
+    card_id: &str,
+    space: Space,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+) -> Result<(), String> {
+    let gain = |player: &mut Player, good: Good, amount: u32| -> Result<(), String> {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        player.supply.set(good, next);
+        Ok(())
+    };
+    match card_id {
+        "A142" if space == Space::ReedBank
+            && previous_accumulations.and_then(|m| m.get(&space)).copied().unwrap_or(0) >= 2 =>
+        {
+            // The deterministic policy prefers the vegetable exchange when
+            // affordable; otherwise it takes the free grain option.
+            if players[owner].supply.food >= 2 {
+                players[owner].supply.pay(Good::Food, 2)?;
+                gain(&mut players[owner], Good::Vegetable, 1)?;
+            } else {
+                gain(&mut players[owner], Good::Grain, 1)?;
+            }
+        }
+        "A160" if actor != owner && space == Space::TravelingPlayers => {
+            gain(&mut players[owner], Good::Food, 1)?;
+            gain(&mut players[owner], Good::Wood, 1)?;
+            if players[owner].supply.food >= 2 {
+                players[owner].supply.pay(Good::Food, 2)?;
+                gain(&mut players[owner], Good::Vegetable, 1)?;
+            }
+        }
+        "B079"
+            if space.accumulation().is_some_and(|(good, _)| good == Good::Stone)
+                && previous_accumulations
+                    .and_then(|m| m.get(&space))
+                    .copied()
+                    .unwrap_or(0)
+                    >= 3 =>
+        {
+            gain(&mut players[owner], Good::Stone, 1)?;
+        }
+        "C164" if space == Space::PigMarket => {
+            grant_card_animal(&mut players[owner], Animal::Sheep, 1)?;
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn handle_after_worker_gain_if_used(
@@ -8239,6 +8394,7 @@ fn dispatch_after_worker_any_player(
     _pending: &mut Option<PendingDecision>,
     trigger: &PhaseTriggerData,
     _all_players: &[Player],
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
 ) -> Result<(), String> {
     // For each player (as card owner), check their played cards for the new variants
     // Use index-based loop to avoid borrow checker issues with mutable access
@@ -8253,6 +8409,8 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterWorkerCumulativeSpace { card_id }
+                        if matches!(card_id.as_str(), "A142" | "A160" | "B079" | "C164") => space,
                     _ => continue,
                 };
 
@@ -8289,6 +8447,16 @@ fn dispatch_after_worker_any_player(
                             good,
                             *amount,
                             trigger,
+                        )?;
+                    }
+                    CardEffect::AfterWorkerCumulativeSpace { card_id } => {
+                        apply_cross_player_cumulative_card(
+                            players,
+                            actor,
+                            card_owner,
+                            card_id,
+                            space,
+                            previous_accumulations,
                         )?;
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
@@ -8514,6 +8682,7 @@ pub fn dispatch_after_worker_with_previous(
         pending,
         &trigger,
         &all_players,
+        previous_accumulations,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
@@ -9705,6 +9874,7 @@ mod tests {
         let cards = crate::cards::CardState {
             hands: vec![vec!["TEST_MINOR".into()], vec![]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         (set, players, cards)
     }
@@ -10621,6 +10791,7 @@ mod tests {
         let mut cards = crate::cards::CardState {
             hands: vec![vec!["M1".to_string()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];
@@ -13223,6 +13394,7 @@ mod tests {
         let mut cards = crate::cards::CardState {
             hands: vec![vec!["A117".to_string()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![base_player.clone()];
         let mut market = vec![];
@@ -13357,6 +13529,7 @@ mod tests {
                 let mut cards = crate::cards::CardState {
                     hands: vec![vec![id.to_string()]],
                     undealt: vec![],
+                    discarded: Default::default(),
                 };
                 let mut players = vec![p];
                 let mut market = vec![];
@@ -16064,6 +16237,7 @@ mod a052_throwing_axe_tests {
         let mut cards = crate::cards::CardState {
             hands: vec![vec![card_id.to_string()]],
             undealt: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![player];
         let mut market: Vec<crate::model::Improvement> = vec![];
@@ -16277,6 +16451,7 @@ mod a052_throwing_axe_tests {
             cards: &mut crate::cards::CardState {
                 hands: vec![vec![]],
                 undealt: vec![],
+                discarded: Default::default(),
             },
             improvement_market: &mut vec![],
             delayed_well: &mut BTreeMap::new(),
