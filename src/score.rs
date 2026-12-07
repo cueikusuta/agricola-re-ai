@@ -1,4 +1,5 @@
 //! Scoring table from the 2016 Revised Edition appendix, part 10.
+use crate::cards::CardSet;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -148,11 +149,27 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
     result
 }
 
-pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    let scores = players
+pub fn standings_with_cards(players: &[Player], cards: &CardSet) -> Standings {
+    // First compute base scores with single-player card bonuses.
+    let mut scores = players
         .iter()
         .map(|p| score_with_cards(p, cards))
         .collect::<Vec<_>>();
+
+    // Compute cross-player bonuses (most comparisons, thresholds, etc.).
+    let cross_bonuses = crate::cards::end_game_cross_player_bonus(&cards.definitions, players);
+
+    // Apply cross-player bonuses to each player's score.
+    // Only insert "cross_player_card_bonus" category when non-zero for replay/save compatibility.
+    for (i, bonus) in cross_bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            scores[i]
+                .categories
+                .insert("cross_player_card_bonus".to_owned(), bonus);
+            scores[i].total += bonus;
+        }
+    }
+
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {
         rank[i] = 1 + scores
