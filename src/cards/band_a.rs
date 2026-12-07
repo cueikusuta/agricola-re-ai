@@ -16,9 +16,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
-        // A030 パン焼き天板 (Baking Sheet): cost 0, prerequisite grain
-        // fields 0, 0 printed points. After every Bake Bread action, the owner
-        // may exchange exactly 1 remaining grain for 2 food and 1 bonus point.
+        // A030 パン焼き天板 (Baking Sheet): cost 0, printed prerequisite
+        // 「小麦畑がない」 (NO grain field at all), 0 printed points. After
+        // every Bake Bread action, the owner may exchange exactly 1 remaining
+        // grain for 2 food and 1 bonus point.
         // Spec: data/bga-card-specs/A030.json.
         CardDefinition {
             use_limit: None,
@@ -28,7 +29,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumCropFields {
+                    rule: CardRequirement::MaximumCropFields {
                         crop: crate::model::Crop::Grain,
                         number: 0,
                     },
@@ -360,8 +361,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A066 餌皿 (Feeding Dish): cost 1 wood, no prerequisites, 0 points.
         // After using a sheep/pig/cattle market while already keeping that
-        // animal type, gain 1 grain. Snapshot is after_event: animals taken
-        // at that same market count. One variant per market fixes the
+        // animal type, gain 1 grain. Snapshot is before_event: animals taken
+        // at that same market do NOT count. One variant per market fixes the
         // space→animal mapping; the effect targets the card owner only.
         CardDefinition {
             use_limit: None,

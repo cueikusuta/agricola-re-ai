@@ -3432,6 +3432,23 @@ fn handle_prerequisite(
                 .count()
                 >= usize::from(*number)
         }
+        // A030 パン焼き天板: 「小麦畑がない」 is an upper bound. Stone fields
+        // are cultivated but are not grain fields, so they do not count here.
+        crate::cards::CardRequirement::MaximumCropFields { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    )
+                })
+                .count()
+                <= usize::from(*number)
+        }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
@@ -4390,11 +4407,13 @@ fn grant_goods(ctx: &mut DispatchContext<'_>, gains: &[(Good, u32)]) -> Result<(
 }
 
 // A066 餌皿 (Feeding Dish): after the owner uses `space`, if the owner
-// already keeps `animal` (`player.animal_count(animal) > 0`), grant
-// `amount` of `good` to the card owner only. The after-worker scan runs
-// after the worker action resolved, so animals taken at that same market
-// are included in the count (after_event snapshot). Non-matching spaces
-// and non-owner players grant nothing.
+// ALREADY kept `animal` before the action, grant `amount` of `good` to the
+// card owner only. The printed 「すでに飼っている」 is a before-event
+// condition: animals taken at that same market must NOT satisfy it. The
+// pre-action player snapshot therefore supplies the ownership check;
+// legacy direct dispatches without a snapshot fall back to the post-action
+// state (they model an already-resolved action). Non-matching spaces and
+// non-owner players grant nothing.
 fn handle_after_worker_gain_if_owns_animal(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -4405,8 +4424,12 @@ fn handle_after_worker_gain_if_owns_animal(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
+        let owns_before = trigger.previous_player.as_ref().map_or_else(
+            || ctx.player.animal_count(*animal) > 0,
+            |prev| prev.animal_count(*animal) > 0,
+        );
         let p = &mut ctx.player;
-        if p.animal_count(*animal) > 0 {
+        if owns_before {
             let next = p
                 .supply
                 .get(*good)

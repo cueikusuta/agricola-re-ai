@@ -1,14 +1,14 @@
 //! A066 餌皿 (Feeding Dish): after using a sheep/pig/cattle market while
 //! already keeping that animal type, gain 1 grain.
 //!
-//! Dispatcher tests drive `dispatch_after_worker` directly with a
-//! pre-populated pasture to model `snapshot = after_event`: animals kept
-//! before the market count (and animals taken at that same market resolve
-//! before the after-worker scan, so they count too).
+//! The printed 「すでに飼っている」 is a BEFORE-event condition, so the
+//! dispatcher tests drive `dispatch_after_worker_with_previous` with the
+//! pre-action player snapshot: animals kept before the market count, and an
+//! animal first taken at that same market does NOT (snapshot = before_event).
 //! The engine test plays the card through `Game::apply` and pins
 //! save/load/replay so the grant is never doubled on replay.
 
-use agricola_re_ai::card_events::dispatch_after_worker;
+use agricola_re_ai::card_events::dispatch_after_worker_with_previous;
 use agricola_re_ai::cards::{
     verified_band_a_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
 };
@@ -38,7 +38,18 @@ fn dispatch(
     played_by: &[usize],
     actor: usize,
     space: Space,
+    players: Vec<Player>,
+) -> Vec<Player> {
+    dispatch_with_previous(set, played_by, actor, space, players, None)
+}
+
+fn dispatch_with_previous(
+    set: &CardSet,
+    played_by: &[usize],
+    actor: usize,
+    space: Space,
     mut players: Vec<Player>,
+    previous: Option<Player>,
 ) -> Vec<Player> {
     let mut cards = Default::default();
     for &owner in played_by {
@@ -54,7 +65,7 @@ fn dispatch(
     let used = BTreeSet::new();
     let mut accumulations = BTreeMap::new();
     let animal_accumulations = BTreeMap::new();
-    dispatch_after_worker(
+    dispatch_after_worker_with_previous(
         set,
         actor,
         space,
@@ -75,8 +86,12 @@ fn dispatch(
         &mut pending,
         false,
         &mut std::collections::BTreeMap::new(),
+        previous,
+        None,
+        None,
+        0,
     )
-    .expect("dispatch_after_worker must succeed");
+    .expect("dispatch_after_worker_with_previous must succeed");
     players
 }
 
@@ -101,6 +116,36 @@ fn a066_normal_sheep_market_grants_one_grain() {
         "sheep owner gains 1 grain at SheepMarket"
     );
     assert_eq!(players[1].supply.grain, 0, "no card, no grant");
+}
+
+#[test]
+fn a066_newly_acquired_animal_at_the_same_market_does_not_trigger() {
+    // before_event: the sheep bought by this very action was not owned yet.
+    let set = set_with_a066();
+    let previous = Player::new(0, 0);
+    let mut players = vec![Player::new(0, 0)];
+    players[0].pastures.push(pasture_with(Animal::Sheep, 1));
+    let players =
+        dispatch_with_previous(&set, &[0], 0, Space::SheepMarket, players, Some(previous));
+    assert_eq!(
+        players[0].supply.grain, 0,
+        "an animal acquired at this market is not 「すでに飼っている」"
+    );
+}
+
+#[test]
+fn a066_pre_owned_animal_triggers_with_previous_snapshot() {
+    let set = set_with_a066();
+    let mut previous = Player::new(0, 0);
+    previous.pastures.push(pasture_with(Animal::Sheep, 1));
+    let mut players = vec![Player::new(0, 0)];
+    players[0].pastures.push(pasture_with(Animal::Sheep, 2));
+    let players =
+        dispatch_with_previous(&set, &[0], 0, Space::SheepMarket, players, Some(previous));
+    assert_eq!(
+        players[0].supply.grain, 1,
+        "sheep already kept before the market grants 1 grain"
+    );
 }
 
 #[test]
@@ -202,12 +247,12 @@ fn a066_only_matching_space_fires() {
 }
 
 #[test]
-fn a066_engine_play_market_replay_no_double_grant() {
-    // 初取得後の after_event 保有判定と resume/replay での二重付与なし。
+fn a066_engine_first_acquisition_does_not_grant_and_replay_is_stable() {
+    // 初取得では発火しないこと（before_event 判定）と resume/replay での二重付与なし。
     // ラウンド1：seat0 が Forest で木を得、MeetingPlace で A066 をプレイ（コスト wood1）。
     // ラウンド2：revealed に SheepMarket が残り、animal_accumulations が +1 されるので、
-    // seat0 が SheepMarket でペットとして羊を1頭迎える。after_event スナップショットに
-    // 同じアクションで迎えた羊が含まれるため grain+1。
+    // seat0 が SheepMarket でペットとして羊を1頭迎える。このアクションの前に羊を
+    // 飼っていないため grain+0（「すでに飼っている」を満たさない）。
     let mut defs: Vec<CardDefinition> = verified_basic_card_set(2)
         .unwrap()
         .definitions
@@ -263,8 +308,8 @@ fn a066_engine_play_market_replay_no_double_grant() {
     assert_eq!(game.public.players[0].played_cards, &["A066"]);
     assert_eq!(game.public.players[0].supply.grain, 0);
 
-    // ラウンド2：SheepMarket で羊を迎える（ラウンド開始蓄積が2頭）。after-event
-    // スナップショットに羊が含まれるので grain+1。
+    // ラウンド2：SheepMarket で羊を迎える（ラウンド開始蓄積が2頭）。直前には
+    // 羊がいないので grain+0。
     apply0(
         &mut game,
         Space::SheepMarket,
@@ -279,8 +324,8 @@ fn a066_engine_play_market_replay_no_double_grant() {
     );
     assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
     assert_eq!(
-        game.public.players[0].supply.grain, 1,
-        "newly acquired animal at the same market triggers A066"
+        game.public.players[0].supply.grain, 0,
+        "an animal first acquired at this market must not trigger A066"
     );
     assert_eq!(
         game.public.players[1].supply.grain, 0,
