@@ -229,3 +229,101 @@ fn e077_other_spaces_and_non_owner_do_not_grant_clay() {
         assert_eq!(s.good(1, Good::Clay), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// E168 見習い調教師 (Animal Tamer's Apprentice): occupation, no cost, 0 printed
+// points. Printed text (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=2585): 「各ラウンドのはじめに、家族のいない木/
+// レンガ/石の部屋1つごとに、羊/猪 /牛1を得る。」 At each round start, gain 1
+// sheep per empty WOODEN room, 1 wild boar per empty CLAY room and 1 cattle per
+// empty STONE room. An empty room is a room with no family member in it, so the
+// count is `rooms - family` for the house material the owner currently has.
+// ---------------------------------------------------------------------------
+
+/// Drive the real round-start dispatcher with an E168 holder at seat 0 and the
+/// given house/family/room configuration. Returns the owner's animals.
+fn e168_round_start(
+    house: agricola_re_ai::model::House,
+    rooms: usize,
+    family: u8,
+) -> (u32, u32, u32) {
+    use agricola_re_ai::card_events::dispatch_start_round;
+    use agricola_re_ai::cards::{CardSet, CardState};
+    use agricola_re_ai::model::{Animal, Player, Tile};
+    let set = CardSet {
+        definitions: agricola_re_ai::cards::verified_band_e_cards(),
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("E168".into());
+    players[0].house = house;
+    players[0].family = family;
+    for cell in players[0].farm.iter_mut() {
+        cell.tile = Tile::Empty;
+    }
+    for cell in players[0].farm.iter_mut().take(rooms) {
+        cell.tile = Tile::Room;
+    }
+    let mut cards = CardState::default();
+    let mut accumulations = std::collections::BTreeMap::new();
+    let mut market = vec![];
+    let mut well = std::collections::BTreeMap::new();
+    let mut event_budget = 100;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        &set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        4,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round start dispatch");
+    let p = &players[0];
+    (
+        p.animal_count(Animal::Sheep),
+        p.animal_count(Animal::Boar),
+        p.animal_count(Animal::Cattle),
+    )
+}
+
+#[test]
+fn e168_gains_one_sheep_per_empty_wooden_room() {
+    use agricola_re_ai::model::House;
+    // Wooden house, 4 rooms, 2 family -> 2 empty rooms -> 2 sheep.
+    assert_eq!(e168_round_start(House::Wood, 4, 2), (2, 0, 0));
+    // A fully occupied house grants nothing.
+    assert_eq!(e168_round_start(House::Wood, 4, 4), (0, 0, 0));
+}
+
+#[test]
+fn e168_gains_boar_in_a_clay_house_and_cattle_in_a_stone_house() {
+    use agricola_re_ai::model::House;
+    assert_eq!(e168_round_start(House::Clay, 4, 1), (0, 3, 0));
+    assert_eq!(e168_round_start(House::Stone, 5, 2), (0, 0, 3));
+}
+
+#[test]
+fn e168_definition_matches_the_printed_card() {
+    let card = agricola_re_ai::cards::verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E168")
+        .expect("E168 definition");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
+    assert!(card.cost.is_empty());
+    assert_eq!(card.points, 0);
+    assert_eq!(
+        card.effects,
+        vec![agricola_re_ai::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom]
+    );
+}

@@ -488,6 +488,34 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D048 市民のはりぼて (Civic Facade): minor improvement, cost 1 clay,
+        // printed prerequisite 「3部屋」 (3 rooms), 0 printed points.
+        // 「各ラウンドの開始前に、手札の進歩よりも職業のほうが多ければ、
+        // 食料1を得る。」 — before each round starts, gain 1 food when the HAND
+        // holds more occupations than minor improvements. The base ledger's
+        // `card_text` (and BGA wiki ?p=2873) prints no pass-left clause, and
+        // the Compendium v4.1 English text agrees, so the card stays with its
+        // owner: `post_play` is PlayedArea, and the spec's earlier
+        // `left_neighbor_hand` destination is corrected together with this
+        // implementation. Hands are private, so the effect resolves from the
+        // round-start dispatcher's `CardState` (B005 precedent).
+        CardDefinition {
+            use_limit: None,
+            id: "D048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRooms(3),
+                },
+                CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

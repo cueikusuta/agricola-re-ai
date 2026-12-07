@@ -229,6 +229,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
+        // C157/C159/D048/E168: round-start gains — After phase of the
+        // round-start site, same as the other `StartRound*` variants.
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => TriggerPhase::After,
     }
 }
 
@@ -1582,6 +1588,38 @@ fn resolve_phase_scan(
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
                 }
+                // C157/C159/D048/E168: round-start gains whose conditions the
+                // handlers judge (see `effect_condition_holds`).
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    goods,
+                    min_distinct_types,
+                    good: gain,
+                    amount,
+                } => handle_start_round_gain_if_building_resources_exceed_all(
+                    ctx,
+                    goods,
+                    *min_distinct_types,
+                    gain,
+                    *amount,
+                    all_players,
+                )?,
+                CardEffect::StartRoundGainAccumulationDifference {
+                    space_a,
+                    space_b,
+                    good: gain,
+                    amount,
+                } => handle_start_round_gain_accumulation_difference(
+                    ctx, *space_a, *space_b, gain, *amount,
+                )?,
+                CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good: gain,
+                    amount,
+                } => handle_start_round_gain_if_hand_occupations_exceed_improvements(
+                    ctx, gain, *amount,
+                )?,
+                CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                    handle_start_round_gain_animal_per_empty_room(ctx)?
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1919,6 +1957,15 @@ fn effect_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // C157 資源分析者 / C159 漁師の友人 / D048 市民のはりぼて / E168 見習い
+        // 調教師: the conditions need other players' supplies, the public
+        // accumulation ledger, the owner's private hand or the room/family
+        // split, so the scan only gates the site and each handler judges its
+        // own condition (the E111/C111 pattern).
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => trigger.site == EventKind::Harvest,
         // D065 麦ふるい: the grain-harvested threshold needs farm state, so the
         // scan reports the effect as triggerable and the handler counts the
@@ -3224,6 +3271,38 @@ pub fn execute_chosen_triggers(
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
             }
+            // C157/C159/D048/E168: round-start gains whose conditions the
+            // handlers judge (see `effect_condition_holds`).
+            CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                goods,
+                min_distinct_types,
+                good: gain,
+                amount,
+            } => handle_start_round_gain_if_building_resources_exceed_all(
+                ctx,
+                goods,
+                *min_distinct_types,
+                gain,
+                *amount,
+                all_players,
+            )?,
+            CardEffect::StartRoundGainAccumulationDifference {
+                space_a,
+                space_b,
+                good: gain,
+                amount,
+            } => handle_start_round_gain_accumulation_difference(
+                ctx, *space_a, *space_b, gain, *amount,
+            )?,
+            CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                good: gain,
+                amount,
+            } => {
+                handle_start_round_gain_if_hand_occupations_exceed_improvements(ctx, gain, *amount)?
+            }
+            CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                handle_start_round_gain_animal_per_empty_room(ctx)?
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -3385,6 +3464,8 @@ fn handle_prerequisite(
         }
         // A033 新しい土地: every farmyard space must be used.
         crate::cards::CardRequirement::FarmyardAllUsed => crate::cards::farmyard_all_used(p),
+        // D048 市民のはりぼて: 「3部屋」 — at least `min` room tiles.
+        crate::cards::CardRequirement::MinimumRooms(min) => p.rooms() >= usize::from(*min),
     };
 
     if !ok {
@@ -5896,6 +5977,179 @@ fn handle_start_round_gain_if_food_at_least_round(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+// C157 資源分析者 (Resource Analyzer): before the start of each round, gain
+// `amount` of `good` when the owner holds strictly MORE of at least
+// `min_distinct_types` of the `goods` classes than EVERY other player.
+//
+// The printed card names the four building resources (wood, clay, reed, stone)
+// and asks for two of them, so `goods` carries all four and the count of
+// qualifying classes is compared against `min_distinct_types`. The comparison
+// is judged over the dispatcher's `all_players` snapshot, which also carries
+// the owner: the owner is skipped by `Player::id` so a snapshot reordering can
+// never make the card compare a player with themselves. A table with fewer
+// than two seats never satisfies "every other player", and with no other player
+// present the card grants nothing (fail closed) — the printed card is 4-player
+// only, so this path is a guard, not a rule.
+//
+// The material classes used are the four the card prints. The `goods` field is
+// kept in the variant instead of a hard-coded list so a future printing with a
+// different class set needs no new variant; the count is the number of classes
+// that qualify, not the total surplus.
+fn handle_start_round_gain_if_building_resources_exceed_all(
+    ctx: &mut DispatchContext<'_>,
+    goods: &[Good],
+    min_distinct_types: u8,
+    good: &Good,
+    amount: u32,
+    all_players: &[Player],
+) -> Result<EffectResult, String> {
+    let owner = ctx.player.id;
+    let mut others = all_players.iter().filter(|other| other.id != owner);
+    let Some(first_other) = others.next() else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Per class, the largest count held by any OTHER player.
+    let mut rivals: Vec<u32> = goods.iter().map(|g| first_other.supply.get(*g)).collect();
+    for other in others {
+        for (index, g) in goods.iter().enumerate() {
+            rivals[index] = rivals[index].max(other.supply.get(*g));
+        }
+    }
+    // The owner strictly leads a class when their own count exceeds every other
+    // player's. Requiring at least one unit keeps "0 vs 0" from counting as a
+    // lead.
+    let leading = goods
+        .iter()
+        .enumerate()
+        .filter(|(index, g)| {
+            let own = ctx.player.supply.get(**g);
+            own > 0 && own > rivals[*index]
+        })
+        .count();
+    if leading < usize::from(min_distinct_types) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("round-start resource comparison overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// C159 漁師の友人 (Fisherman's Friend): at each round start, gain
+// `amount * max(0, food_on(space_a) - food_on(space_b))` food from the general
+// supply. The printed card compares 小劇場 (Small Theater, a BGA-specific food
+// accumulation space that the board contract records as the 4-player-only
+// [`crate::model::Space::TravelingPlayers`] slot) with 漁 (Fishing) and pays the
+// difference; both are food accumulation spaces whose standing counts live in
+// the public `accumulations` map the round-start dispatcher threads read-only
+// through `DispatchContext`. A missing entry is the standing zero, so a
+// dispatch path without the map grants nothing instead of guessing.
+fn handle_start_round_gain_accumulation_difference(
+    ctx: &mut DispatchContext<'_>,
+    space_a: Space,
+    space_b: Space,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(accumulations) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let higher = accumulations.get(&space_a).copied().unwrap_or(0);
+    let lower = accumulations.get(&space_b).copied().unwrap_or(0);
+    let difference = higher.saturating_sub(lower);
+    if difference == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let bonus = difference
+        .checked_mul(amount)
+        .ok_or("round-start accumulation difference overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(bonus)
+        .ok_or("round-start accumulation difference overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D048 市民のはりぼて (Civic Facade): before the start of each round, gain
+// `amount` of `good` when the owner's HAND holds more occupations than minor
+// improvements. Both hand slices are private state owned by `CardState`, so the
+// handler classifies each card id through the card set — the same hand-aware
+// shape B005 経験の蓄積 uses for its hand-occupation count. Cards whose
+// definition is missing from the set are counted for neither side (fail
+// closed), so an inconsistent set can under-count but never invent a surplus.
+fn handle_start_round_gain_if_hand_occupations_exceed_improvements(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let owner = ctx.actor;
+    let Some(hand) = ctx.cards.hands.get(owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut occupations = 0usize;
+    let mut improvements = 0usize;
+    for id in hand {
+        match ctx.card_set.definition(id).map(|card| card.kind) {
+            Some(crate::cards::CardKind::Occupation) => occupations += 1,
+            Some(crate::cards::CardKind::MinorImprovement) => improvements += 1,
+            None => {}
+        }
+    }
+    if occupations <= improvements {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("round-start hand-count overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E168 見習い調教師 (Animal Tamer's Apprentice): at the start of each round,
+// the owner gains 1 sheep per empty wooden room, 1 wild boar per empty clay
+// room and 1 cattle per empty stone room.
+//
+// An empty room is a room with nobody living in it. Family members fill the
+// owner's rooms in order, so `empty_rooms = max(0, rooms - family)`; the rooms
+// are all built in the current house material, so only that material's animal
+// is granted. The game caps a farmyard at 15 cells and a hand is never larger
+// than the room count, so the count is bounded. Placement reuses the on-play
+// animal path ([`auto_animal_plan`] + `engine::place_animals`: free capacity
+// first, overflow discarded), which also keeps the round-start pause
+// prohibition intact — the round-start dispatcher never pauses.
+fn handle_start_round_gain_animal_per_empty_room(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let animal = match ctx.player.house {
+        crate::model::House::Wood => Animal::Sheep,
+        crate::model::House::Clay => Animal::Boar,
+        crate::model::House::Stone => Animal::Cattle,
+    };
+    let empty_rooms = ctx
+        .player
+        .rooms()
+        .saturating_sub(usize::from(ctx.player.family));
+    if empty_rooms == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let plan = auto_animal_plan(ctx.player, animal, empty_rooms as u32);
+    crate::engine::place_animals(ctx.player, &plan, empty_rooms as u32)
+        .map_err(|e| format!("round-start animal placement failed: {e}"))?;
+    // A153/B154: every completed acquisition feeds the acquisition site.
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
     Ok(EffectResult::Resolved)
 }
 

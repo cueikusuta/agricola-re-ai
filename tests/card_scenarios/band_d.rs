@@ -348,3 +348,155 @@ fn d038_registered_with_the_printed_shape_and_eligible_everywhere() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// D048 市民のはりぼて (Civic Facade): minor improvement, cost 1 clay, printed
+// prerequisite 3 rooms, 0 printed points.
+//
+// Printed text (data/bga-card-base-ledger.csv `card_text`, sourced from
+// agricola.cloudfree.jp ?p=2873): 「各ラウンドの開始前に、手札の進歩よりも
+// 職業のほうが多ければ、食料1を得る。」 Before each round starts, gain 1 food
+// when the HAND holds more occupations than minor improvements. The ledger
+// prints no pass-left clause, so the card stays with its owner.
+// ---------------------------------------------------------------------------
+
+/// Drive the real round-start dispatcher with a D048 holder at seat 0 and a
+/// hand holding `occupations` occupations and `improvements` minor
+/// improvements. Returns player 0's food and the resulting pending decision.
+fn d048_round_start(occupations: usize, improvements: usize) -> (u32, Option<PendingDecision>) {
+    use agricola_re_ai::card_events::dispatch_start_round;
+    use agricola_re_ai::cards::{CardSet, CardState};
+    use agricola_re_ai::model::Player;
+    use agricola_re_ai::pending::PendingDecision;
+    let set = CardSet {
+        definitions: agricola_re_ai::cards::verified_band_d_cards(),
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("D048".into());
+    // Real card ids from the round-start pool, classified by `CardKind` exactly
+    // like a dealt hand (fabricated ids would be counted for neither side).
+    let occupation_ids: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == agricola_re_ai::cards::CardKind::Occupation)
+        .map(|card| card.id.clone())
+        .cycle()
+        .take(occupations)
+        .collect();
+    let improvement_ids: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == agricola_re_ai::cards::CardKind::MinorImprovement)
+        .map(|card| card.id.clone())
+        .cycle()
+        .take(improvements)
+        .collect();
+    assert_eq!(occupation_ids.len(), occupations);
+    assert_eq!(improvement_ids.len(), improvements);
+    let mut hand = occupation_ids;
+    hand.extend(improvement_ids);
+    let mut cards = CardState::default();
+    cards.hands[0] = hand;
+    let mut accumulations = std::collections::BTreeMap::new();
+    let mut market = vec![];
+    let mut well = std::collections::BTreeMap::new();
+    let mut event_budget = 100;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        &set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        3,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &limits,
+        &mut pending,
+        &[],
+    )
+    .expect("round start dispatch");
+    (players[0].supply.food, pending)
+}
+
+#[test]
+fn d048_gains_food_when_hand_occupations_outnumber_improvements() {
+    assert_eq!(
+        d048_round_start(3, 2).0,
+        1,
+        "3 occupations vs 2 minors pays 1"
+    );
+    assert_eq!(
+        d048_round_start(7, 0).0,
+        1,
+        "7 occupations vs 0 minors pays 1"
+    );
+}
+
+#[test]
+fn d048_pays_nothing_when_improvements_match_or_lead() {
+    assert_eq!(d048_round_start(2, 2).0, 0, "a tie pays nothing");
+    assert_eq!(d048_round_start(1, 4).0, 0, "more minors pays nothing");
+    assert_eq!(d048_round_start(0, 0).0, 0, "an empty hand pays nothing");
+}
+
+#[test]
+fn d048_is_automatic() {
+    let (_, pending) = d048_round_start(3, 1);
+    assert!(pending.is_none(), "D048 grants food without a decision");
+}
+
+#[test]
+fn d048_definition_matches_the_printed_card() {
+    let card = agricola_re_ai::cards::verified_band_d_cards()
+        .into_iter()
+        .find(|card| card.id == "D048")
+        .expect("D048 definition");
+    assert_eq!(card.kind, agricola_re_ai::cards::CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Clay, 1)]);
+    assert_eq!(card.points, 0);
+    // The printed prerequisite is 「3部屋」 — 3 rooms, no other condition.
+    let prerequisites: Vec<_> = card
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            agricola_re_ai::cards::CardEffect::Prerequisite { rule } => Some(rule.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        prerequisites,
+        vec![agricola_re_ai::cards::CardRequirement::MinimumRooms(3)]
+    );
+    // The ledger prints no pass-left clause: the card stays with its owner.
+    assert_eq!(
+        card.post_play,
+        agricola_re_ai::cards::PostPlayDestination::PlayedArea
+    );
+}
+
+#[test]
+fn d048_prerequisite_needs_three_rooms() {
+    let set = agricola_re_ai::cards::CardSet {
+        definitions: agricola_re_ai::cards::verified_band_d_cards(),
+    };
+    let card = set.definition("D048").expect("D048 definition").clone();
+    for rooms in [2usize, 3, 4] {
+        let mut s = Scenario::new(2);
+        s.set_rooms(0, rooms)
+            .set_good(0, Good::Clay, 1)
+            .set_good(0, Good::Food, 5);
+        let player = s.player(0).clone();
+        assert_eq!(
+            agricola_re_ai::cards::can_play(&set, &card, &player, 3, 0),
+            rooms >= 3,
+            "D048 playable at {rooms} rooms"
+        );
+    }
+}

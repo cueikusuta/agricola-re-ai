@@ -629,3 +629,18 @@
 - 交換で得る点は `Player::bonus_points` に加算し、カードの印刷点を保持する `card_points` へ混ぜない。
 - パン焼き前の任意交換を保留した場合、続行は残りの交換選択を解決してから元のパン焼きアクションを1回だけ実行する。パン焼き後の保留はアクション本体を再実行しない。いずれも `resolve_pending_and_resume` と保存・再開の型付き continuation を通す。
 - ワンショットAI経路の既定選択は任意交換の辞退とする。実際の `apply_with_decisions` では所有者が承認・辞退を選択できる。
+
+## 2026-12-07追補：ラウンド開始の横断比較・累積差分・手札枚数・空き部屋（C157/C159/D048/E168）
+
+本節は、既存の `round_start` trigger では表現できなかった4枚について、仕様JSONとRust実装を対応付ける確定済みの語彙契約である。各カードの効果・費用・出典は `data/bga-card-specs/{C157,C159,D048,E168}.json` を正本とし、印刷文は `data/bga-card-base-ledger.csv` の `card_text` に一致する（BGA実装と矛盾する場合はBGAを優先）。
+
+| 語彙 / Rust変種 | タイミング・引数 | 対象カードと契約 |
+|---|---|---|
+| `building_resources_strictly_greater_than_all_other_players`（条件）/ `StartRoundGainIfBuildingResourcesExceedAll { goods, min_distinct_types, good, amount }` | `EventKind::RoundStart`。`goods` の各クラスで「自分の所持数 > 他全員の所持数の最大値」かつ「自分 > 0」を満たすクラス数を数え、`min_distinct_types` 以上なら `good` を `amount` 得る。所有者は `Player::id` で除外し、他プレイヤーが1人もいなければ発火しない（fail closed）。比較はディスパッチャが保持する全プレイヤーの所持スナップショットを読み、`Game::start_round` では累積スペースの補充後に呼ばれるため所有者と相手は同じ盤面（補充後）で判定する | `C157` 資源分析者（`goods: [wood, clay, reed, stone]`, `min_distinct_types: 2`, food 1）。同時点の他カード（`E111` 世捨て人 等）と同じ After phase。印刷は4人専用だが、収録先の band C プールは2人用プリセット外のため `MinimumPlayers` ガードを付けない（付けると `card_set_for_game` の投影で全人数から落ちる） |
+| `accumulation_count`（式）/ `StartRoundGainAccumulationDifference { space_a, space_b, good, amount }` | `EventKind::RoundStart`。公開累積台帳（`DispatchContext::accumulations`）の `space_a` と `space_b` の差 `max(0, a - b) × amount` を `good` として得る。累積は読み取りのみで消費しない。台帳が渡されていない経路と未登録スペースは所持0として扱い、獲得0で閉じる | `C159` 漁師の友人（`space_a: 小劇場 = Space::TravelingPlayers`, `space_b: Space::Fishing`）。小劇場はBGA固有の食料累積スペース（V04 の `small_theater`）。C157 と同じく band プールが2人用プリセット外である理由で人数ガードは付けない |
+| `hand_occupation_count_greater_than_hand_minor_improvement_count`（条件）/ `StartRoundGainIfHandOccupationsExceedImprovements { good, amount }` | `EventKind::RoundStart`。所有者の**手札**（`CardState::hands[owner]`、非公開情報）を `CardKind` で職業／小進歩に分類して枚数を比較し、職業が多いときだけ `good` を `amount` 得る。場に出たカードは数えない。カード定義が見つからないIDはどちらにも数えない（過少カウントのみ許し、利得を捏造しない） | `D048` 市民のはりぼて（food 1）。語彙の対象は「手札」であって「場のカード」ではない |
+| `empty_room_count` / `empty_room_animal`（式）/ `StartRoundGainAnimalPerEmptyRoom` | `EventKind::RoundStart`。空き部屋数 `max(0, rooms - family)` を数え、現在の家の材質に応じて木→羊・レンガ→猪・石→牛を空き部屋数だけ得る。家の全部屋は同一材質なので1ラウンドに得る家畜種は1種類。配置は通常の家畜取得と同じ `auto_animal_plan` + `engine::place_animals`（収容力を超えた分は破棄）を通し、`A153`/`B154` の取得ボーナス判定も共有する | `E168` 見習い調教師 |
+
+- 4枚とも `effect_phase` は `After`、`effect_condition_holds` は `EventKind::RoundStart` のみを判定する。実際の条件判定はハンドラ側で行う（`round_start` の判定材料を持たない既存カードと同じ分離）。
+- 横断比較（C157）は `DispatchContext` が全プレイヤーのスナップショットを持たないため、`execute_chosen_triggers` が保持する `all_players` をハンドラ引数として受け取る。`DispatchContext` の構造変更は行わない（Issue #712 / PR #776 の判断方針：実行可能な範囲で適用）。
+- 手札（D048）は非公開情報であるため `Observation` へ出さない。判定はサーバ側 `CardState` のみで行う。

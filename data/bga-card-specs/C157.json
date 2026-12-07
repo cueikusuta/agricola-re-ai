@@ -44,21 +44,57 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "building_resources_strictly_greater_than_all_other_players",
+          "params": {
+            "goods": [
+              "wood",
+              "clay",
+              "reed",
+              "stone"
+            ],
+            "min_distinct_types": 2,
+            "comparison": "strictly_greater_than_every_other_player"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Before the start of each round: if the owner holds strictly more than EVERY other player in at least 2 of the 4 building resources (wood/clay/reed/stone), gain 1 food. Ties fail and a class where the owner holds nothing never counts. The comparison uses the round-start snapshot of every seat's supply; in Game::start_round the accumulation refill has already happened, so both the owner and the rivals are judged on the same post-refill board."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: trigger 'before_round_start' and cross-player comparison predicate 'strictly more of at least 2 building resource types than every other player' are not in docs/bga-card-effect-vocabulary.md"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C157-normal"
+      "C157-normal",
+      "C157-edge",
+      "C157-not-triggered"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate."
+    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2932 + Compendium v4.1)",
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Before the start of each round, if you have more building resources than all other players of at least two types, you get 1 food. The card is printed for 4 players only (card number 148-168 -> 4p); the band-C pool it lives in is outside the built-in two-player preset, so no MinimumPlayers guard is attached (a guard would make the card_set_for_game projection drop the card at every seat count)."
   }
 }

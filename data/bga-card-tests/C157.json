@@ -5,14 +5,97 @@
     {
       "id": "C157-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "players": 4,
+        "round": 4,
+        "owner_supply": {
+          "wood": 5,
+          "clay": 5
+        },
+        "other_players_supply": [
+          {
+            "wood": 4,
+            "clay": 4
+          },
+          {
+            "clay": 2
+          },
+          {
+            "stone": 9
+          }
+        ]
+      },
       "action": {
-        "play": "C157"
+        "run_round_start": true,
+        "use_card": true
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "food_delta": 1
       },
-      "notes": "Fail-closed: effect details need resolution before executable test can be written."
+      "notes": "Two building-resource classes (wood 5, clay 5) are strictly above every other player: gain 1 food."
+    },
+    {
+      "id": "C157-edge",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 4,
+        "round": 9,
+        "owner_supply": {
+          "reed": 3,
+          "stone": 3
+        },
+        "other_players_supply": [
+          {
+            "reed": 2
+          },
+          {
+            "wood": 7
+          },
+          {}
+        ]
+      },
+      "action": {
+        "run_round_start": true,
+        "use_card": true
+      },
+      "expected": {
+        "food_delta": 1
+      },
+      "notes": "Reed and stone count as building resources too: 2 classes, still a positive lead, still 1 food."
+    },
+    {
+      "id": "C157-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 4,
+        "round": 5,
+        "owner_supply": {
+          "wood": 5,
+          "clay": 5
+        },
+        "other_players_supply": [
+          {
+            "wood": 1,
+            "clay": 1
+          },
+          {
+            "clay": 5
+          },
+          {}
+        ]
+      },
+      "action": {
+        "run_round_start": true,
+        "use_card": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_allowed": false
+      },
+      "notes": "A tie on clay leaves only one leading class; and one leading class alone (wood only) is not enough either."
     }
   ]
 }
