@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1290,6 +1291,19 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// Card-stacking vocabulary (mechanism t_8ad80548, applied by D126 畑の
+    /// 耕作者): on play, load `tokens` as an ordered LIFO stack on this card
+    /// (bottom-to-top order, so the LAST listed token is the top). The stack
+    /// lives in `PublicState::card_stacks` keyed by (player, card_id) and is
+    /// created by the engine's play executor once the card is in the played
+    /// zone (`Game::load_played_card_stacks`); this projection path has no
+    /// access to the game state, so it no-ops here. Consumption is card
+    /// specific: D126 takes the top good on every field-tile harvest
+    /// (`harvest.rs`). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `content_hash` stay byte-identical.
+    CardStackLoad {
+        tokens: Vec<CardStackToken>,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1656,6 +1670,7 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
+            CardEffect::CardStackLoad { .. } => "card_stack_load",
         }
     }
 }
@@ -2402,6 +2417,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // CardStackLoad places tokens on the card instead of
+                        // granting them; the token count bounds the sanity
+                        // check the same way a grant amount would.
+                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3474,6 +3493,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // D126 畑の耕作者: the stack is game state (`PublicState::
+            // card_stacks`), which this hand-less projection cannot reach.
+            // The engine's play executor creates it once the card is in the
+            // played zone; the projection no-ops exactly like the other
+            // game-state-dependent arms above.
+            CardEffect::CardStackLoad { .. } => {}
             _ => {}
         }
     }

@@ -1,6 +1,7 @@
 //! Harvest operations, with external decisions specified in a replayable plan.
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
+use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
 use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
@@ -217,6 +218,7 @@ impl Game {
                     &mut self.pending,
                 )?;
             }
+            let seat = p;
             let p = &mut self.public.players[p];
             for cell in &mut p.farm {
                 if let Tile::Field {
@@ -231,6 +233,27 @@ impl Game {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
+                        // D126 畑の耕作者 (Field Cultivator): each time the
+                        // owner harvests from a field tile, take the top good
+                        // stacked on this card (LIFO: the last good pushed is
+                        // taken first). A fully consumed stack is removed from
+                        // the registry — an empty entry has no legitimate
+                        // history and the state validator rejects it — so the
+                        // take simply grants nothing once the stack runs out.
+                        if p.played_cards.iter().any(|c| c == "D126") && self.card_set.enabled() {
+                            let key_taken =
+                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                                    .and_then(|stack| stack.pop().ok());
+                            if let Some(CardStackToken::Good(good)) = key_taken {
+                                p.supply.gain(good, 1);
+                            }
+                            let exhausted =
+                                get_stack_mut(&mut self.public.card_stacks, seat, "D126")
+                                    .is_some_and(|stack| stack.is_empty());
+                            if exhausted {
+                                remove_stack(&mut self.public.card_stacks, seat, "D126");
+                            }
+                        }
                         *remaining -= 1;
                         if *remaining == 0 {
                             cell.tile = Tile::Field {

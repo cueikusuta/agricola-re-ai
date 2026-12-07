@@ -235,6 +235,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
         | CardEffect::StartRoundGainAnimalPerEmptyRoom => TriggerPhase::After,
+        // CardStackLoad (D126): the stack creation is engine-side; the Before
+        // phase mapping keeps the variant exhaustively covered.
+        CardEffect::CardStackLoad { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1620,6 +1623,10 @@ fn resolve_phase_scan(
                 CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                     handle_start_round_gain_animal_per_empty_room(ctx)?
                 }
+                // D126 畑の耕作者: the stack lives in `PublicState::card_stacks`
+                // and is created by the engine's play executor, so the phase
+                // scan resolves it as a no-op (never a double creation).
+                CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1988,6 +1995,9 @@ fn effect_condition_holds(
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
+        // CardStackLoad (D126): created by the engine's play executor, so the
+        // generic phase scan must never report it as triggerable.
+        CardEffect::CardStackLoad { .. } => false,
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
@@ -3303,6 +3313,9 @@ pub fn execute_chosen_triggers(
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 handle_start_round_gain_animal_per_empty_room(ctx)?
             }
+            // D126 畑の耕作者: engine-side stack creation; the chosen-order
+            // executor resolves it as a no-op.
+            CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.

@@ -3,6 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
@@ -354,6 +355,42 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D126 畑の耕作者 (Field Cultivator): no cost, 0 points. On play,
+        // stack wood, brick(clay), reed, stone, reed, brick, wood on this card
+        // (bottom-to-top, so the LAST wood is the top). Each time the owner
+        // harvests from a field tile, take the top good of the stack (LIFO).
+        // Spec: data/bga-card-specs/D126.json.
+        // Contract cases: data/bga-card-tests/D126.json
+        // (D126-on-play-stack-goods, D126-harvest-field-take-good,
+        // D126-harvest-order).
+        // Sources agree on SEVEN goods in a palindromic order (wood, clay,
+        // reed, stone, reed, clay, wood): the ledger `card_text`
+        // transcription and the spec summary both list 7. The palindrome
+        // makes the consumption order (wood, clay, reed, stone, reed, clay,
+        // wood top-to-bottom) independent of the stacking-direction reading,
+        // so no interpretation choice is needed here. Spec review note kept
+        // in the PR body: a single harvest action that harvests the same
+        // field more than once still takes only one top good per field
+        // tile harvested.
+        CardDefinition {
+            use_limit: None,
+            id: "D126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::CardStackLoad {
+                tokens: vec![
+                    CardStackToken::Good(Good::Wood),
+                    CardStackToken::Good(Good::Clay),
+                    CardStackToken::Good(Good::Reed),
+                    CardStackToken::Good(Good::Stone),
+                    CardStackToken::Good(Good::Reed),
+                    CardStackToken::Good(Good::Clay),
+                    CardStackToken::Good(Good::Wood),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D140 大口たたき (Loudmouth): no cost, 0 points. Each time the owner
         // takes at least 4 building resources, or at least 4 animals, from an
         // accumulation space, gain 1 food (BGA wiki D140 p=2781 and the English

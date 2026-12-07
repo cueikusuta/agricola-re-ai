@@ -38,6 +38,9 @@ fn card_accumulations_field_exists_and_serializes() {
         card_uses_game: std::collections::BTreeMap::new(),
         // New field - will cause compile error until added
         card_accumulations: std::collections::BTreeMap::new(),
+        // Card-stack registry (t_8ad80548 mechanism): the same
+        // serde(default)-backed empty-map pattern as card_accumulations.
+        card_stacks: std::collections::BTreeMap::new(),
     };
 
     // Test serde round-trip

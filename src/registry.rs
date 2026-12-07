@@ -624,6 +624,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                // D126 畑の耕作者: the stack is created when the card is
+                // played, so the event index treats it as a CardPlayed entry.
+                crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -975,6 +978,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // D126 畑の耕作者: the effect places tokens on the card
+                        // instead of granting them; the token count bounds the
+                        // sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::CardStackLoad { tokens } => {
+                            tokens.len().max(1) as u32
+                        }
                     };
                     amount == 0 || amount > 30
                 })
