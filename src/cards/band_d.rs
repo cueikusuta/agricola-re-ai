@@ -1117,6 +1117,22 @@ mod verified_band_d_tests {
             definitions.extend(verified_band_c_cards());
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
+            // Cards printed for more seats than this game (C157/C159 carry a
+            // whole-card MinimumPlayers(4) guard) lose every effect in the
+            // projection, which `projected_for_players` reports as an error
+            // rather than keeping a dead card. The registry pool never deals
+            // them below their seat count either, so drop them here the same
+            // way the engine's exhaustive registry tests do.
+            definitions.retain(|card| {
+                !card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if usize::from(*min) > players
+                    )
+                })
+            });
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
