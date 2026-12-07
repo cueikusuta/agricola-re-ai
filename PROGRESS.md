@@ -1,16 +1,16 @@
-# PROGRESS — 収穫フェイズ効果カード（feat/deepai-harvest-cards）
+# 進捗
 
-再開点: 下記「次の作業」から続ける。結果の詳細は `result-deepai-harvest-cards.md`。
+複数タスクが同じブランチを共有しないよう、節ごとにブランチ名で区切る。
 
-## 完了
-- [x] 対象抽出: `data/bga-card-specs/` の trigger（harvest / harvest_start / harvest_end / harvest_field_phase / each_field_phase / harvest_breeding など）を走査し、main で実装済みのものを除外。
-- [x] 重複確認: open PR（#321, #486, #502, #505, #538, #539, #503, #543, #545）と m10/* ブランチ。E061 は src 実装なし（`origin/m10/hermes-e-band-ch01` はスペース JSON のみ）。
-- [x] E061 揚げ床: 実装（`HarvestStartGain`、Prerequisite `MinimumCropFields grain 2`、費用 粘土2・石2、1点、収穫開始に食料4）。テスト `e061_cost_points_prerequisite_and_unconditional_harvest_food`。
-- [x] ゲート: `cargo fmt`、`cargo clippy --all-targets --all-features --locked -- -D warnings`、`cargo test --lib e061`、`--test m6_verified_pool`、`mcts::tests::sample_game_distribution_digest_is_stable`（プール変更のため）。
+## data/deepai-ledger-status-sync-9 — 台帳と仕様JSONの実装状況 9枚突合（2026-12-03）
 
-## 次の作業（未実装の候補。詳細理由は結果ファイル参照）
-- B039 機織り機: 畑フェイズ食料（羊1/4/7で食料1/2/3）+ 得点（羊3頭ごと1点）。段階的閾値の新 variant が必要。
-- B070 / B082 / E039 / E134 / E153 など、収穫開始・終了の交換効果: プレイヤー選択を伴う決定ポイントが必要。
-- A064 大麦製粉機: 代替費用（木1+粘土4 / 石2）のモデリングが必要。
-- C054 市場の屋台 / A061 唐箕 / A059 じゃがいも畝立て機 / E132 野菜愛好家: 人間の判断または engine 拡張待ち（結果ファイル「人間への確認事項」）。
-- 対象外（方針どおり除外）: 将来の場所に置く効果、柵支払い（A034, C054の柵）、D007、#331/#439/#544、動物系 A148/A166/E030/E159（別担当）、D038（#486）、D133（収穫の食事フェイズ）。
+- **目的**: `data/bga-card-base-ledger.csv` が `not_started` のままの A015 / A018 / A023 / A024 / A025 / A026 / A085 / A087 / A118 について、コード内のID記載を「定義」「配線」「テスト・コメント等の言及」に分類し、台帳と `data/bga-card-specs/<ID>.json` の `review.implementation_status` を実態へ合わせる。
+- **現在地**: 判定・反映・ローカルゲート完了。PR #612 作成済み（https://github.com/cueikusuta/agricola-re-ai/pull/612 、**マージ禁止**）。Actions は Rust CI / Pipeline Gates / BGA Card Spec Contract / Script test suites すべて success（run URL はPR #612 本文）。
+- **判定**: 9枚すべて「`CardDefinition` / `PassiveRule` の定義あり＋効果が本番の dispatch / engine 経路に接続＋専用テストあり」。1枚ずつの根拠は `RESULT-deepai-ledger-status-sync-9.md`。
+- **変更**:
+  - 台帳 9行: `not_started` → `implemented`（他行はバイト単位で不変、`csv` 再出力で確認）。
+  - `scripts/build_bga_card_specs.py`: A015/A018/A023/A024 に `implementation_status: implemented` を追加（`--force` 再生成で `not_started` に戻らないための source of truth）。
+  - 仕様JSON: A015/A018/A023/A024 の `review.implementation_status` を `implemented` に更新。A025/A026/A085/A087 は既に `implemented`、A118 は既に `tested` のため仕様JSONは不変。
+- **触っていない範囲**: A021（同じ `after_worker_space` 束だが依頼の9枚外・台帳 `not_started` のまま）、`docs/card-catalog-ae-preliminary.csv` などの別台帳、オープンPR #386 / #395 / #409 / #474 の差分。
+- **再開方法**: `git switch data/deepai-ledger-status-sync-9` → `python tests/test_bga_card_specs_builder.py` → Pythonゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）。Rust 変更なしのため cargo は Actions に任せる。
+- **次の一歩**: PR #612 の Actions 結果をPR本文へ追記。レビュー指摘は同じブランチへ追加コミット（main へは push しない）。
