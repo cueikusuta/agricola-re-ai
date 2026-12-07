@@ -2661,12 +2661,16 @@ CARDS = {
     "D081": {
         "post": "played_area",
         "effects": [
-            effect("after_renovation",
-                   [discount_cost(good="reed", amount=1, scope="renovation"),
-                    gain("stone", 1)],
-                   freq="every_use", dur="permanent"),
+            # The discount must apply WHEN BUYING (before the reed is paid);
+            # `after_renovation` fired too late. Trigger changed per
+            # open-pr-triage-2026-12-04 §3 D081.
+            effect("when_buying",
+                   [discount_cost(good="reed", amount=1, scope="renovation")],
+                   freq="every_use", dur="permanent", snap="before_event"),
+            effect("after_renovation", [gain("stone", 1)],
+                   freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Each renovation costs 1 less reed and gives 1 stone at the end of the action.",
+        "notes": "Each renovation costs 1 less reed (applied when buying) and gives 1 stone at the end of the action.",
         "tests": [
             case("D081-normal", {"house": "wood", "reed": 1, "stone": 0},
                  {"renovate": 1}, {"reed_delta": 0, "stone_delta": 1}),
@@ -3448,11 +3452,16 @@ CARDS = {
             # other players must hand the owner 1 grain first. The old entry
             # gave the grain gain to the owner and made the point award
             # conditional on another player using it (PR #785 remainder).
+            # The 3 points go to whoever USES the space (target acting_player),
+            # not to the card's owner — the old entry paid the owner.
             effect("after_worker_space",
-                   [points(3)],
+                   [{"operation": "gain_points", "target": "owner",
+                     "params": {"points": 3, "target": "acting_player"}}],
                    cond=[cond("worker_space_used", space="this_card")],
                    freq="every_use", dur="permanent",
-                   notes="Any player who uses this card's action space gains 3 bonus points."),
+                   notes="Any player who uses this card's action space gains 3 bonus points. The "
+                         "receiver is `params.target: acting_player` (same encoding as A156/A159/"
+                         "E160; the step-level `target` enum has no acting_player)."),
             effect("after_worker_space",
                    [spend("grain", 1, source="acting_player", target="owner")],
                    cond=[cond("worker_space_used", space="this_card"),

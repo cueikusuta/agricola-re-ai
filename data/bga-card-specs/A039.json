@@ -69,7 +69,8 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "points": 3
+            "points": 3,
+            "target": "acting_player"
           }
         }
       ],
@@ -79,7 +80,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Any player who uses this card's action space gains 3 bonus points."
+      "notes": "Any player who uses this card's action space gains 3 bonus points. The receiver is `params.target: acting_player` (same encoding as A156/A159/E160; the step-level `target` enum has no acting_player)."
     },
     {
       "trigger": "after_worker_space",

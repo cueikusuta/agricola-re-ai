@@ -115,6 +115,25 @@ class BuilderTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_raw_text_prerequisite_stays_fail_closed(self) -> None:
+        """A `raw_text` prerequisite cannot be evaluated, so the card must
+        never claim to be resolved.
+
+        docs/bga-card-effect-vocabulary.md rule 5 / the `raw_text` predicate
+        row require `review.status == needs_resolution` for such a card; a
+        `bga_checked` record would tell the engine the effect is settled while
+        the play gate is still unimplementable.
+        """
+        offenders = []
+        for path in sorted(SPEC_DIR.glob("*.json")):
+            spec = json.loads(path.read_text(encoding="utf-8"))
+            prerequisites = spec.get("play", {}).get("prerequisites") or []
+            if not any(p.get("predicate") == "raw_text" for p in prerequisites):
+                continue
+            if spec["review"]["status"] != "needs_resolution":
+                offenders.append((spec["card_id"], spec["review"]["status"]))
+        self.assertEqual(offenders, [], "raw_text prerequisite cards must be needs_resolution")
+
 
 if __name__ == "__main__":
     unittest.main()

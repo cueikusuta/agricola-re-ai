@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "after_renovation",
+      "trigger": "when_buying",
       "conditions": [],
       "steps": [
         {
@@ -55,7 +55,19 @@
             "amount": 1,
             "scope": "renovation"
           }
-        },
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_renovation",
+      "conditions": [],
+      "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
@@ -69,7 +81,7 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none"
     }
   ],
@@ -86,6 +98,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Each renovation costs 1 less reed and gives 1 stone at the end of the action."
+    "notes": "Each renovation costs 1 less reed (applied when buying) and gives 1 stone at the end of the action."
   }
 }
