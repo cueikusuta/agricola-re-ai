@@ -68,7 +68,17 @@ jobs:
           status=$?
           set -e
           head -c 30000 /tmp/fmt.diff
-          { grep '^Diff in' /tmp/fmt.diff | sort -u | sed 's/^/::error::/' || true; } | head -30
+          python3 - <<'PY'
+          import re
+          text = open("/tmp/fmt.diff", encoding="utf-8", errors="replace").read()
+          blocks = re.split(r"(?=^Diff in )", text, flags=re.M)
+          for b in blocks:
+              if not b.startswith("Diff in"):
+                  continue
+              lines = b.splitlines()[:14]
+              msg = "%0A".join(l.replace("%", "%25") for l in lines)
+              print(f"::error::{msg}")
+          PY
           exit $status
 
   lint:
