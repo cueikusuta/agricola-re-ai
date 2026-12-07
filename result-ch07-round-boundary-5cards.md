@@ -72,11 +72,13 @@
 
 | ID | 台帳 `card_text` と BGA ページ | 仕様 JSON | 備考 |
 | --- | --- | --- | --- |
-| B135 | 一致（「各ラウンドのはじめに、家畜1と小麦1と野菜1のセットを、食料5とボーナス2点に交換できる。」） | 一致（`round_start` / `exchange` / `give`: `animal_of_owned_type` 1・`grain` 1・`vegetable` 1、`receive`: `food` 5・`points` 2 / `optional: true` / `every_round`） | `bga.eligibility` 3人=yes・4人=yes は台帳の `eligible_3/4=yes` と一致 |
-| E088 | 一致（「石の家に住み次第、各ラウンドのはじめに木2か3を支払うことで、それぞれ柵を3本か4本建設することができる。」） | 一致（`round_start` / 条件 `house_is: stone` / 効果は `other: may_pay_2_wood_for_3_fences_or_3_wood_for_4_fences`） | 効果 `operation` が語彙外の疑似値（第6章 P3-2） |
-| E020 | 一致（「各労働フェイズの終わりに「小麦の種」と「野菜の種」の両方のアクションスペースにあなたの人物を置いているならば、畑1を耕せる。」） | 一致（`after_work_phase` / `worker_on_space: grain_seeds`＋`vegetable_seeds` / `plow_field` 1 / `optional: true`） | 仕様は #679 が更新中（本ブランチでは未変更） |
-| E023 | 一致（「各労働フェイズの終わりに、ちょうど1つの農作物を畑1にまくことができる。」） | 一致（`after_work_phase` / `grant_action: sow`・`fields: 1`・`exactly_one_crop: true` / 前提 `occupation_count: 4`） | 前提「職業4」は BGA ページの条件欄と一致 |
-| E026 | 一致（「ラウンド7と9の労働フェイズの終わりに、人物を配置せずに「種をまく」アクションを行うことができる。」） | 一致（`after_work_phase` / `round_in: [7, 9]` / `grant_action: sow` / `optional: true`） | 仕様は #679 が更新中 |
+| B135 | 一致（要約: 毎ラウンドの開始時に、家畜1頭・小麦1・野菜1をまとめて食料5と2点に替えられる） | 一致（`round_start` / `exchange` / `give`: `animal_of_owned_type` 1・`grain` 1・`vegetable` 1、`receive`: `food` 5・`points` 2 / `optional: true` / `every_round`） | `bga.eligibility` 3人=yes・4人=yes は台帳の `eligible_3/4=yes` と一致 |
+| E088 | 一致（要約: 石の家住まいが条件で、毎ラウンドの開始時に木材2で柵3本、木材3で柵4本を建てられる） | 一致（`round_start` / 条件 `house_is: stone` / 効果は `other: may_pay_2_wood_for_3_fences_or_3_wood_for_4_fences`） | 効果 `operation` が語彙外の疑似値（第6章 P3-2） |
+| E020 | 一致（要約: 労働フェイズ終了時、小麦の種と野菜の種の両スペースに自分の人物がいれば畑1を耕せる） | 一致（`after_work_phase` / `worker_on_space: grain_seeds`＋`vegetable_seeds` / `plow_field` 1 / `optional: true`） | 仕様は #679 が更新中（本ブランチでは未変更） |
+| E023 | 一致（要約: 労働フェイズ終了時、ちょうど1つの農作物を畑1にまける） | 一致（`after_work_phase` / `grant_action: sow`・`fields: 1`・`exactly_one_crop: true` / 前提 `occupation_count: 4`） | 前提の職業4は BGA ページの条件欄と一致 |
+| E026 | 一致（要約: ラウンド7と9の労働フェイズ終了時、人物を置かずに種まきアクションを行える） | 一致（`after_work_phase` / `round_in: [7, 9]` / `grant_action: sow` / `optional: true`） | 仕様は #679 が更新中 |
+
+原文は台帳 `card_text` 列（`source_url` 付き・台帳層の例外）を参照とし、本書には転記せず要約のみを置く（AGENTS.md 第6項）。
 
 **反例を探した範囲**: 上記5ページの「効果」欄全文（転記ではなくページ表示そのもの）／台帳 `card_text`（5行）／仕様 JSON の `effects` 全ステップ／`data/bga-card-tests/<ID>.json` の期待値。数値・タイミング・任意性・前提条件のいずれにも差分は無かった。E088 のみ、リポジトリ内の既存調査 `FREEBBUFF_RESEARCH.md`（第422〜431行）が「英語原文は *up to 3 or 4* で、ちょうどか最大かが割れる」と記録しており、BGA(A) の日本語本文（3本か4本）とは**読みの粒度が違う**。BGA を正とすれば「3 or 4 本」で確定だが、仕様 JSON には「ちょうど／最大」を表す語彙が無いため、実装時にどちらを採るかは語彙設計側の論点として残る。
 
