@@ -1102,6 +1102,27 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                     .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
                 "B037 hold: no prerequisite effect is attached yet"
             );
+        } else if id == "D005" {
+            // D005 printed text requires 「栽培中の畑1」 (one cultivated field)
+            // before it may be played, so the spec carries that prerequisite.
+            // The CardRequirement vocabulary has no sown/cultivated-field
+            // variant yet (MinimumCropFields counts sown grain fields only and
+            // would also miss C006 stones), so the implementation still plays
+            // the card unguarded — pin that gap instead of hiding it (same
+            // pattern as B037).
+            assert_eq!(prerequisites.len(), 1, "D005: one prerequisite");
+            assert_eq!(
+                prerequisites[0]["predicate"].as_str().unwrap(),
+                "cultivated_fields_at_least"
+            );
+            assert_eq!(prerequisites[0]["params"]["n"].as_u64().unwrap(), 1);
+            assert!(
+                !card
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+                "D005 hold: no prerequisite effect is attached yet"
+            );
         } else {
             assert!(
                 prerequisites.is_empty(),
