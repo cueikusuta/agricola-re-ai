@@ -179,6 +179,7 @@ fn dispatch_aw_with_previous(
         &mut game.pending,
         false,
         &mut game.public.well_food_schedule,
+        &mut game.public.card_stacks,
         Some(previous_player.clone()),
         None,
         None,

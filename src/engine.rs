@@ -989,6 +989,7 @@ impl Game {
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             &mut self.public.well_food_schedule,
+            &mut self.public.card_stacks,
             Some(previous.clone()),
             // t_128d1f02 pre-placement snapshots: the caller passes the
             // PRE-action public accumulations (this method runs on the
@@ -1554,6 +1555,31 @@ impl Game {
             return Err("pending decision must be resolved before new action".into());
         }
         self.apply_with_harvest_policy(action, &SimpleHarvestDetails)
+    }
+
+    /// Card stacking mechanism (t_8ad80548): create the multiset a played
+    /// card's on-play effect loads onto itself (`CardStackLoadMultiset`).
+    /// Called from the play executor arms (Lessons for occupations,
+    /// MeetingPlace / MajorImprovement for minor improvements) once the card
+    /// is in play and the full game state is available. Order is irrelevant
+    /// in Multiset mode; `add` accumulates counts per token type.
+    fn load_card_stack_multisets(&mut self, id: usize, card_id: &str) -> Result<()> {
+        if let Some(card) = self.card_set.definition(card_id) {
+            for effect in &card.effects {
+                if let crate::cards::CardEffect::CardStackLoadMultiset { tokens } = effect {
+                    let stack = crate::card_stack::get_or_create_stack(
+                        &mut self.public.card_stacks,
+                        id,
+                        card_id,
+                        crate::card_stack::CardStackMode::Multiset,
+                    );
+                    for token in tokens {
+                        stack.add(token.clone(), 1)?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// フィールド獲得イベント（after_field_gained / after_field_plowed）をディスパッチし、
@@ -3295,6 +3321,10 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                // Card stacking mechanism: a card whose on-play effect loads
+                // a token multiset (A144 係争物取り扱い人) creates it now that
+                // the card is in play (full game state is available here).
+                self.load_card_stack_multisets(id, card_id)?;
             }
             Space::DayLaborer => {
                 require_none(detail)?;

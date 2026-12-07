@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1290,6 +1291,50 @@ pub enum CardEffect {
     /// the round-start pause prohibition is respected. Appended at the enum
     /// tail for serde stability.
     StartRoundGainAnimalPerEmptyRoom,
+    /// Card stacking mechanism (t_8ad80548): on play, place the given tokens on
+    /// this card as an unordered multiset (`CardStackMode::Multiset`; order
+    /// irrelevant, counts per token type). The play executor creates the stack
+    /// once the card is in play. Appended at the enum tail so existing serde
+    /// variants stay byte-identical.
+    CardStackLoadMultiset {
+        tokens: Vec<CardStackToken>,
+    },
+    /// A144 係争物取り扱い人 (Sequestrator): when ANY player newly reaches
+    /// `threshold` of `kind` (pastures fenced / field tiles; not retroactive —
+    /// a player already at or above the threshold when the card was played
+    /// never triggers it), that player takes `amount` of `good` from this
+    /// card's own multiset (nothing once that reward is taken). Resolved by
+    /// the engine's dedicated after-worker scan
+    /// (`dispatch_after_achievement_card_stacks`) against the actor's
+    /// pre-action snapshot. Appended at the enum tail for serde stability.
+    CardStackGrantOnAchievement {
+        grants: Vec<CardStackAchievementGrant>,
+    },
+}
+
+/// One achievement reward of [`CardEffect::CardStackGrantOnAchievement`]:
+/// reaching `threshold` of `kind` grants `amount` of `good` from the card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct CardStackAchievementGrant {
+    /// Which farm count the threshold watches.
+    pub kind: CardAchievementKind,
+    /// Count that must be reached (pastures: 3; field tiles: 5 on A144).
+    pub threshold: u32,
+    /// Good taken from the card's multiset.
+    pub good: Good,
+    /// Amount taken (3 reed / 4 clay on A144).
+    pub amount: u32,
+}
+
+/// The farm count watched by a [`CardStackAchievementGrant`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardAchievementKind {
+    /// Number of fenced pastures (`Player::pastures`).
+    Pastures,
+    /// Number of field tiles (`Player::fields`).
+    FieldTiles,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1656,6 +1701,8 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
+            CardEffect::CardStackLoadMultiset { .. } => "card_stack_load_multiset",
+            CardEffect::CardStackGrantOnAchievement { .. } => "card_stack_grant_on_achievement",
         }
     }
 }
@@ -2443,6 +2490,12 @@ impl CardSet {
                             ..
                         } => *amount,
                         CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
+                        // Card stacking mechanism: the on-play load carries the
+                        // printed tokens; each achievement grant pays its amount.
+                        CardEffect::CardStackLoadMultiset { tokens } => tokens.len() as u32,
+                        CardEffect::CardStackGrantOnAchievement { grants } => {
+                            grants.iter().map(|grant| grant.amount).sum::<u32>().max(1)
+                        }
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -3506,6 +3559,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // A054 信用貸し: the per-round payment rides the round-end
             // dispatcher, never the play-time projection.
             CardEffect::RoundEndPayFoodOrBegging { .. } => {}
+            // Card stacking mechanism: the multiset is created by the play
+            // executor (engine.rs play arms), and the achievement grant is
+            // resolved by the engine's dedicated after-worker scan, so this
+            // hand-less projection no-ops for both variants.
+            CardEffect::CardStackLoadMultiset { .. } => {}
+            CardEffect::CardStackGrantOnAchievement { .. } => {}
             // C157/C159/D048/E168: round-start gains need the cross-player
             // snapshot, the public accumulation ledger, the hand or the
             // room/family split, none of which this hand-less legacy

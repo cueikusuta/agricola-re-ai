@@ -644,3 +644,16 @@
 - 4枚とも `effect_phase` は `After`、`effect_condition_holds` は `EventKind::RoundStart` のみを判定する。実際の条件判定はハンドラ側で行う（`round_start` の判定材料を持たない既存カードと同じ分離）。
 - 横断比較（C157）は `DispatchContext` が全プレイヤーのスナップショットを持たないため、`execute_chosen_triggers` が保持する `all_players` をハンドラ引数として受け取る。`DispatchContext` の構造変更は行わない（Issue #712 / PR #776 の判断方針：実行可能な範囲で適用）。
 - 手札（D048）は非公開情報であるため `Observation` へ出さない。判定はサーバ側 `CardState` のみで行う。
+
+## 2026-12-07追補：カード上積み上げの報酬配布（A144 係争物取り扱い人 / 仕組み基盤 t_8ad80548）
+
+本節は、カード自体の上に品物を置き、達成条件を満たしたプレイヤーがそれを取るという効果について、仕様JSONとRust実装を対応付ける確定済みの語彙契約である。カードの効果・費用・出典は `data/bga-card-specs/A144.json` を正本とし、印刷文は `data/bga-card-base-ledger.csv` の `card_text` に一致する。
+
+| 語彙 / Rust変種 | タイミング・引数 | 対象カードと契約 |
+|---|---|---|
+| `CardStackLoadMultiset { tokens }` | `EventKind::CardPlayed`（`TriggerPhase::Before`）。カードがプレイされた直後に、公開状態 `PublicState::card_stacks` の当該 `(player, card_id)` エントリへ `tokens` を多重集合（`CardStackMode::Multiset`）として載せる。順序は無意味で、同一トークンの出現回数だけが保持される。プレイ実行体（`Game::load_card_stack_multisets`）が Lessons / MajorImprovement の各プレイ腕で呼ぶため、`cards::apply_on_play_effects` のハンドル不要投影では no-op | `A144` 係争物取り扱い人（葦3・レンガ4をカード上に載せる） |
+| `CardStackGrantOnAchievement { grants }` | `EventKind::WorkerPlaced` の After phase。ワーカーアクションの直前スナップショット（`PhaseTriggerData::previous_player`）と現在値の比較で「閾値の飛び越え」（`before < threshold && now >= threshold`）を判定し、飛び越えた達成プレイヤー（= アクション実行者）が、**全所有者**の該当カードの各自多重集合から報酬を取り出す。スナップショットが無い経路は fail closed（不発）。既に取られた報酬は二重に効かず、空になったエントリは検証不変条件（非空）に合わせて削除する | `A144` 係争物取り扱い人（牧場3達成で葦3、畑タイル5達成でレンガ4。さかのぼって適用しない＝カードプレイ時点で既に閾値以上なら飛び越えにならないので不発） |
+
+- 判定材料の牧場数は `Player::pastures.len()`、畑タイル数は `Player::fields()`（`CardAchievementKind::{Pastures, FieldTiles}`）。
+- 達成スキャン（`card_events::dispatch_after_achievement_card_stacks`）は after-worker の any-player スキャンと同じ位置（Interrupt phase 前）で走るため、ChooseTriggerOrder / Interrupt の一時停止で飛ばされたり再実行されたりしない。
+- 台帳は `integrity_hash` の非空タプルパターン（`card_accumulations` ・ラウンドスペース配達と同じ）に接続する。`state_hash` には含めず LOG_VERSION=5 を固定する。

@@ -383,9 +383,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
-                    EventKind::WorkerPlaced
-                }
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                                // Card stacking mechanism: the achievement grant is resolved by
+                                // the engine's dedicated after-worker scan.
+                                | crate::cards::CardEffect::CardStackGrantOnAchievement { .. } => {
+                                    EventKind::WorkerPlaced
+                                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
@@ -409,9 +412,12 @@ impl CardRegistryBuilder {
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
-                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
-                                    EventKind::CardPlayed
-                                }
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                                                                // Card stacking mechanism: the multiset is
+                                                                // loaded once, at play time.
+                                                                | crate::cards::CardEffect::CardStackLoadMultiset { .. } => {
+                                                                    EventKind::CardPlayed
+                                                                }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
                                 }
@@ -716,7 +722,13 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                                                // Card stacking mechanism: one
+                                                // reward per achievement; the
+                                                // on-play load carries the
+                                                // printed tokens.
+                                                | crate::cards::CardEffect::CardStackGrantOnAchievement { .. }
+                                                | crate::cards::CardEffect::CardStackLoadMultiset { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                                                 #[cfg(test)]

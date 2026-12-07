@@ -70,6 +70,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // phase. Its placement plan is derived and applied via place_animals
         // (the play executor cannot represent a play-time pause).
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        // Card stacking mechanism: the on-play multiset load is instantaneous
+        // at play time; the play executor creates the stack once the card is in
+        // play — Before phase.
+        CardEffect::CardStackLoadMultiset { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
@@ -161,6 +165,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceGrantSow { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
+        // A144 係争物取り扱い人: the achievement grant rides the after-worker
+        // phase — resolved by the engine's dedicated scan
+        // (dispatch_after_achievement_card_stacks), never the generic one.
+        CardEffect::CardStackGrantOnAchievement { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -1391,10 +1399,16 @@ fn resolve_phase_scan(
                 )?,
                 // AfterAnyWorkerGain / AfterAnyWorkerOthersGain are handled in
                 // dispatch_after_worker_any_player, not the generic phase scan.
+                // Card stacking mechanism: the on-play multiset is created by the
+                // play executor once the card is in play; nothing to resolve
+                // here. The achievement grant rides the engine's dedicated
+                // after-worker scan instead of this generic resolution.
+                CardEffect::CardStackLoadMultiset { .. } => EffectResult::Resolved,
                 // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
                 CardEffect::AfterAnyWorkerGain { .. }
                 | CardEffect::AfterAnyWorkerOthersGain { .. }
-                | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+                | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+                | CardEffect::CardStackGrantOnAchievement { .. } => {
                     panic!(
                         "{:?} should be handled in special dispatch, not generic phase resolution",
                         effect
@@ -1923,6 +1937,11 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        // A144 係争物取り扱い人: resolved by the engine's dedicated after-worker
+        // scan (dispatch_after_achievement_card_stacks); the generic scan must
+        // not fire it. The on-play multiset is created by the play executor.
+        CardEffect::CardStackGrantOnAchievement { .. } => false,
+        CardEffect::CardStackLoadMultiset { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
         CardEffect::StartRoundGain { house, rooms, .. } => {
@@ -3081,10 +3100,16 @@ pub fn execute_chosen_triggers(
             )?,
             // AfterAnyWorkerGain / AfterAnyWorkerOthersGain are handled in
             // dispatch_after_worker_any_player, not the generic phase scan.
+            // Card stacking mechanism: the on-play multiset is created by the
+            // play executor once the card is in play; nothing to resolve
+            // here. The achievement grant rides the engine's dedicated
+            // after-worker scan instead of this generic resolution.
+            CardEffect::CardStackLoadMultiset { .. } => EffectResult::Resolved,
             // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
             CardEffect::AfterAnyWorkerGain { .. }
             | CardEffect::AfterAnyWorkerOthersGain { .. }
-            | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+            | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+            | CardEffect::CardStackGrantOnAchievement { .. } => {
                 panic!(
                     "{:?} should be handled in special dispatch, not generic phase resolution",
                     effect
@@ -8347,6 +8372,89 @@ fn dispatch_after_worker_any_player(
     Ok(())
 }
 
+// A144 係争物取り扱い人 (Sequestrator) family: resolve
+// `CardStackGrantOnAchievement` effects for ALL card owners. Called from
+// `dispatch_after_worker_with_previous` right after
+// `dispatch_after_worker_any_player`, so it runs in the same position relative
+// to this action's chain (before the Interrupt phase): a
+// ChooseTriggerOrder/Interrupt pause can neither skip nor replay it.
+//
+// Whenever the ACTOR of this worker action newly reaches an achievement
+// threshold (3 pastures / 5 field tiles on the printed card), the actor takes
+// the matching reward from EVERY played card that offers it — each card's own
+// multiset is the reward store, so a taken reward is gone and a second
+// achievement grants nothing. "Newly reaches" is a threshold CROSSING against
+// the actor's pre-action snapshot (`PhaseTriggerData::previous_player`): a
+// player already at or above the threshold when the card was played never
+// fires it (「さかのぼって適用しない」), and without a snapshot this dispatch
+// path fails closed and grants nothing.
+fn dispatch_after_achievement_card_stacks(
+    card_set: &CardSet,
+    actor: usize,
+    trigger: &PhaseTriggerData,
+    players: &mut [Player],
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    event_budget: &mut u32,
+) -> Result<(), String> {
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(());
+    };
+    let count = |kind: crate::cards::CardAchievementKind, p: &Player| -> u32 {
+        match kind {
+            crate::cards::CardAchievementKind::Pastures => p.pastures.len() as u32,
+            crate::cards::CardAchievementKind::FieldTiles => p.fields() as u32,
+        }
+    };
+    for owner in 0..players.len() {
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let crate::cards::CardEffect::CardStackGrantOnAchievement { grants } = effect
+                else {
+                    continue;
+                };
+                let mut fired = false;
+                for grant in grants {
+                    let before = count(grant.kind, previous);
+                    let now = count(grant.kind, &players[actor]);
+                    if !(before < grant.threshold && now >= grant.threshold) {
+                        continue;
+                    }
+                    let key = crate::card_stack::CardStackKey {
+                        player: owner,
+                        card_id: card_id.clone(),
+                    };
+                    let Some(stack) = card_stacks.get_mut(&key) else {
+                        continue;
+                    };
+                    if stack.mode() != crate::card_stack::CardStackMode::Multiset {
+                        continue; // fail closed on a foreign stack mode
+                    }
+                    let token = crate::card_stack::CardStackToken::Good(grant.good);
+                    let removed = stack.remove(&token, grant.amount).unwrap_or(0);
+                    if removed == 0 {
+                        continue; // the card holds none of that reward
+                    }
+                    fired = true;
+                    // validate() requires non-empty registry entries: the
+                    // effect that takes the last token removes the entry.
+                    if stack.is_empty() {
+                        card_stacks.remove(&key);
+                    }
+                    players[actor].supply.gain(grant.good, removed);
+                }
+                if fired {
+                    consume_budget(event_budget)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch AfterWorker phase for a completed worker action.
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
@@ -8407,6 +8515,10 @@ pub fn dispatch_after_worker(
         pending,
         allow_choose_trigger_order_pause,
         well_food_schedule,
+        // The sow-filtered set this wrapper dispatches can never carry a
+        // CardStackGrantOnAchievement effect, so an empty registry is
+        // semantically exact here.
+        &mut BTreeMap::new(),
         None,
         None,
         None,
@@ -8440,6 +8552,13 @@ pub fn dispatch_after_worker_with_previous(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    // The per-card token stack/multiset registry (`PublicState::card_stacks`),
+    // threaded read-write for the A144 係争物取り扱い人 achievement scan
+    // (`dispatch_after_achievement_card_stacks`). The legacy
+    // [`dispatch_after_worker`] wrapper passes an empty registry: its call
+    // paths dispatch a filtered set (sow effects only) that can never carry
+    // a `CardStackGrantOnAchievement` effect.
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
     previous_player: Option<Player>,
     // PRE-placement snapshot of the public goods accumulations
     // (`space -> count`), captured by the engine before the core action
@@ -8537,6 +8656,19 @@ pub fn dispatch_after_worker_with_previous(
         pending,
         &trigger,
         &all_players,
+    )?;
+
+    // A144 係争物取り扱い人: resolve CardStackGrantOnAchievement for all
+    // owners (see dispatch_after_achievement_card_stacks). Same position as
+    // the any-player scan — before the Interrupt phase — so a pause of this
+    // action's chain can neither skip nor replay it.
+    dispatch_after_achievement_card_stacks(
+        card_set,
+        player,
+        &trigger,
+        players,
+        card_stacks,
+        event_budget,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)

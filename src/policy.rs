@@ -751,7 +751,15 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
-                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                // Card stacking mechanism: the achievement
+                                // grant depends on the actor's farm counts
+                                // before/after the action; the heuristic does
+                                // not project it (like Prerequisite). The
+                                // on-play multiset load carries no measurable
+                                // gain for the projection.
+                                | CardEffect::CardStackGrantOnAchievement { .. }
+                                | CardEffect::CardStackLoadMultiset { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

@@ -1,8 +1,10 @@
 //! A-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardAchievementKind, CardDefinition, CardEffect,
+    CardKind, CardRequirement, CardStackAchievementGrant, CountKind, FeedingExchangeOption,
+    HarvestFieldRule, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
@@ -327,6 +329,59 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 good: Good::Grain,
                 amount: 1,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A144 係争物取り扱い人 (Sequestrator): occupation (3+ players via
+        // MinimumPlayers(3)), cost none, 0 printed points. On play, 3 reed and
+        // 4 clay are placed on this card as a multiset (CardStackLoadMultiset,
+        // card stacking mechanism t_8ad80548). The NEXT player to reach 3
+        // pastures / 5 field tiles takes the placed reed 3 / clay 4 from the
+        // card (CardStackGrantOnAchievement, resolved by the engine's dedicated
+        // after-worker scan against the actor's pre-action snapshot): not
+        // retroactive — a player already at or above a threshold when this card
+        // was played never triggers it — and each reward exists only once (a
+        // taken reward is gone from the card). Spec:
+        // data/bga-card-specs/A144.json; contract:
+        // data/bga-card-tests/A144.json (A144-normal, A144-claim,
+        // A144-not-retroactive).
+        CardDefinition {
+            use_limit: None,
+            id: "A144".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                    ],
+                },
+                CardEffect::CardStackGrantOnAchievement {
+                    grants: vec![
+                        CardStackAchievementGrant {
+                            kind: CardAchievementKind::Pastures,
+                            threshold: 3,
+                            good: Good::Reed,
+                            amount: 3,
+                        },
+                        CardStackAchievementGrant {
+                            kind: CardAchievementKind::FieldTiles,
+                            threshold: 5,
+                            good: Good::Clay,
+                            amount: 4,
+                        },
+                    ],
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A135 家畜官 (Animal Reeve): occupation (3+ players via MinimumPlayers(3)),
