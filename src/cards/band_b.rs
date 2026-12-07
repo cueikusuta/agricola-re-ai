@@ -1025,7 +1025,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 mod verified_band_b_tests {
     use super::super::*;
-    use crate::model::pasture_border;
 
     /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
     #[allow(dead_code)]
@@ -1584,27 +1583,26 @@ mod verified_band_b_tests {
         assert_eq!(card.points, 0, "B119 prints no points");
         assert_eq!(card.effects.len(), 3, "gain + place + collect");
         assert!(matches!(card.effects[0], CardEffect::OnPlayGain { .. }));
-        assert!(matches!(
-            card.effects[1],
-            CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-        ));
-        assert!(matches!(
-            card.effects[2],
-            CardEffect::StartRoundCollectOwnRoundSpace
-        ));
+        let own_space = CardEffect::StartRoundCollectOwnRoundSpace;
+        assert_eq!(card.effects[2], own_space);
         let CardEffect::OnPlayPlaceOnRoundSpaces {
             targets,
             payloads,
             action,
             from_supply,
-        } = &card.effects[1]
-        else {
-            panic!("B119 must carry the round-space placement effect");
+        } = &card.effects[1] else {
+            panic!("B119 must place goods on future round spaces");
         };
-        assert_eq!(targets, &crate::cards::RoundSpaceTargets::PerFenceBuilt);
+        assert_eq!(targets, &RoundSpaceTargets::PerFenceBuilt);
         assert_eq!(payloads.len(), 1, "one wood marker per round");
-        assert!(action.is_none(), "no play-time action is granted");
-        assert!(!from_supply, "the wood comes from the supply, not stock");
+        assert!(action.is_none(), "no round-space action is granted");
+        assert!(!from_supply, "the wood comes from the supply");
+        if let crate::model::RoundSpacePayload::Good { good, amount } = payloads[0] {
+            assert_eq!(good, Good::Wood);
+            assert_eq!(amount, 1);
+        } else {
+            panic!("B119 must place wood");
+        }
 
         // The on-play half gains exactly 1 wood through the legacy projection.
         let mut player = Player::new(0, 0);
@@ -1619,20 +1617,15 @@ mod verified_band_b_tests {
         // resolver turns it into offsets +1..=count and the schedule helper
         // drops rounds past 14.
         let mut player = Player::new(0, 0);
-        let targets = crate::cards::RoundSpaceTargets::PerFenceBuilt;
+        let targets = RoundSpaceTargets::PerFenceBuilt;
         assert!(targets.resolve(3, &player).is_empty(), "no fences yet");
-        for edge in pasture_border(&[6, 7]).into_iter().take(5) {
+        for edge in crate::model::pasture_border(&[6, 7]).into_iter().take(5) {
             player.fences.insert(edge);
         }
-        assert_eq!(
-            targets.resolve(3, &player),
-            vec![Some(4), Some(5), Some(6), Some(7), Some(8)]
-        );
-        assert_eq!(
-            targets.resolve(12, &player),
-            vec![Some(13), Some(14), None, None, None],
-            "rounds past 14 are dropped"
-        );
+        let near: Vec<Option<u8>> = targets.resolve(3, &player);
+        assert_eq!(near, vec![Some(4), Some(5), Some(6), Some(7), Some(8)]);
+        let late: Vec<Option<u8>> = targets.resolve(12, &player);
+        assert_eq!(late, vec![Some(13), Some(14), None, None, None]);
     }
 }
 
