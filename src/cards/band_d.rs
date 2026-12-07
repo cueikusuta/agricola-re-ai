@@ -213,12 +213,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D038 搾乳台 (Milking Stool): cost 1 wood, 0 printed points,
         // prerequisite 2 occupations (職業2 — read from the base ledger
         // `prerequisite` column and the referenced BGA wiki page ?p=2883; the
-        // spec JSON's empty prerequisite list is a known spec-side gap tracked
-        // alongside the open cross-audit PR #395). At each harvest's field
-        // phase 1/2/3 food for at least 1/3/5 own cattle (the highest reached
-        // tier only, never cumulative); at end scoring 1 point per 2 cattle,
-        // truncated. No new saved state: both arms read the live
-        // `animal_count(Cattle)` at their existing trigger.
+        // spec JSON carries the matching occupation_count n=2 prerequisite).
+        // At each harvest's field phase 1/2/3 food for at least 1/3/5 own
+        // cattle (the highest reached tier only, never cumulative); at end
+        // scoring 1 point per 2 cattle, truncated. No new saved state: both
+        // arms read the live `animal_count(Cattle)` at their existing trigger.
         CardDefinition {
             use_limit: None,
             id: "D038".to_owned(),
