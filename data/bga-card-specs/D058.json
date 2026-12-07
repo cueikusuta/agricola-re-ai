@@ -50,22 +50,53 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "vegetable_sown_this_action",
+          "params": {
+            "n": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "count",
+              "args": [
+                "vegetable_field"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "At the end of an action in which the owner sows at least 1 vegetable, gain 1 food per vegetable field after sowing (newly sown fields included)."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "whether it triggers on Sow action only",
-      "exact timing relative to field creation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D058-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "At the end of an action where you plant vegetables in fields, gain 1 food per vegetable field (including new ones)."
+    "notes": "BGA English text confirms the trigger is sowing vegetables (not grain) and the count is all vegetable fields after the action, including new ones. Timing is end of action."
   }
 }

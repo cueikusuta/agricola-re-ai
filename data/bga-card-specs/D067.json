@@ -42,22 +42,83 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "grain",
+            "amount": 1,
+            "rounds": [
+              4,
+              7,
+              9,
+              11,
+              13,
+              14
+            ],
+            "count": 3,
+            "selection": "next_after_current"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Automatically place 1 grain on each of the next 3 listed round spaces after the current round. The player does not choose which three."
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "grain",
+            "placed_by": "owner"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1,
+            "source": "round_space",
+            "remove": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At the start of each marked round, take the 1 grain from that round space."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "which 3 rounds are selected",
-      "whether player chooses or it's automatic"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D067-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Place 1 grain on the spaces of the next 3 rounds among rounds 4,7,9,11,13,14. At the start of those rounds, gain that grain."
+    "notes": "The three rounds are not chosen: they are the next three round spaces among 4/7/9/11/13/14 after the current round. Each marked round yields 1 grain at its start."
   }
 }

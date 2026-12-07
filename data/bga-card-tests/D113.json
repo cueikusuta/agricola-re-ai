@@ -8,16 +8,17 @@
       "setup": {
         "food": 10,
         "vegetable": 0,
-        "grain_harvested_this_phase": 3
+        "grain_harvested_this_phase": 3,
+        "fields_harvested_last_grain": 1
       },
       "action": {
         "trigger": "harvest_field_phase",
         "buy_count": 3
       },
       "expected": {
-        "food_delta": -9,
+        "food_delta": -8,
         "vegetable_delta": 3,
-        "notes": "3 grain harvested, buy 3 veg at 3 food each = 9 food"
+        "notes": "3 grain harvested, 1 was the last grain of its field: 2 at 3 food + 1 at 2 food = 8 food"
       }
     },
     {
@@ -27,7 +28,7 @@
         "food": 5,
         "vegetable": 0,
         "grain_harvested_this_phase": 1,
-        "is_last_grain": true
+        "fields_harvested_last_grain": 1
       },
       "action": {
         "trigger": "harvest_field_phase",

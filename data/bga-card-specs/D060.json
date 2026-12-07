@@ -54,22 +54,101 @@
     ],
     "printed_points": 3
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "clay",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "each_time",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Exchange 1 clay for 2 food; may be repeated while clay remains. No per-turn limit."
+    },
+    {
+      "trigger": "end_scoring",
+      "conditions": [
+        {
+          "predicate": "resource_at_least",
+          "params": {
+            "good": "clay",
+            "n": 3
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "custom",
+              "args": [
+                "threshold_table",
+                "clay",
+                {
+                  "threshold": 3,
+                  "points": 1
+                },
+                {
+                  "threshold": 5,
+                  "points": 2
+                },
+                {
+                  "threshold": 6,
+                  "points": 3
+                },
+                {
+                  "threshold": 7,
+                  "points": 4
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Scoring uses the highest reached threshold: 3/5/6/7 clay -> 1/2/3/4 bonus points."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "exact scoring thresholds",
-      "whether clay conversion is once per turn"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D060-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "At any time: 1 clay->2 food. At scoring: 3/5/6/7 clay -> 1/2/3 bonus points. Returns a Pottery."
+    "notes": "BGA text gives the exact scoring thresholds 3/5/6/7 clay -> 1/2/3/4 points and confirms at-any-time clay conversion with no per-turn limit. Printed 3 points unchanged."
   }
 }

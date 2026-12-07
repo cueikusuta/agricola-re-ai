@@ -45,22 +45,168 @@
     ],
     "printed_points": 3
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "each_time",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Exchange 1 vegetable for 3 food; may be repeated while goods remain. No per-turn limit."
+    },
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "wild_boar",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "each_time",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "Exchange 1 wild_boar for 3 food; may be repeated while goods remain. No per-turn limit."
+    },
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "sheep",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "each_time",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "owner",
+      "notes": "Exchange 1 sheep for 2 food; may be repeated while goods remain. No per-turn limit."
+    },
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "cattle",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "each_time",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 3,
+      "decision_owner": "owner",
+      "notes": "Exchange 1 cattle for 3 food; may be repeated while goods remain. No per-turn limit."
+    },
+    {
+      "trigger": "before_bake_bread",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "bake_bread_conversion",
+            "good": "grain",
+            "amount": 1,
+            "food_per_unit": 2,
+            "limit": "unlimited"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 4,
+      "decision_owner": "owner",
+      "notes": "During a Bake Bread action, convert any number of grain to 2 food each, like a Fireplace. The card itself stays in the played area; the returned Fireplace is the play cost."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "whether conversion is once per turn or unlimited",
-      "exact bake bread interaction with existing ovens"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D059-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "At any time: 1 veg->3 food, 1 boar->3 food, 1 sheep->2 food, 1 cattle->3 food. Bake bread: 1 grain->2 food. Returns a Fireplace."
+    "notes": "The card is a minor/major multi-type oven. It returns a Fireplace as its cost and provides four at-any-time animal/vegetable conversions plus unlimited grain-to-2-food baking. The confirmed minor/major handling is unchanged."
   }
 }

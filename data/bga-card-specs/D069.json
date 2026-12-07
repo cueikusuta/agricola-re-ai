@@ -50,22 +50,92 @@
     ],
     "printed_points": 1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "vegetable",
+            "amount": 1,
+            "round_offset": 4
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "vegetable",
+            "amount": 1,
+            "round_offset": 7
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Place 1 vegetable on each of the round spaces current+4 and current+7. Offsets beyond round 14 have no space and place nothing."
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "vegetable",
+            "placed_by": "owner"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "vegetable",
+            "amount": 1,
+            "source": "round_space",
+            "remove": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "At the start of each marked round, the owner may pay 1 food to take that vegetable."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "exact round calculation",
-      "whether both spaces get vegetable or just one"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D069-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Add 4 and 7 to the current round, place 1 vegetable on the corresponding round spaces. At the start of those rounds, gain 1 food and the vegetable."
+    "notes": "Both offsets (current+4 and current+7) receive 1 vegetable; the later purchase of each vegetable is optional and costs 1 food. Round offsets past 14 place nothing."
   }
 }

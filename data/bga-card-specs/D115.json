@@ -39,12 +39,13 @@
   },
   "effects": [
     {
-      "trigger": "harvest_start",
+      "trigger": "harvest_breeding_phase",
       "conditions": [
         {
-          "predicate": "round_has_no_harvest",
-          "params": {},
-          "negate": true
+          "predicate": "newborn_animals_at_least",
+          "params": {
+            "n": 1
+          }
         }
       ],
       "steps": [
@@ -55,7 +56,7 @@
             "kind": "choice",
             "options": [
               {
-                "repeat_per": "baby_animals_gained",
+                "repeat_per": "newborn_animals_gained",
                 "steps": [
                   {
                     "operation": "grant_action",
@@ -63,7 +64,8 @@
                     "params": {
                       "action": "sow",
                       "must_pay_cost": false,
-                      "field_constraint": "exactly_one_empty_field"
+                      "field_constraint": "exactly_one_field",
+                      "allow_same_crop": true
                     }
                   }
                 ]
@@ -73,30 +75,28 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
+      "frequency": "every_harvest",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field. Uses harvest_start trigger with breeding phase context. baby_animals_gained is not a standard count source - marked needs_resolution."
+      "notes": "In each harvest breeding phase, for each newborn animal gained, may sow 1 crop on exactly 1 field that can accept it (empty or same crop, up to 3). The card does not require the field to be empty."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: baby_animals_gained count source not in vocabulary; breeding phase trigger timing (part of harvest_start); field_constraint 'exactly_one_empty_field' not standard"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D115-baby-animals-sow",
       "D115-no-baby-animals",
       "D115-no-empty-fields"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: harvest/breeding / sow). Uses TR-SITE. During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field."
+    "notes": "Trigger is the breeding phase of a harvest, not harvest start. The number of sowings equals newborn animals gained, and each sowing is exactly 1 eligible field."
   }
 }

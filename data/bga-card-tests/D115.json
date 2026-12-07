@@ -7,15 +7,21 @@
       "scope": "effect_only",
       "setup": {
         "empty_fields": 3,
-        "baby_animals_gained": 2,
         "grain": 1,
-        "vegetable": 1
+        "vegetable": 1,
+        "newborn_animals_gained": 2
       },
       "action": {
-        "trigger": "harvest_start",
+        "trigger": "harvest_breeding_phase",
         "phase": "breeding",
-        "sow_fields": [0, 1],
-        "sow_crops": ["grain", "vegetable"]
+        "sow_fields": [
+          0,
+          1
+        ],
+        "sow_crops": [
+          "grain",
+          "vegetable"
+        ]
       },
       "expected": {
         "field_0_crop": "grain",
@@ -29,10 +35,10 @@
       "scope": "effect_only",
       "setup": {
         "empty_fields": 3,
-        "baby_animals_gained": 0
+        "newborn_animals_gained": 0
       },
       "action": {
-        "trigger": "harvest_start",
+        "trigger": "harvest_breeding_phase",
         "phase": "breeding"
       },
       "expected": {
@@ -45,17 +51,17 @@
       "id": "D115-no-empty-fields",
       "scope": "effect_only",
       "setup": {
-        "empty_fields": 0,
-        "baby_animals_gained": 2
+        "eligible_fields": 0,
+        "newborn_animals_gained": 2
       },
       "action": {
-        "trigger": "harvest_start",
+        "trigger": "harvest_breeding_phase",
         "phase": "breeding"
       },
       "expected": {
         "sow_count": 0,
         "effect_not_triggered": true,
-        "notes": "No empty fields, cannot sow"
+        "notes": "No field that can accept a crop, so no sowing"
       }
     }
   ]

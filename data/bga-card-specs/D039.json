@@ -50,21 +50,69 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "space_kind",
+          "params": {
+            "kind": "wood_accumulation"
+          }
+        },
+        {
+          "predicate": "animal_count_at_least",
+          "params": {
+            "animal": "wild_boar",
+            "n": 1
+          }
+        },
+        {
+          "predicate": "resource_at_least",
+          "params": {
+            "good": "food",
+            "n": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "After each use of a wood-accumulation space, if the owner has at least 1 wild boar, optionally pay 1 food for 1 bonus point. Once per space use; no player choice of target."
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effect details incomplete - need full card text"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D039-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Each time you use a wood accumulation space, if you have a boar, you may pay 1 food to gain something (effect text incomplete)"
+    "notes": "BGA card page and English list agree: wood-accumulation space use + at least 1 wild boar -> optional 1 food for 1 bonus point. The earlier \"gain something\" placeholder is resolved."
   }
 }
