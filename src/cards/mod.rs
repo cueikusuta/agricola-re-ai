@@ -796,6 +796,25 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B060 仕込み水 (Brewing Water): after the owner uses `space` (the
+    /// Fishing accumulation space), the owner may pay `pay_amount` of
+    /// `pay_good` (1 grain) to reserve 1 food for the owner on each of the
+    /// next `rounds` round spaces (capped at round 14). The reservation lands
+    /// in both `Game::delayed_well` (source of truth) and
+    /// `PublicState::well_food_schedule` (public mirror) when the optional
+    /// decision confirms; each of those round starts grants the food and
+    /// clears the entries. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    AfterWorkerPayToScheduleFood {
+        /// The action space the owner must use for this to fire (Fishing).
+        space: Space,
+        /// Good paid on confirmation (grain on the printed card).
+        pay_good: Good,
+        /// Amount of `pay_good` paid on confirmation.
+        pay_amount: u32,
+        /// Number of upcoming round spaces that each receive 1 food.
+        rounds: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -947,6 +966,7 @@ impl CardEffect {
                 "after_worker_gain_other_accumulation_food"
             }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
+            CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
@@ -1441,6 +1461,12 @@ impl CardSet {
                         // the gain amount to validate.
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        // B060: the grain paid bounds the resource amount the
+                        // sanity check measures (same shape as the other
+                        // pay-to-trigger variants).
+                        CardEffect::AfterWorkerPayToScheduleFood { pay_amount, .. } => {
+                            *pay_amount
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
@@ -3830,6 +3856,8 @@ mod p1_2_repro_tests {
             // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009)
             verified_b_onplay_simple_cards(),
             verified_after_worker_space_cards(),
+            // B-deck after_worker_space food-scheduling chapter (B060).
+            verified_b_afterworker_schedule_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {

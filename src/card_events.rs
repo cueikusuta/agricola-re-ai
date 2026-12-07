@@ -94,6 +94,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
         // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
@@ -827,6 +828,20 @@ fn resolve_phase_scan(
                     *others_amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkerPayToScheduleFood {
+                    space,
+                    pay_good,
+                    pay_amount,
+                    rounds,
+                } => handle_after_worker_pay_to_schedule_food(
+                    ctx,
+                    card_id,
+                    space,
+                    pay_good,
+                    *pay_amount,
+                    *rounds,
+                    trigger_data,
+                )?,
                 CardEffect::AfterWorkerGainAnimal {
                     space,
                     animal,
@@ -1416,6 +1431,11 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // B060仕込み水: fires only on the owner's own use of the Fishing
+        // accumulation space; the affordability check lives in the handler.
+        CardEffect::AfterWorkerPayToScheduleFood { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
@@ -1941,6 +1961,20 @@ pub fn execute_chosen_triggers(
                 owner_goods,
                 others_good,
                 *others_amount,
+                trigger_data,
+            )?,
+            CardEffect::AfterWorkerPayToScheduleFood {
+                space,
+                pay_good,
+                pay_amount,
+                rounds,
+            } => handle_after_worker_pay_to_schedule_food(
+                ctx,
+                card_id,
+                space,
+                pay_good,
+                *pay_amount,
+                *rounds,
                 trigger_data,
             )?,
             CardEffect::AfterWorkerGainAnimal {
@@ -2984,6 +3018,55 @@ fn handle_after_worker_optional_bundle_gain(
         "others_good": others_good,
         "others_amount": others_amount,
         "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "confirmed": false }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
+/// B060 仕込み水 (Brewing Water): after the owner uses `space` (Fishing), the
+/// owner MAY pay `pay_amount` of `pay_good` (1 grain) to reserve 1 food for
+/// the owner on each of the next `rounds` round spaces (capped at round 14).
+///
+/// Spec `optional: true, decision_owner: owner` (data/bga-card-specs/B060.json):
+/// an affordable owner pauses the chain on one atomic `PendingKind::Custom`
+/// (context type `after_worker_pay_to_schedule_food`) instead of firing
+/// unconditionally; a decline and an unpayable cost are indistinguishable on
+/// the board (nothing happens either way). The parameters ride in the decision
+/// `context` — the same channel C142's confirmed resolution reads — and the
+/// payment plus the reservation (source of truth `Game::delayed_well` AND
+/// public mirror `PublicState::well_food_schedule`, PR #265 Finding A) happen
+/// at resolution in `Game::apply_pending_resolution`. Each reserved round
+/// start then grants the food through the pre-existing well-relief path.
+fn handle_after_worker_pay_to_schedule_food(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    pay_good: &Good,
+    pay_amount: u32,
+    rounds: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Offer the choice only when the cost is payable; an owner who cannot pay
+    // simply gets nothing (same as a decline).
+    if ctx.player.supply.get(*pay_good) < pay_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_pay_to_schedule_food",
+        "space": space,
+        "owner": ctx.card_owner,
+        "round": ctx.round,
+        "cost_good": pay_good,
+        "cost_amount": pay_amount,
+        "rounds": rounds,
     });
     let kind = crate::pending::PendingKind::Custom {
         source_card: card_id.to_string(),

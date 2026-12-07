@@ -494,6 +494,42 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     ]
 }
 
+/// B-deck after_worker_space food-scheduling chapter (B060 仕込み水).
+///
+/// Kept as its own chapter (mirroring the pre-rollback
+/// `verified_b_afterworker_simple_cards` split) so the B017/B047/B051/B063
+/// siblings that other open PRs own stay out of this function.
+pub fn verified_b_afterworker_schedule_cards() -> Vec<CardDefinition> {
+    vec![
+        // B060 仕込み水 (Brewing Water): free minor improvement; each time
+        // the owner uses the Fishing accumulation space they may pay 1 grain
+        // to reserve 1 food on each of the next 6 round spaces (capped at
+        // round 14); the food is granted at each of those round starts.
+        // Printed text (data/bga-card-base-ledger.csv card_text):
+        // 「累積スペース「漁」を使うたびに、小麦1を払ればその先6ラウンドスペースに
+        // 食料1ずつ置ける。各ラウンドのはじめにその食料を得る。」 Spec
+        // data/bga-card-specs/B060.json (bga_checked; optional, decision_owner
+        // owner, frequency every_use; eligibility 2/3/4 = yes; cost none,
+        // printed points 0). Contract data/bga-card-tests/B060.json
+        // (B060-normal / B060-decline / B060-late); scenario tests in
+        // tests/card_scenarios/b060_brewing_water.rs.
+        CardDefinition {
+            use_limit: None,
+            id: "B060".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPayToScheduleFood {
+                space: Space::Fishing,
+                pay_good: Good::Grain,
+                pay_amount: 1,
+                rounds: 6,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 /// B-deck chapter 1: bga-checked on-play cards (B002/B003/B005/B008/B009)
 /// whose printed effects map onto the typed effect vocabulary, sourced from
 /// the BGA Agricola card wiki (agricola.cloudfree.jp; B002 p=3255, B003
