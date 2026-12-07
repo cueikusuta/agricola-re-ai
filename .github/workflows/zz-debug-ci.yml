@@ -16,7 +16,9 @@ jobs:
           import subprocess
           out = subprocess.run(["cargo","test","--locked","--all-targets","--no-run"], capture_output=True, text=True)
           text = out.stdout + out.stderr
-          lines = [l for l in text.splitlines() if l.startswith("error") or l.startswith("warning: unused") or "-->" in l]
+          import re
+          text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+          lines = [l for l in text.splitlines() if l.startswith("error") or "-->" in l or l.startswith("warning: unused")]
           for l in lines[:9]:
               print(f"::error::{l[:900]}")
           print("EXIT", out.returncode)
