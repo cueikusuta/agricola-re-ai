@@ -1,7 +1,7 @@
 //! D-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
-    HarvestFieldRule, ScoreBonusRule,
+    pass_left, CardDefinition, CardEffect, CardKind, CardRequirement, CountKind,
+    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -73,8 +73,10 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
-        card(
+        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay
+        // per sown field, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand).
+        pass_left(card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
@@ -83,7 +85,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 good: Good::Clay,
                 amount: 1,
             }],
-        ),
+        )),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(

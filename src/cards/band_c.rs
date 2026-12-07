@@ -1,6 +1,6 @@
 //! C-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
+    pass_left, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
     FeedingExchangeOption, HarvestFieldRule,
 };
 use crate::model::{Animal, Good, Space};
@@ -127,8 +127,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
-        card(
+        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per
+        // occupation played, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand).
+        pass_left(card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
@@ -137,9 +139,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
-        ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
-        card(
+        )),
+        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay
+        // room and 1 clay per improvement, then pass the card to the left
+        // neighbour's hand (spec post_play.destination = left_neighbor_hand).
+        pass_left(card(
             "C005",
             minor,
             vec![(Good::Food, 1)],
@@ -155,7 +159,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-        ),
+        )),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
         CardDefinition {
             use_limit: None,
