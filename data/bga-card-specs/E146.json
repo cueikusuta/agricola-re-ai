@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2607",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E146)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=115429",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #115429 (fixed 2024-03-01): confirms Reseller triggers immediately after building an improvement, before chained effects like Merchant"
       }
     ]
   },
@@ -37,23 +49,44 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_improvement",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_improvement_printed_cost",
+            "source": "general_supply"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_game",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Once per game, immediately after playing or building an improvement (before chained follow-up effects per BGA bug #115429), owner may gain its printed cost from the general supply. Handling of alternative/OR costs and non-resource costs remains unresolved."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "post_play.destination"
+      "effects: handling of improvements with alternative/OR printed costs (e.g. 1 grain or 1 reed, or Cooking Hearth 4/5 clay vs returning Fireplace)",
+      "effects: whether improvements with non-resource printed costs (returning a card/field/stable) or food/crop printed costs are eligible and what is received from general supply"
     ],
     "test_case_ids": [
       "E146-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.50. Goods hint: 木材レンガ葦石. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved post_play.destination=played_area and core immediate-trigger timing (Compendium v4.1 + BGA bug #115429 fix). Edge cases for alternative/OR costs and non-resource/food printed costs remain needs_resolution."
   }
 }

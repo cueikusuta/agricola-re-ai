@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2605",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E148)"
       }
     ]
   },
@@ -37,23 +43,78 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_stables_on_action_spaces",
+            "max_per_space": 1,
+            "spaces": [
+              "Grain Seeds",
+              "Farmland",
+              "Day Laborer",
+              "Farm Expansion"
+            ]
+          },
+          "notes": "Place up to 1 unbuilt stable from personal supply on each of the four listed action spaces."
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "owner"
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "action_space_has_placed_stable",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "build_stable",
+          "target": "owner",
+          "params": {
+            "amount": 1,
+            "wood_cost": 0,
+            "source": "action_space_placed_stable"
+          },
+          "notes": "Build the stable placed on that action space on your farmyard at no cost when another player uses that space."
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E148-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 8.00. Goods hint: none. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. On play, place up to 1 unbuilt stable on each of Grain Seeds, Farmland, Day Laborer, and Farm Expansion; build that stable for free whenever another player uses the corresponding space. Stays in played area."
   }
 }

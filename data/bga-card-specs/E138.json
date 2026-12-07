@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2615",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E138)"
       }
     ]
   },
@@ -37,23 +43,91 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "round_number",
+          "params": {
+            "max": 11
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "sheep",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "sheep"
+                    ]
+                  }
+                }
+              },
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "wild_boar",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "wild_boar"
+                    ]
+                  }
+                }
+              },
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "cattle",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "cattle"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "notes": "Choose one animal type and immediately gain as many animals of that type as currently housed on your farm."
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E138-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 6.00. Goods hint: 羊猪牛. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. If played in round 11 or earlier, choose one animal type and immediately gain an equal number to those already on your farm. Stays in played area."
   }
 }
