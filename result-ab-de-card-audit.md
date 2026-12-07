@@ -117,7 +117,7 @@
 - 旧実装: `CardRequirement::MinimumCropFields { crop: Grain, number: 0 }`。これは「小麦畑が0枚以上」で常に真となり、小麦畑があっても出せた。
 - 修正: `CardRequirement::MaximumCropFields { crop: Grain, number: 0 }` を追加し、`Tile::Field { crop: Some(Grain) }` だけを数える（`field_stones` は無視）。仕様は `grain_field_count n:1` の否定に変更。
 - テスト: `tests/bakery_linked_cards.rs` に、小麦畑ありで拒否・なしで成功の2件を追加。`cargo test --lib maximum_crop_fields` 2件、`cargo test --test bakery_linked_cards` 16件が成功。
-- 変更ファイル: `src/cards/mod.rs`, `src/cards/band_a.rs`, `src/card_events.rs`, `data/bga-card-specs/A030.json`, `docs/bga-card-effect-vocabulary.md`, `tests/bakery_linked_cards.rs`。
+- 変更ファイル: `src/cards/mod.rs`, `src/cards/band_a.rs`, `src/card_events.rs`, `data/bga-card-specs/A030.json`, `scripts/build_bga_card_specs.py`, `docs/bga-card-effect-vocabulary.md`, `tests/bakery_linked_cards.rs`。
 
 ### A066 餌皿 — 発火タイミング
 
@@ -125,7 +125,7 @@
 - 旧実装: 市場使用後の家畜数を見ていたため、その市場で初めて羊を取った場合も「すでに飼っている」と誤判定していた。
 - 修正: `PhaseTriggerData::previous_player`（アクション前スナップショット）で判定。スナップショットがない旧経路だけ事後状態にフォールバック。仕様を `snapshot: before_event` に変更。
 - テスト: `tests/a066_feeding_dish.rs` に、同じ市場で初取得しても不発・事前保有なら発火の2件を追加。既存エンジンテストの期待値も修正。10件成功。
-- 変更ファイル: `src/card_events.rs`, `src/cards/band_a.rs`, `src/cards/mod.rs`, `data/bga-card-specs/A066.json`, `tests/a066_feeding_dish.rs`。
+- 変更ファイル: `src/card_events.rs`, `src/cards/band_a.rs`, `src/cards/mod.rs`, `data/bga-card-specs/A066.json`, `scripts/build_bga_card_specs.py`, `tests/a066_feeding_dish.rs`。
 
 ### D038 搾乳台 — コメントのみ
 
@@ -152,9 +152,10 @@
 - `cargo test --test bakery_linked_cards`: 16 passed。
 - `cargo test --test a066_feeding_dish`: 10 passed。
 - `cargo test --lib verified_two_player_pool_hashes_stably`: 成功（A030 は2人用プリセット外、プール内容ハッシュ不変）。
+- `python -m unittest discover -s tests -p test_bga_card_specs_builder.py -v`: 3件成功（A030/A066 の再生成がコミット済み仕様と一致）。
 - 全件 `cargo test --locked` はローカルで実行しない（AGENTS.md §18。Actions の `cargo test` ジョブが全件を実行）。
 
 ## 6. PR
 
-- ブランチ: `audit/ab-de-card-effects-2`。base: `main`（`3142d04a`）。
-- PR は作成まで。**マージしない。** PR 本文に本一覧、修正の出典、未修正・対象外、Actions のチェック結果を記す。
+- ブランチ: `audit/ab-de-card-effects-2`。base: `main`（基点 `3142d04a`、レビュー前に `e90865ba` を取り込み）。
+- PR: #817。<https://github.com/cueikusuta/agricola-re-ai/pull/817>。**マージしない。** PR 本文に本一覧、修正の出典、未修正・対象外、Actions のチェック結果を記す。
