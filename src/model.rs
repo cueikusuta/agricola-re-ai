@@ -2,6 +2,12 @@
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
+
+type ResumeOutcome = (
+    crate::pending::Transition,
+    Option<Vec<crate::harvest::FeedingPlan>>,
+    Option<Vec<crate::breeding::BreedingPlan>>,
+);
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -2361,7 +2367,7 @@ impl Game {
         // decision is put back so it stays resolvable.
         let pending = self.pending.take().expect("checked above");
         match self.apply_pending_resolution(&pending, &decision) {
-            Ok(()) => self.record_pending_resolution(&pending, &decision, false),
+            Ok(()) => self.record_pending_resolution(&pending, &decision, false, None, None),
             Err(err) => {
                 self.pending = Some(pending);
                 Err(err)
@@ -2376,6 +2382,22 @@ impl Game {
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resolve_pending_and_resume_with_harvest_policy(
+            resolution,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+    }
+
+    /// Resolve a pending decision and resume its continuation, using `policy`
+    /// if the resumed work action completes a harvest round without explicit
+    /// plans already attached. Any harvest/breeding plans applied during the
+    /// resume are recorded on the `pending_resolution` event for deterministic
+    /// replay.
+    pub fn resolve_pending_and_resume_with_harvest_policy(
+        &mut self,
+        resolution: PendingResolution,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
@@ -2498,10 +2520,10 @@ impl Game {
             *self = state_snapshot;
             return Err(err);
         }
-        let transition = match continuation {
-            crate::pending::Continuation::None => Transition::Completed,
+        let (transition, harvest_plans, breeding_plans) = match continuation {
+            crate::pending::Continuation::None => (Transition::Completed, None, None),
             crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
-                Ok(t) => t,
+                Ok(t) => (t, None, None),
                 Err(err) => {
                     *self = state_snapshot;
                     return Err(err);
@@ -2517,20 +2539,26 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
+                match self.resume_post_work(player, resume, *completion, policy) {
                     Err(err) => {
                         // Restore all state on error
                         *self = state_snapshot;
                         return Err(err);
                     }
-                    Ok(t) => t,
+                    Ok(res) => res,
                 }
             }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
-        let record_result = self.record_pending_resolution(&pending, &resolution, true);
+        let record_result = self.record_pending_resolution(
+            &pending,
+            &resolution,
+            true,
+            harvest_plans,
+            breeding_plans,
+        );
         if let Err(err) = record_result {
             // Restore all state on error
             *self = state_snapshot;
@@ -2545,7 +2573,8 @@ impl Game {
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
-    ) -> Result<Transition, String> {
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<ResumeOutcome, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
         // available into `used`. `available_spaces()` re-applies the same
@@ -2704,13 +2733,9 @@ impl Game {
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
                         next.pending = pending;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
                     }
 
                     // This was a pre-core pause: the exchange is resolved, so
@@ -2833,13 +2858,9 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            return self
+                                .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                                .map(|t| (t, None, None));
                         }
                         // Interrupt phase (resume only for an Interrupt-phase pause).
                         let transition = if let Some(after) = after {
@@ -2885,13 +2906,9 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            return self
+                                .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                                .map(|t| (t, None, None));
                         }
                     }
                 }
@@ -2982,13 +2999,9 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
                     }
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -3126,13 +3139,9 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
                     }
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -3186,12 +3195,14 @@ impl Game {
         next.pending = pending; // Should remain None
 
         // Feeding/breeding plans from the original action (or generated now)
-        let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
                 value
             } else {
                 let mut preview = next.clone();
+                if preview.card_set.enabled() {
+                    preview.dispatch_work_phase_end()?;
+                }
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3209,8 +3220,10 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            if preview.card_set.enabled() {
+                preview.dispatch_work_phase_end()?;
+            }
+            preview.harvest_through_feeding(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -3250,7 +3263,7 @@ impl Game {
             .map(|p| Transition::Paused(Box::new(p.clone())))
             .unwrap_or(Transition::Completed);
         *self = next;
-        Ok(transition)
+        Ok((transition, harvest_plans, breeding_plans))
     }
 
     /// Commit a second pause during `resume_post_work` (Round 2 P0-1/P2):
@@ -3816,6 +3829,8 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
         from_resume: bool,
+        harvest_plans: Option<Vec<crate::harvest::FeedingPlan>>,
+        breeding_plans: Option<Vec<crate::breeding::BreedingPlan>>,
     ) -> Result<(), String> {
         if !self.record_events {
             return Ok(());
@@ -3825,6 +3840,8 @@ impl Game {
             decision_id: pending.id,
             resolution: resolution.clone(),
             from_resume,
+            harvest_plans,
+            breeding_plans,
         })
         .map_err(|e| e.to_string())?;
         if let (

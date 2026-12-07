@@ -140,12 +140,14 @@ fn plow_accepts_any_legal_first_field_and_rejects_a_detached_second_field() {
 /* ------------------------------------------------------------------- sow */
 
 #[test]
+// Fixtures set tiles by farm-grid cell index; keep the explicit index form.
+#[allow(clippy::needless_range_loop)]
 fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
     let mut game = new_game(2, 11, false);
     let owner = actor(&game);
     reveal(&mut game, RoundCard::GrainUtilization);
-    for cell in [1, 2, 3] {
-        game.public.players[owner].farm[cell].tile = empty_field();
+    for cell in game.public.players[owner].farm.iter_mut().take(4).skip(1) {
+        cell.tile = empty_field();
     }
     game.public.players[owner].supply.grain = 1;
     game.public.players[owner].supply.vegetable = 1;
@@ -200,12 +202,14 @@ fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
 }
 
 #[test]
+// Fixtures set tiles by farm-grid cell index; keep the explicit index form.
+#[allow(clippy::needless_range_loop)]
 fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
     let mut game = new_game(2, 12, false);
     let owner = actor(&game);
     reveal(&mut game, RoundCard::GrainUtilization);
-    for cell in [1, 2] {
-        game.public.players[owner].farm[cell].tile = empty_field();
+    for cell in game.public.players[owner].farm.iter_mut().take(3).skip(1) {
+        cell.tile = empty_field();
     }
     game.public.players[owner].supply.grain = 1;
     let before = game.state_hash();
@@ -256,12 +260,14 @@ fn fencing_accepts_two_separate_new_pastures_in_one_action() {
     reveal(&mut game, RoundCard::Fencing);
     game.public.players[owner].supply.wood = 15;
     let proposed = proposal(&game, Space::Fencing).unwrap();
-    let Detail::Fence { pastures } = &proposed.detail else {
+    let Detail::Fence { pastures, .. } = &proposed.detail else {
         panic!("expected a fence detail, got {:?}", proposed.detail);
     };
     assert_eq!(pastures.len(), 1, "default policy builds one pasture");
     let human = Detail::Fence {
         pastures: vec![vec![1, 2], vec![7, 8]],
+
+        clay_segments: 0,
     };
     assert_ne!(proposed.detail, human);
     game.apply(Action {
@@ -291,6 +297,8 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2], vec![2, 3]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.apply(overlapping).is_err());
@@ -298,6 +306,8 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
+
+            clay_segments: 0,
         },
     };
     assert!(
@@ -378,6 +388,8 @@ fn farm_with_pasture_and_stable() -> (Game, usize) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -846,6 +858,8 @@ fn non_default_details_survive_save_load_and_action_only_replay() {
                 space: Space::Fencing,
                 detail: Detail::Fence {
                     pastures: vec![vec![1], vec![6]],
+
+                    clay_segments: 0,
                 },
             };
             game.apply(action).unwrap();
