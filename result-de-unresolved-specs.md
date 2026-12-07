@@ -84,7 +84,21 @@ python scripts/validate_bga_card_specs.py
 ```
 
 - 対象20枚のうち `needs_resolution` は0枚。
-- Rust変更なし。`cargo fmt` / `clippy` / テストのローカル実行対象なし。Actionsの結果はPR本文に記録する。
+- Python 3.12.10 の `python` で実行（この環境では `python3` エイリアスが無効）。
+- `python scripts/card_verification_blockers.py`: `problems: []`。
+- `python scripts/validate_card_catalog.py`: `errors: []`。
+- Rust変更なし。`cargo fmt` / `clippy` / テストのローカル実行対象なし。
+
+### Actions（最新HEAD `40a55427`、workflow_dispatch）
+
+- Pipeline Gates: success（job `Pipeline gates (spec/catalog/blockers)`）https://github.com/cueikusuta/agricola-re-ai/actions/runs/47902082814
+- Rust CI: success（rustfmt / clippy / nextest / seeded performance）https://github.com/cueikusuta/agricola-re-ai/actions/runs/47902320563
+- Script test suites: failure（既存不具合）https://github.com/cueikusuta/agricola-re-ai/actions/runs/47902327943
+  - `data/bga-card-tests/C071.json` の欠落と、A134のbuilder出力不一致。
+  - `origin/main`（`40513fc3`）のdetached worktreeでも同じ2件が失敗することを確認済み。
+  - このPRの変更ファイルにC071/A134は含まれない。
+
+`pull_request` イベントではチェックが登録されず、PRの必須チェックとしては未登録のまま。
 
 ## GitHub
 
