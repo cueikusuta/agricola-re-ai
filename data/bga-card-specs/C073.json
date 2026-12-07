@@ -49,32 +49,27 @@
         {
           "predicate": "sow_unconditional",
           "params": {}
-        },
-        {
-          "predicate": "round_in",
-          "params": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10
-            ]
-          }
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "grain",
-            "amount": 1
+            "kind": "choice",
+            "options": [
+              {
+                "kind": "gain",
+                "good": "grain",
+                "amount": 1
+              },
+              {
+                "kind": "gain",
+                "good": "vegetable",
+                "amount": 1,
+                "from_round": 11
+              }
+            ]
           }
         }
       ],
@@ -83,39 +78,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "after_sow",
-      "conditions": [
-        {
-          "predicate": "sow_unconditional",
-          "params": {}
-        },
-        {
-          "predicate": "round_number",
-          "params": {
-            "min": 11
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "vegetable",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
       "decision_owner": "owner",
-      "notes": "From round 11 on, 1 vegetable may be taken instead of the grain."
+      "notes": "Rounds 1-10 pay exactly 1 grain (the vegetable option is gated to round 11+); the owner may take 1 vegetable INSTEAD of the grain from round 11 on. The old spec modelled this as a forced grain plus an extra optional vegetable, which paid out both."
     }
   ],
   "post_play": {
@@ -126,7 +90,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C073-normal",
-      "C073-round11",
+      "C073-round11-grain",
+      "C073-round11-vegetable",
       "C073-not-triggered"
     ],
     "checked_by": "AI source comparison",

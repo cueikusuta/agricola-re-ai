@@ -62,9 +62,9 @@
       "trigger": "harvest_field_phase",
       "conditions": [
         {
-          "predicate": "harvested_from",
+          "predicate": "vegetables_harvested_at_least",
           "params": {
-            "source": "field"
+            "n": 1
           }
         }
       ],
@@ -74,8 +74,20 @@
           "target": "owner",
           "params": {
             "good": "food",
-            "amount": 1
-          }
+            "amount": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "vegetable_taken_from_field"
+                  ]
+                },
+                1
+              ]
+            }
+          },
+          "notes": "1 food per vegetable actually taken from the fields this field phase, not a flat 1 food."
         }
       ],
       "optional": false,
@@ -99,6 +111,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
     "implementation_status": "implemented",
-    "notes": "When you play this card, you immediately get 3 food. For each vegetable you get from your fields during the field phase of the harvest, you get 1 additional food."
+    "notes": "When you play this card you immediately get 3 food. For each vegetable you get from your fields during the field phase of a harvest you get 1 additional food."
   }
 }

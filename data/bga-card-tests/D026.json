@@ -34,6 +34,40 @@
       "expected": {
         "can_build": []
       }
+    },
+    {
+      "id": "D026-both-one-action",
+      "scope": "effect_only",
+      "setup": {
+        "use_space": "major_improvement"
+      },
+      "action": {
+        "build_together": [
+          "joinery",
+          "well"
+        ]
+      },
+      "expected": {
+        "built": [
+          "joinery",
+          "well"
+        ],
+        "actions_spent": 1
+      }
+    },
+    {
+      "id": "D026-both-declined",
+      "scope": "effect_only",
+      "setup": {
+        "use_space": "major_improvement"
+      },
+      "action": {
+        "take_card": false
+      },
+      "expected": {
+        "built": [],
+        "points_delta": 0
+      }
     }
   ]
 }

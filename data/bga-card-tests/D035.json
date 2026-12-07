@@ -3,36 +3,60 @@
   "card_id": "D035",
   "cases": [
     {
-      "id": "D035-two-player",
+      "id": "D035-two",
       "scope": "effect_only",
       "setup": {
         "players": 2,
-        "livestock": 10
+        "animals": 12
       },
       "action": {
         "score": true
       },
       "expected": {
-        "bonus_points": 2,
-        "note": "2p: 1pt per 5 livestock; floor(10/5) = 2 points"
-      },
-      "notes": "D035: printed table is 1/2/3/4+ players -> per 7/5/4/3 animals, so 2p:5, 3p:4, 4p+:3; 1 bonus point per threshold number of own livestock"
+        "points_delta": 2
+      }
     },
     {
-      "id": "D035-four-player",
+      "id": "D035-two-fraction",
+      "scope": "effect_only",
+      "setup": {
+        "players": 2,
+        "animals": 9
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "points_delta": 1
+      }
+    },
+    {
+      "id": "D035-three",
+      "scope": "effect_only",
+      "setup": {
+        "players": 3,
+        "animals": 11
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "points_delta": 2
+      }
+    },
+    {
+      "id": "D035-four",
       "scope": "effect_only",
       "setup": {
         "players": 4,
-        "livestock": 9
+        "animals": 9
       },
       "action": {
         "score": true
       },
       "expected": {
-        "bonus_points": 3,
-        "note": "4p: 1pt per 3 livestock; floor(9/3) = 3 points"
-      },
-      "notes": "4-player table uses 3 animals per bonus point"
+        "points_delta": 3
+      }
     }
   ]
 }

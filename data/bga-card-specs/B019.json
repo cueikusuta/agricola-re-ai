@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -84,10 +91,10 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
+      "frequency": "twice_per_game",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner"
     }
   ],
@@ -99,11 +106,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B019-normal",
-      "B019-exhausted"
+      "B019-exhausted",
+      "B019-third-use"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card."
+    "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 field from the card."
   }
 }

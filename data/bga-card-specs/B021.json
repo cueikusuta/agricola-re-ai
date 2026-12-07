@@ -39,7 +39,14 @@
         "amount": 3
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -64,24 +71,22 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_good_gain",
       "conditions": [
         {
-          "predicate": "resource_at_least",
+          "predicate": "gained_good_matches",
           "params": {
-            "good": "wood",
-            "n": 1
+            "good": "grain"
           }
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "food",
-            "amount": 1,
-            "source": "card"
+            "kind": "take_top_good_from_card",
+            "good": "food"
           }
         }
       ],
@@ -89,11 +94,11 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_good_gain",
       "conditions": [
         {
           "predicate": "card_food_empty",
@@ -114,7 +119,7 @@
       "frequency": "once_per_game",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 2,
+      "order": 0,
       "decision_owner": "none"
     }
   ],
@@ -127,11 +132,12 @@
     "test_case_ids": [
       "B021-normal",
       "B021-gain",
+      "B021-no-trigger-on-wood",
       "B021-family"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room."
+    "notes": "Put 4 food on the card; each time you take 1+ grain into your supply, take 1 food from the card instead of extra grain. Once the card is empty you get a family growth without room."
   }
 }

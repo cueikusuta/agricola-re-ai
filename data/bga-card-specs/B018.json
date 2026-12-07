@@ -39,7 +39,20 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      },
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "自分のストックに建設資材1以上（木材・レンガ・葦・石材のいずれか）"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -51,8 +64,19 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "place_field_on_round_space",
-            "offset": "per_building_resource"
+            "kind": "place_on_round_spaces",
+            "good": "field_tile",
+            "amount": 1,
+            "rounds": {
+              "mode": "offset_expr",
+              "expr": {
+                "op": "add",
+                "args": [
+                  "current_round",
+                  "building_materials_count"
+                ]
+              }
+            }
           }
         }
       ],
@@ -82,27 +106,30 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_round",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none"
+      "order": 0,
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.prerequisites: '自分のストックに建設資材1以上（木材・レンガ・葦・石材のいずれか）' has no vocabulary predicate yet"
+    ],
     "test_case_ids": [
       "B018-normal",
-      "B018-round"
+      "B018-round",
+      "B018-round-declined"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start."
+    "notes": "Place 1 field tile on the round space current round + building resources in stock; at the start of that round you may plow 1 field."
   }
 }

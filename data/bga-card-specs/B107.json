@@ -39,31 +39,62 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
       "conditions": [
         {
-          "predicate": "house_is",
-          "params": {
-            "house": "stone"
-          }
+          "predicate": "has_stone_house",
+          "params": {}
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "place_on_round_spaces",
             "good": "food",
-            "amount": 3
-          }
+            "amount": 3,
+            "rounds": "remaining"
+          },
+          "notes": "Place 3 food on every still-unplayed round space (rounds after the one in which the stone house is reached); at the start of each of those rounds the owner takes that food (docs/bga-card-effect-vocabulary.md `place_on_round_spaces`)."
         }
       ],
       "optional": false,
-      "frequency": "every_round",
+      "frequency": "once_per_game",
       "duration": "instant",
-      "snapshot": "before_event",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "trigger": "on_play",
+      "notes": "Already living in the stone house when the occupation is played: the printed 'as soon as you live in a stone house' condition is met immediately."
+    },
+    {
+      "conditions": [
+        {
+          "predicate": "has_stone_house",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 3,
+            "rounds": "remaining"
+          },
+          "notes": "Place 3 food on every still-unplayed round space (rounds after the one in which the stone house is reached); at the start of each of those rounds the owner takes that food (docs/bga-card-effect-vocabulary.md `place_on_round_spaces`)."
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "trigger": "after_renovation",
+      "notes": "Reaching the stone house during a later renovation: the placement happens at that renovation, not at the play."
     }
   ],
   "post_play": {
@@ -79,6 +110,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "BGA wiki content structured; official verification remains separate."
+    "notes": "As soon as the owner lives in the stone house, place 3 food on every remaining round space and collect it at the start of each of those rounds. Modelled as two once-per-game effects (play while already stone / renovate into stone) because the vocabulary has no 'state entry' trigger; the engine's StartRoundGain(food 3, house=stone) pays the same 3 food per round while the house is stone."
   }
 }

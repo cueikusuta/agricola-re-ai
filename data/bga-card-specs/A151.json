@@ -39,12 +39,12 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
           "predicate": "round_space_in",
           "params": {
-            "values": [
+            "rounds": [
               1,
               2,
               3,
@@ -54,7 +54,9 @@
         },
         {
           "predicate": "round_space_unused",
-          "params": {}
+          "params": {
+            "count": 1
+          }
         }
       ],
       "steps": [
@@ -66,12 +68,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_round",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -82,11 +84,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A151-normal",
-      "A151-not-triggered"
+      "A151-not-optional-skip",
+      "A151-two-unused",
+      "A151-round-5"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person)."
+    "notes": "Start of each returning-home phase in rounds 1-4: if exactly one round 1-4 action space card is unoccupied, the owner may use that card's effect without placing a person."
   }
 }

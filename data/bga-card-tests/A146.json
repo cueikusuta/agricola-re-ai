@@ -41,6 +41,19 @@
         "wood_delta": 0,
         "stone_delta": 0
       }
+    },
+    {
+      "id": "A146-other-player-take",
+      "scope": "legal_play",
+      "setup": {
+        "other_player_took_food": 2
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "stone_delta": 0
+      }
     }
   ]
 }

@@ -44,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "fishing"
+            "space_kind": "food_accumulation"
           }
         },
         {
@@ -97,11 +97,12 @@
     "test_case_ids": [
       "A146-two",
       "A146-five",
-      "A146-six"
+      "A146-six",
+      "A146-other-player-take"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Taking exactly 2/3/4/5 food from a food accumulation also gives 1 stone/reed/clay/wood (not at 6+)."
+    "notes": "Taking exactly 2/3/4/5 food from a food accumulation space also gives 1 stone/reed/clay/wood (not at 6+)."
   }
 }

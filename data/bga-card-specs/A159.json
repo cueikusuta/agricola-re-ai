@@ -46,7 +46,7 @@
           "params": {
             "spaces": [
               "fishing",
-              "clay_pit"
+              "reed_bank"
             ]
           }
         }
@@ -58,8 +58,8 @@
           "params": {
             "good": "wood",
             "amount": 1,
-            "source": "other_player",
-            "target": "owner"
+            "source": "owner_supply",
+            "target": "acting_player"
           }
         },
         {
@@ -67,9 +67,17 @@
           "target": "owner",
           "params": {
             "good": "food",
-            "amount": 2,
-            "source": "owner_supply",
-            "target": "other_player"
+            "amount": {
+              "op": "table",
+              "args": [
+                "acting_space",
+                {
+                  "fishing": 2,
+                  "reed_bank": 3
+                }
+              ]
+            },
+            "source": "general_supply"
           }
         }
       ],
@@ -89,11 +97,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A159-fishing",
+      "A159-reed-bank",
+      "A159-no-wood",
       "A159-declined"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Another player's Fishing/Clay Pit use: take 1 of their wood for 2 food (Clay Pit: 3 food)."
+    "notes": "Another player's Fishing/Reed Bank use: may give them 1 wood from your supply to take 2/3 food from the general supply."
   }
 }

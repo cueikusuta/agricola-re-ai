@@ -43,10 +43,44 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 3
   },
   "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "this_card"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Any player who uses this card's action space gains 3 bonus points."
+    },
     {
       "trigger": "after_worker_space",
       "conditions": [
@@ -63,19 +97,13 @@
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "spend_resource",
           "target": "owner",
           "params": {
             "good": "grain",
             "amount": 1,
+            "source": "acting_player",
             "target": "owner"
-          }
-        },
-        {
-          "operation": "gain_points",
-          "target": "owner",
-          "params": {
-            "points": 3
           }
         }
       ],
@@ -84,7 +112,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Another player using the space must first give the owner 1 grain."
     }
   ],
   "post_play": {
@@ -95,11 +124,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A039-normal",
-      "A039-owner"
+      "A039-owner",
+      "A039-no-grain"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Shared action space: users gain 3 points; other players must first pay the owner 1 grain."
+    "notes": "Shared action space: users gain 3 points; another player must pay the owner 1 grain to use it."
   }
 }

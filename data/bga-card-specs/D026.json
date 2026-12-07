@@ -69,6 +69,31 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "when_buying",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "build_improvements_together",
+            "improvements": [
+              "joinery",
+              "well"
+            ],
+            "action": "major_improvement"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Second clause of the printed card: with ONE Major Improvement action the owner may build 工房 (joinery) AND 井戸 (well) together, paying both costs. The first clause (either one via a Minor Improvement action) is the passive above."
     }
   ],
   "post_play": {
@@ -79,7 +104,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D026-normal",
-      "D026-other-major"
+      "D026-other-major",
+      "D026-both-one-action",
+      "D026-both-declined"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

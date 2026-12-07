@@ -3,32 +3,65 @@
   "card_id": "A158",
   "cases": [
     {
-      "id": "A158-normal",
+      "id": "A158-grain",
       "scope": "effect_only",
       "setup": {
-        "other_player_uses": "forest",
-        "food": 4
+        "other_player_uses": "traveling_players",
+        "grain": 1,
+        "food": 0
       },
       "action": {
-        "exchange": true
+        "exchange": "grain"
       },
       "expected": {
-        "food_delta": -4,
-        "wood_delta": 1
+        "grain_delta": -1,
+        "food_delta": 4
       }
     },
     {
-      "id": "A158-not-triggered",
+      "id": "A158-sheep",
       "scope": "effect_only",
       "setup": {
-        "owner_uses": "forest",
-        "food": 4
+        "other_player_uses": "traveling_players",
+        "sheep": 1,
+        "food": 0
       },
       "action": {
-        "exchange": true
+        "exchange": "sheep"
       },
       "expected": {
-        "wood_delta": 0
+        "sheep_delta": -1,
+        "food_delta": 5
+      }
+    },
+    {
+      "id": "A158-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "vegetable": 1,
+        "food": 0
+      },
+      "action": {
+        "exchange": "vegetable"
+      },
+      "expected": {
+        "vegetable_delta": -1,
+        "food_delta": 7
+      }
+    },
+    {
+      "id": "A158-owner-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "owner_uses": "traveling_players",
+        "grain": 1
+      },
+      "action": {
+        "exchange": "grain"
+      },
+      "expected": {
+        "food_delta": 0
       }
     }
   ]

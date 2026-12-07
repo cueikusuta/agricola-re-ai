@@ -67,12 +67,12 @@
         },
         {
           "operation": "gain_resource",
-          "target": "owner",
+          "target": "all_other_players",
           "params": {
             "good": "grain",
-            "amount": 1,
-            "target": "all_other_players"
-          }
+            "amount": 1
+          },
+          "notes": "Every other player gains 1 grain when the owner takes the bundle."
         }
       ],
       "optional": true,

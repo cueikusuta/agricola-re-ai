@@ -39,7 +39,18 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_improvement",
+        "params": {
+          "kind": [
+            "fireplace",
+            "cooking_hearth",
+            "baking_improvement"
+          ]
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -52,7 +63,7 @@
           "target": "owner",
           "params": {
             "kind": "bake_single_grain",
-            "food_per_grain": 2,
+            "food_per_grain": "baking_improvement_rate",
             "counts_as_bake_bread": false
           }
         }
@@ -73,12 +84,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A061-normal",
+      "A061-hearth",
       "A061-multiple",
       "A061-no-improvement"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "After each field phase: may bake exactly 1 grain into food; not a Bake Bread action."
+    "notes": "After each field phase: may bake exactly 1 grain with an owned baking improvement at that improvement's rate; not a Bake Bread action."
   }
 }

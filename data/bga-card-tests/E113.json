@@ -10,14 +10,31 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "family_growth"
+        "space": "wish_for_children"
       },
       "expected": {
         "gains": {
           "vegetable": 1
         }
       },
-      "notes": "Using Family Growth action grants 1 vegetable."
+      "notes": "Using the room-requiring Family Growth space grants 1 vegetable."
+    },
+    {
+      "id": "E113-urgent-child-wish",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play"
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "urgent_child_wish"
+      },
+      "expected": {
+        "gains": {
+          "vegetable": 1
+        }
+      },
+      "notes": "The room-less Family Growth space is a Family Growth action too (printed 「家族を増やす」アクションを行うたび)."
     },
     {
       "id": "E113-multiple-family-growth",
@@ -27,7 +44,7 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "family_growth",
+        "space": "wish_for_children",
         "repeat": 2
       },
       "expected": {
@@ -35,7 +52,7 @@
           "vegetable": 2
         }
       },
-      "notes": "Two Family Growth actions grant 2 vegetables total."
+      "notes": "Every Family Growth action grants 1 vegetable; nothing is optional."
     },
     {
       "id": "E113-not-triggered-on-other-spaces",

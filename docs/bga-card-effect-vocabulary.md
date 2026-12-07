@@ -629,3 +629,45 @@
 - 交換で得る点は `Player::bonus_points` に加算し、カードの印刷点を保持する `card_points` へ混ぜない。
 - パン焼き前の任意交換を保留した場合、続行は残りの交換選択を解決してから元のパン焼きアクションを1回だけ実行する。パン焼き後の保留はアクション本体を再実行しない。いずれも `resolve_pending_and_resume` と保存・再開の型付き continuation を通す。
 - ワンショットAI経路の既定選択は任意交換の辞退とする。実際の `apply_with_decisions` では所有者が承認・辞退を選択できる。
+
+---
+
+## 2026-12-07追補：PR #785 残件の仕様修正で使った語彙（21枚：A022・A042・A061・A151・A152・A156・A157・A158・A159・B018・B019・B021・C017・C055・C073・C106・C142・D026・E041・E042・E113）
+
+`data/bga-card-specs/*.json` の PR #785 残件修正で新たに使った語彙。対象は A022/A042/A061/A151/A152/A156/A157/A158/A159/B018/B019/B021/C017/C055/C073/C106/C142/D026/E041/E042/E113。**データ契約の定義であって、Rust 実装済みを意味しない**（本節の語彙は `src/card_events.rs` 未配線。各カードの `review.implementation_status` を参照）。
+
+### 新しい `predicate`
+
+| predicate | params | 意味 | 根拠カード |
+|---|---|---|---|
+| `vegetables_harvested_at_least` | `n` | 当該畑フェイズで畑から実際に収穫した野菜が `n` 以上。数量は `count(vegetable_taken_from_field)` で参照する | `C106` じゃがいも収穫者（畑から得た野菜1につき食料1。旧 `harvested_from` は「畑から収穫した」ことしか表せず、固定食料1になっていた） |
+| `lessons_space_unoccupied` | `n` | 空いている「授業」アクションスペースが `n` か所以上（`lessons_used_by_fewer_players` の反対条件） | `A157` ボヘミアン（帰宅フェイズ開始時に授業が1か所以上空いていれば食料1） |
+| `gained_good_matches` | `good` / `exclude_sources` | 当該獲得イベントで得た品物が `good`（`after_good_gain` の条件。`exclude_sources` で繁殖フェイズ等を除外可） | `B021` 干し草小屋（小麦を入庫するたびカード上食料1）、`E103` 狼（既存） |
+
+### 新しい `predicate` の variant（既存 predicate の引数追加）
+
+| predicate | params | 意味 | 根拠カード |
+|---|---|---|---|
+| `field_count` | `n` と `max` を併用 | 「ちょうど `n` 枚」。`n` 単独は「`n` 枚以上」、`max` 併用で上限を表す（`occupation_count` と同じ流儀） | `C017` 新しい畑（ちょうど畑タイル3） |
+| `lessons_used_by_fewer_players` | `none: true` | 「授業から人物を戻したプレイヤーが0人」を明示する | `A152` 夜学生（旧 `n: 1` は「他スペースより少ない」のままで0人条件を表せていなかった） |
+| `round_space_unused` | `count` | 未使用のラウンド1〜4アクションスペースカードが**ちょうど** `count` か所 | `A151` 吟遊楽人 |
+
+### 新しい `operation: other` の `kind`
+
+| kind | params | 意味 | 根拠カード |
+|---|---|---|---|
+| `optional_exchange` | `choices: [{give, receive}]` | 提示した交換候補のうち**高々1つ**を任意で実行する（辞退可）。`exchange` の直列＝全部実行とは区別する | `A158` 台所の芸術家（小麦/羊/野菜1 → 食料4/5/7） |
+| `build_improvements_together` | `improvements`, `action` | 指定した大進歩を**1回の** `action`（例 `major_improvement`）でまとめて建設する | `D026` 大工の敷地（家具製作所と井戸を大進歩1回で両方） |
+| `choice`（既存）の `max_choices` | `max_choices: 1` | 候補から**ちょうど1つ**を選ぶ（`max_uses: 1` の「最大1回実行」とは別概念） | `C055` アトリエ（木材1/レンガ1→食料2、石材1→食料3 のいずれか1つ） |
+| `choice`（既存）の `from_round` | 選択肢側 `from_round: 11` | その選択肢が有効になる最小ラウンド | `C073` 海藻肥料（ラウンド11以降のみ小麦1の**代わりに**野菜1） |
+| `bake_single_grain` の `food_per_grain` | `"baking_improvement_rate"` | 固定レートではなく、**使用したパン焼き進歩のレート**（かまど2/調理場3・4/窯5 等）を参照する | `A061` 箕（小麦1だけを食パン焼きのレートで食料化。旧 `2` 固定） |
+
+### `place_on_round_spaces` の `rounds` 拡張
+
+| 形 | 意味 | 根拠カード |
+|---|---|---|
+| `{"mode": "alternating_next_n", "scope": "remaining_even", "sequence": [{good, amount}, ...], "overflow": "discard"}` | 残りの偶数ラウンドスペースへ `sequence` を順に繰り返し配置する（先頭から food/clay 交互）。`14` 超は破棄 | `E041` 泥水（偶数ラウンドに食料1とレンガ1を交互、食料から） |
+| `rounds: <整数>` + `amounts: [...]` | 次の `rounds` ラウンドへ `amounts` を1ラウンドずつ順に配置（`rounds` を省略した旧 B041/E042 の書き方と等価だが、対象ラウンド数を明示する） | `E042` 水路（牛1・小麦1・牛1を次の3ラウンドへ） |
+
+- `E041`/`E042` の旧仕様は「残り偶数ラウンド全部に食料1とレンガ1の両方」・「ラウンド指定なしの3品」で、印刷文の「交互」「次の3ラウンド」を表現できていなかった。
+- 上記はいずれも**語彙定義のみ**。Rust 側のハンドラ（`card_events.rs`）は未実装で、該当カードの `implementation_status` は `not_started`/`in_progress` のまま据え置く。

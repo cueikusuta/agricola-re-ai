@@ -39,12 +39,12 @@
   },
   "effects": [
     {
-      "trigger": "round_start",
+      "trigger": "returning_home_phase",
       "conditions": [
         {
           "predicate": "lessons_used_by_fewer_players",
           "params": {
-            "n": 1
+            "none": true
           }
         }
       ],
@@ -81,11 +81,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A152-normal",
+      "A152-declined",
       "A152-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "If Lessons was used by fewer players than the others: pay 1 food to play an occupation."
+    "notes": "Each returning-home phase in which no player returns a person from a Lessons action space: may pay 1 food as the occupation cost and play 1 occupation."
   }
 }

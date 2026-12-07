@@ -44,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "farmland"
+            "space": "traveling_players"
           }
         },
         {
@@ -61,15 +61,15 @@
             "options": [
               {
                 "kind": "action",
-                "action": "cultivation"
-              },
-              {
-                "kind": "action",
                 "action": "fencing"
               },
               {
                 "kind": "action",
                 "action": "build_stables"
+              },
+              {
+                "kind": "action",
+                "action": "build_room"
               }
             ]
           }
@@ -91,11 +91,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A150-normal",
+      "A150-build-room",
       "A150-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "When another player uses Farmland: may take one of Cultivation/Fencing/Build Stables."
+    "notes": "When another player uses the Traveling Players accumulation space: may take one of the Build Fences / Build Stables / Build Room actions."
   }
 }

@@ -39,7 +39,15 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "improvement_count",
+        "params": {
+          "n": 2,
+          "kind": "major"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [

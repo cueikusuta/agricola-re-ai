@@ -44,7 +44,10 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "family_growth"
+            "spaces": [
+              "wish_for_children",
+              "urgent_child_wish"
+            ]
           }
         }
       ],
@@ -58,13 +61,13 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "Each time you use a Family Growth action space, gain 1 vegetable."
+      "decision_owner": "none",
+      "notes": "Every Family Growth action, whether or not the house has room: the two BGA spaces are `wish_for_children` (基礎の「子供が欲しい」) and `urgent_child_wish` (部屋なしの「子供が欲しい」). The engine additionally covers its own extra `ModestFamilyGrowth` space (2-player variant, A026 note), which the spec vocabulary does not name. The gain is mandatory (得る), not optional."
     }
   ],
   "post_play": {
@@ -75,12 +78,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E113-vegetable-on-family-growth",
+      "E113-urgent-child-wish",
       "E113-multiple-family-growth",
       "E113-not-triggered-on-other-spaces"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
     "implementation_status": "implemented",
-    "notes": "Each time you take a Family Growth action, gain 1 vegetable. This includes both the standard Family Growth space and any card-provided Family Growth actions. Classified as implemented in classification doc (stage 3 per #375)."
+    "notes": "Each time the owner uses a Family Growth action space, gain 1 vegetable (mandatory)."
   }
 }

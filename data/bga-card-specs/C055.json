@@ -53,58 +53,60 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "give": [
+            "kind": "choice",
+            "max_choices": 1,
+            "options": [
               {
-                "good": "wood",
-                "amount": 1
-              }
-            ],
-            "receive": [
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "wood",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 2
+                  }
+                ]
+              },
               {
-                "good": "food",
-                "amount": 2
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "clay",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 2
+                  }
+                ]
+              },
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "stone",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 3
+                  }
+                ]
               }
             ]
-          }
-        },
-        {
-          "operation": "exchange",
-          "target": "owner",
-          "params": {
-            "give": [
-              {
-                "good": "clay",
-                "amount": 1
-              }
-            ],
-            "receive": [
-              {
-                "good": "food",
-                "amount": 2
-              }
-            ]
-          }
-        },
-        {
-          "operation": "exchange",
-          "target": "owner",
-          "params": {
-            "give": [
-              {
-                "good": "stone",
-                "amount": 1
-              }
-            ],
-            "receive": [
-              {
-                "good": "food",
-                "amount": 3
-              }
-            ]
-          }
+          },
+          "notes": "Exactly one of the three conversions per feeding phase; the printed card offers a choice, not three sequential exchanges (the old spec chained all three)."
         }
       ],
       "optional": true,
@@ -113,7 +115,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Feeding phase: use this card to turn exactly 1 wood or 1 clay into 2 food, or 1 stone into 3 food (exactly one conversion per feeding phase)."
+      "notes": "Feeding phase: use this card to turn exactly 1 wood/clay into 2 food or 1 stone into 3 food (exactly one conversion per feeding phase)."
     }
   ],
   "post_play": {

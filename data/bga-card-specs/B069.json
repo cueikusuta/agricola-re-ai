@@ -44,38 +44,59 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "clay",
+            "amount": 3
+          }
+        },
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 2
+          }
+        },
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "Pay 3 clay + 2 food to schedule 1 vegetable gain on each of next 2 round starts"
+            "kind": "place_on_round_spaces",
+            "good": "vegetable",
+            "amount": 1,
+            "rounds": 2
           }
         }
       ],
-      "optional": false,
-      "frequency": "once",
+      "optional": true,
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "Pay 3 clay + 2 food at any time to place 1 vegetable on each of the next 2 round spaces (the card stays in front of the owner; it does not move to the left neighbour's hand)."
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "B069-normal",
-      "B069-not-activated"
+      "B069-declined",
+      "B069-no-clay"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-07",
     "implementation_status": "not_started",
-    "notes": "At any time you may pay 3 clay and 2 food. If you do, place 1 vegetable on each of the next 2 round spaces. Gain that vegetable at the start of each round."
+    "notes": "At any time you may pay 3 clay and 2 food. If you do, place 1 vegetable on each of the next 2 round spaces and gain it at the start of each of those rounds."
   }
 }

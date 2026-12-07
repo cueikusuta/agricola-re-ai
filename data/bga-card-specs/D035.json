@@ -57,31 +57,29 @@
           "target": "owner",
           "params": {
             "points": {
-              "op": "custom",
+              "op": "floor_div",
               "args": [
-                "player_count_table",
                 {
-                  "2": {
-                    "animals": 5,
-                    "points": 1
-                  },
-                  "3": {
-                    "animals": 4,
-                    "points": 1
-                  },
-                  "4": {
-                    "animals": 3,
-                    "points": 1
-                  },
-                  "4+": {
-                    "animals": 3,
-                    "points": 1
-                  }
+                  "op": "count",
+                  "args": [
+                    "animal"
+                  ]
+                },
+                {
+                  "op": "table",
+                  "args": [
+                    "player_count",
+                    {
+                      "2": 5,
+                      "3": 4,
+                      "4": 3
+                    }
+                  ]
                 }
               ]
             }
           },
-          "notes": "1/2/3/4+ players -> 1pt per 7/5/4/3 livestock; the supported 2/3/4-player seats are 5/4/3"
+          "notes": "1/2/3/4+ players -> 1 point per 7/5/4/3 livestock, fractions rounded down (the supported 2/3/4-player seats therefore use 5/4/3)."
         }
       ],
       "optional": false,
@@ -100,12 +98,14 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "D035-two-player",
-      "D035-four-player"
+      "D035-two",
+      "D035-two-fraction",
+      "D035-three",
+      "D035-four"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-07",
     "implementation_status": "in_progress",
-    "notes": "Cost stone3 grain3. Effect: end-game scoring: the printed table is 1/2/3/4+ players -> 1 point per 7/5/4/3 own livestock, so 2p:5, 3p:4, 4p+:3. Formalized as player_count_table over livestock count. (2026-12-06 C/D/E audit: the table had been shifted by one player count.)"
+    "notes": "At scoring: 1 bonus point per 5 (2 players) / 4 (3 players) / 3 (4+ players) livestock, fractions rounded down."
   }
 }

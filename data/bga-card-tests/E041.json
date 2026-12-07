@@ -13,7 +13,10 @@
         "play": "E041"
       },
       "expected": {
-        "even_rounds_marked": 5
+        "even_rounds_marked": 5,
+        "first_marked_round": 6,
+        "first_good": "food",
+        "second_good": "clay"
       }
     },
     {
@@ -27,7 +30,22 @@
         "play": "E041"
       },
       "expected": {
-        "even_rounds_marked": 1
+        "even_rounds_marked": 1,
+        "first_good": "food"
+      }
+    },
+    {
+      "id": "E041-no-prereq",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "cards_in_play": 4
+      },
+      "action": {
+        "play": "E041"
+      },
+      "expected": {
+        "play_failed": true
       }
     }
   ]

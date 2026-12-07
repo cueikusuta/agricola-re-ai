@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "自分のストックに柵1本以上（未設置の柵を持つ）"
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -94,8 +101,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.prerequisites: '自分のストックに柵1本以上（未設置の柵を持つ）' has no vocabulary predicate yet"
+    ],
     "test_case_ids": [
       "A022-normal",
       "A022-round"

@@ -39,7 +39,17 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_improvement",
+        "params": {
+          "kind": [
+            "well",
+            "major_improvement:well"
+          ]
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -52,6 +62,7 @@
           "target": "owner",
           "params": {
             "kind": "place_on_round_spaces",
+            "rounds": 3,
             "amounts": [
               {
                 "good": "cattle",

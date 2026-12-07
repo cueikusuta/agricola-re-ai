@@ -44,25 +44,58 @@
         {
           "predicate": "other_player_uses",
           "params": {
-            "space": "forest"
+            "space": "traveling_players"
           }
         }
       ],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "give": [
+            "kind": "optional_exchange",
+            "choices": [
               {
-                "good": "food",
-                "amount": 4
-              }
-            ],
-            "receive": [
+                "give": [
+                  {
+                    "good": "grain",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 4
+                  }
+                ]
+              },
               {
-                "good": "wood",
-                "amount": 1
+                "give": [
+                  {
+                    "good": "sheep",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 5
+                  }
+                ]
+              },
+              {
+                "give": [
+                  {
+                    "good": "vegetable",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 7
+                  }
+                ]
               }
             ]
           }
@@ -83,12 +116,14 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A158-normal",
-      "A158-not-triggered"
+      "A158-grain",
+      "A158-sheep",
+      "A158-vegetable",
+      "A158-owner-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Another player's Forest use: may exchange 4 food for 1 wood."
+    "notes": "When another player uses the Traveling Players accumulation space: may exchange 1 grain/sheep/vegetable for 4/5/7 food."
   }
 }

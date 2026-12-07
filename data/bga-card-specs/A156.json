@@ -45,11 +45,11 @@
           "predicate": "other_player_uses",
           "params": {
             "spaces": [
-              "forest",
-              "clay_pit",
               "reed_bank",
               "western_quarry",
-              "eastern_quarry"
+              "eastern_quarry",
+              "sheep_market",
+              "pig_market"
             ]
           }
         }
@@ -62,14 +62,17 @@
             "good": "food",
             "amount": 1,
             "source": "owner_supply",
-            "target": "other_player"
+            "target": "acting_player"
           }
         },
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "gain_from_other_supply"
+            "kind": "gain_from_other_supply",
+            "good": "accumulation_good",
+            "source": "general_supply",
+            "target": "owner"
           }
         }
       ],
@@ -88,12 +91,14 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A156-normal",
+      "A156-reed",
+      "A156-pig",
+      "A156-forest-not-triggered",
       "A156-declined"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Another player's building-resource accumulation: may give them 1 food to take 1 of that resource."
+    "notes": "Another player's reed/stone/sheep/boar accumulation space: may give them 1 food to take the same good once from the general supply."
   }
 }

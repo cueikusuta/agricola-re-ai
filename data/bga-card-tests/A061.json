@@ -7,7 +7,7 @@
       "scope": "effect_only",
       "setup": {
         "grain": 1,
-        "baking_improvement": true
+        "baking_improvement": "fireplace2"
       },
       "action": {
         "run_harvest": true,
@@ -19,11 +19,27 @@
       }
     },
     {
+      "id": "A061-hearth",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "baking_improvement": "hearth5"
+      },
+      "action": {
+        "run_harvest": true,
+        "bake": 1
+      },
+      "expected": {
+        "grain_delta": -1,
+        "food_delta": 5
+      }
+    },
+    {
       "id": "A061-multiple",
       "scope": "effect_only",
       "setup": {
         "grain": 2,
-        "baking_improvement": true
+        "baking_improvement": "fireplace2"
       },
       "action": {
         "run_harvest": true,

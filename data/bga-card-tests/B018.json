@@ -24,10 +24,26 @@
         "marker": true
       },
       "action": {
-        "start_round": 5
+        "start_round": 5,
+        "use_card": true
       },
       "expected": {
         "fields_delta": 1
+      }
+    },
+    {
+      "id": "B018-round-declined",
+      "scope": "effect_only",
+      "setup": {
+        "current_round": 5,
+        "marker": true
+      },
+      "action": {
+        "start_round": 5,
+        "use_card": false
+      },
+      "expected": {
+        "fields_delta": 0
       }
     }
   ]

@@ -6,7 +6,8 @@
       "id": "A039-normal",
       "scope": "effect_only",
       "setup": {
-        "points": 0
+        "points": 0,
+        "grain": 1
       },
       "action": {
         "other_player_uses": "this_card"
@@ -29,6 +30,20 @@
         "points_delta": 3,
         "owner_grain_delta": 0
       }
+    },
+    {
+      "id": "A039-no-grain",
+      "scope": "legal_play",
+      "setup": {
+        "grain": 0
+      },
+      "action": {
+        "other_player_uses": "this_card"
+      },
+      "expected": {
+        "points_delta": 0
+      },
+      "notes": "The 1 grain is part of the space's cost, so a player without grain cannot use it."
     }
   ]
 }

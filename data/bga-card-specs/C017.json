@@ -40,6 +40,12 @@
         "params": {
           "n": 3
         }
+      },
+      {
+        "predicate": "field_count",
+        "params": {
+          "max": 3
+        }
       }
     ],
     "printed_points": 0
@@ -58,12 +64,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -73,11 +79,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C017-normal"
+      "C017-normal",
+      "C017-declined"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Immediately plow 1 field; it needs no adjacency to another field."
+    "notes": "On play the owner MAY plow 1 field; it needs no adjacency to another field (printed 「畑1を耕すことができる」 — optional, not forced)."
   }
 }

@@ -33,15 +33,18 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
+    "cost": [],
+    "prerequisites": [
       {
-        "good": "sheep",
-        "amount": 2
+        "predicate": "animal_count_at_least",
+        "params": {
+          "animal": "sheep",
+          "n": 2
+        }
       }
     ],
-    "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": null
+    "alternative_cost_notes": "2 羊 — the printed card has NO separate resource cost: the two sheep ARE the exchange. The base ledger records the cost as the alternative cost \"2 羊\"."
   },
   "effects": [
     {
@@ -60,7 +63,7 @@
             ],
             "receive": [
               {
-                "good": "boar",
+                "good": "wild_boar",
                 "amount": 1
               },
               {
@@ -69,7 +72,7 @@
               }
             ]
           },
-          "notes": "Exchange 2 sheep for 1 boar + 1 cattle"
+          "notes": "Exchange 2 sheep from the owner's stock for 1 wild boar and 1 cattle (the printed card's whole effect; nothing is paid twice)."
         }
       ],
       "optional": false,
@@ -94,6 +97,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-        "notes": "Cost 2 sheep. Effect: immediately gain boar1 and cattle1 (= exchange 2 sheep for 1 boar + 1 cattle). Pass to left neighbor. Implemented as CardEffect::OnPlayExchange (give [Sheep, Sheep] = one 2-sheep price per unit, receive [Boar, Cattle], give_is_cost false, optional false) plus PostPlayDestination::LeftNeighborHand in src/cards/presets.rs verified_exchange_cards(); animals are placed through auto_animal_plan + engine::place_animals. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (D009-normal / D009-no-sheep)."
+    "notes": "Immediately take 1 wild boar and 1 cattle in exchange for 2 sheep. The card then goes to the left neighbour's hand. Spec cost is empty and the 2-sheep requirement is a prerequisite, matching src/cards/presets.rs D009 (cost vec![], Prerequisite::MinimumAnimals(sheep, 2), OnPlayExchange)."
   }
 }

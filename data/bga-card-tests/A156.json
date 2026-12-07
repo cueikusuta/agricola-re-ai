@@ -3,7 +3,37 @@
   "card_id": "A156",
   "cases": [
     {
-      "id": "A156-normal",
+      "id": "A156-reed",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "food": 1
+      },
+      "action": {
+        "give": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "reed_delta": 1
+      }
+    },
+    {
+      "id": "A156-pig",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "pig_market",
+        "food": 1
+      },
+      "action": {
+        "give": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "wild_boar_delta": 1
+      }
+    },
+    {
+      "id": "A156-forest-not-triggered",
       "scope": "effect_only",
       "setup": {
         "other_player_uses": "forest",
@@ -13,8 +43,8 @@
         "give": true
       },
       "expected": {
-        "food_delta": -1,
-        "wood_delta": 1
+        "food_delta": 0,
+        "wood_delta": 0
       }
     },
     {
