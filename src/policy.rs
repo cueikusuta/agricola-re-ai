@@ -752,6 +752,10 @@ fn card_priority(
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
                                 | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                // D114 種商人: the on-play stock goes to the card ledger (not the
+                // supply, so the cards::play projection cannot see it) and the
+                // anytime purchase is a free action the projection never plays.
+                CardEffect::OnPlayStackGoods { .. } | CardEffect::CardStockPurchase { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

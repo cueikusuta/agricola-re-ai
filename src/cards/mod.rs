@@ -1231,6 +1231,29 @@ pub enum CardEffect {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// D114 種商人 (Seed Trader) half: on play, place the listed goods on this
+    /// card itself (the card stock ledger `PublicState::card_accumulations`).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    OnPlayStackGoods {
+        goods: Vec<(Good, u32)>,
+    },
+    /// D114 種商人 (Seed Trader) half: anytime free action — pay `food_cost`
+    /// food and take 1 `good` from this card's stock
+    /// (`FreeAction::BuyFromCardStock`). Never fires through the phase scan;
+    /// the free-action executor resolves it against this definition.
+    /// Appended at the enum tail for serde stability.
+    CardStockPurchase {
+        options: Vec<CardStockPurchaseOption>,
+    },
+}
+
+/// One anytime-purchase row of [`CardEffect::CardStockPurchase`]: the buyer
+/// pays `food_cost` food and receives 1 `good` from the card's stock.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardStockPurchaseOption {
+    pub good: Good,
+    pub food_cost: u32,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1585,6 +1608,8 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::OnPlayStackGoods { .. } => "on_play_stack_goods",
+            CardEffect::CardStockPurchase { .. } => "card_stock_purchase",
         }
     }
 }
@@ -2312,6 +2337,17 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // D114 種商人: the largest stacked amount bounds the
+                        // on-play stock; the largest food price bounds the
+                        // anytime purchase rows.
+                        CardEffect::OnPlayStackGoods { goods } => {
+                            goods.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                        }
+                        CardEffect::CardStockPurchase { options } => options
+                            .iter()
+                            .map(|option| option.food_cost)
+                            .max()
+                            .unwrap_or(0),
                     };
                     amount == 0 || amount > 30
                 })

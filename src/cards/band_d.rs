@@ -1,7 +1,8 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, CardStockPurchaseOption, CountKind, FeedingExchangeOption, HarvestFieldRule,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -87,6 +88,35 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Food, 2),
                 gain(Space::VegetableSeeds, Good::Food, 2),
                 gain(Space::Cultivation, Good::Food, 2),
+            ],
+        ),
+        // D114 種商人 (Seed Trader): no cost, 0 printed points. On play, place
+        // 2 grain and 2 vegetables on this card (card stock ledger
+        // `PublicState::card_accumulations` via `CardEffect::OnPlayStackGoods`).
+        // Anytime free action (`FreeAction::BuyFromCardStock`): pay 2 food to
+        // take 1 grain from the card, or 3 food to take 1 vegetable.
+        // Spec: data/bga-card-specs/D114.json; test cases D114-on-play-stack /
+        // D114-buy-grain / D114-buy-veg / D114-stock-exhausted.
+        card(
+            "D114",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayStackGoods {
+                    goods: vec![(Good::Grain, 2), (Good::Vegetable, 2)],
+                },
+                CardEffect::CardStockPurchase {
+                    options: vec![
+                        CardStockPurchaseOption {
+                            good: Good::Grain,
+                            food_cost: 2,
+                        },
+                        CardStockPurchaseOption {
+                            good: Good::Vegetable,
+                            food_cost: 3,
+                        },
+                    ],
+                },
             ],
         ),
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay

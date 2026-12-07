@@ -52,6 +52,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        // D114 種商人: stacking goods on the card is an instantaneous play-time
+        // effect — Before phase, same as the other on-play effects.
+        CardEffect::OnPlayStackGoods { .. } => TriggerPhase::Before,
+        // Anytime card-stock purchase runs as a free action, never as a phase.
+        CardEffect::CardStockPurchase { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -762,6 +767,13 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
+                CardEffect::OnPlayStackGoods { .. } => {
+                    // Applied by the play executor after dispatch_play; no-op here.
+                    EffectResult::Resolved
+                }
+                // Anytime card-stock purchase: resolved by the free-action
+                // executor (FreeAction::BuyFromCardStock), never by the phase scan.
+                CardEffect::CardStockPurchase { .. } => EffectResult::Resolved,
                 CardEffect::OnPlayGainPerStored {
                     stored,
                     divisor,
@@ -2099,6 +2111,12 @@ fn effect_condition_holds(
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
+        // D114 種商人: the on-play stacking is applied by the play executor
+        // right after dispatch_play (no-op here, like PostPlayPassLeft).
+        CardEffect::OnPlayStackGoods { .. } => false,
+        // Anytime card-stock purchase never fires through the phase scan; the
+        // free-action executor (FreeAction::BuyFromCardStock) owns it.
+        CardEffect::CardStockPurchase { .. } => false,
         CardEffect::OnPlayPlowField { .. } => true,
         // t_8614b22b chapter: A020's up-to-2 plow is unconditional at
         // play time; B033/E155 resolve at the CardPlayed site (the
@@ -2427,6 +2445,13 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
+            CardEffect::OnPlayStackGoods { .. } => {
+                // Applied by the play executor after dispatch_play; no-op here.
+                EffectResult::Resolved
+            }
+            // Anytime card-stock purchase: resolved by the free-action
+            // executor (FreeAction::BuyFromCardStock), never by the phase scan.
+            CardEffect::CardStockPurchase { .. } => EffectResult::Resolved,
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,

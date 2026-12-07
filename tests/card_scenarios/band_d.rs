@@ -1,7 +1,7 @@
 //! Band D card scenario tests (4 cards: D005, D009, D038, D109).
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::verified_exchange_cards;
+use agricola_re_ai::cards::{card_set_for_game, verified_exchange_cards, CardKind};
 use agricola_re_ai::engine::Detail;
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
 
@@ -345,6 +345,185 @@ fn d038_registered_with_the_printed_shape_and_eligible_everywhere() {
                 .definition("D038")
                 .is_some(),
             "D038 is eligible at {players} players"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// D114 種商人 (Seed Trader): on play stack 2 grain + 2 vegetables on the card
+// (card stock ledger `card_accumulations`); anytime free action buys 1 grain
+// for 2 food or 1 vegetable for 3 food from that stock.
+//
+// Contract: data/bga-card-specs/D114.json + data/bga-card-tests/D114.json
+// (D114-on-play-stack / D114-buy-grain / D114-buy-veg / D114-stock-exhausted).
+// ---------------------------------------------------------------------------
+
+use agricola_re_ai::engine::FreeAction;
+
+/// Read the card stock of `card_id` for `player` as (grain, vegetable).
+fn d114_stock(s: &Scenario, player: usize, card_id: &str) -> (u32, u32) {
+    let map = &s.game.public.card_accumulations;
+    let grain = map
+        .get(&player)
+        .and_then(|m| m.get(card_id))
+        .and_then(|m| m.get(&Good::Grain))
+        .copied()
+        .unwrap_or(0);
+    let vegetable = map
+        .get(&player)
+        .and_then(|m| m.get(card_id))
+        .and_then(|m| m.get(&Good::Vegetable))
+        .copied()
+        .unwrap_or(0);
+    (grain, vegetable)
+}
+
+#[test]
+fn d114_on_play_stacks_two_grain_and_two_vegetable_on_card() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 10)
+        .set_good(0, Good::Grain, 0)
+        .set_good(0, Good::Vegetable, 0)
+        .give_hand_card(0, "D114");
+    s.play_occupation("D114").expect("D114 plays");
+    // Stock lands on the card, not in the supply.
+    assert_eq!(d114_stock(&s, 0, "D114"), (2, 2));
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Vegetable), 0);
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D114"));
+}
+
+#[test]
+fn d114_buy_grain_for_two_food() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 5)
+        .set_good(0, Good::Grain, 0)
+        .give_hand_card(0, "D114");
+    s.play_occupation("D114").expect("D114 plays");
+    s.game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Grain,
+            },
+        )
+        .expect("buy grain");
+    assert_eq!(s.good(0, Good::Food), 3);
+    assert_eq!(s.good(0, Good::Grain), 1);
+    assert_eq!(d114_stock(&s, 0, "D114"), (1, 2));
+}
+
+#[test]
+fn d114_buy_vegetable_for_three_food() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 5)
+        .set_good(0, Good::Vegetable, 0)
+        .give_hand_card(0, "D114");
+    s.play_occupation("D114").expect("D114 plays");
+    s.game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Vegetable,
+            },
+        )
+        .expect("buy vegetable");
+    assert_eq!(s.good(0, Good::Food), 2);
+    assert_eq!(s.good(0, Good::Vegetable), 1);
+    assert_eq!(d114_stock(&s, 0, "D114"), (2, 1));
+}
+
+#[test]
+fn d114_stock_exhausted_and_insufficient_food_rejected() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 10).give_hand_card(0, "D114");
+    s.play_occupation("D114").expect("D114 plays");
+    // Buy both grains: stock grain hits 0.
+    for _ in 0..2 {
+        s.game
+            .apply_free(
+                0,
+                FreeAction::BuyFromCardStock {
+                    card_id: "D114".into(),
+                    good: Good::Grain,
+                },
+            )
+            .expect("buy grain while stock lasts");
+    }
+    assert_eq!(d114_stock(&s, 0, "D114"), (0, 2));
+    assert_eq!(s.good(0, Good::Grain), 2);
+    // Third grain purchase is rejected (stock exhausted), state untouched.
+    let err = s
+        .game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Grain,
+            },
+        )
+        .expect_err("exhausted stock must reject");
+    assert!(err.contains("exhausted"), "unexpected error: {err}");
+    assert_eq!(s.good(0, Good::Food), 6);
+    assert_eq!(s.good(0, Good::Grain), 2);
+    // Insufficient food: buying a vegetable (3 food) with 2 food left fails.
+    s.set_good(0, Good::Food, 2);
+    assert!(s
+        .game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Vegetable,
+            },
+        )
+        .is_err());
+    assert_eq!(d114_stock(&s, 0, "D114"), (0, 2));
+}
+
+#[test]
+fn d114_purchase_requires_card_in_play_and_known_good() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Food, 10);
+    // Card not played yet: purchase rejected.
+    assert!(s
+        .game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Grain,
+            },
+        )
+        .is_err());
+    s.give_hand_card(0, "D114");
+    s.play_occupation("D114").expect("D114 plays");
+    // Wood is not sold by D114: rejected even with stock present.
+    assert!(s
+        .game
+        .apply_free(
+            0,
+            FreeAction::BuyFromCardStock {
+                card_id: "D114".into(),
+                good: Good::Wood,
+            },
+        )
+        .is_err());
+    assert_eq!(d114_stock(&s, 0, "D114"), (2, 2));
+}
+
+#[test]
+fn d114_registered_in_pools() {
+    let card = agricola_re_ai::cards::card_definition("D114").expect("D114 in registry");
+    assert_eq!(card.kind, CardKind::Occupation);
+    for players in [2usize, 3, 4] {
+        assert!(
+            card_set_for_game(players, true)
+                .definition("D114")
+                .is_some(),
+            "D114 is eligible at {players} players"
         );
     }
 }

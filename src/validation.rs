@@ -31,7 +31,7 @@
 //! `check_full` (if at all) — documented here per review P1-A.
 
 use crate::engine::expected_active_player;
-use crate::model::{Game, Tile};
+use crate::model::{Game, Good, Tile};
 
 /// Result of incremental validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -880,12 +880,52 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.animal_accumulations.len() > pre.public.animal_accumulations.len() {
         return Verdict::Unsure;
     }
-    // 11b. `card_accumulations` must not change in a free action: the free
-    //      executor has no card-effect dispatch (same certainty as
-    //      `card_uses`/`bonus_points` in PR #327's free-action contract),
-    //      so any difference is a definite violation.
-    if post.public.card_accumulations != pre.public.card_accumulations {
-        return Verdict::Fail("card_accumulations changed in free action".into());
+    // 11b. `card_accumulations` in a free action: a card-stock purchase
+    //      (`FreeAction::BuyFromCardStock`, e.g. D114 種商人) legally takes one
+    //      good off the ACTOR's own card, so the actor's subtree may only
+    //      shrink (no growth, no new keys). Any growth, any new key, or any
+    //      change to another player's subtree is unproducible by the free
+    //      executor and is a definite violation.
+    {
+        let pre_ca = &pre.public.card_accumulations;
+        let post_ca = &post.public.card_accumulations;
+        if post_ca.len() > pre_ca.len() {
+            return Verdict::Fail("card_accumulations gained player in free action".into());
+        }
+        for (player_idx, pre_map) in pre_ca {
+            let empty: &std::collections::BTreeMap<String, std::collections::BTreeMap<Good, u32>> =
+                &std::collections::BTreeMap::new();
+            let post_map = post_ca.get(player_idx).unwrap_or(empty);
+            if *player_idx != actor && post_map != pre_map {
+                return Verdict::Fail("non-actor card_accumulations changed in free action".into());
+            }
+            if post_map.len() > pre_map.len() {
+                return Verdict::Fail("card_accumulations gained card key in free action".into());
+            }
+            for (card_id, pre_goods) in pre_map {
+                let empty_goods: &std::collections::BTreeMap<Good, u32> =
+                    &std::collections::BTreeMap::new();
+                let post_goods = post_map.get(card_id).unwrap_or(empty_goods);
+                if post_goods.len() > pre_goods.len() {
+                    return Verdict::Fail(
+                        "card_accumulations gained good key in free action".into(),
+                    );
+                }
+                for (good, pre_n) in pre_goods {
+                    let post_n = post_goods.get(good).copied().unwrap_or(0);
+                    if post_n > *pre_n {
+                        return Verdict::Fail("card_accumulations grew in free action".into());
+                    }
+                }
+            }
+        }
+        for (player_idx, post_map) in post_ca {
+            if !pre_ca.contains_key(player_idx)
+                || post_map.keys().any(|c| !pre_ca[player_idx].contains_key(c))
+            {
+                return Verdict::Fail("card_accumulations gained key in free action".into());
+            }
+        }
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {
