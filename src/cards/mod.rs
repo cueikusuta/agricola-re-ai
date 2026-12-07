@@ -506,8 +506,19 @@ pub enum CardEffect {
     },
     /// B135 栄養士 (Nutrition Expert): at each round start, may exchange 1
     /// animal of any owned type, 1 grain, and 1 vegetable for 5 food and 2
-    /// points. Optional; the handler verifies all give resources are available
-    /// before exchanging. Points are added immediately to card_points.
+    /// points.
+    ///
+    /// **Dormant in the current engine.** The printed effect is optional and
+    /// needs two player choices the round-start dispatch cannot carry (accept
+    /// or decline, and which animal type to give): `Game::start_round`
+    /// discards the dispatch's `Transition` and refuses to hold a pending
+    /// decision across a round boundary, so `effect_condition_holds` returns
+    /// `false` and `handle_start_round_exchange_for_food_and_points` is a
+    /// resolved no-op. Do not read this variant as an implemented effect; the
+    /// decision channel for round boundaries is Issue #712, and the declared
+    /// contract `data/bga-card-tests/B135.json` `B135-declined` cannot be
+    /// satisfied by a fixed auto-apply policy. See
+    /// `result-ch07-round-boundary-5cards.md`.
     StartRoundExchangeForFoodAndPoints {
         give_animal: bool,
         give_grain: u32,
@@ -518,8 +529,13 @@ pub enum CardEffect {
     /// C064 穀物蒸留酒製造所 (Corn Schnapps Distillery): at each round start,
     /// may pay 1 grain to place 1 food on each of the next 4 round action
     /// spaces. The food is added to those spaces' accumulations and will be
-    /// available when those rounds are reached. Optional; handler checks grain
-    /// availability and updates future round accumulations.
+    /// available when those rounds are reached. Optional.
+    ///
+    /// **Dormant in the current engine**: the round-start dispatch cannot carry
+    /// the spend-or-keep decision (Issue #712), so `effect_condition_holds`
+    /// returns `false` and `handle_start_round_place_food_on_next_round_spaces`
+    /// is a resolved no-op. The variant only keeps the card definition and its
+    /// serde shape.
     StartRoundPlaceFoodOnNextRoundSpaces {
         grain_cost: u32,
         food_per_space: u32,
