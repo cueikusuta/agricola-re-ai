@@ -355,10 +355,11 @@ CARDS = {
         ],
         "notes": (
             "Wish for Children spaces stay usable when one other player occupies them. "
-            "Implemented for FamilyGrowthWithRoom (the 2016 \"Basic Wish for Children\", "
-            "room required) only: ModestFamilyGrowth is a distinct extra action space, "
-            "not named \"wish_for_children\" in the spec vocabulary, so it is "
-            "intentionally excluded (see PR notes)."
+            "Implemented for both FamilyGrowthWithRoom (\"Basic Wish for Children\", "
+            "room required) and FamilyGrowthNoRoom (\"Urgent Wish for Children\", "
+            "without room; confirmed by BGA Bug #69857). ModestFamilyGrowth is an "
+            "engine-specific extra action space not named \"wish_for_children\" in "
+            "the spec vocabulary, so it remains excluded."
         ),
         "tests": [
             case("A026-normal", {"space_occupied_by_other": True}, {"use_space": "wish_for_children"},
@@ -3998,7 +3999,8 @@ CARDS = {
                                 "applies_to": "all_players"}}],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 1+/2+/3+ of each building resource.",
+        "notes": "3/6/9+ complete rounds left -> 2/3/4 wood; at scoring the bonus reaches every player: 1/3/5 points for 1+/2+/3+ of each building resource (wood, clay, reed, stone).",
+        "implementation_status": "in_progress",
         "tests": [
             case("A136-normal", {"remaining_rounds": 9}, {"play": "A136"}, {"wood_delta": 4}),
             case("A136-score", {"wood": 3, "clay": 3, "reed": 3, "stone": 3},
