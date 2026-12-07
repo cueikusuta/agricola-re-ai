@@ -1672,7 +1672,8 @@ mod verified_band_c_tests {
         let rule = ScoreBonusRule::NegativePointsTotalCapped(7);
         let json = serde_json::to_string(&rule).unwrap();
         assert_eq!(json, "{\"negative_points_total_capped\":7}");
-        assert_eq!(serde_json::from_str::<ScoreBonusRule>(&json).unwrap(), rule);
+        let decoded: ScoreBonusRule = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, rule);
     }
 
     #[test]
@@ -1725,17 +1726,7 @@ mod verified_band_c_tests {
         let set = CardSet {
             definitions: verified_band_c_cards(),
         };
-        let cases = [
-            (0usize, 0i32),
-            (1, 0),
-            (2, 1),
-            (3, 1),
-            (4, 2),
-            (5, 3),
-            (6, 5),
-            (7, 5),
-        ];
-        for (empty_count, expected) in cases {
+        let check = |empty_count: usize, expected: i32| {
             let mut p = Player::new(0, 0);
             p.played_cards.push("C033".into());
             let mut placed = 0usize;
@@ -1753,7 +1744,15 @@ mod verified_band_c_tests {
             let full = crate::score::score_with_cards(&p, &set);
             assert_eq!(full.categories.get("card_bonus"), Some(&expected));
             assert_eq!(full.total, base.total + expected);
-        }
+        };
+        check(0, 0);
+        check(1, 0);
+        check(2, 1);
+        check(3, 1);
+        check(4, 2);
+        check(5, 3);
+        check(6, 5);
+        check(7, 5);
 
         // Sown grain/vegetable fields and C006 stone fields do not count as empty.
         let mut p = Player::new(0, 0);
@@ -1786,7 +1785,8 @@ mod verified_band_c_tests {
         let rule = ScoreBonusRule::EmptyFieldsTiered;
         let json = serde_json::to_string(&rule).unwrap();
         assert_eq!(json, "\"empty_fields_tiered\"");
-        assert_eq!(serde_json::from_str::<ScoreBonusRule>(&json).unwrap(), rule);
+        let decoded: ScoreBonusRule = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, rule);
     }
 
     #[test]

@@ -881,11 +881,9 @@ mod verified_band_a_tests {
         // A031-normal: 3 major improvements, 5 unused spaces -> +3 bonus pts.
         let mut p = Player::new(0, 0);
         p.played_cards.push("A031".into());
-        p.improvements = vec![
-            Improvement::Fireplace2,
-            Improvement::ClayOven,
-            Improvement::Well,
-        ];
+        p.improvements.push(Improvement::Fireplace2);
+        p.improvements.push(Improvement::ClayOven);
+        p.improvements.push(Improvement::Well);
         fill_to_unused(&mut p, 5);
         assert_eq!(end_game_bonus(&set, &p), 3);
         let base = crate::score::score(&p);
@@ -896,13 +894,11 @@ mod verified_band_a_tests {
         // A031-capped: 5 major improvements, 2 unused spaces -> +2 bonus pts.
         let mut p_cap = Player::new(0, 0);
         p_cap.played_cards.push("A031".into());
-        p_cap.improvements = vec![
-            Improvement::Fireplace2,
-            Improvement::Hearth4,
-            Improvement::ClayOven,
-            Improvement::StoneOven,
-            Improvement::Well,
-        ];
+        p_cap.improvements.push(Improvement::Fireplace2);
+        p_cap.improvements.push(Improvement::Hearth4);
+        p_cap.improvements.push(Improvement::ClayOven);
+        p_cap.improvements.push(Improvement::StoneOven);
+        p_cap.improvements.push(Improvement::Well);
         fill_to_unused(&mut p_cap, 2);
         assert_eq!(end_game_bonus(&set, &p_cap), 2);
 
@@ -936,8 +932,10 @@ mod verified_band_a_tests {
 
         let rule = ScoreBonusRule::MajorImprovementsCappedByUnusedFarmyardSpaces;
         let json = serde_json::to_string(&rule).unwrap();
-        assert_eq!(json, "\"major_improvements_capped_by_unused_farmyard_spaces\"");
-        assert_eq!(serde_json::from_str::<ScoreBonusRule>(&json).unwrap(), rule);
+        let expected_json = "\"major_improvements_capped_by_unused_farmyard_spaces\"";
+        assert_eq!(json, expected_json);
+        let decoded: ScoreBonusRule = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, rule);
 
         let a031 = verified_band_a_cards()
             .into_iter()

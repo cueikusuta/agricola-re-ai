@@ -2754,14 +2754,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
         })
         .fold(0i32, |acc, pts| {
             if pts < 0 {
-                negative_end_game_bonuses =
-                    negative_end_game_bonuses.saturating_add(pts.unsigned_abs());
+                let neg = pts.unsigned_abs();
+                negative_end_game_bonuses = negative_end_game_bonuses.saturating_add(neg);
             }
             acc + pts
         });
     if !negative_caps.is_empty() {
-        let negative_total =
-            negative_points_total(definitions, player).saturating_add(negative_end_game_bonuses);
+        let base_negative = negative_points_total(definitions, player);
+        let negative_total = base_negative.saturating_add(negative_end_game_bonuses);
         for cap in negative_caps {
             total += i32::try_from(negative_total.min(cap)).unwrap_or(i32::MAX);
         }
