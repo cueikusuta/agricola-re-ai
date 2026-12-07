@@ -751,6 +751,7 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                                 | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.

@@ -2238,7 +2238,6 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerSpaceOptionalPlow { spaces, cost, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
-                && (!*first_person_only || true) // ordinal gate lives in the handler (needs ctx)
                 && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
         }
         // D112 若い農夫: sow grant on Major Improvement use; the grant itself
