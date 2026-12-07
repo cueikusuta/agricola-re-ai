@@ -706,7 +706,6 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }

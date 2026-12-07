@@ -14,7 +14,10 @@ jobs:
         run: |
           python3 - << 'PY'
           import subprocess
-          out = subprocess.run(["cargo","test","--locked","--all-targets","--no-run"], capture_output=True, text=True)
+          subprocess.run(["cargo","fmt"], check=False)
+          out1 = subprocess.run(["git","diff","--stat"], capture_output=True, text=True)
+          print(out1.stdout)
+          out = subprocess.run(["cargo","clippy","--locked","--all-targets","--all-features","--","-D","warnings"], capture_output=True, text=True)
           text = out.stdout + out.stderr
           import re
           text = re.sub(r"\x1b\[[0-9;]*m", "", text)

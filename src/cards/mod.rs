@@ -2207,7 +2207,6 @@ impl CardSet {
                             ..
                         } => *amount,
                         CardEffect::EndGameBonus { .. }
-                        | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
                         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
