@@ -1,0 +1,23 @@
+name: zz-debug-ci
+on:
+  push:
+    branches: [arena/af428d00-agricola-re-ai]
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: emit diagnostics as annotations
+        run: |
+          python3 - << 'PY'
+          import subprocess
+          out = subprocess.run(["cargo","test","--locked","--all-targets","--no-run"], capture_output=True, text=True)
+          text = out.stdout + out.stderr
+          lines = [l for l in text.splitlines() if l.startswith("error") or l.startswith("warning: unused") or "-->" in l]
+          for l in lines[:9]:
+              print(f"::error::{l[:900]}")
+          print("EXIT", out.returncode)
+          PY
