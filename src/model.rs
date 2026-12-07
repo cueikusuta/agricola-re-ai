@@ -1539,6 +1539,11 @@ impl Game {
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         self.public.revealed.push(card);
+        // A157 ボヘミアン checks "Lessons holds an occupant" at round start,
+        // which is the previous round's usage. Snapshot the used set before
+        // clearing so the round-start dispatch below sees it; other round-start
+        // triggers read accumulations/supply, not this set.
+        let previous_round_used = self.public.used.clone();
         self.public.used.clear();
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
@@ -1613,7 +1618,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
-                &self.public.used,
+                &previous_round_used,
                 &self.public.accumulations,
                 &mut self.event_budget,
                 &mut self.public.card_uses,

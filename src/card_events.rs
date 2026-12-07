@@ -4089,11 +4089,10 @@ fn handle_start_round_gain_if_family_and_rooms(
 /// least `min` occupants, gain `amount` of `good`. The occupants are read
 /// from the used-space set the dispatcher carries (`public.used`).
 ///
-/// Engine-timing note (needs_resolution, see PR body): `Game::start_round`
-/// clears `public.used` before dispatching round-start triggers, so the
-/// production path always hands this handler an empty set and the card stays
-/// dormant there. The handler itself is correct whenever a dispatch carries
-/// the occupants (covered by the positive test).
+/// Engine timing: `Game::start_round` snapshots the previous round's used
+/// set before clearing it and passes the snapshot to the round-start
+/// dispatch, so this handler sees last round's Lessons occupant on the
+/// production path (fixed in the A157 audit).
 fn handle_start_round_gain_if_lessons_occupants(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

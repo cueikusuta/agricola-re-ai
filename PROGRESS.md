@@ -26,3 +26,4 @@
   2. A109: `PlayMinorChoice` 経路（集会所・大進歩スペースで選択肢付き小進歩を出す操作）で `is_improvement_action=false` が渡され、A109 の発火スキャンが走らない。同じスペースの素の `PlayMinor` 経路は `true`。
 - **C006・C007**: 仕様・実装とも印刷どおり（コスト・前提・量・pass-left・収穫・選択肢）。C007 の選択はエンジンが `PlayMinorChoice` で強制し、自動解決しない。一致として記録。
 - **現在地**: 修正着手前。次の一歩は model.rs/engine.rs の2修正と回帰テスト追加、その後 fmt/clippy/targeted test、push と PR 作成（マージ禁止）。
+- **結果**: A109 で確定誤り1件（`PlayMinorChoice` 経路で `is_improvement_action=false` → 改修済み、回帰テスト2件追加）、A157 で確定誤り1件（`start_round` の `used` クリア順序で本番経路不発 → スナップショット渡しで修正、回帰テスト2件追加）、C006・C007 は一致。ローカル検証: `cargo fmt --check` 成功、`cargo clippy --all-targets --all-features --locked -- -D warnings` 成功、`cargo test --test a157_bohemian` 2 passed、`cargo test --test ch04_after_improvement_played` 12 passed、`cargo test --test b049_scales` 12 passed、`cargo test --lib a157` 1 passed、`cargo test --lib start_round` 23 passed、`cargo test --test ch06_round_start_gains` 14 passed。全件は Actions に委ねる。
