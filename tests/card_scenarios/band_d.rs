@@ -4,6 +4,7 @@ use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::Detail;
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
+use agricola_re_ai::pending::PendingDecision;
 
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
@@ -367,7 +368,6 @@ fn d048_round_start(occupations: usize, improvements: usize) -> (u32, Option<Pen
     use agricola_re_ai::card_events::dispatch_start_round;
     use agricola_re_ai::cards::{CardSet, CardState};
     use agricola_re_ai::model::Player;
-    use agricola_re_ai::pending::PendingDecision;
     let set = CardSet {
         definitions: agricola_re_ai::cards::verified_band_d_cards(),
     };
@@ -395,8 +395,11 @@ fn d048_round_start(occupations: usize, improvements: usize) -> (u32, Option<Pen
     assert_eq!(improvement_ids.len(), improvements);
     let mut hand = occupation_ids;
     hand.extend(improvement_ids);
-    let mut cards = CardState::default();
-    cards.hands[0] = hand;
+    // `CardState::default()` has no seats yet, so build both hands explicitly.
+    let mut cards = CardState {
+        hands: vec![hand, vec![]],
+        ..CardState::default()
+    };
     let mut accumulations = std::collections::BTreeMap::new();
     let mut market = vec![];
     let mut well = std::collections::BTreeMap::new();
@@ -475,10 +478,7 @@ fn d048_definition_matches_the_printed_card() {
         vec![agricola_re_ai::cards::CardRequirement::MinimumRooms(3)]
     );
     // The ledger prints no pass-left clause: the card stays with its owner.
-    assert_eq!(
-        card.post_play,
-        agricola_re_ai::cards::PostPlayDestination::PlayedArea
-    );
+    assert!(!agricola_re_ai::card_zones::card_passes_left(&card));
 }
 
 #[test]
