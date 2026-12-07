@@ -454,6 +454,8 @@ impl CardRegistryBuilder {
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -959,6 +961,9 @@ impl CardRegistryBuilder {
                                                         .unwrap_or(1)
                                                 }
                         // A015/A018/A021/A023/A024 after_worker_space amounts
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => {
+                            *amount
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }

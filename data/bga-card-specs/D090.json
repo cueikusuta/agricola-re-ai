@@ -98,7 +98,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost: none. After using Farmland or Cultivation, may pay 1 food to plow 1 additional field. Verified against Compendium v4.1."
   }
 }

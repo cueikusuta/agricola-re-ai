@@ -34,6 +34,36 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C090 畑番 (Field Watchman): cost 0, occupation, 0 points. Each time
+        // the owner uses the Grain Seeds space, they may additionally plow
+        // 1 field (no cost). Spec: data/bga-card-specs/C090.json (bga_checked,
+        // BGA wiki p=2999 cross-checked 2026-12-07).
+        card(
+            "C090",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::GrainSeeds],
+                amount: 1,
+                cost: None,
+                first_person_only: false,
+            }],
+        ),
+        // C091 耕作の英雄 (Plow Hero): cost 0, occupation, 0 points. When the
+        // owner's first person of the round uses Farmland or Cultivation,
+        // they may pay 1 food to plow 1 additional field.
+        // Spec: data/bga-card-specs/C091.json (BGA wiki p=2998).
+        card(
+            "C091",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: true,
+            }],
+        ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
         // exchange exactly 1 remaining grain for 2 food and 1 bonus point.

@@ -406,6 +406,23 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         amount: u32,
     },
+    /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶: each time the owner uses one
+    /// of `spaces`, they may pay `cost` (when present) to plow `amount`
+    /// additional fields. Unlike `AfterWorkerSpacePlowFields` (A018, once per
+    /// game), this fires on every use; `first_person_only` (C091) restricts
+    /// it to the owner's first person of the round
+    /// (`DispatchContext::worker_ordinal == 1`, failing closed when the
+    /// dispatch path does not know the ordinal). The optional payment is
+    /// charged only when the player accepts the plow decision, which goes
+    /// through `PendingKind::PlowFields`, the same typed decision A018 uses.
+    /// Same commonisation as PR #558 (A091/B090/B091/E019), re-implemented
+    /// against main's layout.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        first_person_only: bool,
+    },
     /// A021 家族向け住宅 (Family Friendly Home): after the owner uses Build Rooms
     /// while rooms exceed people, also Family Growth and gain 1 food.
     AfterWorkerSpaceFamilyGrowth {
@@ -1180,6 +1197,14 @@ pub enum CardEffect {
     AfterWorkerSpaceGrantSow {
         n: usize,
     },
+    /// D112 若い農夫: each time the owner uses `space` (the Major Improvement
+    /// space), grant an extra "sow" action through the granted-action store
+    /// (executed later as a free action, like A073's grant; only granted when
+    /// `can_sow` holds). The paired grain gain is the card's separate
+    /// `AfterWorkerGain` effect, which resolves first in printed order.
+    AfterWorkerSpaceGrantSowOnSpace {
+        space: Space,
+    },
     /// C048 農園: after the owner uses an action space and at least one unused
     /// farmyard space became used, gain `amount` of `good`. Fires once per such
     /// action. Appended at the enum tail so existing serde variants,
@@ -1495,6 +1520,7 @@ impl CardEffect {
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. } => "after_worker_space_optional_plow",
             CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => "after_worker_space_family_growth",
             CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => {
                 "after_worker_space_family_growth_if_room"
@@ -1507,6 +1533,7 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
             CardEffect::AfterWorkerSpaceGrantSow { .. } => "after_worker_space_grant_sow",
+            CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => "after_worker_space_grant_sow_on_space",
             CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                 "after_worker_space_gain_if_unused_used"
             }
@@ -2216,6 +2243,7 @@ impl CardSet {
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }

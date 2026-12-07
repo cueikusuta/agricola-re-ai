@@ -207,6 +207,10 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {

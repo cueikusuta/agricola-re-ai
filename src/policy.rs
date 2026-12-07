@@ -1073,7 +1073,8 @@ fn card_priority(
                                     // Build stable for reduced wood cost; value depends on board state
                                     i64::from(*wood_cost) * 3 * horizon / 4
                                 }
-                                CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
+                                CardEffect::AfterWorkerSpacePlowFields { amount, .. }
+                                | CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => {
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
                                 }

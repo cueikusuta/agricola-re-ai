@@ -32,6 +32,36 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D090 鋤鍛冶 (Plow Maker): cost 0, occupation, 0 points. Each time
+        // the owner uses Farmland or Cultivation, they may pay 1 food to
+        // plow 1 additional field. Spec: data/bga-card-specs/D090.json
+        // (bga_checked, BGA wiki p=2831 cross-checked 2026-12-07).
+        card(
+            "D090",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: false,
+            }],
+        ),
+        // D112 若い農夫 (Young Farmer): cost 0, occupation, 0 points. Each
+        // time the owner uses the Major Improvement space, they gain 1 grain
+        // and afterwards may take a Sow action (granted-action store, gated
+        // on `can_sow`). Spec: data/bga-card-specs/D112.json (BGA wiki p=2809).
+        card(
+            "D112",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                gain(Space::MajorImprovement, Good::Grain, 1),
+                CardEffect::AfterWorkerSpaceGrantSowOnSpace {
+                    space: Space::MajorImprovement,
+                },
+            ],
+        ),
         // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
         // points. Immediately before every Bake Bread action, the owner may
         // exchange exactly 1 clay for 1 grain, which can then fund the bake.

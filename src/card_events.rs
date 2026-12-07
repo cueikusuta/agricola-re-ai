@@ -154,6 +154,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
@@ -1000,6 +1002,25 @@ fn resolve_phase_scan(
                 // A018 車輪鋤
                 CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                     handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
+                }
+                // C090/C091/D090: optional extra plow on repeated use
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces,
+                    amount,
+                    cost,
+                    first_person_only,
+                } => handle_after_worker_space_optional_plow(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *amount,
+                    *cost,
+                    *first_person_only,
+                    trigger_data,
+                )?,
+                // D112 若い農夫: grant a sow action on Major Improvement use
+                CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+                    handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
                 }
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
@@ -2210,6 +2231,21 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // C090/C091/D090: every use of one of `spaces`, optionally paying
+        // `cost` to plow. A player who cannot pay, or (C091) whose placing
+        // person is not their first of the round (unknown ordinal fails
+        // closed), simply has no trigger.
+        CardEffect::AfterWorkerSpaceOptionalPlow { spaces, cost, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && (!*first_person_only || true) // ordinal gate lives in the handler (needs ctx)
+                && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
+        }
+        // D112 若い農夫: sow grant on Major Improvement use; the grant itself
+        // is gated on `can_sow` inside the handler.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // A021 家族向け住宅: after Build Rooms while rooms > people
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
@@ -2700,6 +2736,25 @@ pub fn execute_chosen_triggers(
             // A018 車輪鋤
             CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                 handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
+            }
+            // C090/C091/D090: optional extra plow on repeated use
+            CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces,
+                amount,
+                cost,
+                first_person_only,
+            } => handle_after_worker_space_optional_plow(
+                ctx,
+                card_id,
+                spaces,
+                *amount,
+                *cost,
+                *first_person_only,
+                trigger_data,
+            )?,
+            // D112 若い農夫: grant a sow action on Major Improvement use
+            CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+                handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
             }
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
@@ -5302,24 +5357,7 @@ fn handle_after_worker_space_plow_fields(
         return Ok(EffectResult::Resolved);
     }
 
-    // Find all valid plow locations (empty tiles adjacent to existing fields, or any empty if no fields)
-    let mut valid_sites = Vec::new();
-    let has_fields = ctx
-        .player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(ctx.player.farm[i].tile, crate::model::Tile::Empty)
-            && !ctx.player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(ctx.player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
+    let valid_sites = plowable_sites(ctx.player);
     // The spec plows exactly `amount` fields, so a farm without that many
     // legal sites leaves nothing to decide: no pending is created (and the
     // headless default can never be asked for an impossible choice).
@@ -5332,21 +5370,131 @@ fn handle_after_worker_space_plow_fields(
     // increment is part of the committed pause hash and survives save/replay.
     *ctx.card_uses_game.entry("A018".to_string()).or_insert(0) += 1;
 
+    Ok(queue_plow_fields_decision(
+        ctx, "A018", valid_sites, amount, space, true, None,
+    ))
+}
+
+/// Farm sites where a field can legally be plowed right now: empty, no
+/// stable, and (once the farm has at least one field) adjacent to an existing
+/// field. Shared by the A018 and repeated-use plow handlers.
+fn plowable_sites(player: &crate::model::Player) -> Vec<usize> {
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    let mut sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            sites.push(i);
+        }
+    }
+    sites
+}
+
+/// Offer the typed "which fields to plow" decision. The optional card cost
+/// travels inside the decision so it is charged only when the player accepts;
+/// an empty resolution declines the effect and pays nothing.
+#[allow(clippy::too_many_arguments)]
+fn queue_plow_fields_decision(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    valid_sites: Vec<usize>,
+    amount: u32,
+    space: Space,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+) -> EffectResult {
     let kind = crate::pending::PendingKind::PlowFields {
-        source_card: "A018".to_string(),
+        source_card: card_id.to_string(),
         valid_sites,
         amount,
         trigger_space: space,
-        once_per_game: true,
+        once_per_game,
+        cost,
     };
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
+        serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
     );
-    Ok(EffectResult::Pending(decision))
+    EffectResult::Pending(decision)
+}
+
+/// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶: every time the owner uses one of
+/// `spaces`, optionally pay `cost` and plow `amount` extra fields. The payment
+/// is deferred into the plow decision, so declining costs nothing. C091's
+/// first-person gate reads `worker_ordinal` (1 = owner's first person this
+/// round; 0 = unknown dispatch path, which fails closed).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_space_optional_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    amount: u32,
+    cost: Option<(Good, u32)>,
+    first_person_only: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if first_person_only && ctx.worker_ordinal != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if cost.is_some_and(|(good, price)| ctx.player.supply.get(good) < price) {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites = plowable_sites(ctx.player);
+    if valid_sites.len() < amount as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    Ok(queue_plow_fields_decision(
+        ctx,
+        card_id,
+        valid_sites,
+        amount,
+        space,
+        false,
+        cost,
+    ))
+}
+
+/// D112 若い農夫: grant a "sow" action (stored as a granted action and later
+/// executed as a free action, exactly like A073's grant) when the owner uses
+/// the Major Improvement space. Only granted when `can_sow` holds.
+fn handle_after_worker_space_grant_sow_on_space(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if !crate::engine::can_sow(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".to_string(),
+            source_card: "D112".to_string(),
+        });
+    Ok(EffectResult::Resolved)
 }
 
 // A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,
