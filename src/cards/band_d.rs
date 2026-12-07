@@ -1573,6 +1573,12 @@ mod verified_band_d_tests {
             remaining: 3,
         };
         harvest_field_rewards(&set, &mut p).unwrap();
+        assert_eq!(p.supply.grain, 0, "one field is below the threshold");
+        p.farm[4].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
     }
 }
