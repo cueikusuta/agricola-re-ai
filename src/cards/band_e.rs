@@ -1209,8 +1209,8 @@ mod verified_band_e_tests {
         };
         p2.supply.vegetable = 1;
         // p3: 10 vegetables (most, but doesn't have E135)
-        for i in 1..=5 {
-            p3.farm[i].tile = Tile::Field {
+        for cell in p3.farm.iter_mut().take(6).skip(1) {
+            cell.tile = Tile::Field {
                 crop: Some(Crop::Vegetable),
                 remaining: 1,
             };
