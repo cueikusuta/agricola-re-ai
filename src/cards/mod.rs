@@ -1975,11 +1975,18 @@ pub enum ScoreBonusRule {
     FullPastures,
     /// D038 搾乳台 (Milking Stool): at end scoring, 1 bonus point per 2 own
     /// cattle (`animal_count(Cattle) / 2`, truncated; an odd leftover scores
-    /// nothing). Sheep, boar and a non-cattle pet are never mixed in, and the
-    /// value is read from the live final state — it never joins the printed
+    /// nothing). Sheep, boar and a non-cattle pet are never mixed in, and
+    /// the value is read from the live final state — it never joins the printed
     /// `card_points`. Appended at the enum tail so existing variants'
     /// serialized representation and saved-game bytes are unchanged.
     CattlePairs,
+    /// A136 監督官 (Drudgery Reeve): all players with 1+/2+/3+ of each building
+    /// resource (wood, clay, reed, stone) get 1/3/5 bonus points. The printed
+    /// card awards every qualifying player, not only the card owner, so the
+    /// rule needs the full player table and is evaluated in `player_scoring`.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    AllBuildingResourcesThresholds,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3693,6 +3700,10 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // and other species stay out of the count.
                     player.animal_count(Animal::Cattle) as i32 / 2
                 }
+                // A136 監督官 reads the whole player table (the printed bonus
+                // goes to every qualifying player), so the owner-only path
+                // contributes nothing; `player_scoring` evaluates the rule.
+                ScoreBonusRule::AllBuildingResourcesThresholds => 0,
             },
             _ => 0,
         })

@@ -1390,6 +1390,109 @@ fn a135_end_scoring_all_animal_thresholds() {
 }
 
 // ---------------------------------------------------------------------------
+// A136 監督官 (Drudgery Reeve): on-play 3/6/9 -> 2/3/4 wood tier table plus the
+// end-scoring bonus that reaches EVERY player: 1/2/3+ of each building
+// resource (wood, clay, reed, stone) -> 1/3/5 points, single tier.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a136_normal() {
+    use agricola_re_ai::cards::{card_set_for_game, remaining_rounds, remaining_rounds_gain};
+
+    // 3+ players only.
+    assert!(card_set_for_game(2, true).definition("A136").is_none());
+    assert!(card_set_for_game(3, true).definition("A136").is_some());
+    assert!(card_set_for_game(4, true).definition("A136").is_some());
+
+    // (round, remaining = 14 - round, expected wood): R1..=R5 (9+ left) -> 4
+    // (R5 = A136-normal: 9 remaining), R6..=R8 (6..=8) -> 3, R9..=R11 (3..=5)
+    // -> 2, R12..=R14 (0..=2) -> 0.
+    let expected_by_round: [(u8, u8, u32); 14] = [
+        (1, 13, 4),
+        (2, 12, 4),
+        (3, 11, 4),
+        (4, 10, 4),
+        (5, 9, 4),
+        (6, 8, 3),
+        (7, 7, 3),
+        (8, 6, 3),
+        (9, 5, 2),
+        (10, 4, 2),
+        (11, 3, 2),
+        (12, 2, 0),
+        (13, 1, 0),
+        (14, 0, 0),
+    ];
+    let rows = [(3, 2), (6, 3), (9, 4)];
+
+    for (round, expected_rem, expected_wood) in expected_by_round {
+        assert_eq!(remaining_rounds(round), expected_rem);
+        assert_eq!(remaining_rounds_gain(&rows, expected_rem), expected_wood);
+
+        let mut s = Scenario::new(3);
+        s.set_round(round)
+            .set_good(0, Good::Wood, 0)
+            .set_good(0, Good::Clay, 0)
+            .set_good(0, Good::Food, 0)
+            .give_hand_card(0, "A136");
+        s.play_occupation("A136")
+            .unwrap_or_else(|e| panic!("A136 should play in round {round}: {e}"));
+
+        assert_eq!(
+            s.good(0, Good::Wood),
+            expected_wood,
+            "round {round} (remaining {expected_rem}) wood should be {expected_wood} (non-stacking)"
+        );
+        assert_eq!(s.good(0, Good::Clay), 0, "clay unchanged");
+        assert_eq!(s.player(0).card_points, 0);
+        assert!(s.player(0).played_cards.contains(&"A136".to_owned()));
+    }
+}
+
+#[test]
+fn a136_score() {
+    use agricola_re_ai::player_scoring::score_with_cards_in_players;
+
+    // (min of each building resource, expected bonus): 0/1/2/3+ -> 0/1/3/5.
+    let cases = [(0u32, 0i32), (1, 1), (2, 3), (3, 5), (5, 5)];
+    for (each, expected_bonus) in cases {
+        let mut base = Scenario::new(3);
+        let mut with_card = Scenario::new(3);
+        with_card.place_played_card(0, "A136");
+        for sc in [&mut base, &mut with_card] {
+            sc.set_good(0, Good::Wood, each)
+                .set_good(0, Good::Clay, each)
+                .set_good(0, Good::Reed, each)
+                .set_good(0, Good::Stone, each);
+        }
+        // Owner call: the single-player path delegates to the cross-player
+        // engine with a one-player table, so the holder scores its own tier.
+        let diff = with_card.score(0).total - base.score(0).total;
+        assert_eq!(
+            diff, expected_bonus,
+            "A136 end-scoring for ({each} of each building resource) should be {expected_bonus}"
+        );
+
+        // Cross-player: a non-holding player 1 collects the same bonus once
+        // player 0 has played A136.
+        let mut cross = Scenario::new(3);
+        cross.place_played_card(0, "A136");
+        cross
+            .set_good(1, Good::Wood, each)
+            .set_good(1, Good::Clay, each)
+            .set_good(1, Good::Reed, each)
+            .set_good(1, Good::Stone, each);
+        let table_bonus =
+            score_with_cards_in_players(&cross.game.public.players, 1, &cross.game.card_set)
+                .categories["card_bonus"];
+        assert_eq!(
+            table_bonus, expected_bonus,
+            "the printed bonus reaches non-holders too ({each} of each building resource)"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // A143 石切り (Stonecutter): -1 stone on improvements, stone rooms, and stone renovation.
 // ---------------------------------------------------------------------------
 
