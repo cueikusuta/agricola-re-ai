@@ -61,22 +61,45 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "description": "Place 2 material markers of each kind (wood, clay, reed, stone) on this card. Thereafter, whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker action, take 1 marker of the matching kind from this card (none once that kind is exhausted)."
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Engine vocabulary: CardStackLoadMultiset (Multiset-mode card stack, mechanism t_8ad80548) + AfterAnyTakeGainFromCardStack thresholds wood 5 / clay 4 / reed 3 / stone 3, resolved by the dedicated after-worker scan dispatch_after_any_take_card_stacks; prerequisite resource_at_least reed 1 + stone 1 (all-of) as CardRequirement::ResourceAtLeast."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps: material markers stacked on this card have no vocabulary representation (stack_goods_on_card needs a fixed goods list)",
-      "effects[1].trigger/conditions: watching every player's accumulation takes against per-good thresholds (wood 5 / clay 4 / reed 3 / stone 3) is not in the predicate vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C081-normal"
+      "C081-normal",
+      "C081-trigger-wood",
+      "C081-threshold-not-met",
+      "C081-owner-take",
+      "C081-exhausted",
+      "C081-prerequisite-not-met"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "On play: place 2 material markers of each kind on this card; whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone, you take 1 marker of the matching kind from this card."
+    "implementation_status": "implemented",
+    "notes": "Cost: 1 wood + 1 clay. Prerequisite: stock has 1+ reed and 1+ stone (all-of). On play: place 2 material markers of each kind on this card; whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker action, take 1 marker of the matching kind from this card (limited to the 2 markers per kind; an exhausted kind grants nothing)."
   }
 }

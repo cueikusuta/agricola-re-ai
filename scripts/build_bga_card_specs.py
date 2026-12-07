@@ -1528,16 +1528,54 @@ CARDS = {
     },
     "C081": {
         "post": "played_area",
-        "effects": None,
-        "notes": "On play: place 2 material markers of each kind on this card; whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone, you take 1 marker of the matching kind from this card.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps: material markers stacked on this card have no vocabulary representation (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger/conditions: watching every player's accumulation takes against per-good thresholds (wood 5 / clay 4 / reed 3 / stone 3) is not in the predicate vocabulary",
+        "effects": [
+            effect("on_play",
+                   [{"operation": "other", "target": "owner",
+                     "params": {"description": (
+                         "Place 2 material markers of each kind (wood, clay, reed, stone) on "
+                         "this card. Thereafter, whenever any player (including you) takes "
+                         "5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker action, take "
+                         "1 marker of the matching kind from this card (none once that kind "
+                         "is exhausted).")}}],
+                   freq="once_per_play", dur="permanent",
+                   notes="Engine vocabulary: CardStackLoadMultiset (Multiset-mode card stack, "
+                         "mechanism t_8ad80548) + AfterAnyTakeGainFromCardStack thresholds "
+                         "wood 5 / clay 4 / reed 3 / stone 3, resolved by the dedicated "
+                         "after-worker scan dispatch_after_any_take_card_stacks; prerequisite "
+                         "resource_at_least reed 1 + stone 1 (all-of) as "
+                         "CardRequirement::ResourceAtLeast."),
         ],
+        "notes": "Cost: 1 wood + 1 clay. Prerequisite: stock has 1+ reed and 1+ stone (all-of). "
+                 "On play: place 2 material markers of each kind on this card; whenever any "
+                 "player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one "
+                 "worker action, take 1 marker of the matching kind from this card (limited to "
+                 "the 2 markers per kind; an exhausted kind grants nothing).",
+        "status": "bga_checked",
+        "implementation_status": "implemented",
         "tests": [
-            case("C081-normal", {}, {"play": "C081"},
-                 {"review_status": "needs_resolution"}),
+            case("C081-normal", {"wood": 2, "clay": 2, "reed": 1, "stone": 1},
+                 {"play": "C081"},
+                 {"markers": {"wood": 2, "clay": 2, "reed": 2, "stone": 2}},
+                 notes="Play through the MajorImprovement space; cost wood 1 + clay 1 paid."),
+            case("C081-trigger-wood", {"card_played": True, "markers_wood": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 6}},
+                 {"owner_wood_delta": 1, "markers_wood": 1}),
+            case("C081-threshold-not-met", {"card_played": True, "markers_wood": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 4}},
+                 {"owner_wood_delta": 0, "markers_wood": 2}),
+            case("C081-owner-take", {"card_played": True, "markers_wood": 2},
+                 {"owner_takes": {"good": "wood", "amount": 5}},
+                 {"owner_wood_delta": 6, "markers_wood": 1},
+                 notes="The owner's own take counts (あなたを含む): 5 taken + 1 granted."),
+            case("C081-exhausted", {"card_played": True, "markers_wood": 0,
+                                    "markers_clay": 2, "markers_reed": 2, "markers_stone": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 6}},
+                 {"owner_wood_delta": 0},
+                 notes="Only 2 markers per kind exist; an exhausted kind grants nothing."),
+            case("C081-prerequisite-not-met", {"wood": 2, "clay": 2, "reed": 0, "stone": 1},
+                 {"play": "C081"},
+                 {"play_rejected": True},
+                 notes="resource_at_least reed 1 (and stone 1) is all-of."),
         ],
     },
     "C082": {
