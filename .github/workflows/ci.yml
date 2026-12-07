@@ -60,17 +60,7 @@ jobs:
       - uses: actions/checkout@v6
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
-      - name: Diagnostic rustfmt
-        shell: bash
-        run: |
-          if ! cargo fmt --all -- --check > /tmp/rustfmt.log 2>&1; then
-            python3 - <<'PYFMT'
-          import base64
-          data=open('/tmp/rustfmt.log','rb').read()
-          for i in range(0,len(data),2400): print(f'::error title=RUSTFMT_BASE64_{i//2400}::' + base64.b64encode(data[i:i+2400]).decode())
-          PYFMT
-            exit 1
-          fi
+      - run: cargo fmt --all -- --check
 
   lint:
     name: clippy
@@ -149,17 +139,7 @@ jobs:
       # All --all-targets tests are executed, across test binaries in parallel.
       # The previous cargo test --all-targets also excluded doctests.
       # Use the measured faster release profile; complete all target tests.
-      - name: Diagnostic cargo nextest
-        shell: bash
-        run: |
-          if ! cargo nextest run --release --locked --all-targets > /tmp/nextest.log 2>&1; then
-            python3 - <<'PYNEXTEST'
-          import base64
-          data=open('/tmp/nextest.log','rb').read()[-2800:]
-          print('::error title=NEXTEST_BASE64::' + base64.b64encode(data).decode())
-          PYNEXTEST
-            exit 1
-          fi
+      - run: cargo nextest run --release --locked --all-targets
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"

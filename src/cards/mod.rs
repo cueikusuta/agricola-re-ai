@@ -1678,9 +1678,7 @@ impl CardEffect {
             CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                 "start_round_gain_animal_per_empty_room"
             }
-            CardEffect::AfterRenovationGrantExchange { .. } => {
-                "after_renovation_grant_exchange"
-            }
+            CardEffect::AfterRenovationGrantExchange { .. } => "after_renovation_grant_exchange"
             CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
                 "after_renovation_gain_per_worker_placed"
             }
@@ -4387,9 +4385,7 @@ pub(crate) fn after_renovation_effects(
         for effect in &card.effects {
             match effect {
                 CardEffect::AfterRenovationGrantExchange {
-                    give,
-                    give_amount,
-                    ..
+                    give, give_amount, ..
                 } if current.supply.get(*give) >= *give_amount => {
                     current.granted_actions.push(crate::model::GrantedAction {
                         kind: "after_renovation_exchange".into(),
@@ -5144,11 +5140,11 @@ mod p1_2_repro_tests {
         // PR #472 merge（A025/A026 minors + A085/A087 occupations: 51 -> 55 defs）
         // 後に再計測。
         // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
-        // 後に再計測。
+        // 後に再計測。A037 の任意改築後交換を有効化（defs 数不変・効果1追加）後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
+            "33b8b7988b902b72d7270b8f59ac207cf9981ac715851981f9eccc05c0ac210c",
             "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
         );
 

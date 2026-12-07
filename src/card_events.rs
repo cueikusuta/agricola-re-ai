@@ -1624,15 +1624,15 @@ fn resolve_phase_scan(
                     handle_start_round_gain_animal_per_empty_room(ctx)?
                 }
                 CardEffect::AfterRenovationGrantExchange {
-                    give,
-                    give_amount,
-                    ..
+                    give, give_amount, ..
                 } => {
                     if ctx.player.supply.get(*give) >= *give_amount {
-                        ctx.player.granted_actions.push(crate::model::GrantedAction {
-                            kind: "after_renovation_exchange".into(),
-                            source_card: card_id.clone(),
-                        });
+                        ctx.player
+                            .granted_actions
+                            .push(crate::model::GrantedAction {
+                                kind: "after_renovation_exchange".into(),
+                                source_card: card_id.clone(),
+                            });
                     }
                     EffectResult::Resolved
                 }
@@ -1645,10 +1645,12 @@ fn resolve_phase_scan(
                 }
                 CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => {
                     if crate::engine::can_renovate_with_card_discount(ctx.player, *discount) {
-                        ctx.player.granted_actions.push(crate::model::GrantedAction {
-                            kind: "renovation".into(),
-                            source_card: card_id.clone(),
-                        });
+                        ctx.player
+                            .granted_actions
+                            .push(crate::model::GrantedAction {
+                                kind: "renovation".into(),
+                                source_card: card_id.clone(),
+                            });
                     }
                     EffectResult::Resolved
                 }
@@ -1998,9 +2000,7 @@ fn effect_condition_holds(
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
         | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
-        CardEffect::AfterRenovationGrantExchange { .. } => {
-            renovation_qualifies(player, trigger)
-        }
+        CardEffect::AfterRenovationGrantExchange { .. } => renovation_qualifies(player, trigger)
         CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger
@@ -3354,10 +3354,12 @@ pub fn execute_chosen_triggers(
                 ..
             } => {
                 if ctx.player.supply.get(*give) >= *give_amount {
-                    ctx.player.granted_actions.push(crate::model::GrantedAction {
-                        kind: "after_renovation_exchange".into(),
-                        source_card: trigger.card_id.clone(),
-                    });
+                    ctx.player
+                        .granted_actions
+                        .push(crate::model::GrantedAction {
+                            kind: "after_renovation_exchange".into(),
+                            source_card: trigger.card_id.clone(),
+                        });
                 }
                 EffectResult::Resolved
             }
@@ -3370,10 +3372,12 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => {
                 if crate::engine::can_renovate_with_card_discount(ctx.player, *discount) {
-                    ctx.player.granted_actions.push(crate::model::GrantedAction {
-                        kind: "renovation".into(),
-                        source_card: trigger.card_id.clone(),
-                    });
+                    ctx.player
+                        .granted_actions
+                        .push(crate::model::GrantedAction {
+                            kind: "renovation".into(),
+                            source_card: trigger.card_id.clone(),
+                        });
                 }
                 EffectResult::Resolved
             }

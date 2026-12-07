@@ -691,10 +691,7 @@ fn can_renovate(p: &Player) -> bool {
 
 /// Shared renovation-cost receiver. Permanent discounts and one-shot card
 /// grants are combined here, so legality and payment cannot diverge.
-pub(crate) fn can_renovate_with_card_discount(
-    p: &Player,
-    material_discount: u32,
-) -> bool {
+pub(crate) fn can_renovate_with_card_discount(p: &Player, material_discount: u32) -> bool {
     let Some((_, g, extra_discount)) = renovation_target(p) else {
         return false;
     };
@@ -3965,8 +3962,7 @@ impl Game {
             }
             FreeAction::AfterRenovationExchange { source_card } => {
                 let Some(index) = p.granted_actions.iter().position(|grant| {
-                    grant.kind == "after_renovation_exchange"
-                        && grant.source_card == *source_card
+                    grant.kind == "after_renovation_exchange" && grant.source_card == *source_card
                 }) else {
                     return Err("no post-renovation exchange available".into());
                 };
@@ -3974,20 +3970,24 @@ impl Game {
                     .card_set
                     .definition(source_card)
                     .ok_or("unknown exchange card")?;
-                let effect = card.effects.iter().find_map(|effect| {
-                    if let crate::cards::CardEffect::AfterRenovationGrantExchange {
-                        give,
-                        give_amount,
-                        receive,
-                        receive_amount,
-                        points,
-                    } = effect
-                    {
-                        Some((*give, *give_amount, *receive, *receive_amount, *points))
-                    } else {
-                        None
-                    }
-                }).ok_or("card has no post-renovation exchange")?;
+                let effect = card
+                    .effects
+                    .iter()
+                    .find_map(|effect| {
+                        if let crate::cards::CardEffect::AfterRenovationGrantExchange {
+                            give,
+                            give_amount,
+                            receive,
+                            receive_amount,
+                            points,
+                        } = effect
+                        {
+                            Some((*give, *give_amount, *receive, *receive_amount, *points))
+                        } else {
+                            None
+                        }
+                    })
+                    .ok_or("card has no post-renovation exchange")?;
                 p.supply.pay(effect.0, effect.1)?;
                 p.supply.gain(effect.2, effect.3);
                 p.bonus_points = p
