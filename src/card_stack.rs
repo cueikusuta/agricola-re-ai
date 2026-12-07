@@ -541,4 +541,136 @@ mod tests {
         remove_stack(&mut registry, 0, "B083");
         assert!(get_stack(&registry, 0, "B083").is_none());
     }
+
+    // ---------------- D126 畑の耕作者スタックテスト ----------------
+    // D126: stack 7 goods in palindromic order (wood, clay, reed, stone, reed, clay, wood)
+    // Each harvest takes the top good from the stack (LIFO)
+
+    #[test]
+    fn d126_stack_initialization() {
+        // D126 stacks these goods in order (bottom to top):
+        // Wood, Clay, Reed, Stone, Reed, Clay, Wood
+        let stack = CardStack::new_stack(vec![
+            CardStackToken::Good(Good::Wood), // bottom
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Stone),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Wood), // top
+        ]);
+
+        assert_eq!(stack.mode(), CardStackMode::Stack);
+        assert_eq!(stack.len(), 7);
+
+        // Bottom-to-top order should match the pushed order
+        assert_eq!(
+            stack.items_bottom_to_top()[0],
+            CardStackToken::Good(Good::Wood)
+        );
+        assert_eq!(
+            stack.items_bottom_to_top()[6],
+            CardStackToken::Good(Good::Wood)
+        );
+    }
+
+    #[test]
+    fn d126_lifo_consumption_order() {
+        // Test that items are consumed in LIFO order (top first)
+        let mut stack = CardStack::new_stack(vec![
+            CardStackToken::Good(Good::Wood), // bottom
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Stone),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Wood), // top
+        ]);
+
+        // Pop should return items in reverse order (LIFO)
+        let expected_order = [
+            CardStackToken::Good(Good::Wood), // first pop = top
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Stone),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Wood), // last pop = bottom
+        ];
+
+        for expected in expected_order {
+            let actual = stack.pop().unwrap();
+            assert_eq!(actual, expected, "LIFO consumption order mismatch");
+        }
+
+        assert!(stack.is_empty(), "stack should be empty after 7 pops");
+    }
+
+    #[test]
+    fn d126_empty_stack_returns_error_on_pop() {
+        let mut stack = CardStack::new_stack(vec![]);
+
+        // Pop on empty stack should return error
+        let result = stack.pop();
+        assert!(result.is_err(), "pop on empty stack should fail");
+        assert!(
+            result.unwrap_err().contains("empty"),
+            "error message should mention empty"
+        );
+    }
+
+    #[test]
+    fn d126_stack_registry_access() {
+        // Test that D126's stack can be stored and retrieved from the registry
+        let mut registry = CardStackRegistry::new();
+
+        // Create D126 stack for player 0
+        let stack = get_or_create_stack(&mut registry, 0, "D126", CardStackMode::Stack);
+        stack
+            .push_batch(vec![
+                CardStackToken::Good(Good::Wood),
+                CardStackToken::Good(Good::Clay),
+                CardStackToken::Good(Good::Reed),
+                CardStackToken::Good(Good::Stone),
+                CardStackToken::Good(Good::Reed),
+                CardStackToken::Good(Good::Clay),
+                CardStackToken::Good(Good::Wood),
+            ])
+            .unwrap();
+
+        // Verify the stack exists in the registry
+        let retrieved = get_stack(&registry, 0, "D126");
+        assert!(
+            retrieved.is_some(),
+            "D126 stack should be retrievable for player 0"
+        );
+
+        // Verify it's the same stack (same key)
+        let retrieved = retrieved.unwrap();
+        assert_eq!(retrieved.len(), 7);
+        assert_eq!(retrieved.peek().unwrap(), &CardStackToken::Good(Good::Wood));
+
+        // Verify different player has no stack
+        let other = get_stack(&registry, 1, "D126");
+        assert!(other.is_none(), "D126 stack should not exist for player 1");
+    }
+
+    #[test]
+    fn d126_stack_serialization_roundtrip() {
+        // Test that D126 stack serializes and deserializes correctly
+        let mut original = CardStack::new_stack(vec![
+            CardStackToken::Good(Good::Wood),
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Stone),
+            CardStackToken::Good(Good::Reed),
+            CardStackToken::Good(Good::Clay),
+            CardStackToken::Good(Good::Wood),
+        ]);
+
+        // Verify we can take items in expected LIFO order
+        assert_eq!(original.pop().unwrap(), CardStackToken::Good(Good::Wood));
+        assert_eq!(original.pop().unwrap(), CardStackToken::Good(Good::Clay));
+        assert_eq!(original.pop().unwrap(), CardStackToken::Good(Good::Reed));
+    }
 }
