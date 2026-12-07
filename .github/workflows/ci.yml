@@ -66,7 +66,8 @@ jobs:
           if ! cargo fmt --all -- --check > /tmp/rustfmt.log 2>&1; then
             python3 - <<'PYFMT'
           import base64
-          print('::error title=RUSTFMT_BASE64::' + base64.b64encode(open('/tmp/rustfmt.log','rb').read()).decode())
+          data=open('/tmp/rustfmt.log','rb').read()
+          for i in range(0,len(data),2400): print(f'::error title=RUSTFMT_BASE64_{i//2400}::' + base64.b64encode(data[i:i+2400]).decode())
           PYFMT
             exit 1
           fi
@@ -154,7 +155,7 @@ jobs:
           if ! cargo nextest run --release --locked --all-targets > /tmp/nextest.log 2>&1; then
             python3 - <<'PYNEXTEST'
           import base64
-          data=open('/tmp/nextest.log','rb').read()[-12000:]
+          data=open('/tmp/nextest.log','rb').read()[-2800:]
           print('::error title=NEXTEST_BASE64::' + base64.b64encode(data).decode())
           PYNEXTEST
             exit 1
