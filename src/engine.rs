@@ -546,6 +546,14 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// D114 種商人 (Seed Trader): anytime purchase from a played card's stock
+    /// — pay the printed food cost and take 1 `good` off the card
+    /// (`PublicState::card_accumulations`). The price is looked up from the
+    /// card's `CardStockPurchase` definition, never trusted from the caller.
+    BuyFromCardStock {
+        card_id: String,
+        good: Good,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -2848,6 +2856,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
+                        self.apply_on_play_card_stock(player, card_id)?;
                         return Ok(());
                     }
                     _ => return Err("detail does not match a granted action".into()),
@@ -3117,6 +3126,7 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        self.apply_on_play_card_stock(id, card_id)?;
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -3172,6 +3182,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
+                        self.apply_on_play_card_stock(id, card_id)?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
                         {
@@ -3295,6 +3306,7 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                self.apply_on_play_card_stock(id, card_id)?;
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -3419,6 +3431,7 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                     )?;
+                    self.apply_on_play_card_stock(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -3545,6 +3558,7 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
+                    self.apply_on_play_card_stock(id, card_id)?;
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -3604,6 +3618,7 @@ impl Game {
                         &mut self.pending,
                         false,
                     )?;
+                    self.apply_on_play_card_stock(id, card_id)?;
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(
                         &mut self.public.players[id],
@@ -3811,6 +3826,40 @@ impl Game {
         }
         Ok(())
     }
+    /// D114 種商人: apply the just-played card's `OnPlayStackGoods` effects to
+    /// the card stock ledger `PublicState::card_accumulations`. The card
+    /// dispatchers treat the variant as a no-op (the dispatch context has no
+    /// access to the per-player public ledger), so the play executor applies
+    /// the stack right after every `dispatch_play` call.
+    fn apply_on_play_card_stock(&mut self, player: usize, card_id: &str) -> Result<()> {
+        let Some(def) = self.card_set.definition(card_id) else {
+            return Ok(());
+        };
+        for effect in &def.effects {
+            if let crate::cards::CardEffect::OnPlayStackGoods { goods } = effect {
+                let card_map = self
+                    .public
+                    .card_accumulations
+                    .entry(player)
+                    .or_default()
+                    .entry(card_id.to_string())
+                    .or_default();
+                for (good, amount) in goods {
+                    if *amount == 0 {
+                        continue;
+                    }
+                    let next = card_map
+                        .get(good)
+                        .copied()
+                        .unwrap_or(0)
+                        .checked_add(*amount)
+                        .ok_or("card stock overflow")?;
+                    card_map.insert(*good, next);
+                }
+            }
+        }
+        Ok(())
+    }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
         match act {
@@ -3894,6 +3943,66 @@ impl Game {
                 }
                 sow(player, plantings)?;
                 self.dispatch_after_sow(id)?
+            }
+            FreeAction::BuyFromCardStock { card_id, good } => {
+                // The card must be in the actor's played area.
+                if !p.played_cards.iter().any(|c| c == card_id) {
+                    return Err("card stock purchase requires the card in play".into());
+                }
+                // The price comes from the card definition, never the caller.
+                let def = self
+                    .card_set
+                    .definition(card_id)
+                    .ok_or("unknown card for stock purchase")?;
+                let mut food_cost = None;
+                for effect in &def.effects {
+                    if let crate::cards::CardEffect::CardStockPurchase { options } = effect {
+                        if let Some(option) = options.iter().find(|o| o.good == *good) {
+                            food_cost = Some(option.food_cost);
+                        }
+                    }
+                }
+                let food_cost = food_cost.ok_or("card offers no such stock purchase")?;
+                // The card's stock must hold at least one of the good.
+                let stock = self
+                    .public
+                    .card_accumulations
+                    .get(&id)
+                    .and_then(|m| m.get(card_id))
+                    .and_then(|m| m.get(good))
+                    .copied()
+                    .unwrap_or(0);
+                if stock == 0 {
+                    return Err("card stock exhausted".into());
+                }
+                p.supply.pay(Good::Food, food_cost)?;
+                p.supply.gain(*good, 1);
+                // Take one unit off the card's stock; drop empty ledgers so
+                // `Game::validate` (which rejects zero amounts) stays green.
+                let card_map = self
+                    .public
+                    .card_accumulations
+                    .entry(id)
+                    .or_default()
+                    .entry(card_id.clone())
+                    .or_default();
+                let remaining = card_map
+                    .get(good)
+                    .copied()
+                    .unwrap_or(0)
+                    .checked_sub(1)
+                    .ok_or("card stock exhausted")?;
+                if remaining == 0 {
+                    card_map.remove(good);
+                } else {
+                    card_map.insert(*good, remaining);
+                }
+                if card_map.is_empty() {
+                    self.public
+                        .card_accumulations
+                        .get_mut(&id)
+                        .map(|m| m.remove(card_id));
+                }
             }
         }
         Ok(())
