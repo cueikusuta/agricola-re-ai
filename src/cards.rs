@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Crop, Good, House, Improvement, Player, Space, Tile};
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -186,6 +187,12 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B083 泥溜り (Muddy Puddles): on play, load the given tokens as a LIFO
+    /// stack on this card (bottom-to-top order). The top item can later be
+    /// taken by paying 1 clay via `Game::take_from_card_stack`.
+    CardStackLoad {
+        tokens: Vec<CardStackToken>,
+    },
 }
 
 impl CardEffect {
@@ -227,6 +234,7 @@ impl CardEffect {
             CardEffect::OnPlayGainPerCount { .. } => "on_play_gain_per_count",
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
+            CardEffect::CardStackLoad { .. } => "card_stack_load",
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
@@ -436,7 +444,8 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainAnimal { amount, .. } => *amount,
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
-                        | CardEffect::Passive { .. } => 1,
+                        | CardEffect::Passive { .. }
+                        | CardEffect::CardStackLoad { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

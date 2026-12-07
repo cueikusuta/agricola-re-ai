@@ -3,6 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
@@ -39,6 +40,37 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::PersonOnAccumulationSpaceGain {
                 good: Good::Grain,
                 amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B083 泥溜り (Muddy Puddles): cost 2 clay. On play, stack boar, food,
+        // cattle, food, sheep (bottom to top) on this card. At any time the
+        // owner may pay 1 clay and take the top item via
+        // `Game::take_from_card_stack` (LIFO: sheep is taken first).
+        // Spec: data/bga-card-specs/B083.json.
+        // Contract cases: data/bga-card-tests/B083.json
+        // (B083-take-sheep, B083-take-food-then-cattle).
+        //
+        // NOTE: the contract's "take-food-then-cattle" case expects food then
+        // cattle from a fresh full stack, which is only consistent with
+        // free-choice taking. The printed rule ("一番上の品物を取れる") and
+        // this implementation consume the top item (sheep, then food).
+        // Implemented per the rule text; the contract tension is flagged for
+        // review.
+        CardDefinition {
+            use_limit: None,
+            id: "B083".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 0,
+            effects: vec![CardEffect::CardStackLoad {
+                tokens: vec![
+                    CardStackToken::Animal(Animal::Boar),
+                    CardStackToken::Good(Good::Food),
+                    CardStackToken::Animal(Animal::Cattle),
+                    CardStackToken::Good(Good::Food),
+                    CardStackToken::Animal(Animal::Sheep),
+                ],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

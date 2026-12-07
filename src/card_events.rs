@@ -81,6 +81,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        CardEffect::CardStackLoad { .. } => TriggerPhase::Before,
     }
 }
 
@@ -590,7 +591,8 @@ fn resolve_phase_scan(
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
                 }
-            };
+                CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
+                };
 
             // Handle pending interrupt: pause with the resume position.
             if let EffectResult::Pending(mut pending) = result {
@@ -813,6 +815,7 @@ fn effect_condition_holds(
         CardEffect::Passive { .. } => true,
         CardEffect::Prerequisite { .. } => true,
         CardEffect::EndGameBonus { .. } => true,
+        CardEffect::CardStackLoad { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -1008,6 +1011,7 @@ pub fn execute_chosen_triggers(
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
             }
+            CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.

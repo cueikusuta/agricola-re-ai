@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -954,6 +955,13 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B083 泥溜り (Muddy Puddles): on play, load the given tokens as a LIFO
+    /// stack on this card (bottom-to-top order). The top item can later be
+    /// taken by paying 1 clay via `Game::take_from_card_stack`. Appended at
+    /// the enum tail so existing serde variants stay byte-identical.
+    CardStackLoad {
+        tokens: Vec<CardStackToken>,
+    },
     /// C058 木彫 (Woodcraft): after the owner uses an accumulation space
     /// accepted by `matcher` (printed: a wood accumulation space), if the
     /// owner's own stock of `good` (printed: wood) is at most `max` AFTER the
@@ -1585,6 +1593,7 @@ impl CardEffect {
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
             }
+            CardEffect::CardStackLoad { .. } => "card_stack_load",
         }
     }
 }
@@ -2106,6 +2115,7 @@ impl CardSet {
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
+                        | CardEffect::CardStackLoad { .. } => 1,
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of

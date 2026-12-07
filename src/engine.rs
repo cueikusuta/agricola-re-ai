@@ -1,6 +1,7 @@
 //! Transactional rule application. Detail policies live outside this module.
 use crate::breeding::BreedingPlan;
 use crate::card_events::{dispatch_field_gained, dispatch_play, DispatchContext};
+use crate::card_stack::{CardStackKey, CardStackMode, CardStackToken, get_stack_mut};
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -2664,8 +2665,52 @@ pub fn expected_active_player(
 }
 
 impl Game {
-    /// Resolve one already-removed reservation. The caller snapshots the game,
-    /// so a rejected choice rolls back the removal and any resource changes.
+    /// B083 泥溜り (Muddy Puddles): the owner of a played card with a token
+    /// stack may pay 1 clay and take the top item. Returns the taken token;
+    /// the caller places animals (via `place_animals`) or gains goods into
+    /// `supply`. This is the effect-level primitive; gating it behind an
+    /// action space is a follow-up to the card-action mechanism.
+    pub fn take_from_card_stack(
+        &mut self,
+        player: usize,
+        card_id: &str,
+    ) -> Result<CardStackToken, String> {
+        if player >= self.public.players.len() {
+            return Err(format!("take_from_card_stack: invalid player index {player}"));
+        }
+        let p = &self.public.players[player];
+        if !p.played_cards.iter().any(|c| c == card_id) {
+            return Err(format!(
+                "take_from_card_stack: player {player} has not played {card_id}"
+            ));
+        }
+        let key = CardStackKey {
+            player,
+            card_id: card_id.to_string(),
+        };
+        if !self.public.card_stacks.contains_key(&key) {
+            return Err(format!(
+                "take_from_card_stack: no stack on {card_id}"
+            ));
+        }
+        let empty = self
+            .public
+            .card_stacks
+            .get(&key)
+            .map_or(true, |stack| stack.is_empty());
+        if empty {
+            return Err(format!("take_from_card_stack: stack on {card_id} is empty"));
+        }
+        if p.supply.clay < 1 {
+            return Err(format!("take_from_card_stack: player {player} has no clay"));
+        }
+        // All validation done: pay the clay, then pop the top item.
+        let p = &mut self.public.players[player];
+        p.supply.clay -= 1;
+        let stack = get_stack_mut(&mut self.public.card_stacks, player, card_id)
+            .ok_or_else(|| format!("take_from_card_stack: stack on {card_id} disappeared"))?;
+        stack.pop()
+    }
     pub(crate) fn execute_round_space_delivery(
         &mut self,
         player: usize,
@@ -3070,6 +3115,22 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        // B083 泥溜り: cards whose on-play effect loads a
+                        // token stack create it now that the card is in play
+                        // (full game state is available here).
+                        if let Some(card) = self.card_set.definition(card_id) {
+                            for effect in &card.effects {
+                                if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
+                                    let stack = crate::card_stack::get_or_create_stack(
+                                        &mut self.public.card_stacks,
+                                        id,
+                                        card_id,
+                                        CardStackMode::Stack,
+                                    );
+                                    stack.push_batch(tokens.clone())?;
+                                }
+                            }
+                        }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
