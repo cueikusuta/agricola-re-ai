@@ -138,7 +138,11 @@ fn b146_discards_a_hand_card_for_the_accumulated_material() {
     });
     let mut players = vec![Player::new(0, 0)];
     owner(&mut players, 0, "B146");
-    let mut cards = CardState { hands: vec![vec!["TEST_HAND".into()]], undealt: vec![], discarded: BTreeMap::new() };
+    let mut cards = CardState {
+        hands: vec![vec!["TEST_HAND".into()]],
+        undealt: vec![],
+        discarded: BTreeMap::new(),
+    };
     let mut market = vec![];
     let mut delayed = BTreeMap::new();
     let mut accumulations = BTreeMap::new();
@@ -152,11 +156,32 @@ fn b146_discards_a_hand_card_for_the_accumulated_material() {
     let used = BTreeSet::new();
     let previous = BTreeMap::from([(Space::Forest, 4)]);
     dispatch_after_worker_with_previous(
-        &set, 0, Space::Forest, None, &mut cards, &mut players, &mut market,
-        &mut delayed, 1, 0, &used, &mut accumulations, &animal_accumulations,
-        &mut budget, &mut uses, &mut uses_game, &limits, &mut pending, false,
-        &mut well, None, Some(&previous), Some(&BTreeMap::new()), 1,
-    ).expect("worker dispatch");
+        &set,
+        0,
+        Space::Forest,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed,
+        1,
+        0,
+        &used,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &limits,
+        &mut pending,
+        false,
+        &mut well,
+        None,
+        Some(&previous),
+        Some(&BTreeMap::new()),
+        1,
+    )
+    .expect("worker dispatch");
     assert!(cards.hands[0].is_empty());
     assert_eq!(cards.discarded.get(&0).unwrap(), &["TEST_HAND"]);
     assert_eq!(players[0].supply.wood, 1);
