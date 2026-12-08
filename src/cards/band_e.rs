@@ -192,6 +192,41 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E077 根掘り鍬 (Mattock): cost 1 wood, 0 points. Each time you get
+        // reed and/or stone from an action space, gain 1 additional clay
+        // (agricola.cloudfree.jp ?p=2676). All reed/stone-granting action
+        // spaces on the 2016 Revised board are ReedBank, WesternQuarry,
+        // EasternQuarry, and ResourceMarket (grants reed and/or stone at every
+        // player count).
+        CardDefinition {
+            use_limit: None,
+            id: "E077".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                gain(Space::ReedBank, Good::Clay, 1),
+                gain(Space::WesternQuarry, Good::Clay, 1),
+                gain(Space::EasternQuarry, Good::Clay, 1),
+                gain(Space::ResourceMarket, Good::Clay, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E089 厩大工 (Stallwright): occupation, cost 0, 0 points. After
+        // playing your 2nd, 3rd, 5th, and 7th occupation (including this
+        // card), build 1 stable for free (agricola.cloudfree.jp ?p=2664).
+        CardDefinition {
+            use_limit: None,
+            id: "E089".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterOccupationBuildStableAtCounts {
+                counts: vec![2, 3, 5, 7],
+                wood_cost: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
