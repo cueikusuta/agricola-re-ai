@@ -645,10 +645,8 @@ fn resolve_phase_scan(
             // Dispatch to handler
             let result = match effect {
                 // C019 耕運鋤, on-play half: stack the printed tiles on the card.
-                CardEffect::CardFieldTiles { tiles }
-                    if phase == TriggerPhase::Before =>
-                {
-                    handle_card_field_tiles(ctx, card_id, *tiles)
+                CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
+                    handle_card_field_tiles(ctx, card_id, *tiles)?
                 }
                 // C019 耕運鋤, after-worker half: the optional plow is only
                 // offered in the After scan; the other phase (and a farm with
@@ -663,7 +661,7 @@ fn resolve_phase_scan(
                     spaces,
                     *max_per_use,
                     trigger_data,
-                ),
+                )?,
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
