@@ -37,21 +37,55 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_feeding",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "wood",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 1
+              },
+              {
+                "good": "grain",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_harvest",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each harvest, may turn exactly 1 wood into 1 food and 1 grain (Compendium v4.1)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D155-harvest-exchange"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Per-harvest conversion of 1 wood -> 1 food + 1 grain. Optional, once per harvest. Exact timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "Confirmed via Agricola Revised Edition Unofficial Compendium v4.1: 'Each harvest, you can use this card to turn exactly 1 wood into 1 food and 1 grain.'"
   }
 }

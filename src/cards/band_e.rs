@@ -1,4 +1,6 @@
 //! E-deck band card definitions.
+use super::{HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase};
+use crate::model::Animal;
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
@@ -190,6 +192,62 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect (scoring-only card).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E039 絵筆 (Paintbrush): prerequisite 1 wild boar, cost 1 wood; each
+        // harvest, exchange exactly 1 clay for 2 food or 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "E039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Boar,
+                        number: 1,
+                    },
+                },
+                CardEffect::HarvestExchange {
+                    phase: HarvestExchangePhase::Feeding,
+                    cap: HarvestExchangeCap::OncePerHarvest,
+                    condition: HarvestExchangeCondition::Always,
+                    options: vec![
+                        HarvestExchangeOption {
+                            give: vec![(Good::Clay, 1)],
+                            receive_goods: vec![(Good::Food, 2)],
+                            receive_bonus_points: 0,
+                            others_receive_goods: vec![],
+                            use_baking_improvement: false,
+                        },
+                        HarvestExchangeOption {
+                            give: vec![(Good::Clay, 1)],
+                            receive_goods: vec![],
+                            receive_bonus_points: 1,
+                            others_receive_goods: vec![],
+                            use_baking_improvement: false,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E048 町役場 (Town Hall): 2 VP, cost 2 wood + 2 clay; in the feeding
+        // phase of each harvest, if you live in a clay or stone house, gain 1
+        // or 2 food respectively.
+        CardDefinition {
+            use_limit: None,
+            id: "E048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![CardEffect::HarvestFeedingGainByHouse {
+                good: Good::Food,
+                wood_amount: 0,
+                clay_amount: 1,
+                stone_amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

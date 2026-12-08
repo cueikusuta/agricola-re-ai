@@ -303,3 +303,23 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：収穫フェイズ変換・食料供給・ボーナス点購入基盤（Issue #591）
+
+収穫フェイズの各段階（畑フェイズ後・食料供給フェイズ・食料供給フェイズ後・収穫終了後）での任意／強制の資源変換・ボーナス点購入を共通基盤（`CardEffect::HarvestExchange`・`CardEffect::HarvestFeedingGainByHouse`・`FeedingPlan::harvest_exchanges`）として統合した。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `after_field_phase` | 各収穫の畑フェイズ終了後（作物がストックへ移動した直後、食料供給フェイズ前）。`A059` / `A061` / `C029` / `C098` / `C110` で使用。 |
+| `after_harvest_feeding` | 各収穫の食料供給フェイズ終了後（繁殖フェイズ前）。`C041` で使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `has_baking_improvement` | —：パン焼きマークを持つ進歩（かまど・調理場・レンガ暖炉・石の暖炉）を1つ以上所有している。`A061` の前提条件で使用。 |
+
+### エンジン実装状態（Rust）
+- `HarvestExchange`（4段階フェイズ `AfterFieldPhase` / `Feeding` / `AfterFeeding` / `AfterHarvest`、回数上限 `OncePerHarvest` / `FixedMax(u32)` / `PerEmptyUnfencedStable`、任意／強制閾値条件、ボーナス点付与先 `Player::bonus_points`、他プレイヤー付与、非パン焼きアクション換算）および `HarvestFeedingGainByHouse` を `src/harvest.rs` へ実装。
+- 適用済み13枚：`A059` / `A061` / `C029` / `C034` / `C041` / `C049` / `C098` / `C105` / `C110` / `D108` / `D155` / `E039` / `E048`。
+- `C054`（サプライ厩返却コスト・柵支払い）、`D133`（1収穫回数上限の人間確認待ち）、`E109`（小進歩アクションでの大進歩代替建設・回数上限確認待ち）、`E132`（得点計算時の資源消費交換 `ScoringPlan` 未実装）は近似実装せず保留。

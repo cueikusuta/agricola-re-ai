@@ -1,7 +1,10 @@
 //! Harvest operations, with external decisions specified in a replayable plan.
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
-use crate::cards::{CardDefinition, CardEffect};
+use crate::cards::{
+    CardDefinition, CardEffect, HarvestExchangeCap, HarvestExchangeCondition,
+    HarvestExchangeOption, HarvestExchangePhase,
+};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -89,6 +92,26 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// Generic plan-driven harvest exchanges (`CardEffect::HarvestExchange`)
+    /// executed at each card's declared `HarvestExchangePhase`.
+    /// Omitted from serialization when empty so legacy saves and `state_hash`
+    /// remain byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub harvest_exchanges: Vec<HarvestExchangeChoice>,
+}
+
+/// One planned invocation of a `CardEffect::HarvestExchange` card during a harvest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestExchangeChoice {
+    pub card_id: String,
+    #[serde(default)]
+    pub option_index: usize,
+    #[serde(default = "default_exchange_times")]
+    pub times: u32,
+}
+
+fn default_exchange_times() -> u32 {
+    1
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +127,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            harvest_exchanges: vec![],
         }
     }
 }
@@ -138,6 +162,11 @@ impl FeedingPlan {
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
+            }
+        }
+        for choice in &self.harvest_exchanges {
+            if choice.times > 16 {
+                return Err("harvest exchange times exceed safety cap".into());
             }
         }
         Ok(())
@@ -322,6 +351,31 @@ impl Game {
                 c063_field_cell[id] = Some(cell_idx);
             }
         }
+        // Snapshot how many vegetable fields will yield in this field phase
+        // (1 vegetable per growing vegetable field) so A059 じゃがいも畝立て機
+        // knows whether at least 1 vegetable was harvested this harvest.
+        let vegetables_harvested: Vec<u32> = self
+            .public
+            .players
+            .iter()
+            .map(|player| {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(Crop::Vegetable),
+                                remaining
+                            } if remaining > 0
+                        )
+                    })
+                    .count() as u32
+            })
+            .collect();
+        let mut exchange_uses: Vec<std::collections::HashMap<String, u32>> =
+            vec![std::collections::HashMap::new(); self.public.players.len()];
         self.harvest_fields()?;
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
         // dispatcher granted the printed fixed wood. The plan count is
@@ -340,18 +394,52 @@ impl Game {
                 p.supply.gain(Good::Wood, 1);
             }
         }
-        // Feeding-phase exchanges: automatic gains (D012) and the owner-chosen
-        // exchanges (A062, C055, C059, C063, D062, D084). Runs before
-        // feeding so converted food can cover the feeding cost. Every choice
-        // is plan-driven and best-effort: an unaffordable or not-owned choice
-        // resolves to nothing (spec tests A062-not-enough / D062-not-enough).
+        // After-field-phase harvest exchanges (A059 optional/mandatory, A061,
+        // C029, C098, C110): run after crops enter supply and before feeding
+        // so produced food can cover the feeding cost.
+        if self.card_set.enabled() {
+            execute_harvest_exchanges(
+                HarvestExchangePhase::AfterFieldPhase,
+                &mut self.public.players,
+                feeding,
+                &self.card_set.definitions,
+                &vegetables_harvested,
+                &mut exchange_uses,
+            )?;
+        }
+        // Feeding-phase exchanges: automatic gains (D012, E048) and the
+        // owner-chosen exchanges (legacy A062/C055/C059/C063/D062/D084 plus
+        // generic HarvestExchange cards such as C049/C105/D108/D155/E039).
+        // Runs before feeding so converted food can cover the feeding cost.
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
             &c063_field_cell,
             &self.card_set.definitions,
         )?;
+        if self.card_set.enabled() {
+            execute_harvest_exchanges(
+                HarvestExchangePhase::Feeding,
+                &mut self.public.players,
+                feeding,
+                &self.card_set.definitions,
+                &vegetables_harvested,
+                &mut exchange_uses,
+            )?;
+        }
         self.feed_after_fields(feeding)?;
+        // After-feeding harvest exchanges (C041 Farm Store): run immediately
+        // after family feeding settles and before breeding.
+        if self.card_set.enabled() {
+            execute_harvest_exchanges(
+                HarvestExchangePhase::AfterFeeding,
+                &mut self.public.players,
+                feeding,
+                &self.card_set.definitions,
+                &vegetables_harvested,
+                &mut exchange_uses,
+            )?;
+        }
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
         }
@@ -392,6 +480,15 @@ impl Game {
                     take_food_instead,
                 )?;
             }
+            // Immediately after harvest completes (C034 Elephantgrass Plant).
+            execute_harvest_exchanges(
+                HarvestExchangePhase::AfterHarvest,
+                &mut self.public.players,
+                feeding,
+                &self.card_set.definitions,
+                &vegetables_harvested,
+                &mut exchange_uses,
+            )?;
         }
         Ok(())
     }
@@ -597,8 +694,26 @@ fn execute_harvest_feeding_exchanges(
         for cid in &player.played_cards {
             if let Some(effects) = card_effects.get(cid.as_str()) {
                 for effect in effects.iter() {
-                    if let CardEffect::HarvestFeedingGain { good, amount } = effect {
-                        auto_gains.push((*good, *amount));
+                    match effect {
+                        CardEffect::HarvestFeedingGain { good, amount } => {
+                            auto_gains.push((*good, *amount));
+                        }
+                        CardEffect::HarvestFeedingGainByHouse {
+                            good,
+                            wood_amount,
+                            clay_amount,
+                            stone_amount,
+                        } => {
+                            let amount = match player.house {
+                                House::Wood => *wood_amount,
+                                House::Clay => *clay_amount,
+                                House::Stone => *stone_amount,
+                            };
+                            if amount > 0 {
+                                auto_gains.push((Some(*good), amount));
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -737,6 +852,247 @@ fn execute_harvest_feeding_exchanges(
 /// empty pasture) with free capacity, else into the first empty unfenced
 /// stable cell. Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
+/// Return the best food-per-1-grain baking rate among the player's owned
+/// baking improvements (ClayOven=5, StoneOven=4, Hearth=3, Fireplace=2).
+fn best_baking_food_per_grain(player: &Player) -> Option<u32> {
+    player
+        .improvements
+        .iter()
+        .filter_map(|imp| match imp {
+            Improvement::ClayOven => Some(5),
+            Improvement::StoneOven => Some(4),
+            Improvement::Hearth4 | Improvement::Hearth5 => Some(3),
+            Improvement::Fireplace2 | Improvement::Fireplace3 => Some(2),
+            _ => None,
+        })
+        .max()
+}
+
+/// Count empty unfenced stables on the player's farm (C049 Beer Stall).
+fn empty_unfenced_stable_count(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|c| c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none())
+        .count() as u32
+}
+
+/// Check whether `supply` holds enough of every good listed in `give`.
+fn can_afford_exchange(supply: &Supply, give: &[(Good, u32)]) -> bool {
+    let mut totals = [0u32; 7];
+    let idx = |g: Good| match g {
+        Good::Wood => 0,
+        Good::Clay => 1,
+        Good::Reed => 2,
+        Good::Stone => 3,
+        Good::Grain => 4,
+        Good::Vegetable => 5,
+        Good::Food => 6,
+    };
+    for &(g, amt) in give {
+        let slot = &mut totals[idx(g)];
+        let Some(sum) = slot.checked_add(amt) else {
+            return false;
+        };
+        *slot = sum;
+    }
+    [
+        Good::Wood,
+        Good::Clay,
+        Good::Reed,
+        Good::Stone,
+        Good::Grain,
+        Good::Vegetable,
+        Good::Food,
+    ]
+    .iter()
+    .all(|&g| supply.get(g) >= totals[idx(g)])
+}
+
+/// Apply one verified execution of `option` for `owner_id`.
+fn apply_harvest_exchange_option(
+    players: &mut [Player],
+    owner_id: usize,
+    option: &HarvestExchangeOption,
+) -> Result<bool> {
+    let bake_food = if option.use_baking_improvement {
+        match best_baking_food_per_grain(&players[owner_id]) {
+            Some(rate) => rate,
+            None => return Ok(false),
+        }
+    } else {
+        0
+    };
+    if !can_afford_exchange(&players[owner_id].supply, &option.give) {
+        return Ok(false);
+    }
+    for &(g, amt) in &option.give {
+        players[owner_id].supply.pay(g, amt)?;
+    }
+    for &(g, amt) in &option.receive_goods {
+        let next = players[owner_id]
+            .supply
+            .get(g)
+            .checked_add(amt)
+            .ok_or("harvest exchange resource overflow")?;
+        players[owner_id].supply.set(g, next);
+    }
+    if bake_food > 0 {
+        players[owner_id].supply.food = players[owner_id]
+            .supply
+            .food
+            .checked_add(bake_food)
+            .ok_or("harvest exchange food overflow")?;
+    }
+    if option.receive_bonus_points != 0 {
+        players[owner_id].bonus_points = players[owner_id]
+            .bonus_points
+            .checked_add(option.receive_bonus_points)
+            .ok_or("harvest exchange bonus points overflow")?;
+    }
+    if !option.others_receive_goods.is_empty() {
+        for other_id in 0..players.len() {
+            if other_id == owner_id {
+                continue;
+            }
+            for &(g, amt) in &option.others_receive_goods {
+                let next = players[other_id]
+                    .supply
+                    .get(g)
+                    .checked_add(amt)
+                    .ok_or("harvest exchange other-player resource overflow")?;
+                players[other_id].supply.set(g, next);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Execute generic `CardEffect::HarvestExchange` cards scheduled at `phase`.
+fn execute_harvest_exchanges(
+    phase: HarvestExchangePhase,
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_definitions: &[CardDefinition],
+    vegetables_harvested: &[u32],
+    exchange_uses: &mut [std::collections::HashMap<String, u32>],
+) -> Result<()> {
+    let card_effects: std::collections::HashMap<&str, &Vec<CardEffect>> = card_definitions
+        .iter()
+        .map(|c| (c.id.as_str(), &c.effects))
+        .collect();
+
+    for owner_id in 0..players.len() {
+        let Some(plan) = plans.get(owner_id) else {
+            continue;
+        };
+        // Pass 1: plan-driven optional exchanges for this phase.
+        for choice in &plan.harvest_exchanges {
+            if choice.times == 0 {
+                continue;
+            }
+            if !players[owner_id]
+                .played_cards
+                .iter()
+                .any(|c| c == &choice.card_id)
+            {
+                continue;
+            }
+            let Some(effects) = card_effects.get(choice.card_id.as_str()) else {
+                continue;
+            };
+            let Some((cap, condition, option)) = effects.iter().find_map(|eff| {
+                if let CardEffect::HarvestExchange {
+                    phase: eff_phase,
+                    cap,
+                    condition,
+                    options,
+                } = eff
+                {
+                    if *eff_phase == phase {
+                        options
+                            .get(choice.option_index)
+                            .map(|opt| (*cap, *condition, opt.clone()))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }) else {
+                continue;
+            };
+            let max_uses = match cap {
+                HarvestExchangeCap::OncePerHarvest => 1,
+                HarvestExchangeCap::FixedMax(n) => n,
+                HarvestExchangeCap::PerEmptyUnfencedStable => {
+                    empty_unfenced_stable_count(&players[owner_id])
+                }
+            };
+            let used = *exchange_uses[owner_id].get(&choice.card_id).unwrap_or(&0);
+            let allowed = choice.times.min(max_uses.saturating_sub(used));
+            for _ in 0..allowed {
+                let cond_ok = match condition {
+                    HarvestExchangeCondition::Always => true,
+                    HarvestExchangeCondition::VegetablesHarvestedSupplyThreshold {
+                        optional_at,
+                        ..
+                    } => {
+                        vegetables_harvested.get(owner_id).copied().unwrap_or(0) >= 1
+                            && players[owner_id].supply.vegetable >= optional_at
+                    }
+                };
+                if !cond_ok {
+                    break;
+                }
+                if !apply_harvest_exchange_option(players, owner_id, &option)? {
+                    break;
+                }
+                *exchange_uses[owner_id]
+                    .entry(choice.card_id.clone())
+                    .or_insert(0) += 1;
+            }
+        }
+
+        // Pass 2: mandatory exchanges (e.g. A059 when >= 1 vegetable was
+        // harvested and supply still holds >= 4 vegetables).
+        let played: Vec<String> = players[owner_id].played_cards.clone();
+        for cid in played {
+            if *exchange_uses[owner_id].get(&cid).unwrap_or(&0) > 0 {
+                continue;
+            }
+            let Some(effects) = card_effects.get(cid.as_str()) else {
+                continue;
+            };
+            for eff in effects.iter() {
+                if let CardEffect::HarvestExchange {
+                    phase: eff_phase,
+                    condition:
+                        HarvestExchangeCondition::VegetablesHarvestedSupplyThreshold {
+                            mandatory_at,
+                            ..
+                        },
+                    options,
+                    ..
+                } = eff
+                {
+                    if *eff_phase == phase
+                        && vegetables_harvested.get(owner_id).copied().unwrap_or(0) >= 1
+                        && players[owner_id].supply.vegetable >= *mandatory_at
+                    {
+                        if let Some(opt) = options.first() {
+                            if apply_harvest_exchange_option(players, owner_id, opt)? {
+                                *exchange_uses[owner_id].entry(cid.clone()).or_insert(0) += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
     let capacities: Vec<u32> = player
         .pastures

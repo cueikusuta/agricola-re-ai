@@ -68,8 +68,8 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
-      "duration": "instant",
+      "frequency": "once_per_harvest",
+      "duration": "permanent",
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "owner",

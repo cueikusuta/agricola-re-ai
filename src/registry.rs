@@ -482,7 +482,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestFeedingGainByHouse { .. }
+                | crate::cards::CardEffect::HarvestExchange { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -707,6 +709,28 @@ impl CardRegistryBuilder {
                                                         .map(|option| option.receive_food + if option.receive_animal { 1 } else { 0 })
                                                         .max()
                                                         .unwrap_or(1)
+                                                }
+                                                | crate::cards::CardEffect::HarvestFeedingGainByHouse {
+                                                    wood_amount,
+                                                    clay_amount,
+                                                    stone_amount,
+                                                    ..
+                                                } => (*wood_amount).max(*clay_amount).max(*stone_amount),
+                                                | crate::cards::CardEffect::HarvestExchange { options, .. } => {
+                                                    options
+                                                        .iter()
+                                                        .map(|option| {
+                                                            let goods_sum: u32 = option
+                                                                .receive_goods
+                                                                .iter()
+                                                                .map(|(_, n)| *n)
+                                                                .sum();
+                                                            let pts = option.receive_bonus_points.max(0) as u32;
+                                                            let bake = if option.use_baking_improvement { 1 } else { 0 };
+                                                            goods_sum + pts + bake
+                                                        })
+                                                        .max()
+                                                        .unwrap_or(0)
                                                 }
                         // A015/A018/A021/A023/A024 after_worker_space amounts
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
