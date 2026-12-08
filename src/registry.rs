@@ -733,22 +733,22 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::OnPlayOptionalBakeBread
                         | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread => 1,
-                        | crate::cards::CardEffect::AfterWorkerOptionalBundleExchange {
+                        crate::cards::CardEffect::AfterWorkerOptionalBundleExchange {
                             cost,
                             gain,
                             ..
                         } => crate::cards::bundle_exchange_max_amount(cost, gain),
-                        | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth {
+                        crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth {
                             food_cost,
                         } => *food_cost,
-                        | crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                        crate::cards::CardEffect::AfterHarvestOptionalExchange {
                             cost_amount,
                             gain_amount,
                             ..
                         } => crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount),
-                        | crate::cards::CardEffect::AfterWorkerChoiceExchange {
-                            options, ..
-                        } => crate::cards::choice_exchange_max_amount(options),
+                        crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                            crate::cards::choice_exchange_max_amount(options)
+                        }
                                             };
                                             amount == 0 || amount > 30
                 })

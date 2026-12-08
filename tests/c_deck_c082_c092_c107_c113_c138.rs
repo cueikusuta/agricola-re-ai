@@ -40,22 +40,22 @@ impl HarvestDetailPolicy for Seat0FeedingPolicy {
 
 fn seeded_hands(players: usize, occ_seed: &[&str], minor_seed: &[&str]) -> Vec<Vec<String>> {
     let set = card_set_for_game(players, true);
-    let mut occs: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|c| c.kind == CardKind::Occupation && !occ_seed.contains(&c.id.as_str()))
-        .map(|c| c.id.clone())
-        .collect();
-    let mut minors: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|c| c.kind == CardKind::MinorImprovement && !minor_seed.contains(&c.id.as_str()))
-        .map(|c| c.id.clone())
-        .collect();
-    let mut occ_pool: Vec<String> = occ_seed.iter().map(|s| (*s).to_owned()).collect();
-    occ_pool.append(&mut occs);
-    let mut minor_pool: Vec<String> = minor_seed.iter().map(|s| (*s).to_owned()).collect();
-    minor_pool.append(&mut minors);
+    let mut occ_pool: Vec<String> = Vec::new();
+    for &s in occ_seed {
+        occ_pool.push(s.to_owned());
+    }
+    let mut minor_pool: Vec<String> = Vec::new();
+    for &s in minor_seed {
+        minor_pool.push(s.to_owned());
+    }
+    for c in &set.definitions {
+        let id = c.id.as_str();
+        if c.kind == CardKind::Occupation && !occ_seed.contains(&id) {
+            occ_pool.push(c.id.clone());
+        } else if c.kind == CardKind::MinorImprovement && !minor_seed.contains(&id) {
+            minor_pool.push(c.id.clone());
+        }
+    }
 
     let mut hands = vec![Vec::new(); players];
     for (seat, hand) in hands.iter_mut().enumerate() {
@@ -236,7 +236,7 @@ fn feeding_plan_legacy_json_defaults_new_fields() {
         ],
         "preserve_pairs_first": true
     });
-    let decoded: FeedingPlan = serde_json::from_value(legacy).expect("legacy FeedingPlan parses");
+    let decoded: FeedingPlan = serde_json::from_value(legacy).expect("legacy plan");
     assert!(!decoded.c092_grow_family);
     assert_eq!(decoded.c107_bake_grain, 0);
     assert!(!decoded.c113_buy_vegetable);
@@ -931,19 +931,17 @@ fn c138_dispatch_guards_not_triggered_and_acquisition_bonus() {
         })
         .is_err());
     // Species mismatch in explicit animal_plan is rejected.
+    let wrong_plan = AnimalPlan {
+        animal: Animal::Cattle,
+        to_pastures: vec![(1, 1)],
+        to_stables: vec![],
+        pet: false,
+        cook: 0,
+        discard: 0,
+    };
     assert!(game
         .resolve_pending(PendingResolution::Custom {
-            payload: json!({
-                "option": 2,
-                "animal_plan": AnimalPlan {
-                    animal: Animal::Cattle,
-                    to_pastures: vec![(1, 1)],
-                    to_stables: vec![],
-                    pet: false,
-                    cook: 0,
-                    discard: 0,
-                },
-            }),
+            payload: json!({ "option": 2, "animal_plan": wrong_plan }),
         })
         .is_err());
     assert!(game.pending.is_some());

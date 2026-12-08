@@ -524,12 +524,11 @@ fn pre_harvest_growth_cost(set: &crate::cards::CardSet, player: &Player) -> Opti
         return None;
     }
     for cid in &player.played_cards {
-        let Some(def) = set.definition(cid) else {
-            continue;
-        };
-        for effect in &def.effects {
-            if let CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } = effect {
-                return Some(*food_cost);
+        if let Some(def) = set.definition(cid) {
+            for effect in &def.effects {
+                if let CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } = effect {
+                    return Some(*food_cost);
+                }
             }
         }
     }
@@ -541,12 +540,11 @@ fn owns_harvest_baker(set: &crate::cards::CardSet, player: &Player) -> bool {
         return false;
     }
     for cid in &player.played_cards {
-        let Some(def) = set.definition(cid) else {
-            continue;
-        };
-        for effect in &def.effects {
-            if matches!(effect, CardEffect::HarvestFeedingOptionalBakeBread) {
-                return true;
+        if let Some(def) = set.definition(cid) {
+            for effect in &def.effects {
+                if matches!(effect, CardEffect::HarvestFeedingOptionalBakeBread) {
+                    return true;
+                }
             }
         }
     }
@@ -561,18 +559,17 @@ fn after_harvest_exchange(
         return None;
     }
     for cid in &player.played_cards {
-        let Some(def) = set.definition(cid) else {
-            continue;
-        };
-        for effect in &def.effects {
-            if let CardEffect::AfterHarvestOptionalExchange {
-                cost_good,
-                cost_amount,
-                gain_good,
-                gain_amount,
-            } = effect
-            {
-                return Some((*cost_good, *cost_amount, *gain_good, *gain_amount));
+        if let Some(def) = set.definition(cid) {
+            for effect in &def.effects {
+                if let CardEffect::AfterHarvestOptionalExchange {
+                    cost_good,
+                    cost_amount,
+                    gain_good,
+                    gain_amount,
+                } = effect
+                {
+                    return Some((*cost_good, *cost_amount, *gain_good, *gain_amount));
+                }
             }
         }
     }

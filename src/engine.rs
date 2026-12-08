@@ -2151,10 +2151,12 @@ impl Game {
                 };
                 if on_play_bake.is_some() {
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                    let offers_bake = card
-                        .effects
-                        .iter()
-                        .any(|e| matches!(e, crate::cards::CardEffect::OnPlayOptionalBakeBread));
+                    let mut offers_bake = false;
+                    for e in &card.effects {
+                        if matches!(e, crate::cards::CardEffect::OnPlayOptionalBakeBread) {
+                            offers_bake = true;
+                        }
+                    }
                     if !offers_bake {
                         return Err("card does not grant an on-play bake bread action".into());
                     }

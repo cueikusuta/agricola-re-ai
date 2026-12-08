@@ -913,19 +913,18 @@ pub(crate) fn bundle_exchange_max_amount(cost: &[(Good, u32)], gain: &[(Good, u3
     {
         return 0;
     }
-    cost.iter()
-        .chain(gain.iter())
-        .map(|(_, n)| *n)
-        .max()
-        .unwrap_or(0)
+    let mut max_amount = 0u32;
+    for (_, n) in cost.iter().chain(gain.iter()) {
+        max_amount = max_amount.max(*n);
+    }
+    max_amount
 }
 
 pub(crate) fn optional_exchange_max_amount(cost_amount: u32, gain_amount: u32) -> u32 {
     if cost_amount == 0 || gain_amount == 0 {
-        0
-    } else {
-        cost_amount.max(gain_amount)
+        return 0;
     }
+    cost_amount.max(gain_amount)
 }
 
 pub(crate) fn choice_exchange_max_amount(options: &[WorkerChoiceOption]) -> u32 {

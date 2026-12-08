@@ -1693,24 +1693,22 @@ mod band_c_day_laborer_and_harvest_e2e_tests {
         minor_seed: &[&str],
     ) -> Vec<Vec<String>> {
         let set = card_set_for_game(players, true);
-        let mut occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation && !occ_seed.contains(&c.id.as_str()))
-            .map(|c| c.id.clone())
-            .collect();
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| {
-                c.kind == CardKind::MinorImprovement && !minor_seed.contains(&c.id.as_str())
-            })
-            .map(|c| c.id.clone())
-            .collect();
-        let mut occ_pool: Vec<String> = occ_seed.iter().map(|s| (*s).to_owned()).collect();
-        occ_pool.append(&mut occs);
-        let mut minor_pool: Vec<String> = minor_seed.iter().map(|s| (*s).to_owned()).collect();
-        minor_pool.append(&mut minors);
+        let mut occ_pool: Vec<String> = Vec::new();
+        for &s in occ_seed {
+            occ_pool.push(s.to_owned());
+        }
+        let mut minor_pool: Vec<String> = Vec::new();
+        for &s in minor_seed {
+            minor_pool.push(s.to_owned());
+        }
+        for c in &set.definitions {
+            let id = c.id.as_str();
+            if c.kind == CardKind::Occupation && !occ_seed.contains(&id) {
+                occ_pool.push(c.id.clone());
+            } else if c.kind == CardKind::MinorImprovement && !minor_seed.contains(&id) {
+                minor_pool.push(c.id.clone());
+            }
+        }
 
         let mut hands = vec![Vec::new(); players];
         for (seat, hand) in hands.iter_mut().enumerate() {
@@ -2005,12 +2003,10 @@ mod band_c_day_laborer_and_harvest_e2e_tests {
                 &SimpleHarvestDetails,
             )
             .expect("C138 pauses");
+        let bad_plan = AnimalPlan::discard_all(Animal::Sheep, 1);
         assert!(g_grain
             .resolve_pending_and_resume(PendingResolution::Custom {
-                payload: json!({
-                    "option": 1,
-                    "animal_plan": AnimalPlan::discard_all(Animal::Sheep, 1),
-                }),
+                payload: json!({ "option": 1, "animal_plan": bad_plan }),
             })
             .is_err());
         assert!(g_grain.pending.is_some());

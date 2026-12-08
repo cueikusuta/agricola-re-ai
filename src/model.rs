@@ -3017,11 +3017,12 @@ impl Game {
         if !confirmed {
             return Ok(());
         }
-        let owner = pending
+        let owner_raw = pending
             .context
             .get("owner")
             .and_then(|v| v.as_u64())
-            .unwrap_or(pending.player as u64) as usize;
+            .unwrap_or(pending.player as u64);
+        let owner = owner_raw as usize;
         let cost: Vec<(Good, u32)> = serde_json::from_value(
             pending
                 .context
@@ -3077,11 +3078,12 @@ impl Game {
             .and_then(|v| v.as_u64())
             .ok_or("missing or invalid 'option' index in resolution payload")?;
         let option_idx = usize::try_from(option_raw).map_err(|_| "option index out of range")?;
-        let owner = pending
+        let owner_raw = pending
             .context
             .get("owner")
             .and_then(|v| v.as_u64())
-            .unwrap_or(pending.player as u64) as usize;
+            .unwrap_or(pending.player as u64);
+        let owner = owner_raw as usize;
         let options: Vec<crate::cards::WorkerChoiceOption> = serde_json::from_value(
             pending
                 .context
@@ -3090,9 +3092,9 @@ impl Game {
                 .unwrap_or(serde_json::Value::Null),
         )
         .map_err(|e| format!("invalid options in pending context: {e}"))?;
-        let chosen = options
-            .get(option_idx)
-            .ok_or("choice option index out of range")?;
+        let Some(chosen) = options.get(option_idx) else {
+            return Err("choice option index out of range".into());
+        };
         let mut candidate = self
             .public
             .players
