@@ -891,6 +891,28 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                // D144/D160/D163/D166/D168: the heuristic sees
+                                // only the card, never the trigger, so it values
+                                // one expected grant per remaining round at half
+                                // weight instead of simulating the condition.
+                                CardEffect::AfterWorkerGainAnySpace { good, amount, .. }
+                                | CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                                    good,
+                                    amount,
+                                    ..
+                                } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                                    good,
+                                    amount,
+                                }
+                                | CardEffect::AfterOtherPlayerStoneConstructionGain {
+                                    good,
+                                    amount,
+                                } => card_good_value(*good) * i64::from(*amount) * horizon / 2,
+                                CardEffect::AfterStableBuildGainAnimal { animal, .. }
+                                | CardEffect::AfterStableOrdinalGainAnimal { animal, .. } => {
+                                    card_animal_value(*animal)
+                                }
                                                             };
     }
     Some(value)

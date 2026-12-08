@@ -592,6 +592,12 @@ impl RoundCard {
             Self::FarmRedevelopment => 6,
         }
     }
+    /// Whether `space` is the action space `self` opens. Used by D144's
+    /// 「ラウンド4のアクションスペース」 check, which reads the card revealed
+    /// in round 4 out of the public revealed list.
+    pub fn reveals(self, space: Space) -> bool {
+        Space::from(self) == space
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2126,6 +2132,9 @@ impl Game {
                             event_kind: crate::registry::EventKind::Bake,
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
+                            actor_workers_placed: None,
+                            house_after: None,
+                            rooms_after: None,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2269,6 +2278,9 @@ impl Game {
                         event_kind: crate::registry::EventKind::ClayConstruction,
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
+                        actor_workers_placed: None,
+                        house_after: None,
+                        rooms_after: None,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2393,6 +2405,9 @@ impl Game {
                         event_kind: crate::registry::EventKind::WorkerPlaced,
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
+                        actor_workers_placed: None,
+                        house_after: None,
+                        rooms_after: None,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
