@@ -3643,13 +3643,12 @@ fn build_pastures(
         }
         cover
     };
-    p.supply
-        .pay(
-            Good::Wood,
-            (cost as u32)
-                .saturating_sub(p.free_fence_wood)
-                .saturating_sub(card_cover),
-        )?;
+    p.supply.pay(
+        Good::Wood,
+        (cost as u32)
+            .saturating_sub(p.free_fence_wood)
+            .saturating_sub(card_cover),
+    )?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();

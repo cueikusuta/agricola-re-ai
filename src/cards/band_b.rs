@@ -84,13 +84,20 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     from_supply: true,
                 },
                 CardEffect::TakeGoodsFromCard {
-                    when: CardCounterWhen::WorkerSpaces(vec![Space::Forest, Space::Copse, Space::Grove]),
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::Forest,
+                        Space::Copse,
+                        Space::Grove,
+                    ]),
                     good: Good::Food,
                     take: CardCounterTake::Amount(1),
                     to_owner: true,
                 },
                 CardEffect::AddGoodsToCard {
-                    when: CardCounterWhen::WorkerSpaces(vec![Space::WesternQuarry, Space::EasternQuarry]),
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::WesternQuarry,
+                        Space::EasternQuarry,
+                    ]),
                     good: Good::Food,
                     amount: 2,
                     from_supply: true,
@@ -117,7 +124,11 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     from_supply: true,
                 },
                 CardEffect::TakeGoodsFromCard {
-                    when: CardCounterWhen::WorkerSpaces(vec![Space::Forest, Space::Copse, Space::Grove]),
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::Forest,
+                        Space::Copse,
+                        Space::Grove,
+                    ]),
                     good: Good::Food,
                     take: CardCounterTake::Amount(1),
                     to_owner: true,
@@ -130,7 +141,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: PostPlayDestination::PlayedArea,
         },
-
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.

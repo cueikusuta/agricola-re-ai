@@ -187,7 +187,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E110".to_owned(),
             kind: CardKind::Occupation,
-            cost: vec![(Good::Food, 1)],
+            cost: vec![],
             points: 0,
             effects: vec![
                 CardEffect::AddGoodsToCard {
@@ -220,7 +220,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::EntrepreneurRoundStartExchange],
             post_play: PostPlayDestination::PlayedArea,
         },
-
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),

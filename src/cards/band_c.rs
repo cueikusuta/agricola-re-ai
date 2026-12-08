@@ -63,7 +63,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "C075".to_owned(),
             kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
+            cost: vec![(Good::Food, 2)],
             points: 0,
             effects: vec![
                 CardEffect::AddGoodsToCard {
@@ -149,7 +149,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::PlayedArea,
         },
-
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.

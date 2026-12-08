@@ -102,7 +102,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: PostPlayDestination::PlayedArea,
         },
-
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).

@@ -884,10 +884,7 @@ pub enum CardCounterWhen {
     /// food: Fishing/Hollow).
     AnyAccumulationSpace,
     /// The owner used any action space in rounds `from..=to` (D158).
-    WorkerPlacedRounds {
-        from: u8,
-        to: u8,
-    },
+    WorkerPlacedRounds { from: u8, to: u8 },
     /// Grain entered the owner's stores this action/harvest (B021, C120).
     GrainStored,
     /// Round start (also the work-phase-end approximation for stockpiles).
@@ -926,7 +923,6 @@ pub enum CardCounterTake {
     /// Move everything on the card (E051, E052, C115).
     All,
 }
-
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1506,8 +1502,12 @@ impl CardSet {
                         | CardEffect::PlaceFieldTilesOnCard { amount }
                         | CardEffect::PlaceFencesOnCard { amount }
                         | CardEffect::AddGoodsToCard { amount, .. }
-                        | CardEffect::GainPerGoodsOnCard { amount_per: amount, .. } => *amount,
-                        CardEffect::RestockGoodsOnCard { refill_to: amount, .. } => *amount,
+                        | CardEffect::GainPerGoodsOnCard {
+                            amount_per: amount, ..
+                        } => *amount,
+                        CardEffect::RestockGoodsOnCard {
+                            refill_to: amount, ..
+                        } => *amount,
                         CardEffect::PlowFieldTilesFromCard { max: amount, .. } => *amount,
                         CardEffect::TakeGoodsFromCard { take, .. } => match take {
                             CardCounterTake::Amount(n) | CardCounterTake::UpTo(n) => *n,
@@ -4167,5 +4167,78 @@ mod p1_2_repro_tests {
             pool2.contains(b102_id) && pool3.contains(b102_id) && pool4.contains(b102_id),
             "B102 must be pool-eligible at 2, 3 and 4 players"
         );
+    }
+}
+
+#[cfg(test)]
+mod card_on_counter_595_tests {
+    use super::*;
+    use crate::model::Player;
+
+    #[test]
+    fn counter_ledgers_survive_save_roundtrip() {
+        let mut p = Player::new(0, 4);
+        p.card_goods_on_card
+            .entry("B021".to_owned())
+            .or_default()
+            .insert(Good::Food, 4);
+        p.card_field_tiles_on_card.insert("C019".to_owned(), 4);
+        p.card_fences_on_card.insert("E074".to_owned(), 5);
+        p.card_animals_on_card
+            .entry("C148".to_owned())
+            .or_default()
+            .insert(crate::model::Animal::Boar, 2);
+        let bytes = serde_json::to_vec(&p).expect("serialize");
+        let back: Player = serde_json::from_slice(&bytes).expect("deserialize");
+        assert_eq!(
+            back.card_goods_on_card
+                .get("B021")
+                .and_then(|m| m.get(&Good::Food)),
+            Some(&4)
+        );
+        assert_eq!(back.card_field_tiles_on_card.get("C019"), Some(&4));
+        assert_eq!(back.card_fences_on_card.get("E074"), Some(&5));
+        assert_eq!(
+            back.card_animals_on_card
+                .get("C148")
+                .and_then(|m| m.get(&crate::model::Animal::Boar)),
+            Some(&2)
+        );
+        // Empty ledgers serialize away (skip_serializing_if) so saves stay
+        // byte-compatible.
+        let q = Player::new(1, 4);
+        let qb = serde_json::to_vec(&q).expect("serialize");
+        assert!(!serde_json::from_slice::<serde_json::Value>(&qb)
+            .expect("json")
+            .get("card_goods_on_card")
+            .is_some());
+    }
+
+    #[test]
+    fn e038_wood_scoring_excludes_printed_positions() {
+        let mut p = Player::new(0, 4);
+        p.played_cards.push("E038".to_owned());
+        p.card_goods_on_card
+            .entry("E038".to_owned())
+            .or_default()
+            .insert(Good::Wood, 5);
+        let bonus = end_game_bonus_for_definitions(
+            &[crate::cards::CardDefinition {
+                use_limit: None,
+                id: "E038".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 1,
+                effects: vec![CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::WoodOnCardExceptPositions {
+                        excluded: [1, 4, 7, 10],
+                    },
+                }],
+                post_play: PostPlayDestination::PlayedArea,
+            }],
+            &p,
+        );
+        // 5 wood: positions 2, 3 and 5 score.
+        assert_eq!(bonus, 3);
     }
 }

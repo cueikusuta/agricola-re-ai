@@ -660,15 +660,13 @@ fn resolve_phase_scan(
                 | CardEffect::RestockGoodsOnCard { .. }
                 | CardEffect::PlowFieldTilesFromCard { .. }
                 | CardEffect::GainPerGoodsOnCard { .. }
-                | CardEffect::EntrepreneurRoundStartExchange => {
-                    handle_card_counter(
-                        ctx,
-                        player,
-                        card_id,
-                        effect,
-                        player + 1 == all_players.len(),
-                    )?
-                }
+                | CardEffect::EntrepreneurRoundStartExchange => handle_card_counter(
+                    ctx,
+                    player,
+                    card_id,
+                    effect,
+                    player + 1 == all_players.len(),
+                )?,
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -1755,11 +1753,13 @@ fn card_counter_condition(
     match when {
         WorkerSpaces(spaces) => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.map_or(false, |s| spaces.contains(&s))
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         AnyAccumulationSpace => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.map_or(false, |s| ACCUMULATION_SPACES.contains(&s))
+                && trigger
+                    .space
+                    .is_some_and(|s| ACCUMULATION_SPACES.contains(&s))
         }
         WorkerPlacedRounds { from, to } => {
             trigger.site == EventKind::WorkerPlaced && (*from..=*to).contains(&round)
@@ -1769,7 +1769,7 @@ fn card_counter_condition(
                 && trigger
                     .previous_player
                     .as_ref()
-                    .map_or(false, |prev| prev.supply.grain < player.supply.grain)
+                    .is_some_and(|prev| prev.supply.grain < player.supply.grain)
         }
         RoundStart | RoundStartIfLastPlayer => trigger.site == EventKind::RoundStart,
         HarvestStart => trigger.site == EventKind::Harvest,
@@ -1871,7 +1871,10 @@ fn handle_card_counter(
         }
         CardEffect::PlaceFencesOnCard { amount } => {
             let p = &mut ctx.player;
-            let e = p.card_fences_on_card.entry(card_id.to_string()).or_default();
+            let e = p
+                .card_fences_on_card
+                .entry(card_id.to_string())
+                .or_default();
             *e = e.saturating_add(*amount);
         }
         CardEffect::AddGoodsToCard {
@@ -2046,7 +2049,7 @@ fn apply_card_counter_postconditions(
         let emptied = p
             .card_goods_on_card
             .get(card_id)
-            .map_or(false, |m| m.get(&Good::Food).copied().unwrap_or(0) == 0);
+            .is_some_and(|m| m.get(&Good::Food).copied().unwrap_or(0) == 0);
         let grant_key = "B021:family_grant";
         let used = ctx.card_uses_game.get(grant_key).copied().unwrap_or(0);
         if emptied && used == 0 {
@@ -2290,15 +2293,13 @@ pub fn execute_chosen_triggers(
             | CardEffect::RestockGoodsOnCard { .. }
             | CardEffect::PlowFieldTilesFromCard { .. }
             | CardEffect::GainPerGoodsOnCard { .. }
-            | CardEffect::EntrepreneurRoundStartExchange => {
-                handle_card_counter(
-                    ctx,
-                    player,
-                    &trigger.card_id,
-                    effect,
-                    player + 1 == all_players.len(),
-                )?
-            }
+            | CardEffect::EntrepreneurRoundStartExchange => handle_card_counter(
+                ctx,
+                player,
+                &trigger.card_id,
+                effect,
+                player + 1 == all_players.len(),
+            )?,
             // B049 天秤: never fires via the generic phase scan;
             // dispatch_play's two after-play scans own it.
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
