@@ -219,25 +219,22 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // action (up to 2 plantings + baking) without a worker — harvest
         // rounds included, the gain lands BEFORE the feeding
         // (agricola.cloudfree.jp, spec E026.json / builder table).
-        // 4 players only (148-168 rule analog).
+        // No player-count prerequisite: the spec carries none and the
+        // ledger eligibility is unknown (kept out of the two-player preset
+        // like the rest of band E).
         CardDefinition {
             use_limit: None,
             id: "E026".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::WorkPhaseEndOfferSow {
-                    max_plantings: 2,
-                    allow_bake: true,
-                    round_min: None,
-                    round_max: None,
-                    allowed_rounds: Some(vec![7, 9]),
-                },
-            ],
+            effects: vec![CardEffect::WorkPhaseEndOfferSow {
+                max_plantings: 2,
+                allow_bake: true,
+                round_min: None,
+                round_max: None,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E087 改築名人 (Master Renovator): occupation, no cost; in rounds 7
@@ -247,23 +244,20 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // offered) — a mechanism distinct from stone_cost_discount /
         // renovation_reed_discount / C013
         // (agricola.cloudfree.jp, spec E087.json).
-        // 4 players only (148-168 rule analog).
+        // No player-count prerequisite: the spec carries none and the
+        // ledger eligibility is unknown (kept out of the two-player preset
+        // like the rest of band E).
         CardDefinition {
             use_limit: None,
             id: "E087".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::WorkPhaseEndOfferRenovate {
-                    round_min: 0,
-                    round_max: 0,
-                    allowed_rounds: Some(vec![7, 9]),
-                },
-            ],
+            effects: vec![CardEffect::WorkPhaseEndOfferRenovate {
+                round_min: 0,
+                round_max: 0,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
