@@ -796,6 +796,56 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// After the owner places a worker on `space`, if the owner holds all
+    /// `cost` goods, pause with an atomic `PendingKind::Custom`
+    /// (`after_worker_optional_bundle_exchange`) so the owner may accept (pay
+    /// all `cost` and gain all `gain`) or decline (no change).
+    /// First used by C082 よろず屋 (Hardware Store).
+    AfterWorkerOptionalBundleExchange {
+        space: Space,
+        cost: Vec<(Good, u32)>,
+        gain: Vec<(Good, u32)>,
+    },
+    /// Immediately before each harvest (before the field phase), if the owner
+    /// has an empty room (including passive housing bonuses), fewer than 5
+    /// family members, and at least `food_cost` food, the owner may pay
+    /// `food_cost` food to take a Family Growth action (newborn fed 1 food in
+    /// that same harvest). Executed plan-driven via
+    /// `FeedingPlan::c092_grow_family`.
+    /// First used by C092 秋の母 (Autumn Mother).
+    HarvestStartOptionalFamilyGrowth {
+        food_cost: u32,
+    },
+    /// On play, the owner may optionally take a Bake Bread action (chosen via
+    /// `Detail::PlayOccupationBake { card_id, bake }`; plain
+    /// `Detail::PlayOccupation` declines with 0 grain baked).
+    /// First used by C107 パン職人 (Baker).
+    OnPlayOptionalBakeBread,
+    /// At the start of each harvest's feeding phase (after the field phase),
+    /// the owner may optionally take a Bake Bread action. Executed plan-driven
+    /// via `FeedingPlan::c107_bake_grain`.
+    /// First used by C107 パン職人 (Baker).
+    HarvestFeedingOptionalBakeBread,
+    /// At the end of each harvest (after feeding, breeding, and unconditional
+    /// after-harvest gains), the owner may optionally pay `cost_amount` of
+    /// `cost_good` to gain `gain_amount` of `gain_good` once per harvest.
+    /// Executed plan-driven via `FeedingPlan::c113_buy_vegetable`.
+    /// First used by C113 冬場の管理人 (Winter Caretaker).
+    AfterHarvestOptionalExchange {
+        cost_good: Good,
+        cost_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// After the owner places a worker on `space`, pause with an atomic
+    /// `PendingKind::Custom` (`after_worker_choice_exchange`) requiring the
+    /// owner to select exactly one option from `options` (good gain or
+    /// optional-cost animal gain/purchase routed through `place_animals`).
+    /// First used by C138 家畜餌やり (Animal Feeder).
+    AfterWorkerChoiceExchange {
+        space: Space,
+        options: Vec<WorkerChoiceOption>,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -821,6 +871,78 @@ pub struct FeedingExchangeOption {
     pub receive_points: i32,
     /// One animal of a type the owner already owns.
     pub receive_animal: bool,
+}
+
+/// Reward side of one option inside [`CardEffect::AfterWorkerChoiceExchange`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerChoiceReward {
+    Good {
+        good: Good,
+        amount: u32,
+    },
+    Animal {
+        animal: Animal,
+        amount: u32,
+        requires_capacity: bool,
+    },
+}
+
+/// One exclusive option inside [`CardEffect::AfterWorkerChoiceExchange`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct WorkerChoiceOption {
+    /// Goods paid from the owner's supply when selecting this option.
+    pub cost: Vec<(Good, u32)>,
+    /// Good or animal received when selecting this option.
+    pub gain: WorkerChoiceReward,
+}
+
+pub(crate) fn bundle_exchange_max_amount(cost: &[(Good, u32)], gain: &[(Good, u32)]) -> u32 {
+    if cost.is_empty()
+        || gain.is_empty()
+        || cost.iter().any(|(_, n)| *n == 0)
+        || gain.iter().any(|(_, n)| *n == 0)
+    {
+        return 0;
+    }
+    cost.iter()
+        .chain(gain.iter())
+        .map(|(_, n)| *n)
+        .max()
+        .unwrap_or(0)
+}
+
+pub(crate) fn optional_exchange_max_amount(cost_amount: u32, gain_amount: u32) -> u32 {
+    if cost_amount == 0 || gain_amount == 0 {
+        0
+    } else {
+        cost_amount.max(gain_amount)
+    }
+}
+
+pub(crate) fn choice_exchange_max_amount(options: &[WorkerChoiceOption]) -> u32 {
+    if options.is_empty() {
+        return 0;
+    }
+    let mut max_amount = 0u32;
+    for option in options {
+        if option.cost.iter().any(|(_, n)| *n == 0) {
+            return 0;
+        }
+        let reward_amount = match option.gain {
+            WorkerChoiceReward::Good { amount, .. }
+            | WorkerChoiceReward::Animal { amount, .. } => amount,
+        };
+        if reward_amount == 0 {
+            return 0;
+        }
+        max_amount = max_amount.max(reward_amount);
+        for (_, n) in &option.cost {
+            max_amount = max_amount.max(*n);
+        }
+    }
+    max_amount
 }
 
 impl CardEffect {
@@ -969,6 +1091,16 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterWorkerOptionalBundleExchange { .. } => {
+                "after_worker_optional_bundle_exchange"
+            }
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
+                "harvest_start_optional_family_growth"
+            }
+            CardEffect::OnPlayOptionalBakeBread => "on_play_optional_bake_bread",
+            CardEffect::HarvestFeedingOptionalBakeBread => "harvest_feeding_optional_bake_bread",
+            CardEffect::AfterHarvestOptionalExchange { .. } => "after_harvest_optional_exchange",
+            CardEffect::AfterWorkerChoiceExchange { .. } => "after_worker_choice_exchange",
         }
     }
 }
@@ -1483,6 +1615,20 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::AfterWorkerOptionalBundleExchange { cost, gain, .. } => {
+                            bundle_exchange_max_amount(cost, gain)
+                        }
+                        CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } => *food_cost,
+                        CardEffect::OnPlayOptionalBakeBread
+                        | CardEffect::HarvestFeedingOptionalBakeBread => 1,
+                        CardEffect::AfterHarvestOptionalExchange {
+                            cost_amount,
+                            gain_amount,
+                            ..
+                        } => optional_exchange_max_amount(*cost_amount, *gain_amount),
+                        CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                            choice_exchange_max_amount(options)
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -3813,7 +3959,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 13] = [
+        let count_independent: [Vec<CardDefinition>; 14] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -3823,6 +3969,7 @@ mod p1_2_repro_tests {
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
+            verified_band_c_day_laborer_and_harvest_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
             // on_play build_stable cards (A001/C002/E001)

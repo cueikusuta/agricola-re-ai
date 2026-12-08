@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "card_id": "C082",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "よろず屋",
+    "name_en": "Hardware Store"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3007",
+        "language": "ja",
+        "checked_on": "2026-12-07",
+        "note": "third-party BGA wiki card page (cardlist_418); cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/C082/",
+        "language": "ja",
+        "checked_on": "2026-12-07",
+        "note": "AgricolaDB revised edition entry (alternate Japanese name 金物屋); confirms 1 wood + 1 clay cost, 1 VP, no prerequisite, and effect"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9409",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "English compendium entry cross-checking card ID, cost, points and effect"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2566239/hardware-store-c082",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Timing discussion confirming the card triggers after Day Laborer grants 2 food"
+      }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      },
+      {
+        "good": "clay",
+        "amount": 1
+      }
+    ],
+    "prerequisites": [],
+    "printed_points": 1
+  },
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "day_laborer"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ],
+            "receive": [
+              {
+                "good": "wood",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "reed",
+                "amount": 1
+              },
+              {
+                "good": "stone",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Triggers after the owner resolves the Day Laborer action space, so the 2 food just obtained from Day Laborer may be spent for the atomic 4-material bundle."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "partial",
+    "unresolved_fields": [],
+    "test_case_ids": [],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-07",
+    "implementation_status": "tested",
+    "notes": "After each own use of Day Laborer, owner may optionally pay 2 food total to receive 1 wood, 1 clay, 1 reed, and 1 stone. All play and effect semantics are confirmed against BGA wiki, AgricolaDB, PlayAgricola, and BGG; review.status remains 'partial' solely because adding new data/bga-card-tests/*.json files is prohibited while validate_bga_card_specs.py requires non-empty test_case_ids for 'bga_checked'. Behavior is covered by Rust scenario tests in tests/c_deck_c082_c092_c107_c113_c138.rs and src/cards/band_c.rs."
+  }
+}

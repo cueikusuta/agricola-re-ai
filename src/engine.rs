@@ -135,6 +135,14 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// Play an occupation whose on-play effect grants an optional Bake Bread
+    /// action (`OnPlayOptionalBakeBread`, e.g. C107 パン職人). `bake == 0`
+    /// explicitly declines; plain `PlayOccupation` also declines for legacy
+    /// callers. Rejected on occupations without `OnPlayOptionalBakeBread`.
+    PlayOccupationBake {
+        card_id: String,
+        bake: u32,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -217,6 +225,7 @@ pub enum RecordedAction {
 pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }
+        | Detail::PlayOccupationBake { bake, .. }
         | Detail::Buy {
             instant_bake: bake, ..
         }
@@ -1281,9 +1290,12 @@ impl Game {
             None
         };
         let breeding_plans = if will_harvest {
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            preview.apply_harvest_feeding_bakes(feeding_ref)?;
+            preview.feed_after_fields(feeding_ref)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -1492,8 +1504,12 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
+        if let Some(plans) = feeding {
+            next.apply_pre_harvest_family_growth(plans)?;
+        }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
+            next.apply_harvest_feeding_bakes(plans)?;
             next.feed_after_fields(plans)?;
         }
         Ok(next.public)
@@ -2128,9 +2144,21 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, on_play_bake) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, None),
+                    Detail::PlayOccupationBake { card_id, bake } => (card_id, Some(*bake)),
+                    _ => return Err("occupation selection required".into()),
                 };
+                if on_play_bake.is_some() {
+                    let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                    let offers_bake = card
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, crate::cards::CardEffect::OnPlayOptionalBakeBread));
+                    if !offers_bake {
+                        return Err("card does not grant an on-play bake bread action".into());
+                    }
+                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -2181,6 +2209,9 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                if let Some(bake) = on_play_bake.filter(|&n| n > 0) {
+                    bake_bread(&mut self.public.players[id], bake)?;
+                }
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -2879,7 +2910,7 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     p.farm[i].stable = true;
     Ok(())
 }
-fn grow(p: &mut Player, room_only: bool) -> Result<()> {
+pub(crate) fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     if p.family >= 5
         || room_only
             && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())
@@ -2975,7 +3006,7 @@ fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
 }
 /// Compatibility for scalar baking parameters: a deterministic choice of
 /// oven use followed by a cooking card, never used by the new detail policy.
-fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
+pub(crate) fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
     if amount == 0 {
         return Ok(());
     }

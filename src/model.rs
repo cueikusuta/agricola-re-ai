@@ -2514,9 +2514,12 @@ impl Game {
             None
         };
         let breeding_plans = if will_harvest {
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            preview.apply_harvest_feeding_bakes(feeding_ref)?;
+            preview.feed_after_fields(feeding_ref)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -2810,6 +2813,14 @@ impl Game {
                         }
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_bundle_exchange")
+                {
+                    self.resolve_after_worker_optional_bundle_exchange(pending, payload)
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_choice_exchange")
+                {
+                    self.resolve_after_worker_choice_exchange(pending, payload)
                 } else
                 // Check if this is an A118 harvest field optional exchange
                 if pending.context.get("type").and_then(|v| v.as_str())
@@ -2990,6 +3001,148 @@ impl Game {
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
+    }
+
+    /// Resolve C082-style atomic optional bundle exchange (`PendingKind::Custom`
+    /// with context `type == "after_worker_optional_bundle_exchange"`).
+    fn resolve_after_worker_optional_bundle_exchange(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(|v| v.as_bool())
+            .ok_or("missing or non-boolean 'confirmed' in resolution payload")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending
+            .context
+            .get("owner")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(pending.player as u64) as usize;
+        let cost: Vec<(Good, u32)> = serde_json::from_value(
+            pending
+                .context
+                .get("cost")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|e| format!("invalid cost in pending context: {e}"))?;
+        let gain: Vec<(Good, u32)> = serde_json::from_value(
+            pending
+                .context
+                .get("gain")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|e| format!("invalid gain in pending context: {e}"))?;
+        let mut candidate = self
+            .public
+            .players
+            .get(owner)
+            .ok_or("invalid owner index in pending context")?
+            .supply
+            .clone();
+        for (good, amount) in &cost {
+            candidate.pay(*good, *amount)?;
+        }
+        for (good, amount) in &gain {
+            let next = candidate
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            candidate.set(*good, next);
+        }
+        self.public.players[owner].supply = candidate;
+        Ok(())
+    }
+
+    /// Resolve C138-style exclusive worker-space choice (`PendingKind::Custom`
+    /// with context `type == "after_worker_choice_exchange"`). Animal rewards
+    /// accept an optional `animal_plan` in `payload` (allowing explicit pasture,
+    /// stable, pet, or immediate cooking placement) and otherwise fall back to
+    /// `auto_animal_plan`. Options with `requires_capacity == true` reject
+    /// overflow discards (`plan.discard > 0`).
+    fn resolve_after_worker_choice_exchange(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let option_raw = payload
+            .get("option")
+            .and_then(|v| v.as_u64())
+            .ok_or("missing or invalid 'option' index in resolution payload")?;
+        let option_idx =
+            usize::try_from(option_raw).map_err(|_| "choice option index out of range")?;
+        let owner = pending
+            .context
+            .get("owner")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(pending.player as u64) as usize;
+        let options: Vec<crate::cards::WorkerChoiceOption> = serde_json::from_value(
+            pending
+                .context
+                .get("options")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|e| format!("invalid options in pending context: {e}"))?;
+        let chosen = options
+            .get(option_idx)
+            .ok_or("choice option index out of range")?;
+        let mut candidate = self
+            .public
+            .players
+            .get(owner)
+            .ok_or("invalid owner index in pending context")?
+            .clone();
+        for (good, amount) in &chosen.cost {
+            candidate.supply.pay(*good, *amount)?;
+        }
+        match chosen.gain {
+            crate::cards::WorkerChoiceReward::Good { good, amount } => {
+                if payload.get("animal_plan").is_some_and(|v| !v.is_null()) {
+                    return Err("animal_plan is not allowed for a good option".into());
+                }
+                let next = candidate
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                candidate.supply.set(good, next);
+            }
+            crate::cards::WorkerChoiceReward::Animal {
+                animal,
+                amount,
+                requires_capacity,
+            } => {
+                let plan: crate::engine::AnimalPlan = match payload.get("animal_plan") {
+                    Some(val) if !val.is_null() => {
+                        let parsed: crate::engine::AnimalPlan =
+                            serde_json::from_value(val.clone())
+                                .map_err(|e| format!("invalid animal_plan: {e}"))?;
+                        if parsed.animal != animal {
+                            return Err("animal_plan species mismatch".into());
+                        }
+                        parsed
+                    }
+                    _ => crate::card_events::auto_animal_plan(&candidate, animal, amount),
+                };
+                if requires_capacity && plan.discard > 0 {
+                    return Err("insufficient animal capacity for chosen option".into());
+                }
+                crate::engine::place_animals(&mut candidate, &plan, amount)
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(
+                    &self.card_set,
+                    &mut candidate,
+                )?;
+            }
+        }
+        self.public.players[owner] = candidate;
+        Ok(())
     }
 
     /// Append the `pending_resolution` event for a resolved decision, in the

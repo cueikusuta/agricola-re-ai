@@ -89,6 +89,22 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// C092 秋の母 (Autumn Mother): immediately before each harvest (before
+    /// the field phase), if an empty room is available and family < 5, pay
+    /// 3 food to take a Family Growth action (newborn fed 1 food in the same
+    /// harvest). Default `false` declines.
+    #[serde(default)]
+    pub c092_grow_family: bool,
+    /// C107 パン職人 (Baker): at the start of each harvest's feeding phase
+    /// (after the field phase), optionally take a Bake Bread action for this
+    /// many grain. Default `0` declines.
+    #[serde(default)]
+    pub c107_bake_grain: u32,
+    /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest (after
+    /// feeding and breeding), optionally pay 2 food to buy 1 vegetable.
+    /// Default `false` declines.
+    #[serde(default)]
+    pub c113_buy_vegetable: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +120,9 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            c092_grow_family: false,
+            c107_bake_grain: 0,
+            c113_buy_vegetable: false,
         }
     }
 }
@@ -263,6 +282,109 @@ impl Game {
         Ok(())
     }
 
+    /// C092 秋の母 (Autumn Mother): immediately before each harvest (before the
+    /// field phase), apply any opted-in pre-harvest Family Growth action. Shared
+    /// by `harvest()` and harvest previews so newborn feeding requirements stay
+    /// aligned across preview and commit.
+    pub(crate) fn apply_pre_harvest_family_growth(
+        &mut self,
+        feeding: &[FeedingPlan],
+    ) -> Result<()> {
+        if feeding.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for (id, plan) in feeding.iter().enumerate() {
+            if !plan.c092_grow_family {
+                continue;
+            }
+            let food_cost =
+                find_pre_harvest_family_growth_cost(&self.card_set, &self.public.players[id])
+                    .ok_or("c092 family growth requires the printed card")?;
+            let mut candidate = self.public.players[id].clone();
+            candidate
+                .supply
+                .pay(Good::Food, food_cost)
+                .map_err(|_| "c092 family growth exceeds available food".to_string())?;
+            crate::engine::grow(&mut candidate, true)?;
+            self.public.players[id] = candidate;
+        }
+        Ok(())
+    }
+
+    /// C107 パン職人 (Baker): at the start of each harvest's feeding phase
+    /// (after the field phase yields grain, before feeding), run any opted-in
+    /// Bake Bread action and notify post-harvest bake listeners (e.g. A063 in
+    /// round 14). Shared by `harvest()` and harvest previews.
+    pub(crate) fn apply_harvest_feeding_bakes(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+        if feeding.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for (id, plan) in feeding.iter().enumerate() {
+            if plan.c107_bake_grain == 0 {
+                continue;
+            }
+            let owns_baker = self.card_set.enabled()
+                && self.public.players[id].played_cards.iter().any(|cid| {
+                    self.card_set.definition(cid).is_some_and(|def| {
+                        def.effects
+                            .iter()
+                            .any(|e| matches!(e, CardEffect::HarvestFeedingOptionalBakeBread))
+                    })
+                });
+            if !owns_baker {
+                return Err("c107 bake requires the printed card".into());
+            }
+            crate::engine::bake_bread(&mut self.public.players[id], plan.c107_bake_grain)?;
+            self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            crate::card_events::dispatch_after_harvest_bake(
+                &self.card_set,
+                id,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                &mut self.pending,
+                false,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// C113 冬場の管理人 (Winter Caretaker): at the end of each harvest (after
+    /// feeding, breeding, and unconditional `AfterHarvestComplete` gains), run
+    /// any opted-in end-of-harvest optional exchange.
+    fn apply_after_harvest_optional_exchanges(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+        if feeding.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for (id, plan) in feeding.iter().enumerate() {
+            if !plan.c113_buy_vegetable {
+                continue;
+            }
+            let exchange =
+                find_after_harvest_optional_exchange(&self.card_set, &self.public.players[id])
+                    .ok_or("c113 vegetable buy requires the printed card")?;
+            let (cost_good, cost_amount, gain_good, gain_amount) = exchange;
+            let p = &mut self.public.players[id];
+            if p.supply.get(cost_good) < cost_amount {
+                return Err("c113 vegetable buy exceeds available food".into());
+            }
+            let gained = p
+                .supply
+                .get(gain_good)
+                .checked_add(gain_amount)
+                .ok_or("resource overflow")?;
+            p.supply.pay(cost_good, cost_amount)?;
+            p.supply.set(gain_good, gained);
+        }
+        Ok(())
+    }
+
     pub(crate) fn harvest(
         &mut self,
         feeding: &[FeedingPlan],
@@ -274,6 +396,9 @@ impl Game {
         if breeding.len() != self.public.players.len() {
             return Err("breeding plan per player required".into());
         }
+        // C092 秋の母: optional Family Growth immediately before each harvest
+        // (before the field phase); the newborn must be fed 1 food below.
+        self.apply_pre_harvest_family_growth(feeding)?;
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the
         // fields yield. Recorded per player so the feeding step knows the
@@ -340,6 +465,9 @@ impl Game {
                 p.supply.gain(Good::Wood, 1);
             }
         }
+        // C107 パン職人: optional Bake Bread action at the start of the feeding
+        // phase (after fields yield grain, before feeding).
+        self.apply_harvest_feeding_bakes(feeding)?;
         // Feeding-phase exchanges: automatic gains (D012) and the owner-chosen
         // exchanges (A062, C055, C059, C063, D062, D084). Runs before
         // feeding so converted food can cover the feeding cost. Every choice
@@ -393,9 +521,56 @@ impl Game {
                 )?;
             }
         }
+        self.apply_after_harvest_optional_exchanges(feeding)?;
         Ok(())
     }
 }
+fn find_pre_harvest_family_growth_cost(
+    set: &crate::cards::CardSet,
+    player: &Player,
+) -> Option<u32> {
+    if !set.enabled() {
+        return None;
+    }
+    for cid in &player.played_cards {
+        let Some(def) = set.definition(cid) else {
+            continue;
+        };
+        for effect in &def.effects {
+            if let CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } = effect {
+                return Some(*food_cost);
+            }
+        }
+    }
+    None
+}
+
+fn find_after_harvest_optional_exchange(
+    set: &crate::cards::CardSet,
+    player: &Player,
+) -> Option<(Good, u32, Good, u32)> {
+    if !set.enabled() {
+        return None;
+    }
+    for cid in &player.played_cards {
+        let Some(def) = set.definition(cid) else {
+            continue;
+        };
+        for effect in &def.effects {
+            if let CardEffect::AfterHarvestOptionalExchange {
+                cost_good,
+                cost_amount,
+                gain_good,
+                gain_amount,
+            } = effect
+            {
+                return Some((*cost_good, *cost_amount, *gain_good, *gain_amount));
+            }
+        }
+    }
+    None
+}
+
 fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     let spent = created.min(*owed);
     *owed -= spent;
