@@ -5839,6 +5839,7 @@ pub fn dispatch_after_harvest_complete(
     Ok(Transition::Completed)
 }
 
+/* TEMPORARILY COMMENTED FOR ISOLATION
 /// E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
 /// condition check.
 ///
@@ -5983,6 +5984,8 @@ fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
     false
 }
 
+
+*/ // END TEMPORARY COMMENT
 /// Dispatch AfterHarvestBake phase when baking occurs.
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
