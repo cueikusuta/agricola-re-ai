@@ -3,6 +3,9 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
     FeedingExchangeOption, HarvestFieldRule,
 };
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
+};
 use crate::model::{Animal, Good, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
@@ -346,6 +349,229 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C029 ビアテーブル (Beer Table): prerequisite no grain in supply,
+        // cost 2 wood; at the end of each harvest field phase, pay 1 grain for
+        // 2 bonus points, and every other player gains 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaxGood {
+                        good: Good::Grain,
+                        max: 0,
+                    },
+                },
+                CardEffect::HarvestExchange {
+                    phase: HarvestExchangePhase::AfterFieldPhase,
+                    cap: HarvestExchangeCap::OncePerHarvest,
+                    condition: HarvestExchangeCondition::Always,
+                    options: vec![HarvestExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        receive_goods: vec![],
+                        receive_bonus_points: 2,
+                        others_receive_goods: vec![(Good::Food, 1)],
+                        use_baking_improvement: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C034 ナピアグラス培養機 (Elephantgrass Plant): cost 2 clay, 1 stone;
+        // immediately after each harvest, exchange exactly 1 reed for 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "C034".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 1)],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::AfterHarvest,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Reed, 1)],
+                    receive_goods: vec![],
+                    receive_bonus_points: 1,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C041 農産店 (Farm Store): cost 2 wood, 2 clay; after the feeding
+        // phase of each harvest, exchange exactly 1 food for 2 different
+        // building resources or 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "C041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2), (Good::Clay, 2)],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::AfterFeeding,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Wood, 1), (Good::Clay, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Wood, 1), (Good::Reed, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Wood, 1), (Good::Stone, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Clay, 1), (Good::Reed, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Clay, 1), (Good::Stone, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Reed, 1), (Good::Stone, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Food, 1)],
+                        receive_goods: vec![(Good::Vegetable, 1)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C049 ビール屋台 (Beer Stall): cost 1 wood; in each harvest feeding
+        // phase, for each empty unfenced stable, may exchange 1 grain for 5 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C049".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::Feeding,
+                cap: HarvestExchangeCap::PerEmptyUnfencedStable,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Grain, 1)],
+                    receive_goods: vec![(Good::Food, 5)],
+                    receive_bonus_points: 0,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C098 サイコロ彫り (Cube Cutter): on play gain 1 wood; in each harvest
+        // field phase, exchange exactly 1 wood and 1 food for 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "C098".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::HarvestExchange {
+                    phase: HarvestExchangePhase::AfterFieldPhase,
+                    cap: HarvestExchangeCap::OncePerHarvest,
+                    condition: HarvestExchangeCondition::Always,
+                    options: vec![HarvestExchangeOption {
+                        give: vec![(Good::Wood, 1), (Good::Food, 1)],
+                        receive_goods: vec![],
+                        receive_bonus_points: 1,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C105 かご運び (Basket Carrier): once per harvest, pay 2 food to gain
+        // 1 wood, 1 reed, and 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "C105".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::Feeding,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Food, 2)],
+                    receive_goods: vec![(Good::Wood, 1), (Good::Reed, 1), (Good::Grain, 1)],
+                    receive_bonus_points: 0,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C110 自家醸造師 (Home Brewer): after the field phase of each harvest,
+        // turn exactly 1 grain into 3 food or 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "C110".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::AfterFieldPhase,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![
+                    HarvestExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        receive_goods: vec![(Good::Food, 3)],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                    HarvestExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        receive_goods: vec![],
+                        receive_bonus_points: 1,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: false,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -1074,15 +1300,15 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
         );
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         assert!(
             occs1.len() <= 7,
             "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"

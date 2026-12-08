@@ -3,6 +3,10 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
     ScoreBonusRule,
 };
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
+    PostPlayDestination,
+};
 use crate::model::{Animal, Good, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
@@ -430,6 +434,62 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 vegetable_only: false,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A059 じゃがいも畝立て機 (Potato Ridger): cost 1 wood; each time
+        // you harvest >= 1 vegetable, if you then have >= 3 vegetables in
+        // supply, you may exchange exactly 1 vegetable for 6 food; if >= 4
+        // vegetables, you must do so.
+        CardDefinition {
+            use_limit: None,
+            id: "A059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::AfterFieldPhase,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::VegetablesHarvestedSupplyThreshold {
+                    optional_at: 3,
+                    mandatory_at: 4,
+                },
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Vegetable, 1)],
+                    receive_goods: vec![(Good::Food, 6)],
+                    receive_bonus_points: 0,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // A061 箕 (Winnowing Fan): prerequisite baking improvement, cost 1 reed;
+        // after the field phase of each harvest, you may use a baking
+        // improvement to convert exactly 1 grain into food (does not count as
+        // a Bake Bread action).
+        CardDefinition {
+            use_limit: None,
+            id: "A061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasBakingImprovement,
+                },
+                CardEffect::HarvestExchange {
+                    phase: HarvestExchangePhase::AfterFieldPhase,
+                    cap: HarvestExchangeCap::OncePerHarvest,
+                    condition: HarvestExchangeCondition::Always,
+                    options: vec![HarvestExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        receive_goods: vec![],
+                        receive_bonus_points: 0,
+                        others_receive_goods: vec![],
+                        use_baking_improvement: true,
+                    }],
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
         },
     ]
 }

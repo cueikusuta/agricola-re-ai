@@ -3,6 +3,9 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
     HarvestFieldRule, ScoreBonusRule,
 };
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
+};
 use crate::model::{Animal, Good, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
@@ -301,6 +304,49 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D108 石工 (Stone Carver): each harvest, turn exactly 1 stone into 3 food.
+        CardDefinition {
+            use_limit: None,
+            id: "D108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::Feeding,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Stone, 1)],
+                    receive_goods: vec![(Good::Food, 3)],
+                    receive_bonus_points: 0,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D155 黒檀細工職人 (Ebonist): each harvest, turn exactly 1 wood into
+        // 1 food and 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestExchange {
+                phase: HarvestExchangePhase::Feeding,
+                cap: HarvestExchangeCap::OncePerHarvest,
+                condition: HarvestExchangeCondition::Always,
+                options: vec![HarvestExchangeOption {
+                    give: vec![(Good::Wood, 1)],
+                    receive_goods: vec![(Good::Food, 1), (Good::Grain, 1)],
+                    receive_bonus_points: 0,
+                    others_receive_goods: vec![],
+                    use_baking_improvement: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

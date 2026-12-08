@@ -741,6 +741,36 @@ fn card_priority(
                                                                                                                                     let animal_val = if has_animal { card_animal_value(Animal::Sheep) } else { 0 };
                                                                                                                                     (card_good_value(Good::Food) * i64::from(max_food) + animal_val + i64::from(max_points)) * horizon / 2
                                                                                                                                 }
+                                                                                                                                CardEffect::HarvestFeedingGainByHouse {
+                                                                                                                                    good,
+                                                                                                                                    wood_amount,
+                                                                                                                                    clay_amount,
+                                                                                                                                    stone_amount,
+                                                                                                                                } => {
+                                                                                                                                    let avg = (*wood_amount).max(*clay_amount).max(*stone_amount);
+                                                                                                                                    card_good_value(*good) * i64::from(avg) * horizon / 2
+                                                                                                                                }
+                                                                                                                                CardEffect::HarvestExchange { options, .. } => {
+                                                                                                                                    let best = options
+                                                                                                                                        .iter()
+                                                                                                                                        .map(|o| {
+                                                                                                                                            let goods_val: i64 = o
+                                                                                                                                                .receive_goods
+                                                                                                                                                .iter()
+                                                                                                                                                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
+                                                                                                                                                .sum();
+                                                                                                                                            let pts_val = i64::from(o.receive_bonus_points) * 2;
+                                                                                                                                            let bake_val = if o.use_baking_improvement {
+                                                                                                                                                card_good_value(Good::Food) * 3
+                                                                                                                                            } else {
+                                                                                                                                                0
+                                                                                                                                            };
+                                                                                                                                            goods_val + pts_val + bake_val
+                                                                                                                                        })
+                                                                                                                                        .max()
+                                                                                                                                        .unwrap_or(0);
+                                                                                                                                    best * horizon / 2
+                                                                                                                                }
                                                                 // New variants for market followup cards (PR #393)
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
