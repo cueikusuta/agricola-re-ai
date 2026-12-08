@@ -230,6 +230,26 @@ fn e153_committed_harvest_grants_the_point() {
     assert_eq!(p.card_points, 0);
 }
 
+/// Once per harvest: each harvest resolves its own single exchange, never more
+/// than one stone within one harvest. This pins the exact point that made the
+/// spec `needs_resolution` (whether the exchange repeats within a harvest).
+#[test]
+fn e153_pays_one_stone_per_harvest_across_two_harvests() {
+    let mut game = prepared(true, 10);
+    commit(&mut game, true);
+    assert_eq!(game.public.players[0].supply.stone, 9);
+    assert_eq!(game.public.players[0].bonus_points, 1);
+
+    while game.public.round < 7 {
+        game.start_round().unwrap();
+    }
+    arm_harvest(&mut game);
+    game.public.players[0].supply.stone = 10;
+    commit(&mut game, true);
+    assert_eq!(game.public.players[0].supply.stone, 9);
+    assert_eq!(game.public.players[0].bonus_points, 2);
+}
+
 /// The granted bonus point lives on the public player ledger, and that ledger
 /// round-trips through serde. (`bonus_points` skips serialization only while
 /// zero, so a granted point always persists; `card_points` stays untouched.)
