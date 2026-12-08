@@ -169,12 +169,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBundleExchange { .. } => TriggerPhase::After,
-        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => TriggerPhase::After,
-        CardEffect::OnPlayOptionalBakeBread => TriggerPhase::Before,
-        CardEffect::HarvestFeedingOptionalBakeBread => TriggerPhase::After,
-        CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerChoiceExchange { .. } => TriggerPhase::After,
     }
 }
 
@@ -1169,26 +1163,10 @@ fn resolve_phase_scan(
                     *num_spaces,
                     trigger_data,
                 )?,
-                CardEffect::AfterWorkerOptionalBundleExchange { space, cost, gain } => {
-                    handle_after_worker_optional_bundle_exchange(
-                        ctx,
-                        card_id,
-                        space,
-                        cost,
-                        gain,
-                        trigger_data,
-                    )?
-                }
-                CardEffect::AfterWorkerChoiceExchange { space, options } => {
-                    handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
-                }
-                // Plan-driven / action-detail effects resolved outside the phase scan.
+                // Dormant: harvest-feeding effects are executed by the engine's
+                // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
-                | CardEffect::HarvestFeedingOptionalExchange { .. }
-                | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
-                | CardEffect::OnPlayOptionalBakeBread
-                | CardEffect::HarvestFeedingOptionalBakeBread
-                | CardEffect::AfterHarvestOptionalExchange { .. } => EffectResult::Resolved,
+                | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -1684,24 +1662,10 @@ fn effect_condition_holds(
         }
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
-        CardEffect::AfterWorkerOptionalBundleExchange { space, cost, .. } => {
-            trigger.site == EventKind::WorkerPlaced
-                && trigger.space == Some(*space)
-                && can_afford_goods(&player.supply, cost)
-        }
-        CardEffect::AfterWorkerChoiceExchange { space, options } => {
-            trigger.site == EventKind::WorkerPlaced
-                && trigger.space == Some(*space)
-                && !options.is_empty()
-        }
-        // Plan-driven / action-detail effects executed in harvest.rs / engine.rs;
-        // never triggerable via the phase scan.
+        // Dormant: harvest-feeding effects are executed by the engine's
+        // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. }
-        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
-        | CardEffect::OnPlayOptionalBakeBread
-        | CardEffect::HarvestFeedingOptionalBakeBread
-        | CardEffect::AfterHarvestOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2315,26 +2279,10 @@ pub fn execute_chosen_triggers(
                 *num_spaces,
                 trigger_data,
             )?,
-            CardEffect::AfterWorkerOptionalBundleExchange { space, cost, gain } => {
-                handle_after_worker_optional_bundle_exchange(
-                    ctx,
-                    card_id,
-                    space,
-                    cost,
-                    gain,
-                    trigger_data,
-                )?
-            }
-            CardEffect::AfterWorkerChoiceExchange { space, options } => {
-                handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
-            }
-            // Plan-driven / action-detail effects resolved outside the phase scan.
+            // Dormant: harvest-feeding effects are executed by the engine's
+            // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
-            | CardEffect::HarvestFeedingOptionalExchange { .. }
-            | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
-            | CardEffect::OnPlayOptionalBakeBread
-            | CardEffect::HarvestFeedingOptionalBakeBread
-            | CardEffect::AfterHarvestOptionalExchange { .. } => EffectResult::Resolved,
+            | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -3040,75 +2988,6 @@ fn handle_after_worker_optional_bundle_gain(
     let kind = crate::pending::PendingKind::Custom {
         source_card: card_id.to_string(),
         payload: serde_json::json!({ "confirmed": false }),
-    };
-    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
-    Ok(EffectResult::Pending(decision))
-}
-
-fn can_afford_goods(supply: &crate::model::Supply, cost: &[(Good, u32)]) -> bool {
-    let mut probe = supply.clone();
-    for (good, amount) in cost {
-        if probe.pay(*good, *amount).is_err() {
-            return false;
-        }
-    }
-    true
-}
-
-/// C082 よろず屋 (Hardware Store): after the owner resolves `space`, if the
-/// owner can pay all `cost` goods, emit an atomic `PendingKind::Custom`
-/// (`after_worker_optional_bundle_exchange`) so the owner may accept (pay all
-/// `cost`, gain all `gain`) or decline (no change).
-fn handle_after_worker_optional_bundle_exchange(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    space: &Space,
-    cost: &[(Good, u32)],
-    gain: &[(Good, u32)],
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.space != Some(*space) || !can_afford_goods(&ctx.player.supply, cost) {
-        return Ok(EffectResult::Resolved);
-    }
-    let context = serde_json::json!({
-        "card": card_id,
-        "type": "after_worker_optional_bundle_exchange",
-        "space": space,
-        "cost": cost,
-        "gain": gain,
-        "owner": ctx.card_owner,
-    });
-    let kind = crate::pending::PendingKind::Custom {
-        source_card: card_id.to_string(),
-        payload: serde_json::json!({ "confirmed": false }),
-    };
-    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
-    Ok(EffectResult::Pending(decision))
-}
-
-/// C138 家畜餌やり (Animal Feeder): after the owner resolves `space`, emit an
-/// atomic `PendingKind::Custom` (`after_worker_choice_exchange`) requiring the
-/// owner to select exactly one option from `options`.
-fn handle_after_worker_choice_exchange(
-    ctx: &mut DispatchContext<'_>,
-    card_id: &str,
-    space: &Space,
-    options: &[crate::cards::WorkerChoiceOption],
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.space != Some(*space) || options.is_empty() {
-        return Ok(EffectResult::Resolved);
-    }
-    let context = serde_json::json!({
-        "card": card_id,
-        "type": "after_worker_choice_exchange",
-        "space": space,
-        "options": options,
-        "owner": ctx.card_owner,
-    });
-    let kind = crate::pending::PendingKind::Custom {
-        source_card: card_id.to_string(),
-        payload: serde_json::json!({ "option": 0 }),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
     Ok(EffectResult::Pending(decision))
