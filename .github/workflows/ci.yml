@@ -64,6 +64,7 @@ jobs:
       - name: Post rustfmt diff as PR comment on failure
         if: failure()
         run: |
+          cargo fmt --all
           git diff > /tmp/fmt-diff.txt 2>/dev/null || true
           DIFF=$(head -c 5000 /tmp/fmt-diff.txt)
           BODY=$(jq -n --arg d "$DIFF" '{"body": ("## rustfmt diff\n```diff\n" + $d + "\n```")}')
