@@ -1528,6 +1528,7 @@ CARDS = {
     },
     "C082": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [spend("food", 2), gain("wood", 1), gain("clay", 1),
