@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2901",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -50,25 +50,72 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_field_tiles_on_card",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "farmland",
+              "cultivation"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "plow_extra_from_card",
+            "max": 2
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent field-placement + extra-plowing ability"
+    "notes": "Persistent field-tile storage on card + extra plowing on Farmland or Cultivation"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"このカードの上に畑タイル2枚を置く\" - card-as-field-storage needs formalization",
-      "effects: \"農地または耕作を使用するたび、このカードの畑2までを追加で耕してよい\" - extra plowing tied to action-space use needs definition",
-      "effects: whether the 2 extra plows are per-use and whether fields on card are consumed need confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D020-normal",
       "D020-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution."
+    "checked_on": "2026-12-08",
+    "implementation_status": "tested",
+    "notes": "Cost wood3. Prereq: 2 occupations. On play, places 2 field tiles on this card (Player::card_field_tiles); each Farmland or Cultivation use lets the owner optionally plow up to 2 tiles from this card (consumed per tile plowed). Implemented via CardEffect::OnPlayPlaceFieldTilesOnCard + CardEffect::AfterWorkerPlowFromCard and verified by tests/d020_turnwrest_plow.rs."
   }
 }

@@ -1134,7 +1134,7 @@ impl Game {
     /// state is committed and the decision (with its typed continuation) is
     /// stored in `Game::pending`. The caller completes the action with
     /// `Game::resolve_pending_and_resume`.
-    pub(crate) fn apply_with_plans(
+    pub fn apply_with_plans(
         &mut self,
         action: Action,
         forced: Option<Vec<FeedingPlan>>,
@@ -2954,7 +2954,7 @@ fn plow(p: &mut Player, i: usize) -> Result<()> {
 /// action's adjacency rule (a new field must touch an existing one once the
 /// player has any); `false` allows a detached field, which C017 新しい畑
 /// (Newly-Plowed Field) prints ("it need not be adjacent to another field").
-fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
+pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
         return Err("field needs empty tile".into());
     }
@@ -3015,6 +3015,34 @@ pub fn auto_plow_fields(
     }
     Ok(placed)
 }
+/// Exchange one major improvement owned by `player` (`from`) for another
+/// currently available in `improvement_market` (`to`), without paying any
+/// resource cost and without firing `ImprovementPlayed` (e.g. D027 再教育).
+pub fn exchange_major_improvement(
+    player: &mut Player,
+    improvement_market: &mut Vec<Improvement>,
+    from: Improvement,
+    to: Improvement,
+) -> Result<()> {
+    if from == to {
+        return Err("cannot exchange an improvement for itself".into());
+    }
+    let Some(owned_pos) = player.improvements.iter().position(|&imp| imp == from) else {
+        return Err(format!("player does not own {:?}", from));
+    };
+    if player.improvements.contains(&to) {
+        return Err(format!("player already owns {:?}", to));
+    }
+    let Some(market_pos) = improvement_market.iter().position(|&imp| imp == to) else {
+        return Err(format!("{:?} is not available in improvement market", to));
+    };
+    let returned = player.improvements.remove(owned_pos);
+    let gained = improvement_market.remove(market_pos);
+    improvement_market.push(returned);
+    player.improvements.push(gained);
+    Ok(())
+}
+
 fn build_room(p: &mut Player, i: usize) -> Result<()> {
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)

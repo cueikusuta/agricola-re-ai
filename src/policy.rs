@@ -688,6 +688,11 @@ fn card_priority(
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => i64::from(*amount) * 4,
+                CardEffect::AfterWorkerPlowFromCard { max_per_use, .. } => {
+                    i64::from(*max_per_use) * horizon * 2
+                }
+                CardEffect::AfterRenovationExchangeImprovement { .. } => horizon * 4,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                 CardEffect::AfterHarvestGain { good, amount, .. }

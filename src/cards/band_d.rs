@@ -3,7 +3,7 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
     HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -301,6 +301,48 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D020 折り返し鋤 (Turnwrest Plow): cost 3 wood, prereq 2 occupations,
+        // 0 printed points. On play, place 2 field tiles on this card; each
+        // time you use Farmland or Cultivation, you may plow up to 2 field
+        // tiles from this card.
+        card(
+            "D020",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 3)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowFromCard {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                    max_per_use: 2,
+                },
+            ],
+        ),
+        // D027 再教育 (Retraining): cost 1 food, prereq 1 occupation, 1 printed
+        // point. At the end of each turn in which you renovate, you may
+        // exchange your Joinery for the Pottery or your Pottery for the
+        // Basketmaker's Workshop (without firing ImprovementPlayed).
+        CardDefinition {
+            use_limit: None,
+            id: "D027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterRenovationExchangeImprovement {
+                    pairs: vec![
+                        (Improvement::Joinery, Improvement::Pottery),
+                        (Improvement::Pottery, Improvement::Basketry),
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

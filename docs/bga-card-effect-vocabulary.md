@@ -303,3 +303,18 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：カード上畑タイル保持領域・進歩同一性交換基盤（D020 / D027）
+
+PR #854 で不足機構として保留された2つの共通基盤と、対応する `operation: other` 語彙を定義・実装した。
+
+### 新しい `operation:other` のkind
+| kind | params・意味 | Rust 実装対応 |
+|---|---|---|
+| `place_field_tiles_on_card` | `amount`。プレイ時にカード上へ指定枚数の畑タイルを置く（`Player::card_field_tiles` へ保持）。B019 / D020 で使用。 | `CardEffect::OnPlayPlaceFieldTilesOnCard` |
+| `plow_extra_from_card` | `max`。対象アクションスペース使用後に、カード上の畑タイルから最大 `max` 枚まで任意に追加耕作し、耕作枚数分だけカード上の畑タイルを消費する。B019 / D020 で使用。 | `CardEffect::AfterWorkerPlowFromCard` ＋ `PendingKind::PlowFields { up_to: true, from_card_tiles: true }` |
+| `exchange_improvement` | `pairs`（`[from, to]` の配列）、`fires_improvement_played`（既定 `false`）。所有する大進歩 `from` を公開市場（`improvement_market`）の `to` と無償で入れ替える。D027 で使用。 | `CardEffect::AfterRenovationExchangeImprovement` ＋ `PendingKind::ExchangeImprovement` ＋ `engine::exchange_major_improvement` |
+
+### エンジン実装状態（Rust）
+- **D020 折り返し鋤**・**D027 再教育** を `verified_band_d_cards()` に登録し、`tests/d020_turnwrest_plow.rs`・`tests/d027_retraining.rs` で検証済み。
+- 同じカード上畑タイル保持基盤で表現できる既存カードのうち、**B019 突き鋤** は進行中 PR #709、**C019 耕運鋤** は進行中 PR #869 と重複するため本PRでは触れていない。

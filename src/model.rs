@@ -320,6 +320,12 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// Field tiles held on played cards (e.g. D020 折り返し鋤 / B019 突き鋤 /
+    /// C019 耕運鋤). Keyed by card ID -> remaining field tiles on that card.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so legacy
+    /// LOG_VERSION=5 saves and `state_hash` fixtures stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_field_tiles: BTreeMap<String, u32>,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -362,6 +368,7 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            card_field_tiles: BTreeMap::new(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -1310,31 +1317,53 @@ impl Game {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
-        let data = if self.public.card_accumulations.is_empty() {
-            serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.card_use_limits,
-                self.next_decision_id,
-            ))
-        } else {
-            serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.card_use_limits,
-                self.next_decision_id,
-            ))
-        }
-        .expect("integrity serialization");
+        let card_field_tiles_nonempty: BTreeMap<usize, &BTreeMap<String, u32>> = self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.card_field_tiles.is_empty())
+            .map(|(i, p)| (i, &p.card_field_tiles))
+            .collect();
+        let data =
+            if self.public.card_accumulations.is_empty() && card_field_tiles_nonempty.is_empty() {
+                serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                ))
+            } else if card_field_tiles_nonempty.is_empty() {
+                serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                ))
+            } else {
+                serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &card_field_tiles_nonempty,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                ))
+            }
+            .expect("integrity serialization");
         format!("{:x}", Sha256::digest(&data))
     }
 
@@ -1774,6 +1803,21 @@ impl Game {
                                             "card_accumulations: player {player_idx} card {card_id} has zero amount"
                                         ));
                     }
+                }
+            }
+        }
+        // Validate per-player card_field_tiles: card must be played by that player and count > 0.
+        for (player_idx, player) in p.players.iter().enumerate() {
+            for (card_id, &count) in &player.card_field_tiles {
+                if !player.played_cards.contains(card_id) {
+                    return Err(format!(
+                        "card_field_tiles: player {player_idx} has field tiles on unplayed card {card_id}"
+                    ));
+                }
+                if count == 0 {
+                    return Err(format!(
+                        "card_field_tiles: player {player_idx} card {card_id} has zero field tiles"
+                    ));
                 }
             }
         }
@@ -2929,16 +2973,49 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::PlowFields { valid_sites, .. },
+                PendingKind::PlowFields {
+                    source_card,
+                    valid_sites,
+                    from_card_tiles,
+                    ..
+                },
                 PendingResolution::PlowFields { site_indices },
             ) => {
-                // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`); otherwise the positions address the
+                // An empty choice declines the optional effect (spec A018 / D020
+                // are `optional: true`); otherwise the positions address the
                 // offered candidate list.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
                 let player = &mut self.public.players[pending.player];
+                if *from_card_tiles {
+                    let needed = site_indices.len() as u32;
+                    let available = player
+                        .card_field_tiles
+                        .get(source_card)
+                        .copied()
+                        .unwrap_or(0);
+                    if available < needed {
+                        return Err("insufficient field tiles on card".into());
+                    }
+                    // Validate sequential adjacency on a clone first so an
+                    // illegal choice never partially mutates the farm.
+                    let mut staged = player.clone();
+                    for &idx in site_indices {
+                        let site = valid_sites[idx];
+                        crate::engine::plow_at(&mut staged, site, true)?;
+                    }
+                    player.farm = staged.farm;
+                    let remaining = available - needed;
+                    if remaining == 0 {
+                        player.card_field_tiles.remove(source_card);
+                    } else {
+                        player
+                            .card_field_tiles
+                            .insert(source_card.clone(), remaining);
+                    }
+                    return Ok(());
+                }
                 for &idx in site_indices {
                     let site = valid_sites[idx];
                     if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
@@ -3024,6 +3101,27 @@ impl Game {
                     None => Ok(()),
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
+                }
+            }
+            (
+                PendingKind::ExchangeImprovement { options, .. },
+                PendingResolution::ExchangeImprovement { choice },
+            ) => {
+                // Optional major-improvement identity exchange (e.g. D027 再教育).
+                // Swaps the owned improvement back to the market and takes the
+                // target improvement without paying resources or firing
+                // ImprovementPlayed.
+                match choice {
+                    None => Ok(()),
+                    Some(idx) => {
+                        let (from, to) = options[*idx];
+                        crate::engine::exchange_major_improvement(
+                            &mut self.public.players[pending.player],
+                            &mut self.public.improvement_market,
+                            from,
+                            to,
+                        )
+                    }
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

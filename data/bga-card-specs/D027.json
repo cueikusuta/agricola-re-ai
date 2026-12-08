@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2894",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -50,25 +50,52 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_renovation",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "exchange_improvement",
+            "pairs": [
+              [
+                "joinery",
+                "pottery"
+              ],
+              [
+                "pottery",
+                "basketry"
+              ]
+            ],
+            "fires_improvement_played": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent after-renovation facility-exchange ability"
+    "notes": "Persistent after-renovation major-improvement identity exchange ability"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"改築した手番の終わりに、家具製作所を製陶所に、もしくは製陶所をカゴ製作所に交換できる\" - which facilities are exchangeable and the exchange mechanics need definition",
-      "effects: trigger \"改築した手番の終わり\" (end of the turn you renovate) needs precise event definition",
-      "effects: whether exchange is optional and once-per-renovation need confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D027-furniture-to-pottery",
       "D027-pottery-to-basket"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost food1. Prereq: 1 occupation. Effect: at end of the turn you renovate, exchange your furniture workshop for a pottery, or a pottery for a basket workshop. Exchange mechanics need resolution."
+    "checked_on": "2026-12-08",
+    "implementation_status": "tested",
+    "notes": "Cost food1. Prereq: 1 occupation. 1 printed point. At the end of each turn in which you renovate, optionally exchange Joinery for Pottery or Pottery for Basketmaker's Workshop (target must be available in improvement_market; no cost paid; does not fire ImprovementPlayed per BGA behavior). Implemented via CardEffect::AfterRenovationExchangeImprovement + PendingKind::ExchangeImprovement and verified by tests/d027_retraining.rs."
   }
 }

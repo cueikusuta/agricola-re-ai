@@ -796,6 +796,28 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Place `amount` field tiles onto this card on play (e.g. D020 折り返し鋤: 2,
+    /// B019 突き鋤: 2, C019 耕運鋤: 4). Stored in `Player::card_field_tiles`.
+    /// Appended at the enum tail so existing serde variants stay unchanged.
+    OnPlayPlaceFieldTilesOnCard {
+        amount: u32,
+    },
+    /// After using any space in `spaces`, the owner may plow up to `max_per_use`
+    /// additional fields by consuming field tiles held on this card
+    /// (`Player::card_field_tiles[card_id]`). Resolved via `PendingKind::PlowFields`
+    /// with `up_to: true, from_card_tiles: true`.
+    AfterWorkerPlowFromCard {
+        spaces: Vec<Space>,
+        max_per_use: u32,
+    },
+    /// At the end of a renovation turn (`EventKind::ClayConstruction` with
+    /// `prev.house != player.house`), the owner may optionally exchange one
+    /// owned major improvement for another available in `improvement_market`,
+    /// chosen from `pairs` (`(from, to)`), without paying cost or firing
+    /// `ImprovementPlayed` (e.g. D027 再教育).
+    AfterRenovationExchangeImprovement {
+        pairs: Vec<(Improvement, Improvement)>,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +991,11 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => "on_play_place_field_tiles_on_card",
+            CardEffect::AfterWorkerPlowFromCard { .. } => "after_worker_plow_from_card",
+            CardEffect::AfterRenovationExchangeImprovement { .. } => {
+                "after_renovation_exchange_improvement"
+            }
         }
     }
 }
@@ -1483,6 +1510,24 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => *amount,
+                        CardEffect::AfterWorkerPlowFromCard {
+                            spaces,
+                            max_per_use,
+                        } => {
+                            if spaces.is_empty() {
+                                0
+                            } else {
+                                *max_per_use
+                            }
+                        }
+                        CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                            if pairs.is_empty() || pairs.iter().any(|(a, b)| a == b) {
+                                0
+                            } else {
+                                pairs.len() as u32
+                            }
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -2401,6 +2446,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 vegetable_only,
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
+            }
+            CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                if *amount > 0 {
+                    let entry = player.card_field_tiles.entry(id.to_owned()).or_insert(0);
+                    *entry = entry
+                        .checked_add(*amount)
+                        .ok_or("card field tile counter overflow")?;
+                }
             }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {

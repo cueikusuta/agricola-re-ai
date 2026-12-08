@@ -169,6 +169,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPlowFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationExchangeImprovement { .. } => TriggerPhase::After,
     }
 }
 
@@ -718,6 +721,9 @@ fn resolve_phase_scan(
                     adjacent,
                     vegetable_only,
                 } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                    handle_on_play_place_field_tiles_on_card(ctx, card_id, *amount)?
+                }
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
                     handle_on_play_gain_animal(ctx, animal, *amount)?
                 }
@@ -848,6 +854,17 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                     handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
                 }
+                // D020 折り返し鋤 (and shared card-field-tile plow foundation)
+                CardEffect::AfterWorkerPlowFromCard {
+                    spaces,
+                    max_per_use,
+                } => handle_after_worker_plow_from_card(
+                    ctx,
+                    spaces,
+                    *max_per_use,
+                    trigger_data,
+                    card_id,
+                )?,
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                     handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -1001,6 +1018,9 @@ fn resolve_phase_scan(
                 // (or declined when this dispatch cannot carry a decision).
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
+                }
+                CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                    handle_after_renovation_exchange_improvement(ctx, pairs, trigger_data, card_id)?
                 }
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
@@ -1392,7 +1412,7 @@ fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
-    _card_id: &str,
+    card_id: &str,
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
@@ -1499,6 +1519,22 @@ fn effect_condition_holds(
         // NOT renovations, so neither fires these cards.
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+            renovation_qualifies(player, trigger)
+                && pairs
+                    .iter()
+                    .any(|(from, _)| player.improvements.contains(from))
+        }
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => true,
+        CardEffect::AfterWorkerPlowFromCard {
+            spaces,
+            max_per_use,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && *max_per_use > 0
+                && player.card_field_tiles.get(card_id).copied().unwrap_or(0) > 0
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -1844,6 +1880,9 @@ pub fn execute_chosen_triggers(
                 adjacent,
                 vegetable_only,
             } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
+            CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                handle_on_play_place_field_tiles_on_card(ctx, &trigger.card_id, *amount)?
+            }
             // A001/C002/E001: free stable builds (A001: one-cell pasture
             // only); sites picked deterministically inside the handler.
             CardEffect::OnPlayBuildStable {
@@ -1964,6 +2003,17 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                 handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
             }
+            // D020 折り返し鋤 (and shared card-field-tile plow foundation)
+            CardEffect::AfterWorkerPlowFromCard {
+                spaces,
+                max_per_use,
+            } => handle_after_worker_plow_from_card(
+                ctx,
+                spaces,
+                *max_per_use,
+                trigger_data,
+                &trigger.card_id,
+            )?,
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                 handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -2114,6 +2164,14 @@ pub fn execute_chosen_triggers(
                 handle_after_renovation_build_stable(
                     ctx,
                     *free_stables,
+                    trigger_data,
+                    &trigger.card_id,
+                )?
+            }
+            CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                handle_after_renovation_exchange_improvement(
+                    ctx,
+                    pairs,
                     trigger_data,
                     &trigger.card_id,
                 )?
@@ -3585,6 +3643,8 @@ fn handle_after_worker_space_plow_fields(
         amount,
         trigger_space: space,
         once_per_game: true,
+        up_to: false,
+        from_card_tiles: false,
     };
     let decision = PendingDecision::new(
         0,
@@ -4319,6 +4379,172 @@ fn handle_after_renovation_build_stable(
             cells,
         },
         String::new(), // stamped by the engine
+        serde_json::json!({ "card": source_card }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Place `amount` field tiles onto `card_id` in `Player::card_field_tiles`.
+fn handle_on_play_place_field_tiles_on_card(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    if amount > 0 {
+        let entry = ctx
+            .player
+            .card_field_tiles
+            .entry(card_id.to_owned())
+            .or_insert(0);
+        *entry = entry
+            .checked_add(amount)
+            .ok_or("card field tile counter overflow")?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Collect empty non-stable cells reachable within `max_steps` orthogonal
+/// plowing steps from existing fields (or all empty non-stable cells if the
+/// player currently has no fields). Returned in BFS distance order so
+/// immediately adjacent sites always appear first.
+fn reachable_plow_sites(player: &Player, max_steps: u32) -> Vec<usize> {
+    if max_steps == 0 {
+        return Vec::new();
+    }
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    if !has_fields {
+        return (0..crate::model::FARM_CELLS)
+            .filter(|&i| {
+                matches!(player.farm[i].tile, crate::model::Tile::Empty) && !player.farm[i].stable
+            })
+            .collect();
+    }
+    let mut visited = [false; crate::model::FARM_CELLS];
+    let mut frontier: Vec<usize> = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && crate::model::neighbors(i)
+                .iter()
+                .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. }))
+        {
+            visited[i] = true;
+            frontier.push(i);
+        }
+    }
+    let mut result = frontier.clone();
+    let mut depth = 1u32;
+    while depth < max_steps && !frontier.is_empty() {
+        let mut next_frontier = Vec::new();
+        for &cell in &frontier {
+            for &n in &crate::model::neighbors(cell) {
+                if !visited[n]
+                    && matches!(player.farm[n].tile, crate::model::Tile::Empty)
+                    && !player.farm[n].stable
+                {
+                    visited[n] = true;
+                    next_frontier.push(n);
+                }
+            }
+        }
+        next_frontier.sort_unstable();
+        result.extend_from_slice(&next_frontier);
+        frontier = next_frontier;
+        depth += 1;
+    }
+    result
+}
+
+/// Shared card-field-tile plowing handler (e.g. D020 折り返し鋤): after using
+/// a matching action space, if `source_card` still holds field tiles on
+/// `Player::card_field_tiles`, offer an optional `PendingKind::PlowFields`
+/// decision with `up_to: true, from_card_tiles: true`.
+fn handle_after_worker_plow_from_card(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    max_per_use: u32,
+    trigger: &PhaseTriggerData,
+    source_card: &str,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || max_per_use == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let remaining = ctx
+        .player
+        .card_field_tiles
+        .get(source_card)
+        .copied()
+        .unwrap_or(0);
+    if remaining == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let max_plow = max_per_use.min(remaining);
+    let valid_sites = reachable_plow_sites(ctx.player, max_plow);
+    if valid_sites.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::PlowFields {
+        source_card: source_card.to_owned(),
+        valid_sites,
+        amount: max_plow,
+        trigger_space: space,
+        once_per_game: false,
+        up_to: true,
+        from_card_tiles: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": source_card, "space": space, "max_plow": max_plow }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Shared major-improvement identity exchange handler (e.g. D027 再教育):
+/// at the end of a renovation turn, offer any legal `(from, to)` swap where
+/// `from` is owned by the card owner and `to` is available in
+/// `improvement_market`.
+fn handle_after_renovation_exchange_improvement(
+    ctx: &mut DispatchContext<'_>,
+    pairs: &[(crate::model::Improvement, crate::model::Improvement)],
+    trigger: &PhaseTriggerData,
+    source_card: &str,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    let options: Vec<(crate::model::Improvement, crate::model::Improvement)> = pairs
+        .iter()
+        .copied()
+        .filter(|(from, to)| {
+            from != to
+                && ctx.player.improvements.contains(from)
+                && !ctx.player.improvements.contains(to)
+                && ctx.improvement_market.contains(to)
+        })
+        .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::ExchangeImprovement {
+            source_card: source_card.to_owned(),
+            options,
+        },
+        String::new(),
         serde_json::json!({ "card": source_card }),
     );
     Ok(EffectResult::Pending(decision))
@@ -5948,6 +6174,14 @@ pub mod legacy {
         let card = set.definition(id).ok_or("unknown card")?;
         for effect in &card.effects {
             match effect {
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                    if *amount > 0 {
+                        let entry = player.card_field_tiles.entry(id.to_owned()).or_insert(0);
+                        *entry = entry
+                            .checked_add(*amount)
+                            .ok_or("card field tile counter overflow")?;
+                    }
+                }
                 CardEffect::OnPlayGain { good, amount } => {
                     let next = player
                         .supply

@@ -418,8 +418,15 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
-                | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
+                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                | crate::cards::CardEffect::AfterRenovationExchangeImprovement { .. } => {
                     EventKind::ClayConstruction
+                }
+                crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerPlowFromCard { .. } => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
@@ -617,6 +624,24 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => *amount,
+                        crate::cards::CardEffect::AfterWorkerPlowFromCard {
+                            spaces,
+                            max_per_use,
+                        } => {
+                            if spaces.is_empty() {
+                                0
+                            } else {
+                                *max_per_use
+                            }
+                        }
+                        crate::cards::CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                            if pairs.is_empty() || pairs.iter().any(|(a, b)| a == b) {
+                                0
+                            } else {
+                                pairs.len() as u32
+                            }
+                        }
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

@@ -64,4 +64,16 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-console.log("Japanese card effect labels: all 11 serialization cases passed");
+assert.equal(
+  label({ OnPlayPlaceFieldTilesOnCard: { amount: 2 } }),
+  "使用時：カード上に畑タイル2枚を置く"
+);
+assert.equal(
+  label({ AfterWorkerPlowFromCard: { spaces: ["farmland", "cultivation"], max_per_use: 2 } }),
+  "畑・耕作使用後：カード上の畑タイルを最大2枚まで追加で耕せる"
+);
+assert.equal(
+  label({ AfterRenovationExchangeImprovement: { pairs: [["joinery", "pottery"], ["pottery", "basketry"]] } }),
+  "改築した手番の終わり：対象の大進歩を交換できる"
+);
+console.log("Japanese card effect labels: all 14 serialization cases passed");
