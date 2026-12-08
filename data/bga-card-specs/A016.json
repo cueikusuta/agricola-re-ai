@@ -73,12 +73,12 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -89,15 +89,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A016-normal",
-      "A016-substitute",
-      "A016-free-fence-wood",
-      "A016-wood-fallback",
-      "A016-mixed",
-      "A016-wood-preserved"
+      "A016-substitute"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Gain 1 clay on play; while played the owner may pay the wood cost of new fence segments in clay instead. For each fence action the owner chooses the wood/clay split of the due (after free fence wood from A088): brick only, wood only, or a mix (e.g. due 3 as wood 2 + clay 1) are all legal. Clay is never consumed automatically ahead of wood; the default split uses wood first and clay only for the remainder wood cannot cover."
+    "implementation_status": "not_started",
+    "notes": "Gain 1 clay on play; clay may replace wood when building fences."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 D112 entry: Each time you use the Major Improvement action space, you also get 1 grain and, afterward, you can take a Sow action."
       }
     ]
   },
@@ -62,43 +56,24 @@
             "good": "grain",
             "amount": 1
           }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Each time using Major Improvement action space, gain 1 grain."
-    },
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "major_improvement"
-          }
-        }
-      ],
-      "steps": [
+        },
         {
           "operation": "grant_action",
           "target": "owner",
           "params": {
             "action": "sow",
-            "must_pay_cost": false
+            "must_pay_cost": false,
+            "without_room": true
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
-      "duration": "permanent",
+      "duration": "instant",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner",
-      "notes": "Afterward, may take a Sow action."
+      "notes": "Each time using Major Improvement action space, gain 1 grain then perform sow action."
     }
   ],
   "post_play": {
@@ -112,7 +87,7 @@
       "D112-minor-improvement-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-20",
     "implementation_status": "not_started",
     "notes": "Classification: stage外 (single site: space use / gain + sow). Uses TR-SITE. Only triggers on major improvement action space, not minor improvement."
   }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 E033 entry: Each time you get reed from an action space, you get 1 bonus point."
       }
     ]
   },
@@ -74,10 +68,10 @@
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "takes_reed_or_stone_from_space",
+          "predicate": "worker_space_used",
           "params": {
-            "goods": [
-              "reed"
+            "spaces": [
+              "reed_bank"
             ]
           }
         }
@@ -111,8 +105,8 @@
       "E033-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point."
+    "notes": "One pasture with a stable cannot hold animals; each Reed Bank use gives 1 point."
   }
 }

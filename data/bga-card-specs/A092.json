@@ -28,24 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Official Revised Edition Rules p.3; A092 English text allows paying 1 food to take an action with offspring in the same round it is gained, not counting as newborn"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A092 entry; confirms 1 food payment lets the same-round offspring take an action and removes newborn status (feeds for 2 food)"
-      },
-      {
-        "url": "https://en.boardgamearena.com/bug?id=48234",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "BGA bug report #48234 discussing same-round offspring activation timing"
       }
     ]
   },
@@ -62,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "engine_foundation: allow_family_member_to_act lacks a formal per-member action-window, 1-food payment timing, and newborn-flag clearing contract in the engine (rule semantics resolved in docs/rule-decisions.md)"
+      "same_round_family_growth_action_window_and_payment_time"
     ],
     "test_case_ids": [
       "A092-normal",
@@ -70,9 +52,9 @@
       "A092-boundary",
       "A092-timing-contract-pending"
     ],
-    "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Kept needs_resolution because the engine lacks the per-member same-round activation and payment-window foundation. See docs/rule-decisions.md."
+    "notes": "The card allows a newly grown family member to take one action this round for 1 food and not be newborn, but after_family_growth does not specify when this permission may be used. Do not implement as an unconditional immediate extra action without a legal per-member timing contract."
   }
 }

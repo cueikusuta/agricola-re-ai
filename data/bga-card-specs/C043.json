@@ -30,12 +30,6 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C043 entry: place 1 food on each of the next 3 round spaces."
       }
     ]
   },
@@ -61,13 +55,12 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "modify_capacity",
           "target": "board",
           "params": {
-            "kind": "place_on_round_spaces",
-            "good": "food",
-            "amount": 1,
-            "rounds": 3
+            "rounds_ahead": 3,
+            "resource": "food",
+            "amount": 1
           }
         }
       ],
@@ -92,7 +85,7 @@
       "C043-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-24",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3046"
   }

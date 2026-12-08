@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "ongoing",
       "conditions": [],
       "steps": [
         {
@@ -53,7 +53,7 @@
         }
       ],
       "optional": false,
-      "frequency": "always",
+      "frequency": "continuous",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,

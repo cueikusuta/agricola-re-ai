@@ -33,7 +33,6 @@ use crate::engine::{Action, Detail};
                 phase: crate::card_events::TriggerPhase::Interrupt,
                 after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
                 space_applied: false,
-                chain_completed: false,
             };
             game.pending = Some(crate::pending::PendingDecision {
                 id: 1,
@@ -155,7 +154,6 @@ use crate::engine::{Action, Detail};
             phase: crate::card_events::TriggerPhase::Interrupt,
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
-            chain_completed: false,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -899,7 +897,6 @@ fn p1_2_atomicity_extended_error_paths() {
             phase: TriggerPhase::Interrupt,
             after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
             space_applied: false,
-            chain_completed: false,
         };
         game.pending = Some(crate::pending::PendingDecision {
             id: 1,
@@ -1023,7 +1020,6 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
         phase: TriggerPhase::Interrupt,
         after: crate::pending::ChainPosition { card_index: 0, effect_index: 0 },
         space_applied: false,
-        chain_completed: false,
     };
     game.pending = Some(crate::pending::PendingDecision {
         id: 1,

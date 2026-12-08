@@ -58,7 +58,7 @@
               {
                 "kind": "gain_resource",
                 "params": {
-                  "good": "clay",
+                  "good": "brick",
                   "amount": 1
                 }
               },

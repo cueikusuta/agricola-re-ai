@@ -30,18 +30,6 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C034 entry (Req 2 Occs.); confirmed with PlayAgricola id=9377 and BGA Forum t=39894 per PR #654."
-      },
-      {
-        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9377",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "PlayAgricola card DB (id=9377): Prereq=2 Occupations; confirmed per PR #654."
       }
     ]
   },
@@ -57,14 +45,7 @@
         "amount": 1
       }
     ],
-    "prerequisites": [
-      {
-        "predicate": "occupation_count",
-        "params": {
-          "n": 2
-        }
-      }
-    ],
+    "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
@@ -107,8 +88,8 @@
       "C034-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3055; prerequisite 2 occupations confirmed per PR #654 (PlayAgricola id=9377, Unofficial Compendium v4.1, BGA Forum t=39894)."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3055"
   }
 }

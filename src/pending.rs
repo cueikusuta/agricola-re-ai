@@ -74,15 +74,6 @@ pub struct PostWorkResume {
     /// bookkeeping happens here.
     #[serde(default)]
     pub space_applied: bool,
-    /// Explicit resume state for an on-play `grant_action` pause
-    /// (A139/D002/D003): the post-work card chain has ALREADY run (the grant
-    /// decision was created only after it returned `Completed`), so the resume
-    /// must not re-scan it. The resume still performs the space/worker
-    /// bookkeeping followed by `next_worker_or_round` (harvest/round end).
-    /// `false` (the default, and every pre-grant_action save) keeps the
-    /// historical "re-run the chain from the pause position" contract.
-    #[serde(default)]
-    pub chain_completed: bool,
 }
 
 /// The remainder of a work action interrupted by a pending decision
@@ -125,8 +116,6 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
-    /// Continue resolving reservations due at this round's start.
-    RoundSpace,
 }
 
 /// The kind of decision pending.
@@ -148,8 +137,8 @@ pub enum PendingKind {
         options: Vec<PaymentOption>,
     },
     /// Delayed well relief choice (public information per rules).
-    /// Finding A from PR #265: delayed_well is hidden ledger but well purchases
-    /// are PUBLIC actions. The schedule is mirrored in Observation.
+    /// The well food schedule is public state (Layer-0 aggregation). The schedule
+    /// is mirrored in Observation.
     DelayedWellRelief {
         /// Round when food is granted.
         round: u8,
@@ -198,9 +187,10 @@ pub enum PendingKind {
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
     },
-    /// A018 Wheel Plow: choose which fields to plow.
+    /// A018 Wheel Plow (and the repeated-use plow cards B090/B091/A091/E019):
+    /// choose which fields to plow.
     PlowFields {
-        /// Source card ID (always "A018").
+        /// Source card ID.
         source_card: String,
         /// Valid farm indices where fields can be plowed.
         valid_sites: Vec<usize>,
@@ -210,6 +200,10 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -241,41 +235,6 @@ pub enum PendingKind {
         free_stables: u32,
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
-    },
-    /// The owner chooses which of their simultaneous reservations resolves.
-    RoundSpace {
-        round: u8,
-        entries: Vec<crate::model::RoundSpaceDelivery>,
-    },
-    /// A139 窪地のみはり / D002 住居計画 / D003 あぜの溝: an on-play
-    /// `grant_action` effect grants the owner one extra action, resolved right
-    /// after the action that played the card. The handler only records the
-    /// grant; the engine creates this decision so the owner can take the
-    /// action, or decline it, through the ordinary pending contract.
-    ///
-    /// The legal options are computed when the decision is created (like A015's
-    /// `valid_sites` / A023's `available_improvements`), because
-    /// [`PendingKind::default_resolution`] has no access to the game state and
-    /// must only ever offer legal choices to the headless AI/simulator path.
-    ///
-    /// Appended at the enum tail so pre-existing saves keep loading.
-    GrantAction {
-        /// Card ID that granted the action.
-        source_card: String,
-        /// What was granted, with its printed restriction.
-        grant: crate::model::OnPlayGrant,
-        /// `MajorImprovement`: market-order improvements the grant allows and
-        /// the owner can pay for right now. Empty for the other grants.
-        #[serde(default)]
-        improvements: Vec<crate::model::Improvement>,
-        /// `Renovation`: the owner can pay the next house's cost right now.
-        #[serde(default)]
-        renovation_possible: bool,
-        /// `Sow`: the legal single plantings (empty field x crop still in the
-        /// owner's supply) at decision time. A `Sow { fields: n }` answer may
-        /// use up to `n` of these pairs.
-        #[serde(default)]
-        sow_options: Vec<crate::engine::Plant>,
     },
 }
 
@@ -366,36 +325,6 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
-    /// `None` declines the optional action (goods are still collected).
-    RoundSpace {
-        entry: usize,
-        detail: Option<crate::engine::Detail>,
-    },
-    /// on-play `grant_action` (A139/D002/D003): take the granted action, or
-    /// decline it. The variants mirror the grant they answer.
-    GrantAction {
-        choice: GrantActionChoice,
-    },
-}
-
-/// The owner's answer to a [`PendingKind::GrantAction`] decision.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum GrantActionChoice {
-    /// Build one major improvement (`None` declines the grant). For A139 the
-    /// pool is restricted to fireplaces and to improvements the owner can pay
-    /// for, as offered by the decision.
-    MajorImprovement {
-        improvement: Option<crate::model::Improvement>,
-    },
-    /// Accept the renovation (paying the normal cost) or decline it.
-    Renovation { accept: bool },
-    /// Sow the listed plantings (at most the granted field count). An empty
-    /// list declines the grant, and is also the only legal answer when no
-    /// empty field or no seed crop is available.
-    Sow {
-        plantings: Vec<crate::engine::Plant>,
-    },
 }
 
 impl PendingKind {
@@ -442,36 +371,6 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
-            Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
-                entry: 0,
-                detail: None,
-            }),
-            // A139/D002/D003: the granted action is the printed point of the
-            // card, so the headless default takes it when it is legal and
-            // declines when it is not (no affordable fireplace / renovation
-            // impossible / no empty field or seed crop). Every offered option
-            // was computed legal when the decision was created.
-            Self::GrantAction {
-                grant,
-                improvements,
-                renovation_possible,
-                sow_options,
-                ..
-            } => Some(PendingResolution::GrantAction {
-                choice: match grant {
-                    crate::model::OnPlayGrant::MajorImprovement { .. } => {
-                        GrantActionChoice::MajorImprovement {
-                            improvement: improvements.first().copied(),
-                        }
-                    }
-                    crate::model::OnPlayGrant::Renovation => GrantActionChoice::Renovation {
-                        accept: *renovation_possible,
-                    },
-                    crate::model::OnPlayGrant::Sow { .. } => GrantActionChoice::Sow {
-                        plantings: sow_options.first().cloned().into_iter().collect(),
-                    },
-                },
-            }),
             _ => None,
         }
     }
@@ -500,16 +399,6 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
-            (
-                PendingKind::RoundSpace { entries, .. },
-                PendingResolution::RoundSpace { entry, .. },
-            ) => {
-                if *entry < entries.len() {
-                    Ok(())
-                } else {
-                    Err("invalid reservation index".into())
-                }
-            }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
                 if options.iter().any(|o| o == chosen) {
                     Ok(())
@@ -624,53 +513,6 @@ impl PendingDecision {
                     Some(_) => {
                         Err("chosen stable site was not offered by the renovation decision".into())
                     }
-                }
-            }
-            (
-                PendingKind::GrantAction {
-                    grant,
-                    improvements,
-                    renovation_possible,
-                    sow_options,
-                    ..
-                },
-                PendingResolution::GrantAction { choice },
-            ) => {
-                // The answer must mirror the grant (declining is always legal),
-                // and every concrete option must have been offered.
-                match (grant, choice) {
-                    (
-                        crate::model::OnPlayGrant::MajorImprovement { .. },
-                        GrantActionChoice::MajorImprovement { improvement },
-                    ) => match improvement {
-                        None => Ok(()),
-                        Some(imp) if improvements.contains(imp) => Ok(()),
-                        Some(_) => Err("improvement was not offered by the decision".into()),
-                    },
-                    (
-                        crate::model::OnPlayGrant::Renovation,
-                        GrantActionChoice::Renovation { accept },
-                    ) => {
-                        if *accept && !*renovation_possible {
-                            return Err("the granted renovation is not possible right now".into());
-                        }
-                        Ok(())
-                    }
-                    (
-                        crate::model::OnPlayGrant::Sow { fields },
-                        GrantActionChoice::Sow { plantings },
-                    ) => {
-                        if plantings.len() > *fields as usize {
-                            return Err("the granted sow cannot plant that many fields".into());
-                        }
-                        for planting in plantings {
-                            if !sow_options.contains(planting) {
-                                return Err("planting was not offered by the decision".into());
-                            }
-                        }
-                        Ok(())
-                    }
-                    _ => Err("granted action choice type mismatch".into()),
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
@@ -1137,7 +979,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
             &mut uses_game,
@@ -1171,7 +1013,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
             &mut uses_game2,
@@ -1782,7 +1624,6 @@ mod tests {
                         effect_index: 0,
                     },
                     space_applied: false,
-                    chain_completed: false,
                 },
                 completion: Box::new(WorkCompletion {
                     action: Action {
@@ -1872,7 +1713,6 @@ mod tests {
                         effect_index: 0,
                     },
                     space_applied: false,
-                    chain_completed: false,
                 },
                 completion: Box::new(WorkCompletion {
                     action: Action {

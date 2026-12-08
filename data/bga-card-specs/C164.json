@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C164 entry; each time any player (including owner) uses Pig Market, owner gains 1 sheep"
       }
     ]
   },
@@ -44,52 +38,21 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "any_player",
-          "params": {}
-        },
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "pig_market"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "sheep",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Each time any player (including owner) uses Pig Market accumulation space, gain 1 sheep from general supply."
-    }
-  ],
+  "effects": [],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effect: いずれかのプレイヤー（あなたも含む）が「猪市場」の累積スペースを使うたび、共通のストックから羊1を得る。 - full effect semantics not yet encoded in established vocabulary"
+    ],
     "test_case_ids": [
       "C164-normal"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Encoded using established after_worker_space + any_player + worker_space_used vocabulary per Compendium v4.1. See docs/rule-decisions.md."
+    "notes": "いずれかのプレイヤー（あなたも含む）が「猪市場」の累積スペースを使うたび、共通のストックから羊1を得る。"
   }
 }

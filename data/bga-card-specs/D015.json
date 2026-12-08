@@ -52,13 +52,13 @@
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "good": "clay",
+            "good": "brick",
             "amount": {
               "op": "table",
               "args": [
                 "house",
                 {
-                  "wood": "clay",
+                  "wood": "brick",
                   "clay": "clay",
                   "stone": "stone"
                 }

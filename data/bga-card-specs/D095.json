@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -65,12 +59,7 @@
           "params": {
             "kind": "substitute_cost",
             "action": "substitute_building_materials_with_food",
-            "material_from": [
-              "wood",
-              "clay",
-              "reed",
-              "stone"
-            ],
+            "material_from": ["wood", "clay", "reed", "stone"],
             "material_to": "food",
             "scope": "one_each_per_type",
             "notes": "その費用の建設資材を各種1つまで食料1で代用できる"
@@ -92,7 +81,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時大進歩建設（build_major_improvement）に付随する「建設資材各種1つまで食料1で代用（最大4種各1）」のコスト置換語彙・エンジンが未定義"
+      "effects[0].steps[1].params.kind=other: substitute_cost で『建設資材各種1つまで食料1で代用』という上限付き置換の実装詳細（各資源種別ごとに1つまで、合計4つまで、どの順序で適用するか）が語彙外",
+      "effects[0].steps[0].params: build_improvement で 'any_major_improvement' 指定時の合法手チェック（手札・市場の大進歩のみ）とコスト支払いフロー",
+      "classification: 段階外（単一サイト: 出したとき/大進歩の建設+コスト代用）だが、置換上限のスコープ（各資源1つずつ計4つか、合計で1つか）が文献で要確認"
     ],
     "test_case_ids": [
       "D095-build-major-improvement-substitute-wood",
@@ -102,6 +93,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に大進歩1つを建設でき、その費用の建設資材（木・レンガ・葦・石）を各種1つまで（計最大4つ）食料1で代用できる。残課題はコスト置換基盤不足のみ。"
+    "notes": "Cost: none. Prereq: none. Points: 0. Effect: On play, build a major improvement. For its cost, each building material (wood/clay/reed/stone) may be substituted with 1 food, up to 1 of each type. Trigger: on_play. Unresolved: substitution scope per type vs total, major improvement legality check, cost payment flow with substitution."
   }
 }

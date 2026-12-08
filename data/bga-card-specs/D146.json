@@ -70,7 +70,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking 4+ of same building material from accumulation, gain 1 more of that material + 1 food. Effect formalization needs resolution."
   }
 }

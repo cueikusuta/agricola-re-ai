@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each time you use a wood accumulation space, if immediately afterward you have at most 5 wood in your supply, gain 1 food."
   }
 }
