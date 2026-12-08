@@ -491,6 +491,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+
         // B053 彫刻学科 (Sculpture Course): minor improvement, cost 1 grain,
         // no prerequisite, 0 points. At the end of each round WITHOUT a
         // harvest, the owner may exchange 1 wood for 2 food OR 1 stone for
@@ -517,6 +518,40 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                         receive_food: 4,
                     },
                 ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+
+        // B090 組合の鋤手 (Guild Tiller): while Grain Seeds is occupied, each
+        // Cultivation use may additionally plow 1 field (spec B090,
+        // bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Cultivation],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: Some(Space::GrainSeeds),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B091 鋤手助手 (Assistant Tiller): each Day Laborer use may additionally
+        // plow 1 field (spec B091, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::DayLaborer],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: None,
+
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

@@ -353,6 +353,8 @@ impl CardRegistryBuilder {
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
                                 | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayPickAndPlayOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
@@ -386,6 +388,7 @@ impl CardRegistryBuilder {
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
@@ -676,6 +679,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
                         }
+                        crate::cards::CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                            *sample_size
+                        }
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                            pairs.len().max(1) as u32
+                        }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -735,6 +744,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow {
+                            amount, ..
+                        } => *amount,
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth {
                             food_amount,
                             ..

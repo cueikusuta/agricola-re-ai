@@ -82,6 +82,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // (documented on each handler).
         CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
@@ -142,6 +144,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
@@ -184,7 +187,7 @@ pub struct DispatchContext<'a> {
     pub player: &'a mut Player,
     pub cards: &'a mut crate::cards::CardState,
     pub improvement_market: &'a mut Vec<crate::model::Improvement>,
-    pub delayed_well: &'a mut BTreeMap<u8, Vec<usize>>,
+    pub well_food_schedule: &'a mut BTreeMap<u8, Vec<usize>>,
     pub round: u8,
     pub start_player: usize,
     pub used_spaces: &'a std::collections::BTreeSet<Space>,
@@ -523,7 +526,7 @@ fn resolve_phase_scan(
                 player: ctx.player,
                 cards: ctx.cards,
                 improvement_market: ctx.improvement_market,
-                delayed_well: ctx.delayed_well,
+                well_food_schedule: ctx.well_food_schedule,
                 round: ctx.round,
                 start_player: ctx.start_player,
                 accumulations: ctx.accumulations,
@@ -751,6 +754,12 @@ fn resolve_phase_scan(
                         all_players.len(),
                     )?
                 }
+                CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                    handle_on_play_pick_and_play_occupation(ctx, *sample_size)?
+                }
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    handle_on_play_gain_per_matching_improvement(ctx, pairs)?
+                }
                 CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                     handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
                 }
@@ -854,6 +863,21 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                     handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
                 }
+                // B090/B091/A091/E019: optional extra plow on repeated use
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces,
+                    amount,
+                    cost,
+                    requires_occupied_space,
+                } => handle_after_worker_space_optional_plow(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *amount,
+                    *cost,
+                    *requires_occupied_space,
+                    trigger_data,
+                )?,
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                     handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -1590,6 +1614,8 @@ fn effect_condition_holds(
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => true,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
         CardEffect::OnPlayExchangeGain { .. } => true,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => true,
@@ -1609,6 +1635,20 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B090/B091/A091/E019: every use of one of `spaces`, optionally paying
+        // `cost` to plow. A player who cannot pay simply has no trigger.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            cost,
+            requires_occupied_space,
+            ..
+        } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && requires_occupied_space
+                    .is_none_or(|required| trigger.used_spaces.contains(&required))
+                && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
         }
         // A021 家族向け住宅: after Build Rooms while rooms > people
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
@@ -1896,6 +1936,12 @@ pub fn execute_chosen_triggers(
                     all_players.len(),
                 )?
             }
+            CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                handle_on_play_pick_and_play_occupation(ctx, *sample_size)?
+            }
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                handle_on_play_gain_per_matching_improvement(ctx, pairs)?
+            }
             CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                 handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
             }
@@ -1997,6 +2043,21 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                 handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
             }
+            // B090/B091/A091/E019: optional extra plow on repeated use
+            CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces,
+                amount,
+                cost,
+                requires_occupied_space,
+            } => handle_after_worker_space_optional_plow(
+                ctx,
+                card_id,
+                spaces,
+                *amount,
+                *cost,
+                *requires_occupied_space,
+                trigger_data,
+            )?,
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                 handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -2845,6 +2906,10 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::GrainFields => crate::cards::grain_fields_growing(ctx.player),
+        crate::cards::CountKind::VegetableFields => {
+            crate::cards::vegetable_fields_growing(ctx.player)
+        }
     };
     let bonus = count
         .checked_mul(amount)
@@ -3145,6 +3210,10 @@ fn handle_after_worker_gain_if_fences_at_least_round(
 /// unfenced stables (cell order), the free pet slot, and discard for any
 /// overflow. Overflow discard is the official rule for animals with no room
 /// (2016 Lookout; 放棄 is one of the five legal destinations).
+///
+/// `pub(crate)` so the production AI pending resolver (`policy`) can reuse the
+/// exact same placement derivation when auto-resolving a
+/// `ChooseAnimalPlacement` pause (C147 牛の飼育士) — one derivation, no drift.
 pub(crate) fn auto_animal_plan(
     p: &Player,
     animal: Animal,
@@ -3364,6 +3433,56 @@ pub fn handle_moonshine(
             // being silently dropped.
             crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
                 .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// A003 ペーパーナイフ (Paper Knife): sample up to `sample_size` occupations
+/// from the owner's hand and play one without paying its cost. Uses the same
+/// deterministic ID-sorted selection policy as B003 (`handle_moonshine`) so
+/// action-only replay remains exact.
+fn handle_on_play_pick_and_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    sample_size: u32,
+) -> Result<EffectResult, String> {
+    if sample_size == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let actor = ctx.actor;
+    let mut occupations: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .collect();
+    if occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    occupations.sort();
+    occupations.truncate(sample_size as usize);
+    let chosen = occupations.remove(0);
+    crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+        .map_err(|e| e.to_string())?;
+    crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+    if let Some(card) = ctx.card_set.definition(&chosen) {
+        crate::cards::update_card_points_on_play(ctx.player, card.points)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// A006 納屋 (Storage Barn): gain 1 of `good` for each owned matching major
+/// improvement in `pairs`.
+fn handle_on_play_gain_per_matching_improvement(
+    ctx: &mut DispatchContext<'_>,
+    pairs: &[(crate::model::Improvement, Good)],
+) -> Result<EffectResult, String> {
+    for (imp, good) in pairs {
+        if ctx.player.improvements.contains(imp) {
+            ctx.player.supply.gain(*good, 1);
         }
     }
     Ok(EffectResult::Resolved)
@@ -3593,24 +3712,7 @@ fn handle_after_worker_space_plow_fields(
         return Ok(EffectResult::Resolved);
     }
 
-    // Find all valid plow locations (empty tiles adjacent to existing fields, or any empty if no fields)
-    let mut valid_sites = Vec::new();
-    let has_fields = ctx
-        .player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(ctx.player.farm[i].tile, crate::model::Tile::Empty)
-            && !ctx.player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(ctx.player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
+    let valid_sites = plowable_sites(ctx.player);
     // The spec plows exactly `amount` fields, so a farm without that many
     // legal sites leaves nothing to decide: no pending is created (and the
     // headless default can never be asked for an impossible choice).
@@ -3623,21 +3725,119 @@ fn handle_after_worker_space_plow_fields(
     // increment is part of the committed pause hash and survives save/replay.
     *ctx.card_uses_game.entry("A018".to_string()).or_insert(0) += 1;
 
+    Ok(queue_plow_fields_decision(
+        ctx,
+        "A018",
+        valid_sites,
+        amount,
+        space,
+        true,
+        None,
+    ))
+}
+
+/// Farm sites where a field can legally be plowed right now: empty, no
+/// stable, and (once the farm has at least one field) adjacent to an existing
+/// field. Shared by the A018 and repeated-use plow handlers so both offer the
+/// same candidate list.
+fn plowable_sites(player: &crate::model::Player) -> Vec<usize> {
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    let mut sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            sites.push(i);
+        }
+    }
+    sites
+}
+
+/// Offer the typed "which fields to plow" decision. The optional card cost
+/// travels inside the decision so it is charged only when the player accepts;
+/// an empty resolution declines the effect and pays nothing.
+fn queue_plow_fields_decision(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    valid_sites: Vec<usize>,
+    amount: u32,
+    space: Space,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+) -> EffectResult {
     let kind = crate::pending::PendingKind::PlowFields {
-        source_card: "A018".to_string(),
+        source_card: card_id.to_string(),
         valid_sites,
         amount,
         trigger_space: space,
-        once_per_game: true,
+        once_per_game,
+        cost,
     };
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
+        serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
     );
-    Ok(EffectResult::Pending(decision))
+    EffectResult::Pending(decision)
+}
+
+/// B090/B091/A091/E019: every time the owner uses one of `spaces`, optionally
+/// pay `cost` and plow `amount` extra fields. The payment is deferred into the
+/// plow decision (see `queue_plow_fields_decision`), so declining costs
+/// nothing. `requires_occupied_space` mirrors B090's "while Grain Seeds is
+/// occupied" wording; the trigger itself is the current worker placement.
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_space_optional_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    amount: u32,
+    cost: Option<(Good, u32)>,
+    requires_occupied_space: Option<Space>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if requires_occupied_space.is_some_and(|required| !trigger.used_spaces.contains(&required)) {
+        return Ok(EffectResult::Resolved);
+    }
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    // The effect is optional, so a player who cannot pay simply does not fire
+    // it instead of being asked for a payment they cannot make.
+    if cost.is_some_and(|(good, price)| ctx.player.supply.get(good) < price) {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites = plowable_sites(ctx.player);
+    if valid_sites.len() < amount as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    Ok(queue_plow_fields_decision(
+        ctx,
+        card_id,
+        valid_sites,
+        amount,
+        space,
+        false,
+        cost,
+    ))
 }
 
 /// A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,
@@ -4968,7 +5168,7 @@ pub fn dispatch_play(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
@@ -4988,7 +5188,7 @@ pub fn dispatch_play(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player: player,
         used_spaces,
@@ -5259,7 +5459,7 @@ fn dispatch_after_worker_any_player(
     _cards: &mut crate::cards::CardState,
     players: &mut [Player],
     _improvement_market: &mut Vec<crate::model::Improvement>,
-    _delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    _well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     _round: u8,
     _used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
@@ -5364,7 +5564,7 @@ pub fn dispatch_after_worker(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
@@ -5393,7 +5593,7 @@ pub fn dispatch_after_worker(
         cards,
         players,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player,
         used_spaces,
@@ -5421,7 +5621,7 @@ pub fn dispatch_after_worker_with_previous(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
@@ -5458,7 +5658,7 @@ pub fn dispatch_after_worker_with_previous(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player,
         used_spaces,
@@ -5496,7 +5696,7 @@ pub fn dispatch_after_worker_with_previous(
         cards,
         players,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         used_spaces,
         event_budget,
@@ -5513,7 +5713,7 @@ pub fn dispatch_after_worker_with_previous(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player,
         used_spaces,
@@ -5627,7 +5827,7 @@ pub fn dispatch_start_round(
     players: &mut [Player],
     cards: &mut crate::cards::CardState,
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &std::collections::BTreeMap<Space, u32>,
@@ -5648,7 +5848,7 @@ pub fn dispatch_start_round(
             player: p_ref,
             cards,
             improvement_market,
-            delayed_well,
+            well_food_schedule,
             round,
             start_player: actor,
             used_spaces,
@@ -5791,7 +5991,7 @@ pub fn dispatch_after_clay_construction(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
@@ -5808,7 +6008,7 @@ pub fn dispatch_after_clay_construction(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player: player,
         used_spaces,
@@ -5873,7 +6073,7 @@ pub fn dispatch_harvest_field(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     // Public space accumulations (space -> amount) as they stand at the
@@ -5897,7 +6097,7 @@ pub fn dispatch_harvest_field(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player: player,
         used_spaces,
@@ -5964,7 +6164,7 @@ pub fn dispatch_after_harvest_complete(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
@@ -5984,7 +6184,7 @@ pub fn dispatch_after_harvest_complete(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         used_spaces,
         accumulations: None,
@@ -6034,7 +6234,7 @@ pub fn dispatch_after_harvest_bake(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
@@ -6061,7 +6261,7 @@ pub fn dispatch_after_harvest_bake(
         player: &mut players[player],
         cards,
         improvement_market,
-        delayed_well,
+        well_food_schedule,
         round,
         start_player: player,
         used_spaces,
@@ -6610,7 +6810,7 @@ mod tests {
     fn dispatch_after_worker_triggers_gain() {
         let (set, mut players, mut cards) = setup_game();
         let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut well_food_schedule = std::collections::BTreeMap::new();
         let mut event_budget = 64;
         let mut card_uses = std::collections::BTreeMap::new();
         let mut card_uses_game = std::collections::BTreeMap::new();
@@ -6624,7 +6824,7 @@ mod tests {
             &mut cards,
             &mut players,
             &mut improvement_market,
-            &mut delayed_well,
+            &mut well_food_schedule,
             1,
             0,
             &std::collections::BTreeSet::new(),
@@ -6664,7 +6864,7 @@ mod tests {
         players[0].played_cards.push("SR_GAIN".into());
         let mut cards = crate::cards::CardState::default();
         let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut well_food_schedule = std::collections::BTreeMap::new();
         let mut event_budget = 64;
         let mut card_uses = std::collections::BTreeMap::new();
         let mut card_uses_game = std::collections::BTreeMap::new();
@@ -6676,7 +6876,7 @@ mod tests {
             &mut players,
             &mut cards,
             &mut improvement_market,
-            &mut delayed_well,
+            &mut well_food_schedule,
             1,
             &std::collections::BTreeSet::new(),
             &std::collections::BTreeMap::new(),
@@ -6720,7 +6920,7 @@ mod tests {
         }
         let mut cards = crate::cards::CardState::default();
         let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut well_food_schedule = std::collections::BTreeMap::new();
         let mut event_budget = 64;
         let mut card_uses = std::collections::BTreeMap::new();
         let mut card_uses_game = std::collections::BTreeMap::new();
@@ -6732,7 +6932,7 @@ mod tests {
             &mut players,
             &mut cards,
             &mut improvement_market,
-            &mut delayed_well,
+            &mut well_food_schedule,
             1,
             &std::collections::BTreeSet::new(),
             &std::collections::BTreeMap::new(),
@@ -7978,7 +8178,7 @@ mod tests {
         players[0].played_cards.push("A078".into());
         let mut cards = crate::cards::CardState::default();
         let mut improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut well_food_schedule = std::collections::BTreeMap::new();
         let mut event_budget = 64u32;
         let mut card_uses = std::collections::BTreeMap::new();
         let mut card_uses_game = std::collections::BTreeMap::new();
@@ -7994,7 +8194,7 @@ mod tests {
             &mut cards,
             &mut players,
             &mut improvement_market,
-            &mut delayed_well,
+            &mut well_food_schedule,
             1,
             0,
             &std::collections::BTreeSet::new(),
@@ -8039,7 +8239,7 @@ mod tests {
             &mut cards,
             &mut players,
             &mut improvement_market,
-            &mut delayed_well,
+            &mut well_food_schedule,
             1,
             0,
             &std::collections::BTreeSet::new(),
@@ -12692,7 +12892,7 @@ mod a052_throwing_axe_tests {
                 undealt: vec![],
             },
             improvement_market: &mut vec![],
-            delayed_well: &mut BTreeMap::new(),
+            well_food_schedule: &mut BTreeMap::new(),
             round: 1,
             start_player: 0,
             used_spaces: &BTreeSet::new(),
