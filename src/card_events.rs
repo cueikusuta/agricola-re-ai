@@ -5897,10 +5897,7 @@ pub fn breeding_phase_start_grants(
         // i.e. NOT inside a fenced pasture) without an animal in it.
         let mut has_empty_unfenced_stable = false;
         for cell in &player.farm {
-            if cell.stable
-                && matches!(cell.tile, Tile::Empty)
-                && cell.stable_animal.is_none()
-            {
+            if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
                 has_empty_unfenced_stable = true;
                 break;
             }
