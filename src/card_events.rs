@@ -2351,7 +2351,7 @@ pub fn execute_chosen_triggers(
             // >=2-triggerable chosen-order executor (and its resume) behaves
             // identically to the single-trigger path.
             CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
-                handle_card_field_tiles(ctx, &trigger.card_id, *tiles)
+                handle_card_field_tiles(ctx, &trigger.card_id, *tiles)?
             }
             CardEffect::AfterWorkerPlowCardTiles {
                 spaces,
@@ -2362,7 +2362,7 @@ pub fn execute_chosen_triggers(
                 spaces,
                 *max_per_use,
                 trigger_data,
-            ),
+            )?,
             CardEffect::CardFieldTiles { .. }
             | CardEffect::AfterWorkerPlowCardTiles { .. }
             | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
