@@ -73,10 +73,7 @@ fn card_uses_tampering_v5_save_not_detected_by_replay() {
             println!("LOAD PASSED (BUG: card_uses tampering not detected for v5 save)");
             println!("Loaded card_uses: {:?}", loaded.public.card_uses);
             println!("Loaded state_hash: {}", loaded.state_hash());
-            assert!(
-                false,
-                "card_uses tampering should be detected but load passed"
-            );
+            panic!("card_uses tampering should be detected but load passed");
         }
         Err(e) => {
             println!("LOAD FAILED (correct): {}", e);
@@ -138,10 +135,7 @@ fn well_food_schedule_tampering_v5_save_not_detected_by_replay() {
                 loaded.public.well_food_schedule
             );
             println!("Loaded state_hash: {}", loaded.state_hash());
-            assert!(
-                false,
-                "well_food_schedule tampering should be detected but load passed"
-            );
+            panic!("well_food_schedule tampering should be detected but load passed");
         }
         Err(e) => {
             println!("LOAD FAILED (correct): {}", e);

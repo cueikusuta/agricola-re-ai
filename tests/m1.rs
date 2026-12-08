@@ -337,7 +337,7 @@ fn action_log_metadata_and_replay_information() {
 fn incremental_vs_full_validation_agree_on_legal_actions() {
     use agricola_re_ai::model::{Config, Game};
     use agricola_re_ai::policy::{CardChoiceDetails, DetailPolicy, RandomPolicy, SpacePolicy};
-    use agricola_re_ai::validation::{validate_full, validate_incremental, Verdict};
+    use agricola_re_ai::validation::{check_full, check_incremental, Verdict};
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -365,8 +365,8 @@ fn incremental_vs_full_validation_agree_on_legal_actions() {
                 game.apply(action).unwrap();
                 let post = game.clone();
 
-                let full = validate_full(&post);
-                let inc = validate_incremental(&post, &pre);
+                let full = check_full(&post);
+                let inc = check_incremental(&post, &pre);
                 assert!(
                     full.is_ok(),
                     "full validation failed after legal action: seed={seed} players={players} action={space:?}"
@@ -374,7 +374,7 @@ fn incremental_vs_full_validation_agree_on_legal_actions() {
                 match inc {
                     Verdict::Pass => {}
                     Verdict::Unsure => {
-                        assert!(validate_full(&post).is_ok());
+                        assert!(check_full(&post).is_ok());
                     }
                     Verdict::Fail(msg) => {
                         panic!("incremental rejected legal action: {msg} (seed={seed} players={players} action={space:?})");
@@ -388,7 +388,7 @@ fn incremental_vs_full_validation_agree_on_legal_actions() {
 #[test]
 fn incremental_validation_rejects_illegal_actions() {
     use agricola_re_ai::model::{Config, Game};
-    use agricola_re_ai::validation::{validate_incremental, Verdict};
+    use agricola_re_ai::validation::{check_incremental, Verdict};
 
     for players in [2, 3, 4] {
         let game = Game::new(Config {
@@ -402,17 +402,17 @@ fn incremental_validation_rejects_illegal_actions() {
         let space = post.legal_spaces()[0];
         post.public.used.insert(space);
         post.public.used.insert(space);
-        let verdict = validate_incremental(&post, &pre);
+        let verdict = check_incremental(&post, &pre);
         assert!(matches!(verdict, Verdict::Fail(_) | Verdict::Unsure));
 
         let mut post2 = pre.clone();
         post2.public.round = 99;
-        let verdict2 = validate_incremental(&post2, &pre);
+        let verdict2 = check_incremental(&post2, &pre);
         assert!(matches!(verdict2, Verdict::Fail(_) | Verdict::Unsure));
 
         let mut post3 = pre.clone();
         post3.public.work_quota[0] = 99;
-        let verdict3 = validate_incremental(&post3, &pre);
+        let verdict3 = check_incremental(&post3, &pre);
         assert!(matches!(verdict3, Verdict::Fail(_) | Verdict::Unsure));
     }
 }
@@ -857,7 +857,17 @@ fn legacy_v5_fixture_loads_and_replays() {
     cards_game.validate().unwrap();
     let cards_hash = cards_game.state_hash();
 
-    // Continue both games for a few moves to verify they can be replayed
+    // Load fixture with well_food_schedule and card_uses in public (new format)
+    let well_json = include_str!("fixtures/v5/with_well_schedule_2p_seed7_r4.json");
+    let mut well_game = Game::load_json(well_json).unwrap();
+    well_game.validate().unwrap();
+    let well_hash = well_game.state_hash();
+    // Verify public fields are present (new format)
+    assert_eq!(well_game.public.well_food_schedule.get(&5), Some(&vec![0]));
+    assert_eq!(well_game.public.well_food_schedule.get(&6), Some(&vec![0]));
+    assert_eq!(well_game.public.card_uses.get("A001"), Some(&1));
+
+    // Continue all games for a few moves to verify they can be replayed
     let mut rng = ChaCha8Rng::seed_from_u64(0xDEAD);
     for _ in 0..5 {
         if cardless_game.public.finished {
@@ -892,10 +902,95 @@ fn legacy_v5_fixture_loads_and_replays() {
     }
     assert_ne!(cards_game.state_hash(), cards_hash); // hash changes after moves
 
+    // Also replay the well_game
+    let mut rng = ChaCha8Rng::seed_from_u64(0xDEAD);
+    for _ in 0..5 {
+        if well_game.public.finished {
+            break;
+        }
+        let id = well_game.public.active_player;
+        let obs = well_game.observation(id).unwrap();
+        let legal = well_game.legal_spaces();
+        if legal.is_empty() {
+            break;
+        }
+        let space = RandomPolicy.select(&obs, &legal, &mut rng).expect("legal");
+        let action = CardChoiceDetails.produce(&obs, space).expect("detail");
+        well_game.apply(action).unwrap();
+    }
+    assert_ne!(well_game.state_hash(), well_hash); // hash changes after moves
+
     // Save and reload to verify round-trip
     let cardless_reloaded = Game::load_json(&cardless_game.save_json().unwrap()).unwrap();
     assert_eq!(cardless_reloaded.state_hash(), cardless_game.state_hash());
 
     let cards_reloaded = Game::load_json(&cards_game.save_json().unwrap()).unwrap();
     assert_eq!(cards_reloaded.state_hash(), cards_game.state_hash());
+}
+
+#[test]
+fn legacy_v5_old_format_fixture_migrates_correctly() {
+    use agricola_re_ai::model::Game;
+    use agricola_re_ai::policy::{CardChoiceDetails, DetailPolicy, RandomPolicy, SpacePolicy};
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    // Load old-format-only fixture (top-level well_food_schedule/card_uses, public.* absent)
+    let well_json = include_str!("fixtures/v5/old_format_well_schedule_2p_seed7_r4.json");
+    let mut well_game = Game::load_json(well_json).unwrap();
+    well_game.validate().unwrap();
+    let well_hash = well_game.state_hash();
+
+    // Verify migration worked: top-level fields moved to public
+    assert_eq!(
+        well_game.public.well_food_schedule.get(&5),
+        Some(&vec![0]),
+        "well_food_schedule round 5 should migrate to public"
+    );
+    assert_eq!(
+        well_game.public.well_food_schedule.get(&6),
+        Some(&vec![0]),
+        "well_food_schedule round 6 should migrate to public"
+    );
+    assert_eq!(
+        well_game.public.card_uses.get("A001"),
+        Some(&1),
+        "card_uses should migrate to public"
+    );
+
+    // Verify replay works (replay verification)
+    let replayed = Game::replay(well_game.config.clone(), &well_game.log.events).unwrap();
+    assert_eq!(
+        replayed.state_hash(),
+        well_game.state_hash(),
+        "replay must match loaded state"
+    );
+
+    // Verify integrity hash (null for pre-Step3, so check is skipped but we verify structure)
+    assert_eq!(
+        well_game.log.integrity_hash, None,
+        "pre-Step3 fixture should have null integrity_hash"
+    );
+
+    // Continue game for a few moves to verify it can be replayed
+    let mut rng = ChaCha8Rng::seed_from_u64(0xDEAD);
+    for _ in 0..5 {
+        if well_game.public.finished {
+            break;
+        }
+        let id = well_game.public.active_player;
+        let obs = well_game.observation(id).unwrap();
+        let legal = well_game.legal_spaces();
+        if legal.is_empty() {
+            break;
+        }
+        let space = RandomPolicy.select(&obs, &legal, &mut rng).expect("legal");
+        let action = CardChoiceDetails.produce(&obs, space).expect("detail");
+        well_game.apply(action).unwrap();
+    }
+    assert_ne!(well_game.state_hash(), well_hash); // hash changes after moves
+
+    // Save and reload to verify round-trip
+    let well_reloaded = Game::load_json(&well_game.save_json().unwrap()).unwrap();
+    assert_eq!(well_reloaded.state_hash(), well_game.state_hash());
 }
