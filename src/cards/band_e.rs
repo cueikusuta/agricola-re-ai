@@ -151,6 +151,21 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E073 大鎌 (Great Scythe): minor improvement, cost 1 wood. At each
+        // harvest's field phase, the owner may choose exactly one field and
+        // harvest all goods planted there (the entire crop stack). Implemented
+        // via the 畑上農作物の直接操作・収穫ルール変更 mechanism (FeedingPlan::e073_full_harvest_field).
+        // The card grants no automatic effect; the owner must specify the target
+        // field in their harvest plan. Requires the printed card.
+        CardDefinition {
+            use_limit: None,
+            id: "E073".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // reed/stone the owner already holds at least 4 of, gain 1 of that
         // good, then pass the card to the left neighbor's hand
@@ -654,5 +669,21 @@ mod verified_band_e_tests {
             .unwrap();
             assert_eq!(players[0].supply.food, expected);
         }
+    }
+    #[test]
+    fn e073_cost_points_and_mechanism_integration() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E073").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        // E073 has no automatic effects — the effect is plan-driven via
+        // FeedingPlan::e073_full_harvest_field (see harvest.rs mechanism tests).
+        assert!(card.effects.is_empty());
+        // Absent from the two-player preset (E-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E073").is_none());
     }
 }
