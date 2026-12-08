@@ -61,16 +61,20 @@ jobs:
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
-      - name: Save rustfmt diff to branch
+      - name: Save rustfmt diff as gist
         if: failure()
         run: |
           cargo fmt --all
-          git diff > rustfmt-diff.patch
-          git config user.name "rustfmt-bot"
-          git config user.email "bot@local"
-          git add rustfmt-diff.patch
-          git commit -m "rustfmt diff output (auto-generated)"
-          git push
+          DIFF=$(git diff)
+          PAYLOAD=$(jq -n --arg d "$DIFF" '{"description": "rustfmt diff", "public": false, "files": {"rustfmt-diff.patch": {"content": $d}}}')
+          RESP=$(curl -s -X POST \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            "https://api.github.com/gists" \
+            -d "$PAYLOAD")
+          GIST_URL=$(echo "$RESP" | jq -r '.html_url // "failed"')
+          echo "Gist URL: $GIST_URL"
+          echo "::notice::Gist URL: $GIST_URL"
         continue-on-error: true
 
   lint:
