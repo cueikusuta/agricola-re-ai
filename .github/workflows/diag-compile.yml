@@ -1,4 +1,4 @@
-name: DIAG nextest
+name: DIAG compile output
 
 on:
   push:
@@ -15,21 +15,34 @@ jobs:
       - uses: actions/checkout@v6
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-test-v3
-      - uses: taiki-e/install-action@nextest
-      - name: nextest failures
+          shared-key: clippy
+      - name: clippy tail
         shell: bash
         run: |
           set +e
-          cargo nextest run --release --locked --all-targets > /tmp/nextest.log 2>&1
-          echo "exit=$?" >> /tmp/nextest.log
+          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/clippy.log 2>&1
+          echo "exit=$?" >> /tmp/clippy.log
           {
-            echo "### nextest summary"
-            grep -E "FAIL|SIGSEGV|panicked|Summary" /tmp/nextest.log | head -n 60
+            echo "### clippy"
+            grep -E "^(error|warning)" /tmp/clippy.log | head -n 40
             echo "--- tail ---"
-            tail -n 80 /tmp/nextest.log
+            tail -n 50 /tmp/clippy.log
           } > /tmp/out.txt
           head -c 60000 /tmp/out.txt > /tmp/out2.txt
+          gh pr comment 869 --body-file /tmp/out2.txt || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: nextest with the CI flags
+        shell: bash
+        run: |
+          set +e
+          cargo nextest run --release --locked --all-targets --no-fail-fast > /tmp/n.log 2>&1
+          echo "exit=$?" >> /tmp/n.log
+          {
+            echo "### nextest"
+            grep -E "FAIL|Summary|exit=" /tmp/n.log | head -n 20
+          } > /tmp/out.txt
+          head -c 20000 /tmp/out.txt > /tmp/out2.txt
           gh pr comment 869 --body-file /tmp/out2.txt || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
