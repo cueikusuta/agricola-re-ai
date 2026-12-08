@@ -851,6 +851,17 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// E089 厩大工 (Stallwright): after playing an occupation (including this
+    /// card itself), if the owner's total played occupation count is in
+    /// `counts` (printed: 2, 3, 5, 7), build 1 stable at `wood_cost` wood
+    /// (printed: 0). Fired from `dispatch_play`'s occupation-play scan using
+    /// the existing `engine::free_stable_site_candidates` /
+    /// `engine::build_free_stable` foundation. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    AfterOccupationBuildStableAtCounts {
+        counts: Vec<u8>,
+        wood_cost: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1032,6 +1043,9 @@ impl CardEffect {
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
+            CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+                "after_occupation_build_stable_at_counts"
+            }
         }
     }
 }
@@ -1508,6 +1522,9 @@ impl CardSet {
                         CardEffect::WorkPhaseEndOfferSow { .. }
                         | CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                            counts.len().max(1) as u32
+                        }
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
