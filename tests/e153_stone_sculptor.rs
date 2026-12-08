@@ -26,8 +26,7 @@
 //! cross-check against the played-card set.
 
 use agricola_re_ai::cards::{
-    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind,
-    FeedingExchangeOption, CardSet,
+    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
