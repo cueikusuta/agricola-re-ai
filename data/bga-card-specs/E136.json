@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "no",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -87,7 +87,8 @@
             "kind": "all_player_most_metric",
             "metric": "pastures",
             "points": 2,
-            "tied_share": true
+            "tied_share": true,
+            "require_positive": false
           }
         }
       ],
@@ -105,9 +106,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "engine_gap: on_play 内で任意形状の「柵の建設（Build Fences）」追加アクションを付与・実行する共通機構が未実装（既存の OnPlayBuildPasture は固定マス数のみのため近似実装不可）",
-      "effects[1]: 終了時に全プレイヤーの牧場数が0のとき、同数最多として全員に+2点するか0点（1個以上必要）とするかが一次出典・BGA実測で未確定",
-      "bga.eligibility: E136の2人戦可否（3+人戦限定かどうか）が台帳上でunknownのまま未確定"
+      "engine_gap: on_play 内で任意形状の「柵の建設（Build Fences）」追加アクションを付与・実行する共通機構が未実装（別基盤タスクとして切り出し予定のため近似実装せず保留）"
     ],
     "test_case_ids": [
       "E136-pre-rounds",
@@ -116,6 +115,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "確定済み: 未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）かつ「柵の建設」アクション（BGA Forum p=266695 により、未開始ラウンドが3未満のラウンド12以降では柵アクションも発生しないことが確定）。終了時、牧場数が最多の全プレイヤー（同数全員）に2ボーナス点。保留理由: on_play 任意柵建設アクション付与機構の不足および全員0個時の扱い・人数条件確認待ちのため保留。"
+    "notes": "仕様確定済み（3〜4人戦限定）: 未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）かつ「柵の建設」アクション（未開始3未満時は柵アクションも不発）。終了時、牧場数が最多の全プレイヤー（同数全員、全員0個時もタイとして全員得点）に2ボーナス点。保留理由: on_play 任意柵建設アクション付与機構の不足のみ（別基盤タスクで対応）。"
   }
 }

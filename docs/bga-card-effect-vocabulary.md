@@ -319,5 +319,5 @@
 
 ### エンジン実装状態（Rust）
 - `CardEffect::OnPlayGainByUnstartedRounds`（`14 - round` の単一最高段階取得）および `CardEffect::AllPlayerEndGameBonus`（`AllPlayerScoreBonusRule`・`standings_with_cards` 配線）を共通基盤として実装。
-- **A136 / B136 / C135 / C136** を `bga_checked`・実装完了として適用（A136 は BGA 優先で 1/3/6/9→木1/2/3/4、印刷版との差分を仕様注記に明記）。
-- **D135 / D136 / E135 / E136** は「全員0のときの最多タイ扱い」等の未確定論点および E136 の `on_play` 任意形状「柵の建設（Build Fences）」アクション付与機構不足のため `needs_resolution` として保留。
+- **A136 / B136 / C135 / C136 / D135 / D136 / E135** の 7 枚を `bga_checked`・実装完了として適用（A136 は 3/6/9→木2/3/4、D135/D136/E135 の全員 0 個時は同数タイとして全員得点 `require_positive: false`、E135/E136 は 3〜4 人戦限定で確定）。
+- **E136** は `on_play` 任意形状「柵の建設（Build Fences）」アクション付与機構を別基盤タスクとして切り出すため `needs_resolution` として保留。

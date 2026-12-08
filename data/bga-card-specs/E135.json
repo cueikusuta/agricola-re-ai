@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "no",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -80,7 +80,8 @@
             "kind": "all_player_most_metric",
             "metric": "total_vegetables",
             "points": 3,
-            "tied_share": true
+            "tied_share": true,
+            "require_positive": false
           }
         }
       ],
@@ -96,18 +97,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1]: 終了時に全プレイヤーの合計野菜（畑＋ストック）が0個のとき、同数最多として全員に+3点するか0点（1個以上必要）とするかが一次出典・BGA実測で未確定",
-      "bga.eligibility: E135の2人戦可否（3+人戦限定かどうか）が台帳上でunknownのまま未確定"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E135-pre-rounds",
       "E135-scoring"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "確定済み: 未開始ラウンド(14-round)1/3/6/9以上で木1/2/3/4（単一最高段階）。終了時、合計野菜数（畑＋ストック）が最多の全プレイヤー（同数全員）に3ボーナス点（Compendium v4.1）。保留理由: 全員0個のときの扱いおよび2人戦可否の確認待ちのため保留。"
+    "implementation_status": "implemented",
+    "notes": "確定・実装完了（3〜4人戦限定）。未開始ラウンド(14-round)1/3/6/9以上で木1/2/3/4（単一最高段階）。終了時、合計野菜数（畑＋ストック）が最多の全プレイヤー（同数全員、全員0個時もタイとして全員得点）に3ボーナス点。"
   }
 }

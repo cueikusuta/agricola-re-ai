@@ -1,7 +1,7 @@
 //! D-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
-    HarvestFieldRule, ScoreBonusRule,
+    AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind, CardRequirement, CountKind,
+    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -299,6 +299,50 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 6,
                 },
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D135 園芸事務長 (Gardening Head Official): occupation, 3+ players.
+        // On play, gain 2/3/4 wood for 3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring (after final harvest),
+        // EACH player tied for the most vegetables in their fields gets 2 bonus
+        // points (all-zero tie awards 2 points to all players).
+        card(
+            "D135",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostVegetablesInFields(2),
+                },
+            ],
+        ),
+        // D136 家畜活動家 (Animal Activist): occupation, 3+ players.
+        // On play, gain 2/3/4 wood for 3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring, EACH player tied for
+        // the most fenced stables gets 2 bonus points (all-zero tie awards 2
+        // points to all players).
+        card(
+            "D136",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostFencedStables(2),
+                },
             ],
         ),
     ]

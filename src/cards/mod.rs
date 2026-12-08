@@ -1302,6 +1302,18 @@ pub enum AllPlayerScoreBonusRule {
     /// single-pasture capacity (`player.pasture_capacity(pasture)`) gets
     /// `points` bonus points (C136 = 3). Players with no pasture do not qualify.
     HighestSinglePastureCapacity(i32),
+    /// D135 園芸事務長 (Gardening Head Official): each player tied for the most
+    /// vegetables standing in fields (after final harvest) gets `points` bonus
+    /// points (D135 = 2). All-zero tie awards `points` to all players.
+    MostVegetablesInFields(i32),
+    /// D136 家畜活動家 (Animal Activist): each player tied for the most fenced
+    /// stables gets `points` bonus points (D136 = 2). All-zero tie awards
+    /// `points` to all players.
+    MostFencedStables(i32),
+    /// E135 ピクルス作り (Pickler): each player tied for the most total
+    /// vegetables (fields + supply) gets `points` bonus points (E135 = 3).
+    /// All-zero tie awards `points` to all players.
+    MostTotalVegetables(i32),
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2880,6 +2892,33 @@ pub fn all_player_end_game_bonuses_for_definitions(
                                 .max()
                                 .unwrap_or(0)
                         })
+                    }
+                    AllPlayerScoreBonusRule::MostVegetablesInFields(points) => {
+                        award_most_metric(players, points, false, |p| {
+                            p.farm
+                                .iter()
+                                .filter_map(|cell| match cell.tile {
+                                    Tile::Field {
+                                        crop: Some(Crop::Vegetable),
+                                        remaining,
+                                    } => Some(u32::from(remaining)),
+                                    _ => None,
+                                })
+                                .sum()
+                        })
+                    }
+                    AllPlayerScoreBonusRule::MostFencedStables(points) => {
+                        award_most_metric(players, points, false, |p| {
+                            p.farm
+                                .iter()
+                                .filter(|cell| {
+                                    cell.stable && matches!(cell.tile, Tile::Pasture { .. })
+                                })
+                                .count() as u32
+                        })
+                    }
+                    AllPlayerScoreBonusRule::MostTotalVegetables(points) => {
+                        award_most_metric(players, points, false, |p| p.total_crop(Crop::Vegetable))
                     }
                 };
                 for (slot, add) in totals.iter_mut().zip(delta) {

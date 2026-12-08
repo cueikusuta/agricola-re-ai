@@ -280,10 +280,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A136 監督官 (Drudgery Reeve): occupation, 3+ players (MinimumPlayers(3)).
-        // BGA priority (BGA bug #132363): on play, gain 1/2/3/4 wood for 1/3/6/9+
-        // unstarted rounds remaining (14 - round, non-cumulative single highest tier).
-        // Note: printed / Compendium v4.1 text lists 3/6/9 -> 2/3/4 wood; BGA behavior
-        // takes precedence per project spec policy.
+        // On play, gain 2/3/4 wood for 3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative single highest tier; confirmed matching
+        // Compendium v4.1 and BGA).
         // At end scoring, EACH player (owner and opponents) with at least 1/2/3 of
         // EACH building resource (wood, clay, reed, stone) in supply gets 1/3/5 bonus points.
         CardDefinition {
@@ -298,7 +297,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::OnPlayGainByUnstartedRounds {
                     good: Good::Wood,
-                    thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
                 },
                 CardEffect::AllPlayerEndGameBonus {
                     rule: AllPlayerScoreBonusRule::AllBuildingResourceThresholds,

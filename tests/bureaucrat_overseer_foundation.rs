@@ -1,13 +1,16 @@
 //! Scenario tests for the Bureaucrat / Reeve / Overseer shared foundation
-//! (`OnPlayGainByUnstartedRounds` + `AllPlayerEndGameBonus`) and its applied
+//! (`OnPlayGainByUnstartedRounds` + `AllPlayerEndGameBonus`) and its 7 applied
 //! cards: A136 監督官 (Drudgery Reeve), B136 執事 (House Steward),
-//! C135 村長 (Constable), and C136 牧場長 (Ranch Provost).
+//! C135 村長 (Constable), C136 牧場長 (Ranch Provost),
+//! D135 園芸事務長 (Gardening Head Official), D136 家畜活動家 (Animal Activist),
+//! and E135 ピクルス作り (Pickler).
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     all_player_end_game_bonuses, lookup_unstarted_rounds_tier, unstarted_rounds_remaining,
-    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, CardDefinition,
-    CardEffect, CardKind, CardRequirement, CardSet, CardState, PostPlayDestination,
+    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_band_d_cards,
+    verified_band_e_cards, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    CardState, PostPlayDestination,
 };
 use agricola_re_ai::model::{Animal, Crop, Pasture, Player, Tile};
 use agricola_re_ai::registry::build_default_registry;
@@ -18,6 +21,8 @@ fn combined_set() -> CardSet {
     let mut definitions = verified_band_a_cards();
     definitions.extend(verified_band_b_cards());
     definitions.extend(verified_band_c_cards());
+    definitions.extend(verified_band_d_cards());
+    definitions.extend(verified_band_e_cards());
     CardSet { definitions }
 }
 
@@ -65,8 +70,6 @@ fn dispatch_card_at_round(set: &CardSet, card_id: &str, round: u8) -> Player {
 /// - 0 begging cards
 fn zero_negative_player(id: usize) -> Player {
     let mut p = Player::new(id, 0);
-    // Cells 0, 5 are starting rooms. Fill the remaining 13 cells:
-    // Cells 1, 2: grain field & vegetable field (2 fields => +1, grain 1 => +1, veg 1 => +1)
     p.farm[1].tile = Tile::Field {
         crop: Some(Crop::Grain),
         remaining: 1,
@@ -75,7 +78,6 @@ fn zero_negative_player(id: usize) -> Player {
         crop: Some(Crop::Vegetable),
         remaining: 1,
     };
-    // Cells 3..=14 (excluding 5 which is Room): 3 pastures covering all remaining 11 cells
     let p0_cells = vec![3, 4, 8, 9];
     let p1_cells = vec![6, 7, 11, 12];
     let p2_cells = vec![10, 13, 14];
@@ -124,7 +126,7 @@ fn unstarted_rounds_helper_matches_revised_edition_boundaries() {
     assert_eq!(unstarted_rounds_remaining(14), 0);
 
     let tier_1369 = [(1, 1), (3, 2), (6, 3), (9, 4)];
-    let expected_1369 = [
+    for (round, expected) in [
         (1, 4),
         (5, 4),
         (6, 3),
@@ -134,8 +136,7 @@ fn unstarted_rounds_helper_matches_revised_edition_boundaries() {
         (12, 1),
         (13, 1),
         (14, 0),
-    ];
-    for (round, expected) in expected_1369 {
+    ] {
         assert_eq!(
             lookup_unstarted_rounds_tier(round, &tier_1369),
             expected,
@@ -144,7 +145,7 @@ fn unstarted_rounds_helper_matches_revised_edition_boundaries() {
     }
 
     let tier_369 = [(3, 2), (6, 3), (9, 4)];
-    let expected_369 = [
+    for (round, expected) in [
         (1, 4),
         (5, 4),
         (6, 3),
@@ -154,8 +155,7 @@ fn unstarted_rounds_helper_matches_revised_edition_boundaries() {
         (12, 0),
         (13, 0),
         (14, 0),
-    ];
-    for (round, expected) in expected_369 {
+    ] {
         assert_eq!(
             lookup_unstarted_rounds_tier(round, &tier_369),
             expected,
@@ -165,10 +165,10 @@ fn unstarted_rounds_helper_matches_revised_edition_boundaries() {
 }
 
 #[test]
-fn all_four_cards_registered_and_gated_to_three_plus_players() {
+fn all_seven_cards_registered_and_gated_to_three_plus_players() {
     let registry = build_default_registry().expect("default registry must build");
 
-    for id in ["A136", "B136", "C135", "C136"] {
+    for id in ["A136", "B136", "C135", "C136", "D135", "D136", "E135"] {
         let card_id = registry
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must be present in default registry"));
@@ -199,11 +199,11 @@ fn all_four_cards_registered_and_gated_to_three_plus_players() {
 }
 
 #[test]
-fn on_play_wood_gain_boundaries_for_a136_b136_c135_and_c136() {
+fn on_play_wood_gain_boundaries_for_all_seven_cards() {
     let set = combined_set();
 
-    // A136 (BGA priority), B136, C135: 1/3/6/9 -> 1/2/3/4 wood (non-cumulative)
-    for id in ["A136", "B136", "C135"] {
+    // B136, C135, E135: 1/3/6/9 -> 1/2/3/4 wood (non-cumulative)
+    for id in ["B136", "C135", "E135"] {
         for (round, expected_wood) in [
             (1, 4),
             (5, 4),
@@ -223,23 +223,25 @@ fn on_play_wood_gain_boundaries_for_a136_b136_c135_and_c136() {
         }
     }
 
-    // C136: 3/6/9 -> 2/3/4 wood (non-cumulative; 0 at round 12/13/14)
-    for (round, expected_wood) in [
-        (1, 4),
-        (5, 4),
-        (6, 3),
-        (8, 3),
-        (9, 2),
-        (11, 2),
-        (12, 0),
-        (13, 0),
-        (14, 0),
-    ] {
-        let p = dispatch_card_at_round(&set, "C136", round);
-        assert_eq!(
-            p.supply.wood, expected_wood,
-            "C136 at round {round} should grant {expected_wood} wood"
-        );
+    // A136, C136, D135, D136: 3/6/9 -> 2/3/4 wood (non-cumulative; 0 at round 12/13/14)
+    for id in ["A136", "C136", "D135", "D136"] {
+        for (round, expected_wood) in [
+            (1, 4),
+            (5, 4),
+            (6, 3),
+            (8, 3),
+            (9, 2),
+            (11, 2),
+            (12, 0),
+            (13, 0),
+            (14, 0),
+        ] {
+            let p = dispatch_card_at_round(&set, id, round);
+            assert_eq!(
+                p.supply.wood, expected_wood,
+                "{id} at round {round} should grant {expected_wood} wood"
+            );
+        }
     }
 }
 
@@ -248,27 +250,23 @@ fn a136_drudgery_reeve_scores_all_players_by_building_resource_thresholds() {
     let set = combined_set();
     let mut p0 = Player::new(0, 0);
     p0.played_cards.push("A136".to_owned());
-    // Owner has 1 of each building resource -> +1
     p0.supply.wood = 1;
     p0.supply.clay = 2;
     p0.supply.reed = 3;
     p0.supply.stone = 1;
 
-    // Opponent 1 has 3 of each building resource -> +5 (even though P0 played A136!)
     let mut p1 = Player::new(1, 0);
     p1.supply.wood = 3;
     p1.supply.clay = 4;
     p1.supply.reed = 3;
     p1.supply.stone = 5;
 
-    // Opponent 2 has 2 of each -> +3
     let mut p2 = Player::new(2, 0);
     p2.supply.wood = 2;
     p2.supply.clay = 2;
     p2.supply.reed = 2;
     p2.supply.stone = 2;
 
-    // Opponent 3 is missing stone -> 0
     let mut p3 = Player::new(3, 0);
     p3.supply.wood = 5;
     p3.supply.clay = 5;
@@ -286,7 +284,6 @@ fn a136_drudgery_reeve_scores_all_players_by_building_resource_thresholds() {
     assert_eq!(st.scores[1].categories["card_bonus"], 5);
     assert_eq!(st.scores[2].categories["card_bonus"], 3);
     assert_eq!(st.scores[3].categories["card_bonus"], 0);
-    // Opponent 1 (+5) beats P2 (+3), P0 (+1), P3 (0)
     assert_eq!(st.rank[1], 1);
     assert_eq!(st.rank[2], 2);
     assert_eq!(st.rank[0], 3);
@@ -297,7 +294,6 @@ fn a136_drudgery_reeve_scores_all_players_by_building_resource_thresholds() {
 fn b136_house_steward_awards_three_points_to_all_tied_most_rooms() {
     let set = combined_set();
 
-    // Unique leader (opponent 1 has 4 rooms, owner has 3, opponent 2 has 2)
     let mut p0 = Player::new(0, 0);
     p0.played_cards.push("B136".to_owned());
     p0.farm[1].tile = Tile::Room; // 3 rooms
@@ -311,7 +307,6 @@ fn b136_house_steward_awards_three_points_to_all_tied_most_rooms() {
     let players = [p0.clone(), p1.clone(), p2.clone()];
     assert_eq!(all_player_end_game_bonuses(&set, &players), vec![0, 3, 0]);
 
-    // 2-way tie at 4 rooms: both p0 and p1 get +3, p2 gets 0
     p0.farm[2].tile = Tile::Room; // now 4 rooms
     let tied_players = [p0, p1, p2];
     assert_eq!(
@@ -327,7 +322,6 @@ fn b136_house_steward_awards_three_points_to_all_tied_most_rooms() {
 #[test]
 fn c135_constable_awards_three_points_only_with_zero_negative_points() {
     let mut set = combined_set();
-    // Add a synthetic negative-printed-point card to verify negative printed points disqualify.
     set.definitions.push(CardDefinition {
         use_limit: None,
         id: "TEST_NEG_CARD".to_owned(),
@@ -338,25 +332,20 @@ fn c135_constable_awards_three_points_only_with_zero_negative_points() {
         post_play: PostPlayDestination::PlayedArea,
     });
 
-    // P0: plays C135, zero negative points -> +3
     let mut p0 = zero_negative_player(0);
     p0.played_cards.push("C135".to_owned());
 
-    // P1: opponent, zero negative points -> +3
     let p1 = zero_negative_player(1);
 
-    // P2: has 1 begging card -> 0
     let mut p2 = zero_negative_player(2);
     p2.begging = 1;
 
-    // P3: has 0 vegetables (-1 category) -> 0
     let mut p3 = zero_negative_player(3);
     p3.farm[2].tile = Tile::Field {
         crop: Some(Crop::Grain),
         remaining: 1,
     };
 
-    // P4: has a negative printed point card (even if offset by positive card_points) -> 0
     let mut p4 = zero_negative_player(4);
     p4.played_cards.push("TEST_NEG_CARD".to_owned());
     p4.card_points = 5;
@@ -394,7 +383,6 @@ fn c135_constable_awards_three_points_only_with_zero_negative_points() {
 fn c136_ranch_provost_compares_highest_single_pasture_capacity_and_requires_pasture() {
     let set = combined_set();
 
-    // Case 1: nobody has any pasture -> nobody gets +3
     let mut empty0 = Player::new(0, 0);
     empty0.played_cards.push("C136".to_owned());
     let empty1 = Player::new(1, 0);
@@ -404,8 +392,6 @@ fn c136_ranch_provost_compares_highest_single_pasture_capacity_and_requires_past
         vec![0, 0, 0]
     );
 
-    // Case 2: single-pasture capacity (not total farm capacity!)
-    // P0 (owner): two separate 2-cell pastures (capacity 4 each -> max single = 4, total = 8)
     let mut p0 = Player::new(0, 0);
     p0.played_cards.push("C136".to_owned());
     p0.pastures = vec![
@@ -423,7 +409,6 @@ fn c136_ranch_provost_compares_highest_single_pasture_capacity_and_requires_past
         },
     ];
 
-    // P1 (opponent): one 2-cell pasture with 1 stable inside (capacity = 2*2*2 = 8 -> max single = 8)
     let mut p1 = Player::new(1, 0);
     p1.farm[1].tile = Tile::Pasture { id: 0 };
     p1.farm[1].stable = true;
@@ -435,7 +420,6 @@ fn c136_ranch_provost_compares_highest_single_pasture_capacity_and_requires_past
         quantity: 0,
     }];
 
-    // P2 (opponent): one 4-cell pasture with no stable (capacity = 4*2 = 8 -> ties P1!)
     let mut p2 = Player::new(2, 0);
     p2.pastures = vec![Pasture {
         id: 0,
@@ -449,25 +433,147 @@ fn c136_ranch_provost_compares_highest_single_pasture_capacity_and_requires_past
 }
 
 #[test]
+fn d135_gardening_head_official_scores_most_field_vegetables_including_all_zero_tie() {
+    let set = combined_set();
+
+    // Case 1: all players have 0 vegetables in fields (even if supply has vegetables) -> all tie -> +2 each
+    let mut z0 = Player::new(0, 0);
+    z0.played_cards.push("D135".to_owned());
+    z0.supply.vegetable = 5; // supply vegetables do NOT count for D135!
+    let z1 = Player::new(1, 0);
+    let z2 = Player::new(2, 0);
+    assert_eq!(
+        all_player_end_game_bonuses(&set, &[z0, z1, z2]),
+        vec![2, 2, 2]
+    );
+
+    // Case 2: P1 and P2 tie at 2 field vegetables, P0 has 1 field vegetable (+ 4 in supply)
+    let mut p0 = Player::new(0, 0);
+    p0.played_cards.push("D135".to_owned());
+    p0.supply.vegetable = 4;
+    p0.farm[1].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 1,
+    };
+
+    let mut p1 = Player::new(1, 0);
+    p1.farm[1].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 2,
+    };
+
+    let mut p2 = Player::new(2, 0);
+    p2.farm[1].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 1,
+    };
+    p2.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 1,
+    };
+
+    let players = [p0, p1, p2];
+    assert_eq!(all_player_end_game_bonuses(&set, &players), vec![0, 2, 2]);
+    let st = standings_with_cards(&players, &set);
+    assert_eq!(st.scores[0].categories["card_bonus"], 0);
+    assert_eq!(st.scores[1].categories["card_bonus"], 2);
+    assert_eq!(st.scores[2].categories["card_bonus"], 2);
+}
+
+#[test]
+fn d136_animal_activist_scores_most_fenced_stables_including_all_zero_tie() {
+    let set = combined_set();
+
+    // Case 1: all players have 0 fenced stables (unfenced stables don't count!) -> all tie -> +2 each
+    let mut z0 = Player::new(0, 0);
+    z0.played_cards.push("D136".to_owned());
+    z0.farm[1].stable = true; // unfenced!
+    let z1 = Player::new(1, 0);
+    let z2 = Player::new(2, 0);
+    assert_eq!(
+        all_player_end_game_bonuses(&set, &[z0, z1, z2]),
+        vec![2, 2, 2]
+    );
+
+    // Case 2: P0 has 1 fenced + 1 unfenced, P1 has 2 fenced, P2 has 2 fenced -> P1 & P2 get +2
+    let mut p0 = Player::new(0, 0);
+    p0.played_cards.push("D136".to_owned());
+    p0.farm[1].tile = Tile::Pasture { id: 0 };
+    p0.farm[1].stable = true;
+    p0.farm[2].stable = true; // unfenced
+
+    let mut p1 = Player::new(1, 0);
+    p1.farm[1].tile = Tile::Pasture { id: 0 };
+    p1.farm[1].stable = true;
+    p1.farm[2].tile = Tile::Pasture { id: 0 };
+    p1.farm[2].stable = true;
+
+    let mut p2 = Player::new(2, 0);
+    p2.farm[1].tile = Tile::Pasture { id: 0 };
+    p2.farm[1].stable = true;
+    p2.farm[3].tile = Tile::Pasture { id: 1 };
+    p2.farm[3].stable = true;
+
+    let players = [p0, p1, p2];
+    assert_eq!(all_player_end_game_bonuses(&set, &players), vec![0, 2, 2]);
+}
+
+#[test]
+fn e135_pickler_scores_most_total_vegetables_including_all_zero_tie() {
+    let set = combined_set();
+
+    // Case 1: all players have 0 vegetables -> all tie -> +3 each
+    let mut z0 = Player::new(0, 0);
+    z0.played_cards.push("E135".to_owned());
+    let z1 = Player::new(1, 0);
+    let z2 = Player::new(2, 0);
+    assert_eq!(
+        all_player_end_game_bonuses(&set, &[z0, z1, z2]),
+        vec![3, 3, 3]
+    );
+
+    // Case 2: P0 has 2 in field + 1 in supply = 3; P1 has 3 in supply = 3; P2 has 2 in field = 2
+    let mut p0 = Player::new(0, 0);
+    p0.played_cards.push("E135".to_owned());
+    p0.supply.vegetable = 1;
+    p0.farm[1].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 2,
+    };
+
+    let mut p1 = Player::new(1, 0);
+    p1.supply.vegetable = 3;
+
+    let mut p2 = Player::new(2, 0);
+    p2.farm[1].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 2,
+    };
+
+    let players = [p0, p1, p2];
+    assert_eq!(all_player_end_game_bonuses(&set, &players), vec![3, 3, 0]);
+    let st = standings_with_cards(&players, &set);
+    assert_eq!(st.scores[0].categories["card_bonus"], 3);
+    assert_eq!(st.scores[1].categories["card_bonus"], 3);
+    assert_eq!(st.scores[2].categories["card_bonus"], 0);
+}
+
+#[test]
 fn multiple_all_player_bonus_cards_stack_cleanly_in_standings() {
     let set = combined_set();
 
-    // P0 plays B136 (most rooms +3) and has 3 rooms + zero negatives
     let mut p0 = zero_negative_player(0);
     p0.played_cards.push("B136".to_owned());
-    p0.farm[10].tile = Tile::Room; // replace 1 pasture cell with a 3rd room
+    p0.farm[10].tile = Tile::Room; // 3rd room
     p0.pastures[2].cells = vec![13, 14];
 
-    // P1 plays C135 (no negative points +3) and has 2 rooms + zero negatives
     let mut p1 = zero_negative_player(1);
     p1.played_cards.push("C135".to_owned());
 
-    // P2 has 2 rooms + 1 begging card (loses both)
     let mut p2 = zero_negative_player(2);
     p2.begging = 1;
 
     let players = [p0, p1, p2];
-    // P0 gets +3 (B136) + 3 (C135) = +6; P1 gets +3 (C135); P2 gets 0
     assert_eq!(all_player_end_game_bonuses(&set, &players), vec![6, 3, 0]);
     let st = standings_with_cards(&players, &set);
     assert_eq!(st.scores[0].categories["card_bonus"], 6);
