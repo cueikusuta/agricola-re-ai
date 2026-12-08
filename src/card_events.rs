@@ -5895,9 +5895,16 @@ pub fn breeding_phase_start_grants(
         };
         // Condition: at least one unfenced stable (a stable on an Empty cell,
         // i.e. NOT inside a fenced pasture) without an animal in it.
-        let has_empty_unfenced_stable = player.farm.iter().any(|cell| {
-            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-        });
+        let mut has_empty_unfenced_stable = false;
+        for cell in &player.farm {
+            if cell.stable
+                && matches!(cell.tile, Tile::Empty)
+                && cell.stable_animal.is_none()
+            {
+                has_empty_unfenced_stable = true;
+                break;
+            }
+        }
         if has_empty_unfenced_stable {
             grants.push((index, animal, amount));
         }
@@ -5938,7 +5945,10 @@ pub fn apply_breeding_phase_start_grants(
 fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
     // Compute pasture capacities up front (requires a shared borrow of player)
     // so the loop below can mutate pastures without a conflicting borrow.
-    let capacities: Vec<u32> = player.pastures.iter().map(|p| player.pasture_capacity(p)).collect();
+    let mut capacities = Vec::with_capacity(player.pastures.len());
+    for p in &player.pastures {
+        capacities.push(player.pasture_capacity(p));
+    }
     // 1. A pasture already holding this species with spare capacity.
     for (i, p) in player.pastures.iter().enumerate() {
         if p.animal == Some(animal) && p.quantity < capacities[i] {
