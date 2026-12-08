@@ -5937,38 +5937,30 @@ pub fn apply_breeding_phase_start_grants(
 /// animal lands where a birth would.
 fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
     // Compute pasture capacities up front (requires a shared borrow of player)
-    // so the search closures below do not need to capture player.
+    // so the loop below can mutate pastures without a conflicting borrow.
     let capacities: Vec<u32> = player.pastures.iter().map(|p| player.pasture_capacity(p)).collect();
     // 1. A pasture already holding this species with spare capacity.
-    if let Some(i) = player
-        .pastures
-        .iter()
-        .enumerate()
-        .find(|(i, p)| p.animal == Some(animal) && p.quantity < capacities[*i])
-        .map(|(i, _)| i)
-    {
-        player.pastures[i].quantity += 1;
-        player.pastures[i].animal = Some(animal);
-        return true;
+    for (i, p) in player.pastures.iter().enumerate() {
+        if p.animal == Some(animal) && p.quantity < capacities[i] {
+            player.pastures[i].quantity += 1;
+            player.pastures[i].animal = Some(animal);
+            return true;
+        }
     }
     // 2. An empty pasture with spare capacity.
-    if let Some(i) = player
-        .pastures
-        .iter()
-        .enumerate()
-        .find(|(i, p)| p.animal.is_none() && p.quantity < capacities[*i])
-        .map(|(i, _)| i)
-    {
-        player.pastures[i].quantity += 1;
-        player.pastures[i].animal = Some(animal);
-        return true;
+    for (i, p) in player.pastures.iter().enumerate() {
+        if p.animal.is_none() && p.quantity < capacities[i] {
+            player.pastures[i].quantity += 1;
+            player.pastures[i].animal = Some(animal);
+            return true;
+        }
     }
     // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
-    if let Some(cell) = player.farm.iter_mut().find(|c| {
-        c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none()
-    }) {
-        cell.stable_animal = Some(animal);
-        return true;
+    for cell in player.farm.iter_mut() {
+        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+            cell.stable_animal = Some(animal);
+            return true;
+        }
     }
     // 4. The pet slot, if empty.
     if player.pet.is_none() {
