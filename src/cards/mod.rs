@@ -796,6 +796,78 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C019 耕運鋤 (Swing Plow), on-play half: when the card is played,
+    /// `tiles` field tiles are stacked on the card itself (they are NOT fields
+    /// on the farm). The paired [`CardEffect::AfterWorkerPlowCardTiles`] spends
+    /// them later.
+    ///
+    /// Machine model: the card tiles live in a dedicated non-`Good` ledger on
+    /// [`crate::model::Player`] (`card_field_tiles`, card id -> remaining
+    /// tiles), because `card_accumulations` is `Good`-keyed and validation rule
+    /// 11b treats it as a resource ledger. The ledger is written here (Before
+    /// phase, exactly once at play) and decremented when a plowed field is
+    /// actually placed.
+    ///
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    CardFieldTiles {
+        /// Field tiles stacked on the card when it is played (printed: 4).
+        tiles: u32,
+    },
+    /// C019 耕運鋤 (Swing Plow), after-worker half: each time the owner uses an
+    /// action space in `spaces` (printed: Farmland), the owner may plow up to
+    /// `min(tiles left on the card, max_per_use)` of the stacked card tiles onto
+    /// the farm. Optional: the existing `PendingKind::PlowFields` decision
+    /// carries the offer (an empty choice declines), and its resolution
+    /// decrements `Player::card_field_tiles` by the number of fields actually
+    /// plowed.
+    ///
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AfterWorkerPlowCardTiles {
+        /// Spaces whose use may plow stacked card tiles onto the farm.
+        spaces: Vec<Space>,
+        /// Upper bound per use before the remaining tiles are considered
+        /// (printed: 2).
+        max_per_use: u32,
+    },
+    /// C041 農産店 (Farm Store): AFTER each harvest's feeding phase the owner
+    /// may pay `give` (printed: 1 food) to receive exactly one of
+    /// `receive_options` — a set of DIFFERENT goods, one each (printed: the six
+    /// pairs of wood/clay/reed/stone) or a single vegetable. Optional.
+    ///
+    /// Why a dedicated variant instead of widening
+    /// [`CardEffect::HarvestFeedingOptionalExchange`]: that variant runs BEFORE
+    /// feeding (its printed purpose is converting goods into food that pays the
+    /// feeding cost), while this one must run AFTER feeding and receives goods
+    /// rather than food/points/animals. Widening the old shape would change the
+    /// serialized form of the already-shipped A062/C055/C059/C063/D062/D084
+    /// definitions and therefore their `content_hash`.
+    ///
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AfterFeedingOptionalExchange {
+        /// Goods paid from the owner's supply.
+        give: Vec<(Good, u32)>,
+        /// Printed choices, each an unordered set of distinct goods received
+        /// one each. [`crate::harvest::FeedingPlan::c041_receive`] selects one.
+        receive_options: Vec<Vec<Good>>,
+    },
+    /// C049 ビール屋台 (Beer Stall): during each harvest's feeding phase, for
+    /// each empty stable NOT enclosed by fences the owner may exchange 1 grain
+    /// for 5 food (optional, one exchange per qualifying stable). Executed
+    /// plan-driven by the engine's harvest step via `FeedingPlan::c049_buys`;
+    /// the phase scan stays dormant. The printed count is read live from the
+    /// owner's farm at feeding time, so a rebuilt farm changes the cap.
+    ///
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    HarvestFeedingGrainPerEmptyStable {
+        /// Grain paid per exchange (printed: 1).
+        grain: u32,
+        /// Food received per exchange (printed: 5).
+        food_per_stable: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1041,12 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::CardFieldTiles { .. } => "card_field_tiles",
+            CardEffect::AfterWorkerPlowCardTiles { .. } => "after_worker_plow_card_tiles",
+            CardEffect::AfterFeedingOptionalExchange { .. } => "after_feeding_optional_exchange",
+            CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => {
+                "harvest_feeding_grain_per_empty_stable"
+            }
         }
     }
 }
@@ -1471,6 +1549,29 @@ impl CardSet {
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
                         | CardEffect::OnPlayPlowField { .. } => 1,
+                        // C019: the stacked tile count is a non-`Good` ledger
+                        // (field tiles on the card), so the resource-amount
+                        // sanity check measures the tile bound of whichever
+                        // half it is looking at.
+                        CardEffect::CardFieldTiles { tiles } => (*tiles).max(1),
+                        CardEffect::AfterWorkerPlowCardTiles { max_per_use, .. } => {
+                            (*max_per_use).max(1)
+                        }
+                        // C049: food received per empty unfenced stable.
+                        CardEffect::HarvestFeedingGrainPerEmptyStable {
+                            food_per_stable,
+                            ..
+                        } => *food_per_stable,
+                        // C041: the widest printed receive set bounds the
+                        // amount this non-food exchange can grant at once.
+                        CardEffect::AfterFeedingOptionalExchange {
+                            receive_options, ..
+                        } => receive_options
+                            .iter()
+                            .map(|option| option.len() as u32)
+                            .max()
+                            .unwrap_or(1)
+                            .max(1),
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -2421,6 +2522,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            CardEffect::CardFieldTiles { tiles } => {
+                // C019 耕運鋤: the printed field tiles are stacked on the card
+                // itself (they are neither a farm field nor a `Good`, hence the
+                // dedicated tile ledger instead of `card_accumulations`). The
+                // value is idempotent per card: a resumed Before phase must not
+                // duplicate the printed stack, so it records rather than adds.
+                player.card_field_tiles.insert(id.to_string(), *tiles);
             }
             _ => {}
         }

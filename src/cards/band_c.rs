@@ -346,6 +346,61 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C019 耕運鋤 (Swing Plow): minor improvement, 3 wood, 0 points,
+        // prerequisite 3 occupations played (agricola.cloudfree.jp ?p=3070).
+        // On play 4 field tiles are stacked ON the card; each Farmland use may
+        // plow up to 2 of them onto the farm (optional, one card tile consumed
+        // per plowed field).
+        card(
+            "C019",
+            minor,
+            vec![(Good::Wood, 3)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::CardFieldTiles { tiles: 4 },
+                CardEffect::AfterWorkerPlowCardTiles {
+                    spaces: vec![Space::Farmland],
+                    max_per_use: 2,
+                },
+            ],
+        ),
+        // C041 農産店 (Farm Store): minor improvement, 2 wood + 2 clay, 0
+        // points, no prerequisite (agricola.cloudfree.jp ?p=3048). After each
+        // harvest's feeding phase the owner may pay 1 food for two DIFFERENT
+        // resources (any printed pair of wood/clay/reed/stone) or for 1
+        // vegetable. Optional, once per harvest.
+        card(
+            "C041",
+            minor,
+            vec![(Good::Wood, 2), (Good::Clay, 2)],
+            vec![CardEffect::AfterFeedingOptionalExchange {
+                give: vec![(Good::Food, 1)],
+                receive_options: vec![
+                    vec![Good::Wood, Good::Clay],
+                    vec![Good::Wood, Good::Reed],
+                    vec![Good::Wood, Good::Stone],
+                    vec![Good::Clay, Good::Reed],
+                    vec![Good::Clay, Good::Stone],
+                    vec![Good::Reed, Good::Stone],
+                    vec![Good::Vegetable],
+                ],
+            }],
+        ),
+        // C049 ビール屋台 (Beer Stall): minor improvement, 1 wood, 0 points, no
+        // prerequisite (agricola.cloudfree.jp ?p=3040). During each harvest's
+        // feeding phase the owner may exchange 1 grain for 5 food once per
+        // empty stable that is NOT enclosed by fences. Optional.
+        card(
+            "C049",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::HarvestFeedingGrainPerEmptyStable {
+                grain: 1,
+                food_per_stable: 5,
+            }],
+        ),
     ]
 }
 #[cfg(test)]
@@ -1009,6 +1064,9 @@ mod verified_band_c_tests {
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count();
+        // 7 minors per seat; the fixture plays up to two seats' worth of the
+        // verified pool, so pad to 14 (saturating: a larger verified pool needs
+        // no padding at all).
         for i in 0..(14usize.saturating_sub(minors)) {
             definitions.push(CardDefinition {
                 use_limit: None,

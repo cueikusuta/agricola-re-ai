@@ -733,7 +733,44 @@ fn card_priority(
                                                                                                                                     let good_val = good.map(card_good_value).unwrap_or(0);
                                                                                                                                     good_val * i64::from(*amount) * horizon
                                                                                                                                 }
-                                                                                                                                // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
+                                                                                                                                // C019 耕運鋤: each stacked tile becomes a field on a
+                                                                // Farmland use, so it is worth roughly one field's crop
+                                                                // potential; the stacking half has no separate value.
+                                                                CardEffect::CardFieldTiles { .. } => 0,
+                                                                CardEffect::AfterWorkerPlowCardTiles { max_per_use, .. } => {
+                                                                    card_good_value(Good::Food) * i64::from(*max_per_use) * horizon / 2
+                                                                }
+                                                                // C041 農産店: pay 1 food for one printed receive set
+                                                                // (2 different resources or 1 vegetable), after feeding,
+                                                                // once per harvest; value the widest printed set at the
+                                                                // usual conditional half-weight.
+                                                                CardEffect::AfterFeedingOptionalExchange { receive_options, .. } => {
+                                                                    let best = receive_options
+                                                                        .iter()
+                                                                        .map(|option| {
+                                                                            option
+                                                                                .iter()
+                                                                                .map(|good| card_good_value(*good))
+                                                                                .sum::<i64>()
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    (best - card_good_value(Good::Food)).max(0) * horizon / 2
+                                                                }
+                                                                // C049 ビール屋台: 1 grain -> 5 food per empty
+                                                                // unfenced stable, once per harvest; value a single
+                                                                // exchange at the usual conditional discount.
+                                                                CardEffect::HarvestFeedingGrainPerEmptyStable {
+                                                                    grain,
+                                                                    food_per_stable,
+                                                                } => {
+                                                                    (card_good_value(Good::Food) * i64::from(*food_per_stable)
+                                                                        - card_good_value(Good::Grain) * i64::from(*grain))
+                                                                        .max(0)
+                                                                        * horizon
+                                                                        / 2
+                                                                }
+                                                                // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
                                                                                                                                 CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
                                                                                                                                     let max_points = options.iter().map(|o| o.receive_points).max().unwrap_or(0);

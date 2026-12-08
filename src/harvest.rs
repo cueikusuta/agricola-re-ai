@@ -89,6 +89,20 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// C049 ビール屋台 (Beer Stall): how many "1 grain -> 5 food" exchanges to
+    /// run during this harvest's feeding phase, one per empty stable that is
+    /// NOT enclosed by fences. Validated against the printed per-stable count
+    /// at execution time (best-effort: an unaffordable choice resolves to
+    /// nothing). 0 declines.
+    #[serde(default)]
+    pub c049_buys: u32,
+    /// C041 農産店 (Farm Store): the printed receive set to take with this
+    /// harvest's post-feeding exchange (2 different resources, or 1 vegetable),
+    /// as the choose-from set of goods. `None` declines. Validated against the
+    /// card definition at execution time; a set the card does not print — or
+    /// one the owner cannot pay for — resolves to nothing.
+    #[serde(default)]
+    pub c041_receive: Option<Vec<Good>>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +118,8 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            c049_buys: 0,
+            c041_receive: None,
         }
     }
 }
@@ -138,6 +154,27 @@ impl FeedingPlan {
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
+            }
+        }
+        // C049 prints one exchange per empty unfenced stable; the printed
+        // stable count is at most 4, so anything above that can never be
+        // legal. The live per-farm cap is re-checked at execution time.
+        if self.c049_buys > 4 {
+            return Err("c049 exchanges exceed the printed stable count".into());
+        }
+        // C041 prints "2 different resources or 1 vegetable": at most two
+        // goods, never the same good twice, and never food (the card PAYS food
+        // and never receives it). The card definition still has the final say
+        // at execution time, so a set the card does not print is simply
+        // declined there.
+        if let Some(receive) = &self.c041_receive {
+            let distinct: BTreeSet<_> = receive.iter().copied().collect();
+            if receive.is_empty()
+                || receive.len() > 2
+                || distinct.len() != receive.len()
+                || receive.contains(&Good::Food)
+            {
+                return Err("c041 receive set must be 1-2 distinct non-food goods".into());
             }
         }
         Ok(())
@@ -352,6 +389,14 @@ impl Game {
             &self.card_set.definitions,
         )?;
         self.feed_after_fields(feeding)?;
+        // C041 農産店 (Farm Store): the printed exchange happens AFTER the
+        // feeding phase ("給餌フェイズのあと"), so it runs here — after the cost
+        // is paid — and its goods are never edible for this harvest's feeding.
+        execute_after_feeding_exchanges(
+            &mut self.public.players,
+            feeding,
+            &self.card_set.definitions,
+        )?;
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
         }
@@ -729,8 +774,116 @@ fn execute_harvest_feeding_exchanges(
                 player.supply.vegetable -= 1;
             }
         }
+
+        // C049 ビール屋台 (Beer Stall): one "1 grain -> 5 food" exchange per
+        // empty stable that is NOT enclosed by fences, during the feeding
+        // phase of each harvest. The printed per-stable cap is read from the
+        // LIVE farm (a stable standing inside a fenced pasture never
+        // qualifies), and each exchange is best-effort: a missing grain or a
+        // farm with no qualifying stable resolves to nothing, exactly like the
+        // sibling feeding exchanges.
+        if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
+            let (grain, food_per_stable) = card_effects
+                .get("C049")
+                .and_then(|effects| {
+                    effects.iter().find_map(|effect| match effect {
+                        CardEffect::HarvestFeedingGrainPerEmptyStable {
+                            grain,
+                            food_per_stable,
+                        } => Some((*grain, *food_per_stable)),
+                        _ => None,
+                    })
+                })
+                // No printed definition in this set -> the card cannot pay
+                // anything; declining is the only sound resolution.
+                .unwrap_or((0, 0));
+            let capacity = empty_unfenced_stable_count(player).min(plan.c049_buys);
+            for _ in 0..capacity {
+                if grain == 0 || food_per_stable == 0 || player.supply.grain < grain {
+                    break;
+                }
+                player.supply.grain -= grain;
+                player.supply.food = player
+                    .supply
+                    .food
+                    .checked_add(food_per_stable)
+                    .ok_or("food overflow")?;
+            }
+        }
     }
     Ok(())
+}
+
+/// Resolve the harvest effects printed to happen AFTER the feeding phase.
+/// Only C041 農産店 (Farm Store) lives here: it pays food, so it must not be
+/// able to feed the family. Every choice is plan-driven and best-effort — a
+/// receive set the card does not print, or one the owner cannot pay for,
+/// resolves to nothing (the sibling feeding exchanges' contract).
+pub(crate) fn execute_after_feeding_exchanges(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_definitions: &[CardDefinition],
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        let Some(receive) = &plan.c041_receive else {
+            continue;
+        };
+        if !player.played_cards.iter().any(|c| c == "C041") {
+            continue;
+        }
+        let Some(card) = card_definitions.iter().find(|c| c.id == "C041") else {
+            continue;
+        };
+        let Some(effect) = card
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::AfterFeedingOptionalExchange {
+                    give,
+                    receive_options,
+                } => Some((give, receive_options)),
+                _ => None,
+            })
+        else {
+            continue;
+        };
+        let (give, receive_options) = effect;
+        if !receive_options.iter().any(|option| option == receive) {
+            continue;
+        }
+        // Atomic payment: a multi-good cost is paid against a copy and only
+        // committed once every good succeeded (the `ChoosePayment` contract),
+        // so a shortage can never leave half the price paid.
+        let mut paid = player.supply.clone();
+        if give
+            .iter()
+            .try_for_each(|(good, amount)| paid.pay(*good, *amount))
+            .is_err()
+        {
+            continue;
+        }
+        player.supply = paid;
+        for good in receive {
+            player.supply.gain(*good, 1);
+        }
+    }
+    Ok(())
+}
+
+/// Number of empty stables that are NOT enclosed by fences: a stable standing
+/// on a pasture cell is fenced by construction (`Tile::Pasture` is created by
+/// the fencing action), so only stable cells over an empty farmyard cell
+/// qualify. Used by C049 ビール屋台.
+fn empty_unfenced_stable_count(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            cell.stable
+                && cell.stable_animal.is_none()
+                && !matches!(cell.tile, Tile::Pasture { .. })
+        })
+        .count() as u32
 }
 
 /// Place one `animal` into the first pasture holding this species (or an
@@ -1081,6 +1234,40 @@ mod harvest_feeding_tests {
                 }],
                 post_play: PostPlayDestination::PlayedArea,
             },
+            // C041 農産店: 1 food -> two DIFFERENT resources, or 1 vegetable.
+            CardDefinition {
+                use_limit: None,
+                id: "C041".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![(Good::Wood, 2), (Good::Clay, 2)],
+                points: 0,
+                effects: vec![CardEffect::AfterFeedingOptionalExchange {
+                    give: vec![(Good::Food, 1)],
+                    receive_options: vec![
+                        vec![Good::Wood, Good::Clay],
+                        vec![Good::Wood, Good::Reed],
+                        vec![Good::Wood, Good::Stone],
+                        vec![Good::Clay, Good::Reed],
+                        vec![Good::Clay, Good::Stone],
+                        vec![Good::Reed, Good::Stone],
+                        vec![Good::Vegetable],
+                    ],
+                }],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+            // C049 ビール屋台: 1 grain -> 5 food per empty unfenced stable.
+            CardDefinition {
+                use_limit: None,
+                id: "C049".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![(Good::Wood, 1)],
+                points: 0,
+                effects: vec![CardEffect::HarvestFeedingGrainPerEmptyStable {
+                    grain: 1,
+                    food_per_stable: 5,
+                }],
+                post_play: PostPlayDestination::PlayedArea,
+            },
         ]
     }
 
@@ -1415,5 +1602,195 @@ mod harvest_feeding_tests {
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.vegetable, 1); // not consumed
+    }
+
+    // ---------------- C041 農産店 (Farm Store) ----------------
+    // "給餌フェイズのあと" — the exchange runs AFTER feeding, so its goods can
+    // never pay this harvest's food. The printed choice is 2 different
+    // resources OR 1 vegetable, for exactly 1 food.
+
+    fn c041_player() -> Player {
+        let mut player = make_player_with_cards(&["C041"]);
+        player.supply.food = 5;
+        player
+    }
+
+    #[test]
+    fn c041_exchanges_food_for_two_different_resources() {
+        let plan = FeedingPlan {
+            c041_receive: Some(vec![Good::Wood, Good::Clay]),
+            ..Default::default()
+        };
+        let mut players = [c041_player()];
+        execute_after_feeding_exchanges(&mut players, &[plan], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.food, 4, "exactly 1 food is paid");
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.supply.clay, 1);
+        assert_eq!(p.supply.reed, 0);
+    }
+
+    #[test]
+    fn c041_exchanges_food_for_one_vegetable() {
+        let plan = FeedingPlan {
+            c041_receive: Some(vec![Good::Vegetable]),
+            ..Default::default()
+        };
+        let mut players = [c041_player()];
+        execute_after_feeding_exchanges(&mut players, &[plan], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.food, 4);
+        assert_eq!(p.supply.vegetable, 1);
+    }
+
+    #[test]
+    fn c041_rejects_a_receive_set_the_card_does_not_print() {
+        // Two identical goods are "not two different resources", and a fourth
+        // resource is not on any printed option: both resolve to nothing.
+        for receive in [vec![Good::Wood, Good::Wood], vec![Good::Wood, Good::Clay, Good::Reed]] {
+            let plan = FeedingPlan {
+                c041_receive: Some(receive),
+                ..Default::default()
+            };
+            let mut players = [c041_player()];
+            execute_after_feeding_exchanges(&mut players, &[plan], &card_defs()).unwrap();
+            let p = &players[0];
+            assert_eq!(p.supply.food, 5, "an unprinted set must not be paid for");
+            assert_eq!(p.supply.wood, 0);
+            assert_eq!(p.supply.clay, 0);
+            assert_eq!(p.supply.reed, 0);
+        }
+    }
+
+    #[test]
+    fn c041_declines_without_food() {
+        let mut player = c041_player();
+        player.supply.food = 0;
+        let plan = FeedingPlan {
+            c041_receive: Some(vec![Good::Wood, Good::Clay]),
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_after_feeding_exchanges(&mut players, &[plan], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.wood, 0, "an unaffordable exchange must not pay");
+        assert_eq!(p.supply.clay, 0);
+    }
+
+    #[test]
+    fn c041_requires_ownership() {
+        let mut player = make_player_with_cards(&[]);
+        player.supply.food = 5;
+        let plan = FeedingPlan {
+            c041_receive: Some(vec![Good::Wood, Good::Clay]),
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_after_feeding_exchanges(&mut players, &[plan], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.food, 5);
+        assert_eq!(p.supply.wood, 0);
+    }
+
+    // ---------------- C049 ビール屋台 (Beer Stall) ----------------
+    // During each harvest's feeding phase, 1 grain -> 5 food per EMPTY stable
+    // that is NOT enclosed by fences.
+
+    fn c049_player() -> Player {
+        let mut player = make_player_with_cards(&["C049"]);
+        player.supply.grain = 4;
+        player
+    }
+
+    /// Put `count` empty unfenced stables on empty farmyard cells.
+    fn add_empty_stables(player: &mut Player, cells: &[usize]) {
+        for i in cells {
+            player.farm[*i].tile = Tile::Empty;
+            player.farm[*i].stable = true;
+            player.farm[*i].stable_animal = None;
+        }
+    }
+
+    #[test]
+    fn c049_exchanges_once_per_empty_unfenced_stable() {
+        let mut player = c049_player();
+        add_empty_stables(&mut player, &[9, 10, 11]);
+        let plan = FeedingPlan {
+            c049_buys: 3,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 1, "3 grain paid for 3 stables");
+        assert_eq!(p.supply.food, 15, "3 x 5 food");
+    }
+
+    #[test]
+    fn c049_is_capped_by_the_empty_unfenced_stable_count() {
+        let mut player = c049_player();
+        add_empty_stables(&mut player, &[9]);
+        let plan = FeedingPlan {
+            c049_buys: 4,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 3, "only one qualifying stable, one exchange");
+        assert_eq!(p.supply.food, 5);
+    }
+
+    #[test]
+    fn c049_ignores_fenced_stables_and_occupied_stables() {
+        let mut player = c049_player();
+        // A stable standing inside a fenced pasture does not qualify.
+        player.farm[10].tile = Tile::Pasture { id: 0 };
+        player.farm[10].stable = true;
+        // An empty unfenced stable that already keeps an animal is not empty.
+        player.farm[9].tile = Tile::Empty;
+        player.farm[9].stable = true;
+        player.farm[9].stable_animal = Some(Animal::Sheep);
+        let plan = FeedingPlan {
+            c049_buys: 2,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 4, "no qualifying stable -> no exchange");
+        assert_eq!(p.supply.food, 0);
+    }
+
+    #[test]
+    fn c049_stops_when_grain_runs_out() {
+        let mut player = c049_player();
+        player.supply.grain = 1;
+        add_empty_stables(&mut player, &[9, 10, 11]);
+        let plan = FeedingPlan {
+            c049_buys: 3,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.food, 5, "only the affordable exchange runs");
+    }
+
+    #[test]
+    fn c049_requires_ownership() {
+        let mut player = make_player_with_cards(&[]);
+        player.supply.grain = 2;
+        add_empty_stables(&mut player, &[9]);
+        let plan = FeedingPlan {
+            c049_buys: 1,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+        let p = &players[0];
+        assert_eq!(p.supply.grain, 2);
+        assert_eq!(p.supply.food, 0);
     }
 }
