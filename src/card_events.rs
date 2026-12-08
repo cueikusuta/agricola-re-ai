@@ -236,6 +236,7 @@ pub struct DispatchContext<'a> {
 
 /// Result of resolving a single effect.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum EffectResult {
     /// Effect resolved normally.
     Resolved,
