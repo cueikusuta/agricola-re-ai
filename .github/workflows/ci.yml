@@ -101,6 +101,19 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
+      # TEMPORARY DIAGNOSTIC (diag branch only, never merged): surface test
+      # failures as check-run annotations because job logs are unreachable.
+      - name: DIAG quick compile + targeted tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          out=$(cargo test --locked --test a030_a033_band_a 2>&1 || true)
+          echo "----- last 60 lines -----"
+          printf '%s\n' "$out" | tail -60
+          printf '%s\n' "$out" | tail -60 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            echo "::error title=DIAG::$line"
+          done
       - uses: actions/checkout@v6
       - uses: Swatinem/rust-cache@v2
         with:
