@@ -2277,6 +2277,7 @@ impl Game {
                             ));
                         }
                         buy_improvement(
+                            &self.card_set,
                             p,
                             &mut self.public.improvement_market,
                             &mut self.public.well_food_schedule,
@@ -2312,6 +2313,15 @@ impl Game {
                             .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
                     })
                     .count();
+                // Issue #595: E051 鯨油 — before the occupation cost is
+                // paid, move the food parked on the card into the stock.
+                crate::card_events::pre_play_move_goods_from_card(
+                    &self.card_set,
+                    &mut self.public.players,
+                    id,
+                    crate::cards::CardCounterWhen::BeforeOccupationPlayed,
+                    false,
+                )?;
                 let fee = if space == Space::Lessons {
                     u32::from(count > 0)
                 } else if self.config.players == 3 || count >= 2 {
@@ -2396,6 +2406,16 @@ impl Game {
                     }
                     for &i in stables {
                         build_stable(p, i)?
+                    }
+                    // Issue #595: E052 小部屋 — any player's room
+                    // construction stocks food on the card (per room).
+                    if !rooms.is_empty() {
+                        crate::card_events::fire_card_counter_manual_site(
+                            &self.card_set,
+                            &mut self.public.players,
+                            crate::cards::CardCounterWhen::RoomConstructionAny,
+                            rooms.len() as u32,
+                        )?;
                     }
                 } else {
                     return Err("build details required".into());
@@ -2688,6 +2708,7 @@ impl Game {
                 } => {
                     let p = &mut self.public.players[id];
                     buy_improvement(
+                        &self.card_set,
                         p,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
@@ -2706,6 +2727,7 @@ impl Game {
                 } => {
                     let p = &mut self.public.players[id];
                     buy_improvement(
+                        &self.card_set,
                         p,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
@@ -2725,6 +2747,7 @@ impl Game {
                 } => {
                     let p = &mut self.public.players[id];
                     buy_improvement(
+                        &self.card_set,
                         p,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
@@ -2751,6 +2774,7 @@ impl Game {
                     renovate(p)?;
                     if let Some(i) = bonus_improvement {
                         buy_improvement(
+                            &self.card_set,
                             p,
                             &mut self.public.improvement_market,
                             &mut self.public.well_food_schedule,
@@ -2779,6 +2803,7 @@ impl Game {
                     renovate(p)?;
                     if let Some(improvement) = bonus_improvement {
                         buy_improvement(
+                            &self.card_set,
                             p,
                             &mut self.public.improvement_market,
                             &mut self.public.well_food_schedule,
@@ -3263,6 +3288,7 @@ fn major_improvement_allowed_via_minor(
 }
 
 fn buy_improvement(
+    card_set: &crate::cards::CardSet,
     p: &mut Player,
     market: &mut Vec<Improvement>,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
@@ -3275,6 +3301,26 @@ fn buy_improvement(
         allocation,
         mode,
     } = options;
+    // Issue #595: C075 薪 (Firewood) — before building a cooking
+    // improvement (fireplace/hearth/oven), move up to 4 wood parked on the
+    // card into the stock so it can help pay the build.
+    if matches!(
+        item,
+        Improvement::Fireplace2
+            | Improvement::Fireplace3
+            | Improvement::Hearth4
+            | Improvement::Hearth5
+            | Improvement::ClayOven
+            | Improvement::StoneOven
+    ) {
+        crate::card_events::pre_play_move_goods_from_card(
+            card_set,
+            std::slice::from_mut(p),
+            0,
+            crate::cards::CardCounterWhen::BeforeCookingImprovementBuilt,
+            true,
+        )?;
+    }
     let pos = market
         .iter()
         .position(|&x| x == item)
@@ -3582,8 +3628,28 @@ fn build_pastures(
     if edges.len() > 15 {
         return Err("fence limit 15".into());
     }
+    // Issue #595: E074 トネリコの木 — fence counters parked on the card
+    // cover the fence cost first (free); wood covers the remainder.
+    let card_cover = {
+        let need = (cost as u32).saturating_sub(p.free_fence_wood);
+        let mut cover = 0u32;
+        for n in p.card_fences_on_card.values_mut() {
+            if cover >= need {
+                break;
+            }
+            let take = (*n).min(need - cover);
+            *n -= take;
+            cover += take;
+        }
+        cover
+    };
     p.supply
-        .pay(Good::Wood, (cost as u32).saturating_sub(p.free_fence_wood))?;
+        .pay(
+            Good::Wood,
+            (cost as u32)
+                .saturating_sub(p.free_fence_wood)
+                .saturating_sub(card_cover),
+        )?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();

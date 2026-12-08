@@ -589,6 +589,17 @@ fn card_priority(
     let horizon = i64::from(15u8.saturating_sub(round)).min(5);
     for effect in &card.effects {
         value += match effect {
+            // Issue #595 card-on-counter storage: value is the goods
+            // already counted via the on-play gains above; neutral here.
+            CardEffect::PlaceGoodsOnCard { .. }
+            | CardEffect::PlaceFieldTilesOnCard { .. }
+            | CardEffect::PlaceFencesOnCard { .. }
+            | CardEffect::AddGoodsToCard { .. }
+            | CardEffect::TakeGoodsFromCard { .. }
+            | CardEffect::RestockGoodsOnCard { .. }
+            | CardEffect::PlowFieldTilesFromCard { .. }
+            | CardEffect::GainPerGoodsOnCard { .. }
+            | CardEffect::EntrepreneurRoundStartExchange => 0,
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }

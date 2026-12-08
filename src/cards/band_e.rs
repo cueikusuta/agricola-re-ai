@@ -1,6 +1,7 @@
 //! E-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
+    HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -15,6 +16,211 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // ===== Issue #595: card-on-counter cards =====
+        // E027 貯金箱 (Piggy Bank): at each work phase end (engine timing:
+        // next round start) 1 food may be parked on the card from the stock
+        // (engine policy: parks only while 2+ food remain in stock);
+        // discarding 6 builds 1 major improvement free (handler
+        // postcondition, market order).
+        CardDefinition {
+            use_limit: None,
+            id: "E027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddGoodsToCard {
+                when: CardCounterWhen::RoundStart,
+                good: Good::Food,
+                amount: 1,
+                from_supply: false,
+                point_per_unit_capped_by_rooms: false,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E031 室内装飾品 (Upholstery): after each improvement played or
+        // built, 1 reed may be parked on the card; each parked reed scores 1
+        // bonus point up to the room count (engine policy: auto-park while
+        // under the cap).
+        CardDefinition {
+            use_limit: None,
+            id: "E031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::AfterMinorImprovementPlayed,
+                    good: Good::Reed,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: true,
+                },
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::AfterMajorImprovementBuilt,
+                    good: Good::Reed,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E038 釣竿集め (Rod Collection): each Fishing use parks up to 2 of
+        // the owner's wood on the card; at scoring each parked wood scores 1
+        // point except the 1st, 4th, 7th and 10th.
+        CardDefinition {
+            use_limit: None,
+            id: "E038".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Fishing]),
+                    good: Good::Wood,
+                    amount: 2,
+                    from_supply: false,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::WoodOnCardExceptPositions {
+                        excluded: [1, 4, 7, 10],
+                    },
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E051 鯨油 (Whale Oil): each Fishing use stacks 1 food from the
+        // supply; before each occupation play the owner gains all of it
+        // (pre-payment hook).
+        CardDefinition {
+            use_limit: None,
+            id: "E051".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Fishing]),
+                    good: Good::Food,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::BeforeOccupationPlayed,
+                    good: Good::Food,
+                    take: CardCounterTake::All,
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E052 小部屋 (Cubbyhole): each room built by any player stacks 1
+        // food from the supply; each feeding phase moves all of it to stock.
+        CardDefinition {
+            use_limit: None,
+            id: "E052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1), (Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::RoomConstructionAny,
+                    good: Good::Food,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::FeedingPhaseStart,
+                    good: Good::Food,
+                    take: CardCounterTake::All,
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E056 ローマ土器 (Roman Pot): 4 food parked on the card at play;
+        // each round start, the last player of the round moves 1 food off.
+        CardDefinition {
+            use_limit: None,
+            id: "E056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 4,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::RoundStartIfLastPlayer,
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E074 トネリコの木 (Ash Trees): 5 fence counters parked on the card
+        // at play; fence construction consumes them before wood (free).
+        CardDefinition {
+            use_limit: None,
+            id: "E074".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::PlaceFencesOnCard { amount: 5 },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E110 歯医者 (Dentist): at each harvest start 1 wood moves from the
+        // stock onto the card (engine policy: always when affordable); each
+        // feeding phase yields 1 food per wood parked (wood stays).
+        CardDefinition {
+            use_limit: None,
+            id: "E110".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::HarvestStart,
+                    good: Good::Wood,
+                    amount: 1,
+                    from_supply: false,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::GainPerGoodsOnCard {
+                    when: CardCounterWhen::FeedingPhaseStart,
+                    good_on_card: Good::Wood,
+                    gained: Good::Food,
+                    amount_per: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // E162 起業家 (Entrepreneur): each round start, move 1 food from the
+        // stock onto the card, else discard 1 from the card; doing either
+        // grants 1 building material of a type the owner holds none of
+        // (deterministic policy: first such material in wood/clay/reed/stone
+        // order).
+        CardDefinition {
+            use_limit: None,
+            id: "E162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EntrepreneurRoundStartExchange],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),

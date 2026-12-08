@@ -169,6 +169,19 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // Issue #595 card-on-counter foundation. On-play placements run in
+        // the new card's own Before scan; the accumulation/consumption
+        // variants run in the After scan at their `when` sites (manual
+        // play/feeding/grain/room sites included, see each condition).
+        CardEffect::PlaceGoodsOnCard { .. } => TriggerPhase::Before,
+        CardEffect::PlaceFieldTilesOnCard { .. } => TriggerPhase::Before,
+        CardEffect::PlaceFencesOnCard { .. } => TriggerPhase::Before,
+        CardEffect::AddGoodsToCard { .. } => TriggerPhase::After,
+        CardEffect::TakeGoodsFromCard { .. } => TriggerPhase::After,
+        CardEffect::RestockGoodsOnCard { .. } => TriggerPhase::After,
+        CardEffect::PlowFieldTilesFromCard { .. } => TriggerPhase::After,
+        CardEffect::GainPerGoodsOnCard { .. } => TriggerPhase::After,
+        CardEffect::EntrepreneurRoundStartExchange => TriggerPhase::After,
     }
 }
 
@@ -638,6 +651,24 @@ fn resolve_phase_scan(
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
+                // Issue #595 card-on-counter foundation (unified handlers).
+                CardEffect::PlaceGoodsOnCard { .. }
+                | CardEffect::PlaceFieldTilesOnCard { .. }
+                | CardEffect::PlaceFencesOnCard { .. }
+                | CardEffect::AddGoodsToCard { .. }
+                | CardEffect::TakeGoodsFromCard { .. }
+                | CardEffect::RestockGoodsOnCard { .. }
+                | CardEffect::PlowFieldTilesFromCard { .. }
+                | CardEffect::GainPerGoodsOnCard { .. }
+                | CardEffect::EntrepreneurRoundStartExchange => {
+                    handle_card_counter(
+                        ctx,
+                        player,
+                        card_id,
+                        effect,
+                        player + 1 == all_players.len(),
+                    )?
+                }
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -1500,6 +1531,20 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // Issue #595 card-on-counter conditions. Manual-site variants
+        // (play scans, feeding phase, room construction, pre-payment) report
+        // false here so the generic scan never double-fires them.
+        CardEffect::PlaceGoodsOnCard { .. }
+        | CardEffect::PlaceFieldTilesOnCard { .. }
+        | CardEffect::PlaceFencesOnCard { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AddGoodsToCard { when, .. }
+        | CardEffect::TakeGoodsFromCard { when, .. }
+        | CardEffect::RestockGoodsOnCard { when, .. }
+        | CardEffect::PlowFieldTilesFromCard { when, .. }
+        | CardEffect::GainPerGoodsOnCard { when, .. } => {
+            card_counter_condition(when, trigger, player, round)
+        }
+        CardEffect::EntrepreneurRoundStartExchange => trigger.site == EventKind::RoundStart,
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
@@ -1681,6 +1726,478 @@ pub struct TriggerableEffect {
 
 /// Execute a specific list of effects in the given order.
 /// Used when the active player has chosen a trigger resolution order via PendingDecision.
+/// Resource-accumulation action spaces (Issue #595 C148 AnyAccumulationSpace):
+/// wood Forest/Copse/Grove, clay ClayPit, reed ReedBank, stone the two
+/// quarries, food Fishing/Hollow.
+const ACCUMULATION_SPACES: &[Space] = &[
+    Space::Forest,
+    Space::Copse,
+    Space::Grove,
+    Space::ClayPit,
+    Space::ReedBank,
+    Space::WesternQuarry,
+    Space::EasternQuarry,
+    Space::Fishing,
+    Space::Hollow,
+];
+
+/// Condition half of the card-on-counter variants that fire through the
+/// generic phase scan. Manual-site `when`s answer false here (they are
+/// executed by their owning site: play scans, harvest feeding, room
+/// construction, pre-payment hooks).
+fn card_counter_condition(
+    when: &crate::cards::CardCounterWhen,
+    trigger: &PhaseTriggerData,
+    player: &Player,
+    round: u8,
+) -> bool {
+    use crate::cards::CardCounterWhen::*;
+    match when {
+        WorkerSpaces(spaces) => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.map_or(false, |s| spaces.contains(&s))
+        }
+        AnyAccumulationSpace => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.map_or(false, |s| ACCUMULATION_SPACES.contains(&s))
+        }
+        WorkerPlacedRounds { from, to } => {
+            trigger.site == EventKind::WorkerPlaced && (*from..=*to).contains(&round)
+        }
+        GrainStored => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .map_or(false, |prev| prev.supply.grain < player.supply.grain)
+        }
+        RoundStart | RoundStartIfLastPlayer => trigger.site == EventKind::RoundStart,
+        HarvestStart => trigger.site == EventKind::Harvest,
+        AfterRenovation => renovation_qualifies(player, trigger),
+        FeedingPhaseStart
+        | AfterMinorImprovementPlayed
+        | BeforeOccupationPlayed
+        | BeforeCookingImprovementBuilt
+        | RoomConstructionAny => false,
+        // Major improvement purchases go through the ClayConstruction
+        // event (the bought improvement is in trigger.improvement).
+        AfterMajorImprovementBuilt | AfterCardPlayedAny => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+    }
+}
+
+fn card_counter_entry<'a>(p: &'a mut Player, card_id: &str) -> &'a mut BTreeMap<Good, u32> {
+    p.card_goods_on_card.entry(card_id.to_string()).or_default()
+}
+
+fn card_counter_count(p: &Player, card_id: &str, good: Good) -> u32 {
+    p.card_goods_on_card
+        .get(card_id)
+        .and_then(|m| m.get(&good))
+        .copied()
+        .unwrap_or(0)
+}
+
+fn card_counter_add(p: &mut Player, card_id: &str, good: Good, n: u32) {
+    let m = card_counter_entry(p, card_id);
+    let next = m.get(&good).copied().unwrap_or(0).saturating_add(n);
+    m.insert(good, next);
+}
+
+fn card_counter_take(p: &mut Player, card_id: &str, good: Good, n: u32) -> u32 {
+    let m = card_counter_entry(p, card_id);
+    let cur = m.get(&good).copied().unwrap_or(0);
+    let taken = cur.min(n);
+    if taken > 0 {
+        m.insert(good, cur - taken);
+    }
+    taken
+}
+
+fn take_amount(take: &crate::cards::CardCounterTake, avail: u32) -> u32 {
+    use crate::cards::CardCounterTake::*;
+    match take {
+        Amount(n) => {
+            if avail >= *n {
+                *n
+            } else {
+                0
+            }
+        }
+        UpTo(n) => avail.min(*n),
+        All => avail,
+    }
+}
+
+/// Shared handler for all Issue #595 card-on-counter variants. `player` is
+/// the card owner index; `card_id` the owning card. Card-local printed
+/// postconditions (C148's forced 4-clay-to-boar exchange, B021's
+/// empty-card family-growth grant, E027's 6-food free major improvement)
+/// live in `apply_card_counter_postconditions`, keyed by card id because the
+/// unified vocabulary has no generic encoding for them.
+fn handle_card_counter(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    card_id: &str,
+    effect: &CardEffect,
+    owner_is_last_in_round: bool,
+) -> Result<EffectResult, String> {
+    let _ = player;
+    match effect {
+        CardEffect::PlaceGoodsOnCard {
+            good,
+            amount,
+            from_supply,
+        } => {
+            let p = &mut ctx.player;
+            let n = if *from_supply {
+                *amount
+            } else {
+                let have = p.supply.get(*good);
+                let n = have.min(*amount);
+                p.supply.pay(*good, n)?;
+                n
+            };
+            card_counter_add(p, card_id, *good, n);
+        }
+        CardEffect::PlaceFieldTilesOnCard { amount } => {
+            let p = &mut ctx.player;
+            let e = p
+                .card_field_tiles_on_card
+                .entry(card_id.to_string())
+                .or_default();
+            *e = e.saturating_add(*amount);
+        }
+        CardEffect::PlaceFencesOnCard { amount } => {
+            let p = &mut ctx.player;
+            let e = p.card_fences_on_card.entry(card_id.to_string()).or_default();
+            *e = e.saturating_add(*amount);
+        }
+        CardEffect::AddGoodsToCard {
+            when: _,
+            good,
+            amount,
+            from_supply,
+            point_per_unit_capped_by_rooms,
+        } => {
+            let p = &mut ctx.player;
+            let n = if *from_supply {
+                *amount
+            } else {
+                let have = p.supply.get(*good);
+                let n = have.min(*amount);
+                p.supply.pay(*good, n)?;
+                n
+            };
+            if n > 0 {
+                let before = card_counter_count(p, card_id, *good);
+                if *point_per_unit_capped_by_rooms {
+                    let rooms = p.rooms();
+                    let scored = (rooms as u32).saturating_sub(before).min(n);
+                    p.bonus_points += scored as i32;
+                }
+                card_counter_add(p, card_id, *good, n);
+            }
+        }
+        CardEffect::TakeGoodsFromCard {
+            when,
+            good,
+            take,
+            to_owner,
+        } => {
+            if *when == crate::cards::CardCounterWhen::RoundStartIfLastPlayer
+                && !owner_is_last_in_round
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let p = &mut ctx.player;
+            let avail = card_counter_count(p, card_id, *good);
+            let want = take_amount(take, avail);
+            let taken = card_counter_take(p, card_id, *good, want);
+            if taken > 0 && *to_owner {
+                p.supply.gain(*good, taken);
+            }
+        }
+        CardEffect::RestockGoodsOnCard {
+            when: _,
+            good,
+            refill_to,
+        } => {
+            let p = &mut ctx.player;
+            let cur = card_counter_count(p, card_id, *good);
+            if cur < *refill_to {
+                card_counter_add(p, card_id, *good, refill_to - cur);
+            }
+        }
+        CardEffect::PlowFieldTilesFromCard {
+            when: _,
+            max,
+            game_limit,
+        } => {
+            let use_key = format!("{}:card_plow", card_id);
+            let used = ctx.card_uses_game.get(&use_key).copied().unwrap_or(0);
+            if let Some(limit) = game_limit {
+                if used >= *limit {
+                    return Ok(EffectResult::Resolved);
+                }
+            }
+            let p = &mut ctx.player;
+            let tiles = p
+                .card_field_tiles_on_card
+                .get(card_id)
+                .copied()
+                .unwrap_or(0);
+            let want = tiles.min(*max);
+            let placed = crate::engine::auto_plow_fields(p, want, false, false)?;
+            if placed > 0 {
+                let e = p
+                    .card_field_tiles_on_card
+                    .entry(card_id.to_string())
+                    .or_default();
+                *e = e.saturating_sub(placed);
+                if game_limit.is_some() {
+                    ctx.card_uses_game.insert(use_key, used + 1);
+                }
+            }
+        }
+        CardEffect::GainPerGoodsOnCard {
+            when: _,
+            good_on_card,
+            gained,
+            amount_per,
+        } => {
+            let p = &mut ctx.player;
+            let n = card_counter_count(p, card_id, *good_on_card).saturating_mul(*amount_per);
+            if n > 0 {
+                p.supply.gain(*gained, n);
+            }
+        }
+        CardEffect::EntrepreneurRoundStartExchange => {
+            let p = &mut ctx.player;
+            let mut acted = false;
+            if p.supply.get(Good::Food) >= 1 {
+                p.supply.pay(Good::Food, 1)?;
+                card_counter_add(p, card_id, Good::Food, 1);
+                acted = true;
+            } else if card_counter_count(p, card_id, Good::Food) >= 1 {
+                card_counter_take(p, card_id, Good::Food, 1);
+                acted = true;
+            }
+            if acted {
+                for g in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+                    if p.supply.get(g) == 0 {
+                        p.supply.gain(g, 1);
+                        break;
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    apply_card_counter_postconditions(ctx, card_id)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Card-local printed postconditions that have no generic vocabulary entry
+/// (Issue #595): C148's forced exchange at 4 clay, B021's empty-card
+/// family-growth grant, E027's 6-food free major improvement. Keyed by card
+/// id; no-ops for every other card.
+fn apply_card_counter_postconditions(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+) -> Result<(), String> {
+    if card_id == "C148" {
+        let p = &mut ctx.player;
+        let clay = card_counter_count(p, card_id, Good::Clay);
+        let exchanges = clay / 4;
+        if exchanges > 0 {
+            card_counter_take(p, card_id, Good::Clay, exchanges * 4);
+            let e = p
+                .card_animals_on_card
+                .entry(card_id.to_string())
+                .or_default();
+            let next = e.get(&Animal::Boar).copied().unwrap_or(0) + exchanges;
+            e.insert(Animal::Boar, next);
+        }
+    }
+    if card_id == "E027" {
+        // 貯金箱: 6 food discarded from the card builds 1 major improvement
+        // for free. Deterministic policy: fires at the round-start
+        // accumulation trigger; takes the first market improvement
+        // (market order), cost waived. Only when the market is non-empty.
+        let p = &mut ctx.player;
+        if card_counter_count(p, card_id, Good::Food) >= 6 {
+            let imp = ctx.improvement_market.first().copied();
+            if let Some(imp) = imp {
+                card_counter_take(p, card_id, Good::Food, 6);
+                ctx.improvement_market.remove(0);
+                p.improvements.push(imp);
+            }
+        }
+    }
+    if card_id == "B021" {
+        // 干し草小屋: as soon as the card holds no food, the owner gains the
+        // "Family growth even without space" action. Deterministic policy:
+        // applied once per game at the moment the placed 4 food has been
+        // emptied (family +1, no room needed - the engine's
+        // FamilyGrowthNoRoom semantics). Once per game.
+        let p = &mut ctx.player;
+        let emptied = p
+            .card_goods_on_card
+            .get(card_id)
+            .map_or(false, |m| m.get(&Good::Food).copied().unwrap_or(0) == 0);
+        let grant_key = "B021:family_grant";
+        let used = ctx.card_uses_game.get(grant_key).copied().unwrap_or(0);
+        if emptied && used == 0 {
+            p.family += 1;
+            ctx.card_uses_game.insert(grant_key.to_string(), 1);
+        }
+    }
+    Ok(())
+}
+
+/// Manual-site fan-out for card-on-counter effects that live outside the
+/// dispatch context (Issue #595): room construction (E052), the harvest
+/// feeding phase (E052 take-all, E110 gain-per-wood) and the grain-yield
+/// accumulation (B021, C120). `scale` multiplies per-trigger amounts
+/// (rooms built); grain fires once per call (batch semantics).
+pub fn fire_card_counter_manual_site(
+    card_set: &CardSet,
+    players: &mut [Player],
+    when: crate::cards::CardCounterWhen,
+    scale: u32,
+) -> Result<(), String> {
+    for p in players.iter_mut() {
+        let played: Vec<String> = p.played_cards.clone();
+        for card_id in played {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                match effect {
+                    CardEffect::AddGoodsToCard {
+                        when: w,
+                        good,
+                        amount,
+                        from_supply,
+                        point_per_unit_capped_by_rooms: _,
+                    } if *w == when => {
+                        let n = amount.saturating_mul(scale.max(1));
+                        if *from_supply {
+                            card_counter_add(p, &card_id, *good, n);
+                        } else {
+                            let have = p.supply.get(*good);
+                            let n = have.min(n);
+                            p.supply.pay(*good, n)?;
+                            card_counter_add(p, &card_id, *good, n);
+                        }
+                    }
+                    CardEffect::TakeGoodsFromCard {
+                        when: w,
+                        good,
+                        take,
+                        to_owner,
+                    } if *w == when => {
+                        let avail = card_counter_count(p, &card_id, *good);
+                        let want = take_amount(take, avail);
+                        let taken = card_counter_take(p, &card_id, *good, want);
+                        if taken > 0 && *to_owner {
+                            p.supply.gain(*good, taken);
+                        }
+                    }
+                    CardEffect::GainPerGoodsOnCard {
+                        when: w,
+                        good_on_card,
+                        gained,
+                        amount_per,
+                    } if *w == when => {
+                        let n = card_counter_count(p, &card_id, *good_on_card)
+                            .saturating_mul(*amount_per)
+                            .saturating_mul(scale.max(1));
+                        if n > 0 {
+                            p.supply.gain(*gained, n);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Pre-payment card-on-counter hooks (Issue #595): E051 before each
+/// occupation play and C075 before each cooking improvement build. Runs
+/// BEFORE the action's cost payment so the moved goods can help pay it.
+pub fn pre_play_move_goods_from_card(
+    card_set: &CardSet,
+    players: &mut [Player],
+    actor: usize,
+    kind: crate::cards::CardCounterWhen,
+    improvement_is_cooking: bool,
+) -> Result<(), String> {
+    use crate::cards::CardCounterWhen::*;
+    let played: Vec<String> = players[actor].played_cards.clone();
+    for card_id in played {
+        let Some(card) = card_set.definition(&card_id) else {
+            continue;
+        };
+        let card_id_str = card_id.clone();
+        for effect in &card.effects {
+            if let CardEffect::TakeGoodsFromCard {
+                when,
+                good,
+                take,
+                to_owner,
+            } = effect
+            {
+                let fire = match (when, &kind) {
+                    (BeforeOccupationPlayed, BeforeOccupationPlayed) => true,
+                    (BeforeCookingImprovementBuilt, BeforeCookingImprovementBuilt) => {
+                        improvement_is_cooking
+                    }
+                    _ => false,
+                };
+                if fire {
+                    let p = &mut players[actor];
+                    let avail = card_counter_count(p, &card_id_str, *good);
+                    let want = take_amount(take, avail);
+                    let taken = card_counter_take(p, &card_id_str, *good, want);
+                    if taken > 0 && *to_owner {
+                        p.supply.gain(*good, taken);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Manual-site execution of one card-on-counter effect owned by an earlier
+/// played card (play scans, feeding phase, room construction). Bypasses the
+/// generic scan's budget/limit bookkeeping, which the owning site performs.
+pub fn handle_card_counter_manual(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    effect: &CardEffect,
+) -> Result<(), String> {
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: std::collections::BTreeSet::new(),
+        site: EventKind::CardPlayed,
+        event_kind: EventKind::CardPlayed,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+    };
+    let _ = &trigger;
+    handle_card_counter(ctx, 0, card_id, effect, false)?;
+    Ok(())
+}
+
 pub fn execute_chosen_triggers(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -1764,6 +2281,24 @@ pub fn execute_chosen_triggers(
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
             CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+            // Issue #595 card-on-counter foundation (unified handlers).
+            CardEffect::PlaceGoodsOnCard { .. }
+            | CardEffect::PlaceFieldTilesOnCard { .. }
+            | CardEffect::PlaceFencesOnCard { .. }
+            | CardEffect::AddGoodsToCard { .. }
+            | CardEffect::TakeGoodsFromCard { .. }
+            | CardEffect::RestockGoodsOnCard { .. }
+            | CardEffect::PlowFieldTilesFromCard { .. }
+            | CardEffect::GainPerGoodsOnCard { .. }
+            | CardEffect::EntrepreneurRoundStartExchange => {
+                handle_card_counter(
+                    ctx,
+                    player,
+                    &trigger.card_id,
+                    effect,
+                    player + 1 == all_players.len(),
+                )?
+            }
             // B049 天秤: never fires via the generic phase scan;
             // dispatch_play's two after-play scans own it.
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -2433,6 +2968,7 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
@@ -5153,6 +5689,18 @@ pub fn dispatch_play(
                                     *good,
                                     *amount,
                                 )?;
+                            }
+                            // Issue #595: E031 室内装飾品 (Upholstery) reed
+                            // placement + D118 wood take on minor plays.
+                            CardEffect::AddGoodsToCard {
+                                when: crate::cards::CardCounterWhen::AfterMinorImprovementPlayed,
+                                ..
+                            }
+                            | CardEffect::TakeGoodsFromCard {
+                                when: crate::cards::CardCounterWhen::AfterCardPlayedAny,
+                                ..
+                            } => {
+                                handle_card_counter_manual(&mut ctx, id, effect)?;
                             }
                             _ => {}
                         }

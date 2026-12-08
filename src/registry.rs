@@ -332,6 +332,26 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
+                // Issue #595 card-on-counter variants.
+                crate::cards::CardEffect::PlaceGoodsOnCard { .. }
+                | crate::cards::CardEffect::PlaceFieldTilesOnCard { .. }
+                | crate::cards::CardEffect::PlaceFencesOnCard { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AddGoodsToCard { when, .. }
+                | crate::cards::CardEffect::TakeGoodsFromCard { when, .. }
+                | crate::cards::CardEffect::RestockGoodsOnCard { when, .. }
+                | crate::cards::CardEffect::PlowFieldTilesFromCard { when, .. }
+                | crate::cards::CardEffect::GainPerGoodsOnCard { when, .. } => match when {
+                    crate::cards::CardCounterWhen::WorkerSpaces(_)
+                    | crate::cards::CardCounterWhen::AnyAccumulationSpace
+                    | crate::cards::CardCounterWhen::WorkerPlacedRounds { .. }
+                    | crate::cards::CardCounterWhen::GrainStored => EventKind::WorkerPlaced,
+                    crate::cards::CardCounterWhen::RoundStart
+                    | crate::cards::CardCounterWhen::RoundStartIfLastPlayer => EventKind::RoundStart,
+                    crate::cards::CardCounterWhen::HarvestStart
+                    | crate::cards::CardCounterWhen::FeedingPhaseStart => EventKind::Harvest,
+                    _ => EventKind::CardPlayed,
+                },
+                crate::cards::CardEffect::EntrepreneurRoundStartExchange => EventKind::RoundStart,
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
@@ -548,6 +568,20 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        // Issue #595 card-on-counter variants.
+                        crate::cards::CardEffect::PlaceGoodsOnCard { amount, .. }
+                        | crate::cards::CardEffect::PlaceFieldTilesOnCard { amount }
+                        | crate::cards::CardEffect::PlaceFencesOnCard { amount }
+                        | crate::cards::CardEffect::AddGoodsToCard { amount, .. }
+                        | crate::cards::CardEffect::GainPerGoodsOnCard { amount_per: amount, .. } => *amount,
+                        crate::cards::CardEffect::RestockGoodsOnCard { refill_to: amount, .. } => *amount,
+                        crate::cards::CardEffect::PlowFieldTilesFromCard { max: amount, .. } => *amount,
+                        crate::cards::CardEffect::TakeGoodsFromCard { take, .. } => match take {
+                            crate::cards::CardCounterTake::Amount(n)
+                            | crate::cards::CardCounterTake::UpTo(n) => *n,
+                            crate::cards::CardCounterTake::All => 1,
+                        },
+                        crate::cards::CardEffect::EntrepreneurRoundStartExchange => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }

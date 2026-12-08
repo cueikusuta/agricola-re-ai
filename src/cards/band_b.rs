@@ -1,7 +1,7 @@
 //! B-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
-    PostPlayDestination, ScoreBonusRule,
+    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
+    CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -25,6 +25,112 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // ===== Issue #595: card-on-counter cards =====
+        // B019 突き鋤 (Moldboard Plow): 2 field tiles on the card; twice per
+        // game, using Farmland also plows 1 from the card.
+        CardDefinition {
+            use_limit: None,
+            id: "B019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::PlowFieldTilesFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Farmland]),
+                    max: 1,
+                    game_limit: Some(2),
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B021 干し草小屋 (Hayloft Barn): 4 food on the card; stocking grain
+        // adds 1 food; empty card grants family growth without room (engine
+        // policy: applied once, the moment the card empties).
+        CardDefinition {
+            use_limit: None,
+            id: "B021".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 4,
+                    from_supply: true,
+                },
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::GrainStored,
+                    good: Good::Food,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B048 森の石 (Forest Stone): 2 food on the card; wood accumulation
+        // spaces take 1 food off the card; stone accumulation spaces add 2.
+        CardDefinition {
+            use_limit: None,
+            id: "B048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 2,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Forest, Space::Copse, Space::Grove]),
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::WesternQuarry, Space::EasternQuarry]),
+                    good: Good::Food,
+                    amount: 2,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B055 整備保証 (Maintenance Premium): 3 food on the card; wood
+        // accumulation spaces take 1 food; each renovation restocks to 3.
+        CardDefinition {
+            use_limit: None,
+            id: "B055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 3,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Forest, Space::Copse, Space::Grove]),
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+                CardEffect::RestockGoodsOnCard {
+                    when: CardCounterWhen::AfterRenovation,
+                    good: Good::Food,
+                    refill_to: 3,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.
