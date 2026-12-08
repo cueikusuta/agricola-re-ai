@@ -975,7 +975,10 @@ impl PublicState {
 
     /// Drain all remaining building resources (Wood, Clay, Reed, Stone) from
     /// every space on the game board (native accumulations and extra goods).
-    pub fn take_all_building_resources_from_board(&mut self, players: usize) -> BTreeMap<Good, u32> {
+    pub fn take_all_building_resources_from_board(
+        &mut self,
+        players: usize,
+    ) -> BTreeMap<Good, u32> {
         let mut taken: BTreeMap<Good, u32> = BTreeMap::new();
         let is_building = |g: Good| matches!(g, Good::Wood | Good::Clay | Good::Reed | Good::Stone);
         let accum_spaces: Vec<Space> = self.accumulations.keys().copied().collect();
@@ -1867,7 +1870,8 @@ impl Game {
                             // accumulation space (Stone > Reed > Clay > Wood).
                             let mut best: Option<(u8, u32, Space, Good)> = None;
                             for (&space, &count) in &self.public.accumulations {
-                                let Some((good, _)) = space.accumulation_for(self.config.players) else {
+                                let Some((good, _)) = space.accumulation_for(self.config.players)
+                                else {
                                     continue;
                                 };
                                 let (min_req, prio) = match good {
@@ -1879,7 +1883,9 @@ impl Game {
                                 };
                                 if count >= min_req && count >= *take_amount {
                                     let cand = (prio, count, space, good);
-                                    if best.is_none_or(|b| cand.0 > b.0 || (cand.0 == b.0 && cand.1 > b.1)) {
+                                    if best.is_none_or(|b| {
+                                        cand.0 > b.0 || (cand.0 == b.0 && cand.1 > b.1)
+                                    }) {
                                         best = Some(cand);
                                     }
                                 }
@@ -1887,7 +1893,12 @@ impl Game {
                             if let Some((_, _, space, good)) = best {
                                 if self
                                     .public
-                                    .take_good_from_space(space, good, *take_amount, self.config.players)
+                                    .take_good_from_space(
+                                        space,
+                                        good,
+                                        *take_amount,
+                                        self.config.players,
+                                    )
                                     .is_ok()
                                 {
                                     self.public.players[pid].supply.gain(good, *take_amount);
@@ -3460,7 +3471,7 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         crate::card_zones::play_from_hand(&mut ctx, pid, &card_id)?;
-                        let _ = crate::card_events::dispatch_play(
+                        crate::card_events::dispatch_play(
                             &self.card_set,
                             pid,
                             &card_id,

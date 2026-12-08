@@ -603,9 +603,9 @@ impl PendingDecision {
                 None => Ok(()),
                 Some(idx) => {
                     let max_len = match action {
-                        SpaceGoodsPendingAction::TakeFromAccumulation { eligible_spaces, .. } => {
-                            eligible_spaces.len()
-                        }
+                        SpaceGoodsPendingAction::TakeFromAccumulation {
+                            eligible_spaces, ..
+                        } => eligible_spaces.len(),
                         SpaceGoodsPendingAction::PlaceGoodAndPlow { valid_sites, .. } => {
                             valid_sites.len()
                         }

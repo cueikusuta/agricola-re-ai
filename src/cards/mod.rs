@@ -1541,9 +1541,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
                         | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
                         | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 1,
-                        CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { add_amount, .. } => {
-                            *add_amount
-                        }
+                        CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal {
+                            add_amount, ..
+                        } => *add_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

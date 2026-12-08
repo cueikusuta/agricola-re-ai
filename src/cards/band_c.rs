@@ -381,12 +381,14 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
-                space_a: Space::Forest,
-                space_b: Space::ClayPit,
-                good: Good::Stone,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                    space_a: Space::Forest,
+                    space_b: Space::ClayPit,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C102 森林保護者 (Tree Guard): occupation, 0 pts.
@@ -457,12 +459,14 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
-                space_a: Space::Grove,
-                space_b: Space::Hollow,
-                good: Good::Reed,
-                amount: 2,
-            }],
+            effects: vec![
+                CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                    space_a: Space::Grove,
+                    space_b: Space::Hollow,
+                    good: Good::Reed,
+                    amount: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C156 装蹄師 (Hoof Caregiver): 4P+ occupation, 0 VP.

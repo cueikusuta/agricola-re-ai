@@ -509,8 +509,8 @@ fn resolve_phase_scan(
             event_kind: trigger_data.site,
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             taken_native_goods: 0,
-        taken_animals: 0,
-        c066_take_food_instead: trigger_data.c066_take_food_instead,
+            taken_animals: 0,
+            c066_take_food_instead: trigger_data.c066_take_food_instead,
         };
 
         // Collect all players for snapshot
@@ -1662,13 +1662,17 @@ fn effect_condition_holds(
             space_a, space_b, ..
         } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
         }
         CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
             space_a, space_b, ..
         } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
         }
         CardEffect::AfterWorkerPlaceGoodAndPlow {
             spaces,
@@ -1693,7 +1697,10 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| {
-                    matches!(s, Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
+                    matches!(
+                        s,
+                        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+                    )
                 })
                 && trigger.taken_animals == 1
         }
@@ -1704,7 +1711,9 @@ fn effect_condition_holds(
             ..
         } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
                 && trigger.taken_native_goods >= *food_amount
                 && player.supply.food >= *food_amount
         }
@@ -5238,10 +5247,6 @@ fn handle_after_placement_gain_if_improvements_equal_occupations(
 /// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
 /// action to play an improvement from your hand, you also get 3 food."). Only when true does
 /// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
-/// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
-/// Lessons/ExtraLessons + PlayOccupation (occupation action).
-#[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
-
 // =============================================================================
 // Common Space-Goods Foundation Handlers (A056/A082/A108/A137/A164/B028/C036/
 // C093/C102/C114/C130/D019/D068/D101/D138/E166)
@@ -5343,7 +5348,11 @@ fn handle_after_worker_take_from_accumulation(
         return Ok(EffectResult::Resolved);
     }
     // Highest-priority resource first, then largest pile, then deterministic Space order.
-    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
+    candidates.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
     let eligible_spaces: Vec<Space> = candidates.into_iter().map(|c| c.2).collect();
     let kind = crate::pending::PendingKind::SpaceGoodsChoice {
         source_card: card_id.to_string(),
@@ -5556,7 +5565,12 @@ fn handle_after_worker_return_good_and_play_occupation(
         .filter(|cid| {
             ctx.card_set.definition(cid).is_some_and(|def| {
                 def.kind == crate::cards::CardKind::Occupation
-                    && crate::cards::can_play(ctx.card_set, def, &after_return, occupation_food_cost)
+                    && crate::cards::can_play(
+                        ctx.card_set,
+                        def,
+                        &after_return,
+                        occupation_food_cost,
+                    )
             })
         })
         .cloned()
@@ -5671,6 +5685,7 @@ fn handle_after_worker_move_food_between_spaces_for_animal(
     Ok(EffectResult::Pending(decision))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn dispatch_play(
     card_set: &CardSet,
     player: usize,
@@ -6360,8 +6375,8 @@ pub fn dispatch_start_round(
             event_kind: EventKind::RoundStart,
             revealed_round_cards: revealed_round_cards.to_vec(),
             taken_native_goods: 0,
-        taken_animals: 0,
-        c066_take_food_instead: false,
+            taken_animals: 0,
+            c066_take_food_instead: false,
         };
 
         resolve_phase(
@@ -6629,7 +6644,9 @@ pub fn dispatch_after_harvest_complete(
         event_kind: EventKind::AfterHarvestComplete,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
-     taken_native_goods: 0, taken_animals: 0 };
+        taken_native_goods: 0,
+        taken_animals: 0,
+    };
 
     resolve_phase(
         &mut ctx,
@@ -13338,8 +13355,8 @@ mod a052_throwing_axe_tests {
             event_kind: EventKind::CardPlayed,
             revealed_round_cards: vec![],
             taken_native_goods: 0,
-        taken_animals: 0,
-        c066_take_food_instead: false,
+            taken_animals: 0,
+            c066_take_food_instead: false,
         };
         resolve_phase(
             &mut ctx,

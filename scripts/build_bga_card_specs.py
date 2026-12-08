@@ -963,6 +963,7 @@ CARDS = {
     },
     "A056": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [exchange(give=[{"good": "wood", "amount": 2}],
@@ -1000,6 +1001,7 @@ CARDS = {
     },
     "A108": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [exchange(give=[{"good": "wood", "amount": 1}],
@@ -1772,6 +1774,7 @@ CARDS = {
     },
     "D019": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [spend("clay", 1, return_to="accumulation_space"), plow(1)],
@@ -3880,6 +3883,7 @@ CARDS = {
     },
     "A137": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [special("take_from_other_accumulation", count=1)],
@@ -4226,13 +4230,25 @@ CARDS = {
     },
     "A164": {
         "post": "played_area",
-        "effects": [
-            effect("passive", [exchange(give=[{"good": "wood", "amount": 1}],
-                                       receive=[{"good": "reed", "amount": 1}])],
-                   optional=True, freq="every_use", dur="permanent", decision="owner",
-                   notes="the exchanged wood stays on the accumulation space"),
+        "checked_on": "2026-12-07",
+        "implementation_status": "implemented",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-07",
+                "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text",
+            }
         ],
-        "notes": "When taking wood from an accumulation: may exchange 1 wood for 1 reed; the wood stays there.",
+        "effects": [
+            effect("after_worker_space",
+                   [exchange(give=[{"good": "wood", "amount": 1, "destination": "used_space"}],
+                             receive=[{"animal": "sheep", "amount": 1}])],
+                   cond=[cond("worker_space_used", space_category="wood_accumulation")],
+                   optional=True, freq="every_use", dur="permanent", decision="owner",
+                   notes="Each time you take wood from an accumulation space, you can exchange 1 wood for 1 sheep. Place the wood on the accumulation space."),
+        ],
+        "notes": "Fixed receive good from reed to sheep per Compendium v4.1 and BGA wiki; implemented via AfterWorkerExchangeToSpace.",
         "tests": [
             case("A164-normal", {"wood": 1}, {"use_space": "forest", "exchange": True},
                  {"wood_delta": 0, "reed_delta": 1, "space_wood_delta": 1}),
@@ -4579,7 +4595,7 @@ def build_spec(row: dict) -> dict:
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }

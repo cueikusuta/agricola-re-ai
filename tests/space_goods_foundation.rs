@@ -8,13 +8,20 @@ use agricola_re_ai::cards::{
     verified_band_e_cards, CardDefinition, CardKind, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail, Plant};
-use agricola_re_ai::harvest::SimpleHarvestDetails;
 use agricola_re_ai::harvest::FeedingPlan;
+use agricola_re_ai::harvest::SimpleHarvestDetails;
 use agricola_re_ai::model::{Animal, Config, Game, Good, RoundCard, Space, Tile};
-use agricola_re_ai::pending::{PendingKind, PendingResolution, SpaceGoodsPendingAction, Transition};
+use agricola_re_ai::pending::{
+    PendingKind, PendingResolution, SpaceGoodsPendingAction, Transition,
+};
 use agricola_re_ai::registry::build_default_registry;
 
-fn simple_action(space: Space) -> Action { Action { space, detail: Detail::None } }
+fn simple_action(space: Space) -> Action {
+    Action {
+        space,
+        detail: Detail::None,
+    }
+}
 
 fn all_space_goods_defs() -> Vec<CardDefinition> {
     let mut defs = Vec::new();
@@ -75,13 +82,15 @@ fn game_with_played_card(players: usize, owner: usize, card_id: &str) -> Game {
         additional_action_space_enabled: false,
         ..Config::default()
     };
-    let mut g = Game::with_cards_and_hands_with_start_player(cfg, set, hands, owner)
-        .expect("game init");
+    let mut g =
+        Game::with_cards_and_hands_with_start_player(cfg, set, hands, owner).expect("game init");
     for h in &mut g.cards.hands {
         h.retain(|c| c != card_id);
     }
     g.cards.undealt.retain(|c| c != card_id);
-    g.public.players[owner].played_cards.push(card_id.to_owned());
+    g.public.players[owner]
+        .played_cards
+        .push(card_id.to_owned());
     g.public.active_player = owner;
     g.public.start_player = owner;
     g
@@ -127,7 +136,8 @@ fn foundation_heterogeneous_extra_goods_and_serialization_roundtrip() {
     assert!(!json_clean.contains("consecutive_turn_player"));
 
     // Place heterogeneous stone on Forest and food on non-accumulation GrainUtilization.
-    g.public.place_good_on_space(Space::Forest, Good::Stone, 2, 2);
+    g.public
+        .place_good_on_space(Space::Forest, Good::Stone, 2, 2);
     g.public
         .place_good_on_space(Space::GrainUtilization, Good::Food, 3, 2);
     assert_eq!(g.public.space_good_count(Space::Forest, Good::Stone, 2), 2);
@@ -141,7 +151,9 @@ fn foundation_heterogeneous_extra_goods_and_serialization_roundtrip() {
     let saved = serde_json::to_string(&g).expect("save");
     let mut loaded: Game = serde_json::from_str(&saved).expect("load");
     assert_eq!(
-        loaded.public.space_good_count(Space::Forest, Good::Stone, 2),
+        loaded
+            .public
+            .space_good_count(Space::Forest, Good::Stone, 2),
         2
     );
 
@@ -163,7 +175,11 @@ fn foundation_heterogeneous_extra_goods_and_serialization_roundtrip() {
         wood_before + forest_wood
     );
     assert_eq!(loaded.public.players[1].supply.stone, stone_before + 2);
-    assert!(loaded.public.space_extra_goods.get(&Space::Forest).is_none());
+    assert!(loaded
+        .public
+        .space_extra_goods
+        .get(&Space::Forest)
+        .is_none());
 }
 
 #[test]
@@ -172,7 +188,12 @@ fn a056_basket_accept_and_decline() {
     let mut g = game_with_played_card(2, 0, "A056");
     let food0 = g.public.players[0].supply.food;
     let t = g
-        .apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
+        .apply_with_plans(
+            simple_action(Space::Forest),
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
         .expect("use forest");
     assert!(matches!(
         t,
@@ -187,8 +208,13 @@ fn a056_basket_accept_and_decline() {
     // Decline path: keep all 3 wood, Forest remains empty.
     let mut g2 = game_with_played_card(2, 0, "A056");
     let food2 = g2.public.players[0].supply.food;
-    g2.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g2.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     decline_space_goods(&mut g2);
     assert_eq!(g2.public.players[0].supply.wood, 3);
     assert_eq!(g2.public.players[0].supply.food, food2);
@@ -204,13 +230,21 @@ fn a082_work_certificate_takes_from_4_plus_space_only() {
 
     // Using Forest empties Forest, so only ClayPit (>= 4) qualifies after action!
     let t = g
-        .apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
+        .apply_with_plans(
+            simple_action(Space::Forest),
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
         .expect("use forest");
     let Transition::Paused(p) = t else {
         panic!("expected A082 pause");
     };
     let PendingKind::SpaceGoodsChoice {
-        action: SpaceGoodsPendingAction::TakeFromAccumulation { eligible_spaces, .. },
+        action:
+            SpaceGoodsPendingAction::TakeFromAccumulation {
+                eligible_spaces, ..
+            },
         ..
     } = p.kind
     else {
@@ -229,8 +263,13 @@ fn a082_work_certificate_takes_from_4_plus_space_only() {
 fn a108_mushroom_collector_exchanges_1_wood_for_2_food_to_space() {
     let mut g = game_with_played_card(2, 0, "A108");
     let food0 = g.public.players[0].supply.food;
-    g.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.wood, 2);
     assert_eq!(g.public.players[0].supply.food, food0 + 2);
@@ -246,8 +285,13 @@ fn a137_riverine_shepherd_takes_from_paired_space() {
     g.public.accumulations.insert(Space::ReedBank, 2);
 
     // Use ReedBank -> takes 1 sheep from SheepMarket (pet slot in house is free).
-    g.apply_with_plans(simple_action(Space::ReedBank), None, None, &SimpleHarvestDetails)
-        .expect("use reed bank");
+    g.apply_with_plans(
+        simple_action(Space::ReedBank),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use reed bank");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.reed, 2);
     assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 1);
@@ -263,8 +307,13 @@ fn a137_riverine_shepherd_takes_from_paired_space() {
 #[test]
 fn a164_wood_worker_exchanges_1_wood_for_1_sheep_and_requires_taken_wood() {
     let mut g = game_with_played_card(4, 0, "A164");
-    g.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.wood, 2);
     assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 1);
@@ -275,7 +324,12 @@ fn a164_wood_worker_exchanges_1_wood_for_1_sheep_and_requires_taken_wood() {
     g2.public.accumulations.remove(&Space::Forest);
     g2.public.players[0].supply.wood = 5;
     let t = g2
-        .apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
+        .apply_with_plans(
+            simple_action(Space::Forest),
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
         .expect("use empty forest");
     assert!(matches!(t, Transition::Completed));
     assert_eq!(g2.public.players[0].animal_count(Animal::Sheep), 0);
@@ -289,8 +343,13 @@ fn b028_forestry_studies_returns_2_wood_and_plays_free_occupation() {
     g.cards.hands[0].push("DUMMY_OCC_0_0".to_owned());
     g.public.players[0].supply.food = 0;
 
-    g.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.wood, 1); // 3 - 2
     assert_eq!(g.public.accumulations.get(&Space::Forest).copied(), Some(2));
@@ -318,8 +377,13 @@ fn b081_handcart_takes_at_start_round_when_threshold_met() {
 fn c036_clay_deposit_exchanges_1_clay_for_1_bonus_point_to_space() {
     let mut g = game_with_played_card(2, 0, "C036");
     g.public.accumulations.insert(Space::ClayPit, 2);
-    g.apply_with_plans(simple_action(Space::ClayPit), None, None, &SimpleHarvestDetails)
-        .expect("use clay pit");
+    g.apply_with_plans(
+        simple_action(Space::ClayPit),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use clay pit");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.clay, 1);
     assert_eq!(g.public.players[0].bonus_points, 1);
@@ -335,16 +399,26 @@ fn c093_inner_districts_director_places_stone_and_grants_consecutive_turn() {
     g.public.accumulations.insert(Space::ClayPit, 2);
 
     // Player 0 uses Forest -> places 1 stone on ClayPit and gets immediate consecutive turn!
-    g.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.active_player, 0); // consecutive turn!
     assert_eq!(g.public.workers_placed[0], 1);
     assert_eq!(g.public.space_good_count(Space::ClayPit, Good::Stone, 2), 1);
 
     // Player 0 places second worker on ClayPit -> receives BOTH 2 clay and the 1 stone!
-    g.apply_with_plans(simple_action(Space::ClayPit), None, None, &SimpleHarvestDetails)
-        .expect("use clay pit");
+    g.apply_with_plans(
+        simple_action(Space::ClayPit),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use clay pit");
     decline_space_goods(&mut g);
     assert_eq!(g.public.players[0].supply.clay, 2);
     assert_eq!(g.public.players[0].supply.stone, 1);
@@ -355,8 +429,13 @@ fn c093_inner_districts_director_places_stone_and_grants_consecutive_turn() {
 fn c102_tree_guard_places_4_wood_on_forest_for_bundle() {
     let mut g = game_with_played_card(2, 0, "C102");
     g.public.players[0].supply.wood = 2; // +3 from Forest = 5 >= 4
-    g.apply_with_plans(simple_action(Space::Forest), None, None, &SimpleHarvestDetails)
-        .expect("use forest");
+    g.apply_with_plans(
+        simple_action(Space::Forest),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use forest");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.wood, 1);
     assert_eq!(g.public.players[0].supply.stone, 2);
@@ -371,8 +450,13 @@ fn c114_soil_scientist_both_clay_and_stone_arms() {
     // Clay arm: place 1 stone on ClayPit -> 2 grain; next visitor gets stone.
     let mut g = game_with_played_card(2, 0, "C114");
     g.public.players[0].supply.stone = 1;
-    g.apply_with_plans(simple_action(Space::ClayPit), None, None, &SimpleHarvestDetails)
-        .expect("use clay pit");
+    g.apply_with_plans(
+        simple_action(Space::ClayPit),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use clay pit");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.stone, 0);
     assert_eq!(g.public.players[0].supply.grain, 2);
@@ -383,8 +467,13 @@ fn c114_soil_scientist_both_clay_and_stone_arms() {
     ensure_revealed(&mut g2, RoundCard::WesternQuarry);
     g2.public.accumulations.insert(Space::WesternQuarry, 1);
     g2.public.players[0].supply.clay = 2;
-    g2.apply_with_plans(simple_action(Space::WesternQuarry), None, None, &SimpleHarvestDetails)
-        .expect("use western quarry");
+    g2.apply_with_plans(
+        simple_action(Space::WesternQuarry),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use western quarry");
     accept_space_goods(&mut g2, 0);
     assert_eq!(g2.public.players[0].supply.clay, 0);
     assert_eq!(g2.public.players[0].supply.vegetable, 1);
@@ -401,15 +490,25 @@ fn c130_outskirts_director_places_2_reed_and_grants_consecutive_turn() {
     g.public.accumulations.insert(Space::Grove, 2);
     g.public.accumulations.insert(Space::Hollow, 1);
 
-    g.apply_with_plans(simple_action(Space::Grove), None, None, &SimpleHarvestDetails)
-        .expect("use grove");
+    g.apply_with_plans(
+        simple_action(Space::Grove),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use grove");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.active_player, 0);
     assert_eq!(g.public.space_good_count(Space::Hollow, Good::Reed, 3), 2);
 
     // Second consecutive turn visits Hollow -> gets 1 clay + 2 reed!
-    g.apply_with_plans(simple_action(Space::Hollow), None, None, &SimpleHarvestDetails)
-        .expect("use hollow");
+    g.apply_with_plans(
+        simple_action(Space::Hollow),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use hollow");
     decline_space_goods(&mut g);
     assert_eq!(g.public.players[0].supply.clay, 1);
     assert_eq!(g.public.players[0].supply.reed, 2);
@@ -420,8 +519,13 @@ fn c130_outskirts_director_places_2_reed_and_grants_consecutive_turn() {
 fn d019_pulverizer_plow_returns_1_clay_and_plows_1_field() {
     let mut g = game_with_played_card(2, 0, "D019");
     g.public.accumulations.insert(Space::ClayPit, 2);
-    g.apply_with_plans(simple_action(Space::ClayPit), None, None, &SimpleHarvestDetails)
-        .expect("use clay pit");
+    g.apply_with_plans(
+        simple_action(Space::ClayPit),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use clay pit");
     accept_space_goods(&mut g, 0);
     assert_eq!(g.public.players[0].supply.clay, 1);
     assert_eq!(
@@ -441,8 +545,13 @@ fn d068_small_basket_3p_vs_4p_reed_return() {
     // 3P: reed is paid to general supply (NOT placed on ReedBank).
     let mut g3 = game_with_played_card(3, 0, "D068");
     g3.public.accumulations.insert(Space::ReedBank, 2);
-    g3.apply_with_plans(simple_action(Space::ReedBank), None, None, &SimpleHarvestDetails)
-        .expect("use reed bank 3p");
+    g3.apply_with_plans(
+        simple_action(Space::ReedBank),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use reed bank 3p");
     accept_space_goods(&mut g3, 0);
     assert_eq!(g3.public.players[0].supply.reed, 1);
     assert_eq!(g3.public.players[0].supply.vegetable, 1);
@@ -451,8 +560,13 @@ fn d068_small_basket_3p_vs_4p_reed_return() {
     // 4P: reed IS placed back on ReedBank.
     let mut g4 = game_with_played_card(4, 0, "D068");
     g4.public.accumulations.insert(Space::ReedBank, 2);
-    g4.apply_with_plans(simple_action(Space::ReedBank), None, None, &SimpleHarvestDetails)
-        .expect("use reed bank 4p");
+    g4.apply_with_plans(
+        simple_action(Space::ReedBank),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use reed bank 4p");
     accept_space_goods(&mut g4, 0);
     assert_eq!(g4.public.players[0].supply.reed, 1);
     assert_eq!(g4.public.players[0].supply.vegetable, 1);
@@ -488,7 +602,10 @@ fn d098_transactor_takes_all_board_building_resources_before_final_harvest() {
         .place_good_on_space(Space::GrainUtilization, Good::Stone, 2, 2);
 
     let feed = vec![FeedingPlan::default(); 2];
-    let breed = vec![BreedingPlan::simple(&g.public.players[0]), BreedingPlan::simple(&g.public.players[1])];
+    let breed = vec![
+        BreedingPlan::simple(&g.public.players[0]),
+        BreedingPlan::simple(&g.public.players[1]),
+    ];
     g.apply_with_plans(
         simple_action(Space::DayLaborer),
         Some(feed),
@@ -525,7 +642,10 @@ fn d101_sugar_baker_places_food_on_grain_utilization_for_next_visitor() {
         Action {
             space: Space::GrainUtilization,
             detail: Detail::Sow {
-                plantings: vec![Plant { cell: 2, crop: agricola_re_ai::model::Crop::Grain }],
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: agricola_re_ai::model::Crop::Grain,
+                }],
                 bake: 0,
             },
         },
@@ -555,7 +675,10 @@ fn d101_sugar_baker_places_food_on_grain_utilization_for_next_visitor() {
     g.apply(Action {
         space: Space::GrainUtilization,
         detail: Detail::Sow {
-            plantings: vec![Plant { cell: 2, crop: agricola_re_ai::model::Crop::Grain }],
+            plantings: vec![Plant {
+                cell: 2,
+                crop: agricola_re_ai::model::Crop::Grain,
+            }],
             bake: 0,
         },
     })
@@ -640,8 +763,13 @@ fn e166_roastmaster_moves_food_between_fishing_and_traveling_players_for_cattle(
     g.public.accumulations.insert(Space::TravelingPlayers, 1);
     let food0 = g.public.players[0].supply.food;
 
-    g.apply_with_plans(simple_action(Space::Fishing), None, None, &SimpleHarvestDetails)
-        .expect("use fishing");
+    g.apply_with_plans(
+        simple_action(Space::Fishing),
+        None,
+        None,
+        &SimpleHarvestDetails,
+    )
+    .expect("use fishing");
     accept_space_goods(&mut g, 0);
     // Took 2 food from Fishing, moved 1 food to TravelingPlayers -> net +1 food, +1 cattle, TravelingPlayers has 2 food.
     assert_eq!(g.public.players[0].supply.food, food0 + 1);
@@ -679,7 +807,13 @@ fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
     })
     .expect("C156 playable when CattleMarket unrevealed");
     assert!(g.public.players[0].played_cards.iter().any(|c| c == "C156"));
-    assert_eq!(g.public.animal_accumulations.get(&Space::CattleMarket).copied(), None);
+    assert_eq!(
+        g.public
+            .animal_accumulations
+            .get(&Space::CattleMarket)
+            .copied(),
+        None
+    );
     assert_eq!(g.public.players[0].supply.grain, 0);
     assert_eq!(g.public.players[0].supply.food, food0);
 
@@ -694,7 +828,9 @@ fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
     g2.card_set = std::sync::Arc::new(CardSet { definitions: defs2 });
     g2.cards.hands[0].push("C156".to_owned());
     ensure_revealed(&mut g2, RoundCard::CattleMarket);
-    g2.public.animal_accumulations.insert(Space::CattleMarket, 2);
+    g2.public
+        .animal_accumulations
+        .insert(Space::CattleMarket, 2);
     let food2 = g2.public.players[0].supply.food;
 
     g2.apply(Action {
@@ -705,7 +841,10 @@ fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
     })
     .expect("C156 playable when CattleMarket revealed");
     assert_eq!(
-        g2.public.animal_accumulations.get(&Space::CattleMarket).copied(),
+        g2.public
+            .animal_accumulations
+            .get(&Space::CattleMarket)
+            .copied(),
         Some(3)
     );
     assert_eq!(g2.public.players[0].supply.grain, 3);
