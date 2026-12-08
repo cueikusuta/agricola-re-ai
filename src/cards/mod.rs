@@ -1164,6 +1164,16 @@ pub enum HarvestFieldRule {
     /// variants so existing variants' serialized representation is
     /// unaffected.
     WoodAccumThreeOrMore,
+    /// D038 搾乳台 (Milking Stool): at the field phase, the amount paired
+    /// with the highest threshold the owner's count of `animal` reaches
+    /// (1/3/5 cattle -> 1/2/3 food on the printed card), else 0.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AnimalCountThresholds {
+        animal: Animal,
+        thresholds: [u32; 3],
+        amounts: [u32; 3],
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1277,6 +1287,14 @@ pub enum ScoreBonusRule {
     /// lowest reached threshold scores (not cumulative). Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     AllAnimalThresholds,
+    /// D038 搾乳台 (Milking Stool): 1 bonus point per `divisor` animals of
+    /// `animal` owned at end-game scoring (printed card: 1 point per 2
+    /// cattle). Appended at the enum tail so existing serde variants and
+    /// saved-game bytes are unchanged.
+    AnimalPerDivisor {
+        animal: Animal,
+        divisor: u32,
+    },
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2749,6 +2767,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         _ => 5,
                     }
                 }
+                ScoreBonusRule::AnimalPerDivisor { animal, divisor } => {
+                    player.animal_count(*animal).saturating_div(*divisor) as i32
+                }
             },
             _ => 0,
         })
@@ -3151,6 +3172,20 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // through `dispatch_harvest_field` (production path).
                     HarvestFieldRule::WoodAccumExactlyTwo
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    HarvestFieldRule::AnimalCountThresholds {
+                        animal,
+                        thresholds,
+                        amounts,
+                    } => {
+                        let count = player.animal_count(*animal);
+                        let mut best = 0;
+                        for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                            if count >= *threshold {
+                                best = *gained;
+                            }
+                        }
+                        best
+                    }
                 };
                 safe_gain(
                     player,
