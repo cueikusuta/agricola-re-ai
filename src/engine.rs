@@ -3248,8 +3248,6 @@ fn fence_proposal(
     })
 }
 
-
-
 pub(crate) fn fence_due(p: &Player, segments: u32) -> u32 {
     segments.saturating_sub(p.free_fence_wood)
 }
@@ -3266,7 +3264,9 @@ pub(crate) fn fence_affordable(p: &Player, segments: u32) -> bool {
 fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Result<()> {
     let due = fence_due(p, segments);
     if clay_segments > due {
-        return Err(format!("clay fence payment {clay_segments} exceeds the due {due}"));
+        return Err(format!(
+            "clay fence payment {clay_segments} exceeds the due {due}"
+        ));
     }
     if p.fence_material_substitution {
         let clay = if clay_segments == 0 {
@@ -3276,10 +3276,16 @@ fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Resu
         };
         let wood = due - clay;
         if clay > p.supply.clay {
-            return Err(format!("insufficient clay for fence payment: need {clay}, have {}", p.supply.clay));
+            return Err(format!(
+                "insufficient clay for fence payment: need {clay}, have {}",
+                p.supply.clay
+            ));
         }
         if wood > p.supply.wood {
-            return Err(format!("insufficient wood for fence payment: need {wood}, have {}", p.supply.wood));
+            return Err(format!(
+                "insufficient wood for fence payment: need {wood}, have {}",
+                p.supply.wood
+            ));
         }
         p.supply.pay(Good::Clay, clay)?;
         p.supply.pay(Good::Wood, wood)?;
@@ -3288,14 +3294,15 @@ fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Resu
             return Err("clay fence payment requires the A016 substitution".into());
         }
         if due > p.supply.wood {
-            return Err(format!("insufficient wood for fence payment: need {due}, have {}", p.supply.wood));
+            return Err(format!(
+                "insufficient wood for fence payment: need {due}, have {}",
+                p.supply.wood
+            ));
         }
         p.supply.pay(Good::Wood, due)?;
     }
     Ok(())
 }
-
-
 
 /// Check fresh fence cost, the 15 fence limit, and adjacency.
 pub fn single_cell_pasture(p: &Player) -> Option<usize> {
