@@ -402,24 +402,39 @@ impl Player {
                 .count() as u32
             + u32::from(self.pet == Some(kind))
     }
-    /// Remove animals from the player's pastures.
+    /// Remove animals from the player's pastures, unfenced stables, or house pet.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
+        if self.animal_count(kind) < count {
+            return Err("not enough animals to remove".into());
+        }
         let mut remaining = count;
         for pasture in &mut self.pastures {
             if pasture.animal == Some(kind) {
                 let take = remaining.min(pasture.quantity);
                 pasture.quantity -= take;
+                if pasture.quantity == 0 {
+                    pasture.animal = None;
+                }
                 remaining -= take;
                 if remaining == 0 {
-                    break;
+                    return Ok(());
                 }
             }
         }
-        if remaining > 0 {
-            return Err("not enough animals to remove".into());
+        for cell in &mut self.farm {
+            if cell.stable_animal == Some(kind) {
+                cell.stable_animal = None;
+                remaining -= 1;
+                if remaining == 0 {
+                    return Ok(());
+                }
+            }
         }
-        // Clean up empty pastures
-        self.pastures.retain(|p| p.quantity > 0);
+        if remaining > 0 && self.pet == Some(kind) {
+            self.pet = None;
+            remaining -= 1;
+        }
+        debug_assert_eq!(remaining, 0);
         Ok(())
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
@@ -805,6 +820,31 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-player chronological worker placements this round (index 0 = 1st
+    /// person, index 1 = 2nd person, ...). `Some(space)` while on board;
+    /// `None` after recalled home or moved onto a card. Cleared at round start.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub player_placements: BTreeMap<usize, Vec<Option<Space>>>,
+    /// Immediately preceding turn's `(player, space)` in this work phase
+    /// (for C150 Parrot Breeder). Cleared at round start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_turn_actor: Option<(usize, Space)>,
+    /// Workers currently placed on played cards this round (e.g. C022, D103).
+    /// All return home at round start.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub workers_on_cards: BTreeMap<usize, BTreeMap<String, u8>>,
+    /// Number of extra occupied spaces created by 1-person 2-space actions
+    /// this round (C023 Job Contract). Cleared at round start.
+    #[serde(default, skip_serializing_if = "u8_is_zero")]
+    pub dual_space_uses: u8,
+    /// Player granted an immediate consecutive turn (C022 Basket Chair).
+    /// Consumed by `next_worker_or_round` and cleared at round start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immediate_extra_turn_player: Option<usize>,
+}
+
+fn u8_is_zero(v: &u8) -> bool {
+    *v == 0
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1203,6 +1243,11 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            player_placements: BTreeMap::new(),
+            last_turn_actor: None,
+            workers_on_cards: BTreeMap::new(),
+            dual_space_uses: 0,
+            immediate_extra_turn_player: None,
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1556,6 +1601,11 @@ impl Game {
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
+        self.public.player_placements.clear();
+        self.public.last_turn_actor = None;
+        self.public.workers_on_cards.clear();
+        self.public.dual_space_uses = 0;
+        self.public.immediate_extra_turn_player = None;
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
@@ -1719,23 +1769,29 @@ impl Game {
         // none, so the strict count stands for them.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
-        let placements_ok = if p.space_occupants.is_empty() {
-            p.used.len() == placed
+        let on_cards: usize = p
+            .workers_on_cards
+            .values()
+            .flat_map(|m| m.values())
+            .map(|&n| usize::from(n))
+            .sum();
+        let dual_extra = usize::from(p.dual_space_uses);
+        let vacated_meeting = usize::from(
+            p.used.contains(&Space::MeetingPlace)
+                && !p.space_occupants.contains_key(&Space::MeetingPlace),
+        );
+        let placements_ok = if p.space_occupants.is_empty() && on_cards == 0 && dual_extra == 0 {
+            p.used.len() == placed + vacated_meeting
         } else {
-            occupants == placed && p.used.len() <= placed
+            occupants + on_cards == placed + dual_extra
+                && p.used.len() <= placed + dual_extra + vacated_meeting
         };
         if !placements_ok {
             return Err("worker placements do not match used spaces".into());
         }
-        // A025/A026 shared-entry occupancy bounds: each recorded space holds
-        // its original occupant plus at most one sharer (2 people — official
-        // texts cover exactly "another player uses the space alone"), and a
-        // zero entry can never exist because the map is only written on
-        // placement. Legacy states without the map keep the strict count
-        // above untouched.
         for (&space, &n) in &p.space_occupants {
-            if n == 0 || usize::from(n) > 2 {
-                return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+            if n == 0 || usize::from(n) > 5 {
+                return Err(format!("space_occupants[{space:?}]={n} outside 1..=5"));
             }
         }
         let all_cards = p
@@ -1816,7 +1872,7 @@ impl Game {
         // decision is complete — a replay would then run the continuation and
         // diverge (poststate hash mismatch). Only `resolve_pending_and_resume`
         // can complete a PostWork decision, and it records `from_resume: true`.
-        if let crate::pending::Continuation::PostWork { .. } = pending.continuation {
+        if !matches!(pending.continuation, crate::pending::Continuation::None) {
             return Err(
                 "paused work action requires resolve_pending_and_resume, not resolve_pending"
                     .into(),
@@ -1979,6 +2035,41 @@ impl Game {
                     Ok(t) => t,
                 }
             }
+            crate::pending::Continuation::PostCommitWorker {
+                player,
+                action,
+                previous_player,
+                next_stage,
+                harvest_plans,
+                breeding_plans,
+                logged_before,
+            } => {
+                match self.resume_post_commit_worker(
+                    player,
+                    action,
+                    *previous_player,
+                    next_stage,
+                    harvest_plans,
+                    breeding_plans,
+                    logged_before,
+                ) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::WorkPhaseEnd {
+                harvest_plans,
+                breeding_plans,
+            } => match self.resume_work_phase_end(harvest_plans, breeding_plans) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -2038,8 +2129,10 @@ impl Game {
             // chronological-first record, occupant counts, used set) so a
             // paused-then-resumed placement cannot skip the Bassinet
             // consumption or the space occupancy tracking.
+            next.consume_worker_reuse_share(player, completion.action.space)?;
             next.consume_bassinet_share(player, completion.action.space);
             next.commit_worker_placement(player, completion.action.space);
+            next.commit_dual_space_if_needed(player, &completion.action);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -2988,6 +3081,121 @@ impl Game {
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
             }
+            (
+                PendingKind::WorkerSpaceJump {
+                    from_space,
+                    food_cost,
+                    even_occupied,
+                    ..
+                },
+                PendingResolution::WorkerSpaceJump { chosen },
+            ) => match chosen {
+                None => Ok(()),
+                Some(jump_action) => {
+                    if *food_cost > 0 {
+                        self.public.players[pending.player]
+                            .supply
+                            .pay(Good::Food, *food_cost)?;
+                    }
+                    self.move_worker_to_space(
+                        pending.player,
+                        *from_space,
+                        jump_action.space,
+                        *even_occupied,
+                    )?;
+                    self.execute_work(pending.player, jump_action)?;
+                    Ok(())
+                }
+            },
+            (
+                PendingKind::MoveFirstPersonToCard { source_card, .. },
+                PendingResolution::MoveFirstPersonToCard { confirmed },
+            ) => {
+                if *confirmed {
+                    self.move_worker_to_card(pending.player, 0, source_card)?;
+                    self.public.immediate_extra_turn_player = Some(pending.player);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::RecallPlacedPerson {
+                    source_card,
+                    sheep_cost,
+                    food_cost,
+                    ..
+                },
+                PendingResolution::RecallPlacedPerson {
+                    chosen_placement_index,
+                },
+            ) => match chosen_placement_index {
+                None => Ok(()),
+                Some(idx) => {
+                    if *sheep_cost > 0 {
+                        self.public.players[pending.player]
+                            .remove_animals(Animal::Sheep, *sheep_cost)?;
+                    }
+                    if *food_cost > 0 {
+                        self.public.players[pending.player]
+                            .supply
+                            .pay(Good::Food, *food_cost)?;
+                    }
+                    self.recall_worker_home(pending.player, *idx)?;
+                    let key = format!("{source_card}:p{}", pending.player);
+                    *self.public.card_uses.entry(key).or_default() += 1;
+                    Ok(())
+                }
+            },
+            (
+                PendingKind::PlacePersonOnCardForGain {
+                    source_card,
+                    food_cost,
+                    options,
+                },
+                PendingResolution::PlacePersonOnCardForGain { chosen_option },
+            ) => match chosen_option {
+                None => Ok(()),
+                Some(opt_idx) => {
+                    if *food_cost > 0 {
+                        self.public.players[pending.player]
+                            .supply
+                            .pay(Good::Food, *food_cost)?;
+                    }
+                    self.place_unplaced_worker_on_card(pending.player, source_card)?;
+                    for gain in &options[*opt_idx] {
+                        self.public.players[pending.player]
+                            .supply
+                            .gain(gain.good, gain.amount);
+                    }
+                    Ok(())
+                }
+            },
+            (
+                PendingKind::WorkPhaseEndMove {
+                    source_card,
+                    from_space,
+                    fallback_food,
+                    ..
+                },
+                PendingResolution::WorkPhaseEndMove {
+                    chosen,
+                    take_fallback_food,
+                },
+            ) => {
+                let key = format!("{source_card}:p{}", pending.player);
+                *self.public.card_uses.entry(key).or_default() += 1;
+                if let Some(move_action) = chosen {
+                    self.move_worker_to_space(
+                        pending.player,
+                        *from_space,
+                        move_action.space,
+                        false,
+                    )?;
+                    self.execute_work(pending.player, move_action)?;
+                } else if *take_fallback_food {
+                    self.public.players[pending.player].supply.food += *fallback_food;
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -3138,19 +3346,29 @@ pub fn validate_search_public(
         .values()
         .map(|&n| usize::from(n))
         .sum();
-    let placements_ok = if public.space_occupants.is_empty() {
-        public.used.len() == placed
+    let on_cards: usize = public
+        .workers_on_cards
+        .values()
+        .flat_map(|m| m.values())
+        .map(|&n| usize::from(n))
+        .sum();
+    let dual_extra = usize::from(public.dual_space_uses);
+    let vacated_meeting = usize::from(
+        public.used.contains(&Space::MeetingPlace)
+            && !public.space_occupants.contains_key(&Space::MeetingPlace),
+    );
+    let placements_ok = if public.space_occupants.is_empty() && on_cards == 0 && dual_extra == 0 {
+        public.used.len() == placed + vacated_meeting
     } else {
-        occupants == placed && public.used.len() <= placed
+        occupants + on_cards == placed + dual_extra
+            && public.used.len() <= placed + dual_extra + vacated_meeting
     };
     if !placements_ok {
         return Err("worker placements do not match used spaces".into());
     }
-    // Same shared-entry occupancy bounds as `Game::validate`: 1..=2 people
-    // per recorded space (original occupant + at most one sharer).
     for (&space, &n) in &public.space_occupants {
-        if n == 0 || usize::from(n) > 2 {
-            return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+        if n == 0 || usize::from(n) > 5 {
+            return Err(format!("space_occupants[{space:?}]={n} outside 1..=5"));
         }
     }
 

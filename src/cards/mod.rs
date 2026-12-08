@@ -796,6 +796,58 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A129/B130/B150/B152: after using a matching action space, optionally pay
+    /// `food_cost` to move the same worker to an eligible target space and take
+    /// that action (at most once per turn).
+    AfterWorkerSpaceJump {
+        trigger_spaces: Vec<Space>,
+        target_spaces: Vec<Space>,
+        symmetric_pair: bool,
+        even_occupied: bool,
+        food_cost: u32,
+    },
+    /// C022 籠椅子 (Basket Chair): when played during the work phase, optionally
+    /// move the first person placed this work phase onto this card and take an
+    /// immediate consecutive turn.
+    OnPlayMoveFirstPersonToCardAndExtraTurn,
+    /// D093 羊調査員 (Sheep Inspector): once per work phase after completing a
+    /// person action, optionally pay `sheep_cost` sheep and `food_cost` food to
+    /// return another placed person home.
+    AfterWorkerRecallOtherPerson {
+        sheep_cost: u32,
+        food_cost: u32,
+    },
+    /// D094 恐妻家 / D150 信仰深い配偶者: when taking a specific action with the
+    /// 2nd person placed this round, return the 1st person placed home (unless
+    /// on Meeting Place).
+    RecallFirstPersonOnSecondAction {
+        trigger: SecondPersonRecallTrigger,
+        exclude_meeting_place: bool,
+    },
+    /// D103 運河の船頭 (Canal Boatman): after using one of `spaces`, optionally
+    /// pay `food_cost` to place an unplaced person on this card and choose one
+    /// resource bundle from `options`.
+    AfterWorkerPlacePersonOnCard {
+        spaces: Vec<Space>,
+        food_cost: u32,
+        options: Vec<Vec<(Good, u32)>>,
+    },
+    /// E010 麦わら帽子 (Straw Hat): at the end of the work phase of `rounds`,
+    /// if the owner has a person on `from_space`, move them to an unoccupied
+    /// action space and take that action, or gain `fallback_food` food.
+    WorkPhaseEndMoveFromSpace {
+        rounds: Vec<u8>,
+        from_space: Space,
+        fallback_food: u32,
+    },
+}
+
+/// Which 2nd-person action triggers returning the 1st person home (D094 / D150).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecondPersonRecallTrigger {
+    BuildRooms,
+    FamilyGrowth,
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1021,16 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterWorkerSpaceJump { .. } => "after_worker_space_jump",
+            CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+                "on_play_move_first_person_to_card_and_extra_turn"
+            }
+            CardEffect::AfterWorkerRecallOtherPerson { .. } => "after_worker_recall_other_person",
+            CardEffect::RecallFirstPersonOnSecondAction { .. } => {
+                "recall_first_person_on_second_action"
+            }
+            CardEffect::AfterWorkerPlacePersonOnCard { .. } => "after_worker_place_person_on_card",
+            CardEffect::WorkPhaseEndMoveFromSpace { .. } => "work_phase_end_move_from_space",
         }
     }
 }
@@ -1061,6 +1123,16 @@ pub enum PassiveRule {
     /// wooden house to a stone house at the normal stone renovation cost,
     /// skipping the clay house stage.
     ConservatorWoodToStone,
+    /// A130 ママっ子 (Mummy's Boy): once per round, a 3rd+ person may be placed
+    /// on the action space occupied by the owner's 2nd person and reuse it.
+    ReuseSecondPersonSpace,
+    /// C023 雇用契約 (Job Contract): when Day Laborer and adjacent Lessons are
+    /// both unoccupied, one person may use both in that order and both count as
+    /// occupied afterward.
+    DualSpaceDayLaborerAndLessons,
+    /// C150 オウムブリーダー (Parrot Breeder): on your turn, pay 1 grain to the
+    /// general supply to use the action space your right neighbor just used.
+    ReuseRightNeighborLastSpace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1409,7 +1481,13 @@ impl CardSet {
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
                         // non-resource effects.
-                        CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::AfterRenovationBuildStable { .. }
+                        | CardEffect::AfterWorkerSpaceJump { .. }
+                        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+                        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+                        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -2393,6 +2471,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
+                }
+                PassiveRule::ReuseSecondPersonSpace
+                | PassiveRule::DualSpaceDayLaborerAndLessons
+                | PassiveRule::ReuseRightNeighborLastSpace => {
+                    // Checked dynamically against played cards & round placement history.
                 }
             },
             CardEffect::OnPlayPlowField {

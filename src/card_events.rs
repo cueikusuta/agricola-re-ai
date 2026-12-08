@@ -58,6 +58,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // Post-commit worker movement/recall/card-placement effects are executed
+        // by the engine's post-commit / work-phase-end hooks after space/worker
+        // bookkeeping, not inside the pre-commit card_events dispatcher.
+        CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -700,6 +709,12 @@ fn resolve_phase_scan(
                     good,
                     *amount,
                 )?,
+                CardEffect::AfterWorkerSpaceJump { .. }
+                | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                | CardEffect::AfterWorkerRecallOtherPerson { .. }
+                | CardEffect::RecallFirstPersonOnSecondAction { .. }
+                | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                | CardEffect::WorkPhaseEndMoveFromSpace { .. } => EffectResult::Resolved,
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1556,6 +1571,12 @@ fn effect_condition_holds(
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
+        CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => false,
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
@@ -1818,6 +1839,12 @@ pub fn execute_chosen_triggers(
                 good,
                 *amount,
             )?,
+            CardEffect::AfterWorkerSpaceJump { .. }
+            | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+            | CardEffect::AfterWorkerRecallOtherPerson { .. }
+            | CardEffect::RecallFirstPersonOnSecondAction { .. }
+            | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+            | CardEffect::WorkPhaseEndMoveFromSpace { .. } => EffectResult::Resolved,
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -2867,6 +2894,9 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        crate::cards::PassiveRule::ReuseSecondPersonSpace
+        | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+        | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
     }
     Ok(EffectResult::Resolved)
 }
@@ -6062,6 +6092,9 @@ pub mod legacy {
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
+                    crate::cards::PassiveRule::ReuseSecondPersonSpace
+                    | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+                    | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
                 },
                 _ => {}
             }

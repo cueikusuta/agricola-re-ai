@@ -192,6 +192,22 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E010 麦わら帽子 (Straw Hat): cost 1 reed, 0 VP. At the end of the work
+        // phases of rounds 3 and 6, move your person from Farmland to an unoccupied
+        // action space and take that action, or get 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "E010".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseEndMoveFromSpace {
+                rounds: vec![3, 6],
+                from_space: Space::Farmland,
+                fallback_food: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

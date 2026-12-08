@@ -303,3 +303,23 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：ワーカー移動・再利用・帰宅前回収・同時2スペース使用（Issue #593 / 13枚）
+
+対象：A129 / A130 / B130 / B150 / B152 / C022 / C023 / C150 / D093 / D094 / D103 / D150 / E010。
+
+### 新しい predicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `right_neighbor_last_used` | 自分の手番において、右隣のプレイヤー（時計回り直前の手番者）が直前の手番で使用したアクションスペース（集会所および空の累積スペースを除く）。C150 で使用。 |
+
+### 新しい `operation:other` の kind
+| kind | params・意味 |
+|---|---|
+| `use_other_space_with_same_person` | `even_occupied`, `spaces`, `max_per_turn`（1手番1回上限）。使用したスペースから同じ人物を移動させて別スペースを使用する（移動元は空きになり、人物は移動先に残る）。A129 / B130 / B150 / B152 で使用。 |
+| `reuse_second_person_space` | `once_per_round`。各ラウンド1回、3番目以降の人物を配置する際に2番目の人物がいるアクションスペース（集会所を除く）を再利用できる。A130 で使用。 |
+| `reuse_neighbor_used_space` | `neighbor="right"`, `allow_occupied=true`。右隣プレイヤーが直前手番で使用したアクションスペースを小麦1支払いで再利用する（集会所および空の累積スペース不可）。C150 で使用。 |
+| `recall_first_placed_person` | `during="work_phase"`, `place_another_person_after=true`。この労働フェイズで最初に配置した人物をこのカードへ移動させ（元のスペースは空く、集会所は再使用不可）、直後に連続手番で別の人物を配置できる。C022 で使用。 |
+| `return_placed_person_home` | 労働フェイズ中に配置済みの人物を家へ戻す（元のスペースは空く、集会所は除外または再使用不可、`workers_placed` を1戻して同ラウンド内に再配置可能）。D093 / D094 / D150 で使用。 |
+| `place_person_on_card_for_resources` | `cost_food`, `gain_options`。手元の未配置人物をこのカード上に追加配置して資源選択肢から1つを得る（帰宅フェイズに家へ戻る）。D103 で使用。 |
+| `move_person_to_unoccupied_space_and_act` | `from`, `or_gain`。労働フェイズ終了時に指定スペース上の人物を空きアクションスペースへ移動させて実行するか、代替品物を得る。E010 で使用。 |
