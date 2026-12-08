@@ -186,6 +186,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // D144/D166/D168 — owner-only after-worker gains.
+        CardEffect::AfterWorkerGainAnySpace { .. }
+        | CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. }
+        | CardEffect::AfterStableBuildGainAnimal { .. }
+        | CardEffect::AfterStableOrdinalGainAnimal { .. } => TriggerPhase::After,
+        // D160/D163 — cross-player after-worker gains, fired by the
+        // any-player scan in `dispatch_after_worker_any_player`.
+        CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+        | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => TriggerPhase::After,
         // End-of-work-phase trigger chapter (t_7b45f356) — After phase of
         // `EventKind::WorkPhaseEnd`.
         CardEffect::WorkPhaseEndOfferSow { .. } | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
@@ -541,6 +550,9 @@ fn resolve_phase_scan(
             event_kind: trigger_data.site,
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
+            actor_workers_placed: trigger_data.actor_workers_placed,
+            house_after: trigger_data.house_after,
+            rooms_after: trigger_data.rooms_after,
         };
 
         // Collect all players for snapshot
@@ -1327,6 +1339,49 @@ fn resolve_phase_scan(
                     // Zone move executed by the engine play arm, not here.
                     EffectResult::Resolved
                 }
+                // D144 水辺の労働者: owner-only after-worker gains.
+                CardEffect::AfterWorkerGainAnySpace {
+                    spaces,
+                    good,
+                    amount,
+                } => handle_after_worker_gain_any_space(ctx, spaces, good, *amount, trigger_data)?,
+                CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                    revealed_in_round,
+                    good,
+                    amount,
+                } => handle_after_worker_gain_if_space_revealed_in_round(
+                    ctx,
+                    *revealed_in_round,
+                    good,
+                    *amount,
+                    trigger_data,
+                )?,
+                // D166 / D168: stable-build rewards measured against the
+                // pre-action snapshot the after-worker dispatcher threads.
+                CardEffect::AfterStableBuildGainAnimal {
+                    min_stables_built,
+                    animal,
+                } => handle_after_stable_build_gain_animal(
+                    ctx,
+                    *min_stables_built,
+                    animal,
+                    trigger_data,
+                )?,
+                CardEffect::AfterStableOrdinalGainAnimal {
+                    stable_ordinal,
+                    animal,
+                } => handle_after_stable_ordinal_gain_animal(
+                    ctx,
+                    *stable_ordinal,
+                    animal,
+                    trigger_data,
+                )?,
+                // D160 / D163: cross-player gains are dispatched by the
+                // any-player scan, never by the owner's own phase scan.
+                CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+                | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => {
+                    EffectResult::Resolved
+                }
                 // End-of-work-phase trigger chapter (t_7b45f356) - stubbed
                 CardEffect::WorkPhaseEndOfferSow { .. }
                 | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
@@ -1480,6 +1535,23 @@ pub struct PhaseTriggerData {
     /// PR #385 review finding (b).
     #[serde(default)]
     pub c066_take_food_instead: bool,
+    /// The acting player's placement ordinal for this round, read from the
+    /// public work ledger BEFORE the engine commits the placement. `Some(0)`
+    /// therefore means "this is that player's first person of the round",
+    /// which is exactly D160 助産師's 「最初の人物で」 condition. `None` on
+    /// dispatch paths that do not carry the work ledger, so a cross-player
+    /// effect can never fire on incomplete evidence. Runtime-only: never
+    /// serialized into saves, so the format and state hash are untouched.
+    #[serde(skip)]
+    pub actor_workers_placed: Option<u8>,
+    /// The actor's house material AFTER the action, threaded only by the
+    /// post-work dispatcher. D163 旅する壁職人 compares it with
+    /// `previous_player.house` to detect a renovation into stone.
+    #[serde(skip)]
+    pub house_after: Option<crate::model::House>,
+    /// The actor's room count AFTER the action (D163 stone-room builds).
+    #[serde(skip)]
+    pub rooms_after: Option<u32>,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1516,6 +1588,9 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             event_kind: site, // Keep in sync for any downstream code that reads event_kind
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
         })
     }
 }
@@ -1877,6 +1952,30 @@ fn effect_condition_holds(
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => false,
+        // D144 水辺の労働者: fires on the owner's own use of any listed space.
+        CardEffect::AfterWorkerGainAnySpace { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // D144: fires on the owner's own use of the space revealed in a
+        // named round; the handler reads the public revealed round cards.
+        CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+        }
+        // D166 / D168: stable-build rewards; the handlers judge the ordinals
+        // and the built count from the pre-action snapshot.
+        CardEffect::AfterStableBuildGainAnimal { .. }
+        | CardEffect::AfterStableOrdinalGainAnimal { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| previous.occupied_stables() < player.occupied_stables())
+        }
+        // D160 / D163: cross-player triggers; the any-player scan owns them.
+        CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+        | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => false,
+
         // End-of-work-phase trigger chapter (t_7b45f356): the round gate
         // (allowed_rounds or round_min/round_max) is enforced here so the
         // effect is not even considered on other rounds. E026 日時計 and
@@ -3115,6 +3214,42 @@ pub fn execute_chosen_triggers(
                 // Zone move executed by the engine play arm, not here.
                 EffectResult::Resolved
             }
+            // D144/D166/D168 owner-only after-worker gains (same handlers as
+            // the second pass arm above so the >=2-triggerable fallback path
+            // behaves identically).
+            CardEffect::AfterWorkerGainAnySpace {
+                spaces,
+                good,
+                amount,
+            } => handle_after_worker_gain_any_space(ctx, spaces, good, *amount, trigger_data)?,
+            CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                revealed_in_round,
+                good,
+                amount,
+            } => handle_after_worker_gain_if_space_revealed_in_round(
+                ctx,
+                *revealed_in_round,
+                good,
+                *amount,
+                trigger_data,
+            )?,
+            CardEffect::AfterStableBuildGainAnimal {
+                min_stables_built,
+                animal,
+            } => handle_after_stable_build_gain_animal(
+                ctx,
+                *min_stables_built,
+                animal,
+                trigger_data,
+            )?,
+            CardEffect::AfterStableOrdinalGainAnimal {
+                stable_ordinal,
+                animal,
+            } => {
+                handle_after_stable_ordinal_gain_animal(ctx, *stable_ordinal, animal, trigger_data)?
+            }
+            CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+            | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => EffectResult::Resolved,
             // End-of-work-phase trigger chapter (t_7b45f356): handled by
             // dispatch_work_phase_end which creates its own PendingDecisions.
             CardEffect::WorkPhaseEndOfferSow { .. }
@@ -5106,6 +5241,72 @@ fn handle_after_animal_acquisition_bonus_points(
     Ok(EffectResult::Resolved)
 }
 
+/// Spaces whose action is a "family growth" action (2016 Lookout: the basic
+/// Wish for Children space with a room, the round-5+ Urgent Wish for Children,
+/// and the no-room Wish for Children space).
+fn is_family_growth_space(space: Space) -> bool {
+    matches!(
+        space,
+        Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth | Space::FamilyGrowthNoRoom
+    )
+}
+
+/// D160 助産師 (Midwife): `actor` is another player taking a family growth
+/// action with the FIRST person they placed this round. The placement ordinal
+/// lives in the public work ledger, and the engine commits
+/// `workers_placed[actor] += 1` only AFTER the post-work dispatchers run, so at
+/// dispatch time `0` means this placement is that player's first of the round.
+fn other_player_first_person_family_growth(
+    actor: usize,
+    card_owner: usize,
+    trigger: &PhaseTriggerData,
+) -> bool {
+    actor != card_owner
+        && trigger.site == EventKind::WorkerPlaced
+        && trigger.space.is_some_and(is_family_growth_space)
+        && trigger.actor_workers_placed == Some(0)
+}
+
+/// D163 旅する壁職人 (Journeyman Bricklayer): `actor` is another player who just
+/// renovated into a stone house or built at least one stone room. Both arms are
+/// read from the pre-action snapshot (`previous_player` is the actor's state
+/// before the action) and the actor's current state: a renovation raises the
+/// house material to stone, and a stone-room build adds rooms while the house is
+/// already stone. A wood/clay room build is a room increase with a non-stone
+/// house and never qualifies.
+fn other_player_built_stone(actor: usize, card_owner: usize, trigger: &PhaseTriggerData) -> bool {
+    if actor == card_owner || trigger.site != EventKind::WorkerPlaced {
+        return false;
+    }
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return false;
+    };
+    let house_after = trigger.house_after;
+    let renovated_to_stone = house_after == Some(crate::model::House::Stone)
+        && previous.house != crate::model::House::Stone;
+    let built_stone_room = house_after == Some(crate::model::House::Stone)
+        && trigger.rooms_after.unwrap_or(0) > previous.rooms() as u32;
+    renovated_to_stone || built_stone_room
+}
+
+/// Grant `amount` of `good` from the general supply to one player, with the
+/// overflow guard every other grant uses.
+fn gain_from_owner(
+    players: &mut [Player],
+    owner: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<(), String> {
+    let p = &mut players[owner];
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(())
+}
+
 /// A050 (others half): each time ANY player uses the specified space,
 /// all players EXCEPT the card owner gain `amount` of `good`.
 fn handle_after_any_worker_others_gain(
@@ -5578,6 +5779,134 @@ fn handle_after_renovation_build_stable(
         serde_json::json!({ "card": source_card }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+/// D144 水辺の労働者 (Water Worker): after the owner uses one of the printed
+/// action spaces (漁/葦原/日雇い労働者), gain the printed resource. The
+/// condition scan already routed only the listed spaces; the handler keeps the
+/// site and space gate so a direct call can never grant on another space.
+fn handle_after_worker_gain_any_space(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced
+        || !trigger.space.is_some_and(|s| spaces.contains(&s))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// D144 水辺の労働者 (Water Worker): after the owner uses the action space the
+/// round card of round `revealed_in_round` opened, gain the printed resource.
+/// `PublicState::revealed` holds one card per round in round order, so that
+/// round's space is `revealed[revealed_in_round - 1]`. The round cards stay
+/// revealed for the rest of the game, and the printed wording names the space
+/// opened in that round, so using the same space again in a later round fires
+/// again (it is still 「4ラウンド目のアクションスペース」). Public information only.
+fn handle_after_worker_gain_if_space_revealed_in_round(
+    ctx: &mut DispatchContext<'_>,
+    revealed_in_round: u8,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // The space opened in round N is `revealed[N - 1]`; the card list is
+    // public and thread read-only by the post-work dispatcher.
+    let fires = revealed_in_round > 0
+        && trigger
+            .revealed_round_cards
+            .get(usize::from(revealed_in_round) - 1)
+            .is_some_and(|card| card.reveals(space));
+    if !fires {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// Number of own stables this worker action added, measured against the
+/// pre-action snapshot the after-worker dispatcher threads through
+/// `PhaseTriggerData::previous_player`. A dispatch path without the snapshot
+/// (round start, harvest, play) never rewards a build.
+fn stables_built_by_this_action(trigger: &PhaseTriggerData, player: &Player) -> usize {
+    trigger.previous_player.as_ref().map_or(0, |previous| {
+        player
+            .occupied_stables()
+            .saturating_sub(previous.occupied_stables())
+    })
+}
+
+/// D166 厩のミルカー (Stable Milker): after the owner builds at least
+/// `min_stables_built` stables with one action, gain the printed animal. One
+/// grant per action (the printed 「そのたび」 counts actions that reach the
+/// threshold, not each stable beyond it).
+fn handle_after_stable_build_gain_animal(
+    ctx: &mut DispatchContext<'_>,
+    min_stables_built: u32,
+    animal: &Animal,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if stables_built_by_this_action(trigger, ctx.player) < min_stables_built as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    gain_one_animal(ctx, *animal)
+}
+
+/// D168 家畜の世話人 (Stockman): when the owner's `stable_ordinal`-th stable is
+/// built, gain the printed animal. Several stables in one action arm every
+/// ordinal they cross, so 2 stables built as the owner's 1st and 2nd both pay.
+/// Nothing is retroactive: the ordinal is the farm's standing stable count
+/// after the action and is only compared with the snapshot from before it.
+fn handle_after_stable_ordinal_gain_animal(
+    ctx: &mut DispatchContext<'_>,
+    stable_ordinal: u32,
+    animal: &Animal,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let before = previous.occupied_stables();
+    let after = ctx.player.occupied_stables();
+    let crossed = before < stable_ordinal as usize && after >= stable_ordinal as usize;
+    if !crossed {
+        return Ok(EffectResult::Resolved);
+    }
+    gain_one_animal(ctx, *animal)
+}
+
+/// Place one animal gained by a stable-build reward, then run the shared
+/// animal-acquisition trigger (A153/B154) exactly as every other acquisition
+/// route does.
+fn gain_one_animal(ctx: &mut DispatchContext<'_>, animal: Animal) -> Result<EffectResult, String> {
+    let plan = auto_animal_plan(ctx.player, animal, 1);
+    crate::engine::place_animals(ctx.player, &plan, 1)
+        .map_err(|e| format!("stable-build animal placement failed: {e}"))?;
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    Ok(EffectResult::Resolved)
 }
 
 fn handle_after_harvest_bake_gain(
@@ -6241,6 +6570,9 @@ pub fn dispatch_play(
         event_kind: EventKind::CardPlayed,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -6541,6 +6873,41 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
+                // D160 助産師 / D163 旅する壁職人: cross-player triggers that
+                // are not bound to one action space; the handlers judge the
+                // actor's action (first person of the round / stone
+                // construction) and grant to the card owner.
+                match effect {
+                    CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { good, amount }
+                        if other_player_first_person_family_growth(actor, card_owner, trigger) =>
+                    {
+                        consume_budget(event_budget)?;
+                        check_card_use(
+                            card_uses,
+                            &card_id,
+                            EventKind::WorkerPlaced,
+                            card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX),
+                        )?;
+                        gain_from_owner(players, card_owner, good, *amount)?;
+                        continue;
+                    }
+                    CardEffect::AfterOtherPlayerStoneConstructionGain { good, amount }
+                        if other_player_built_stone(actor, card_owner, trigger) =>
+                    {
+                        consume_budget(event_budget)?;
+                        check_card_use(
+                            card_uses,
+                            &card_id,
+                            EventKind::WorkerPlaced,
+                            card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX),
+                        )?;
+                        gain_from_owner(players, card_owner, good, *amount)?;
+                        continue;
+                    }
+                    CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+                    | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => continue,
+                    _ => {}
+                }
                 let effect_space = match effect {
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
@@ -6669,6 +7036,10 @@ pub fn dispatch_after_worker(
         pending,
         allow_choose_trigger_order_pause,
         None,
+        // No pre-action snapshot: the stable-build rewards stay dormant.
+        None,
+        // No round-card list: D144's stage arm stays dormant.
+        &[],
     )
 }
 
@@ -6697,6 +7068,13 @@ pub fn dispatch_after_worker_with_previous(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     previous_player: Option<Player>,
+    // The actor's placement ordinal for this round BEFORE this placement is
+    // committed (D160 助産師's 「最初の人物で」 condition) and the round's
+    // revealed round cards (D144's 「ラウンド4のアクションスペース」 condition).
+    // Both are public information; `None`/empty on callers that cannot supply
+    // them keeps the corresponding effects dormant instead of guessing.
+    actor_workers_placed: Option<u8>,
+    revealed_round_cards: &[crate::model::RoundCard],
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -6705,12 +7083,15 @@ pub fn dispatch_after_worker_with_previous(
         space: Some(space),
         improvement: None,
         baked: false,
+        house_after: Some(players[player].house),
+        rooms_after: Some(players[player].rooms() as u32),
         previous_player,
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards: revealed_round_cards.to_vec(),
         c066_take_food_instead: false,
+        actor_workers_placed,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase. A pause here
@@ -6870,6 +7251,9 @@ pub fn dispatch_start_round(
             event_kind: EventKind::RoundStart,
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
         };
 
         resolve_phase(
@@ -6957,6 +7341,9 @@ pub fn dispatch_after_clay_construction(
         event_kind: EventKind::ClayConstruction,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -7123,6 +7510,9 @@ pub fn dispatch_harvest_field(
         event_kind: EventKind::Harvest,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
 
     resolve_phase(
@@ -7210,6 +7600,9 @@ pub fn dispatch_after_harvest_complete(
         event_kind: EventKind::AfterHarvestComplete,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
 
     resolve_phase(
@@ -7287,6 +7680,9 @@ pub fn dispatch_after_harvest_bake(
         event_kind: EventKind::Bake,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -13969,6 +14365,9 @@ mod a052_throwing_axe_tests {
             event_kind: EventKind::CardPlayed,
             revealed_round_cards: vec![],
             c066_take_food_instead: false,
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
         };
         resolve_phase(
             &mut ctx,
@@ -14029,6 +14428,9 @@ mod e026_e087_round_gate_tests {
             event_kind: EventKind::WorkPhaseEnd,
             revealed_round_cards: Vec::new(),
             c066_take_food_instead: false,
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
         };
         let player = Player::new(0, 0);
         effect_condition_holds(

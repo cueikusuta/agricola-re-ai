@@ -912,6 +912,70 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D144 水辺の労働者 (Water Worker): after the owner uses any of `spaces`,
+    /// gain `amount` of `good` from the general supply. Unlike
+    /// [`CardEffect::AfterWorkerGain`] this is one effect covering several
+    /// action spaces (the printed text lists 漁/葦原/日雇い労働者 and names a
+    /// whole "three orthogonally adjacent spaces" family), so a single list
+    /// keeps the card's effect list one-per-printed-line. Owner-only: the
+    /// generic after-worker scan reaches it for the actor's own cards only.
+    AfterWorkerGainAnySpace {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// D144 水辺の労働者 (Water Worker): after the owner uses the action space
+    /// of the round card revealed in round `revealed_in_round`, gain `amount`
+    /// of `good`. The printed English is "one of the three orthogonally
+    /// adjacent action spaces" and the BGA text names them concretely: 漁,
+    /// 葦原, 日雇い労働者, plus 「4ラウンド目のアクションスペース」 — the space
+    /// that round 4 opens. `PublicState::revealed` is pushed one card per
+    /// round, so index `revealed_in_round - 1` is exactly that round's space;
+    /// the after-worker dispatcher threads the list read-only into the
+    /// trigger data and any dispatch path without it grants nothing.
+    AfterWorkerGainIfSpaceRevealedInRound {
+        revealed_in_round: u8,
+        good: Good,
+        amount: u32,
+    },
+    /// D160 助産師 (Midwife): when ANOTHER player performs a "Family Growth"
+    /// action as the FIRST person they place in that round, the owner gains
+    /// `amount` of `good`. First-person is the round's placement ordinal:
+    /// `commit_worker_placement` runs after the post-work dispatcher, so
+    /// `workers_placed[actor] == 0` at dispatch time means this placement is
+    /// the actor's first of the round. Dispatched by the any-player scan.
+    AfterOtherPlayerFirstPersonFamilyGrowthGain {
+        good: Good,
+        amount: u32,
+    },
+    /// D163 旅する壁職人 (Journeyman Bricklayer): when ANOTHER player
+    /// renovates into a stone house or builds at least one stone room, the
+    /// owner gains `amount` of `good` from the general supply (once per
+    /// affected action, not per room: 改築するか、石の部屋を建設するたび).
+    /// Dispatched by the any-player scan over the pre-action snapshot.
+    AfterOtherPlayerStoneConstructionGain {
+        good: Good,
+        amount: u32,
+    },
+    /// D166 厩のミルカー / D168 家畜の世話人 family: after the owner builds
+    /// stables, gain `animal` when this action raised the number of OWN
+    /// stables (fenced or not, `Player::occupied_stables`) by at least
+    /// `min_stables_built`. D166 prints exactly 2; D168 uses the ordinal form
+    /// below. Owner-only, judged against the pre-action snapshot.
+    AfterStableBuildGainAnimal {
+        min_stables_built: u32,
+        animal: Animal,
+    },
+    /// D168 家畜の世話人 (Stockman): when the owner's `stable_ordinal`-th
+    /// stable (1-based lifetime count of stables on the farm) is built, gain
+    /// `animal`. 2/3/4 -> cattle/wild boar/sheep on the printed card. Several
+    /// stables in one action arm the ordinals they cross (the printed "even
+    /// if built on the same turn"), and a stable built before the card was
+    /// played is never retroactive because the ordinal never re-fires.
+    AfterStableOrdinalGainAnimal {
+        stable_ordinal: u32,
+        animal: Animal,
+    },
     /// A003 ペーパーナイフ (Paper Knife): pick up to `sample_size` occupations
     /// from the owner's hand and play one without paying its cost (hand-dependent;
     /// resolved deterministically by the play dispatcher in `card_events.rs`).
@@ -1334,6 +1398,18 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterWorkerGainAnySpace { .. } => "after_worker_gain_any_space",
+            CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. } => {
+                "after_worker_gain_if_space_revealed_in_round"
+            }
+            CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. } => {
+                "after_other_player_first_person_family_growth_gain"
+            }
+            CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => {
+                "after_other_player_stone_construction_gain"
+            }
+            CardEffect::AfterStableBuildGainAnimal { .. } => "after_stable_build_gain_animal",
+            CardEffect::AfterStableOrdinalGainAnimal { .. } => "after_stable_ordinal_gain_animal",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -1986,6 +2062,22 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
+                        // D144/D160/D163/D166/D168: direct resource gains with
+                        // a fixed amount per trigger.
+                        CardEffect::AfterWorkerGainAnySpace { amount, .. }
+                        | CardEffect::AfterWorkerGainIfSpaceRevealedInRound { amount, .. }
+                        | CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                            amount, ..
+                        }
+                        | CardEffect::AfterOtherPlayerStoneConstructionGain { amount, .. }
+                        | CardEffect::AfterStableBuildGainAnimal {
+                            min_stables_built: amount,
+                            ..
+                        }
+                        | CardEffect::AfterStableOrdinalGainAnimal {
+                            stable_ordinal: amount,
+                            ..
+                        } => *amount,
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayPickAndPlayOccupation { sample_size } => *sample_size,
@@ -4655,6 +4747,9 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            // D133/D155/D160/D163/D166/D168: the 3+/4+ player D-deck set.
+            // Empty below 3 players, so the 2-player preset is untouched.
+            insert_cards(players, &verified_band_d_high_count_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 13] = [
             verified_immediate_resource_cards(),

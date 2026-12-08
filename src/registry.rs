@@ -497,6 +497,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // D144 水辺の労働者 / D166 厩のミルカー / D168 家畜の世話人:
+                // owner-only triggers on the owner's own worker placement.
+                crate::cards::CardEffect::AfterWorkerGainAnySpace { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. }
+                | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
+                | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // D160 助産師 / D163 旅する壁職人: cross-player triggers that
+                // also resolve from another player's worker placement.
+                crate::cards::CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // End-of-work-phase trigger chapter (t_7b45f356): E026/E087
                 // fire at the end of the work phase, once per allowed round.
                 crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
@@ -626,7 +640,10 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
-                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        // Animal-only rewards carry no good amount to bound.
+                        | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
+                        | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
@@ -733,6 +750,16 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
+                        crate::cards::CardEffect::AfterWorkerGainAnySpace { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterOtherPlayerStoneConstructionGain {
+                            amount, ..
+                        } => *amount,
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
@@ -1200,6 +1227,13 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        // D133/D155/D160/D163/D166/D168: the 3+/4+ player D-deck set, gated
+        // by table size like the multiplayer passive cards above.
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_d_high_count_cards(players),
         );
     }
 

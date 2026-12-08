@@ -89,6 +89,19 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// D155 黒檀細工職人 (Ebonist): during the feeding phase of each harvest
+    /// the owner may turn exactly 1 wood into 1 food + 1 grain
+    /// (agricola.cloudfree.jp ?p=2766). `false` declines; the card allows at
+    /// most one use per harvest.
+    #[serde(default)]
+    pub d155_wood: bool,
+    /// D133 ビール露店経営者 (Beer Tent Operator): during the feeding phase of
+    /// each harvest the owner may turn 1 wood + 1 grain into 1 bonus point and
+    /// 2 food (agricola.cloudfree.jp ?p=2788). `false` declines; optional with
+    /// no printed frequency cap, and the plan's once-per-harvest shape keeps
+    /// the recorded plan bounded and replayable.
+    #[serde(default)]
+    pub d133_brew: bool,
     /// E058 昼どきのビール route (畑上農作物の直接操作・収穫ルール変更
     /// mechanism): skip this player's field phase AND breeding phase for this
     /// harvest and gain exactly 1 food instead (「畑フェイズと繁殖フェイズを
@@ -146,6 +159,8 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            d155_wood: false,
+            d133_brew: false,
             e058_skip_field_and_breeding: false,
             d072_extra_field_harvests: vec![],
             e073_full_harvest_field: None,
@@ -1119,6 +1134,34 @@ fn execute_harvest_feeding_exchanges(
                 .food
                 .checked_add(food)
                 .ok_or("food overflow")?;
+        }
+
+        // D155 黒檀細工職人 (Ebonist): turn exactly 1 wood into 1 food and
+        // 1 grain. The printed exchange is optional per harvest and needs all
+        // three goods available at once (1 wood in supply).
+        if plan.d155_wood && owns("D155", &player.played_cards) && player.supply.wood >= 1 {
+            player.supply.pay(Good::Wood, 1)?;
+            player.supply.food = player.supply.food.checked_add(1).ok_or("food overflow")?;
+            player.supply.grain = player.supply.grain.checked_add(1).ok_or("grain overflow")?;
+        }
+
+        // D133 ビール露店経営者 (Beer Tent Operator): turn 1 wood + 1 grain
+        // into 1 bonus point and 2 food.
+        if plan.d133_brew
+            && owns("D133", &player.played_cards)
+            && player.supply.wood >= 1
+            && player.supply.grain >= 1
+        {
+            player.supply.pay(Good::Wood, 1)?;
+            player.supply.pay(Good::Grain, 1)?;
+            player.supply.food = player.supply.food.checked_add(2).ok_or("food overflow")?;
+            // Effect-granted points live in `bonus_points`, never in
+            // `card_points` (that cache must equal the printed points of the
+            // played cards at all times: `CardState::validate_card_points`).
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(1)
+                .ok_or("points overflow")?;
         }
 
         // D084 飼料ペレット (Feed Pellets): convert 1 vegetable into 1

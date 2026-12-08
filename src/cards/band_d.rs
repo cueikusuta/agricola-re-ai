@@ -497,6 +497,168 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
 }
 
+/// The four 4-player-only D-deck occupations (D160/D163/D166/D168) plus the
+/// 3+-player D133/D155. They are kept out of [`verified_band_d_cards`] — the
+/// same player-count-gated builder pattern as
+/// [`crate::cards::verified_multiplayer_passive_cards`] — because a card whose
+/// only effects are guarded by `MinimumPlayers(4)` projects to an empty effect
+/// list at 2-3 players, which `CardSet::projected_for_players` rejects as a
+/// dead card. These cards join the catalog only when the table is large
+/// enough to use them.
+pub fn verified_band_d_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    if players < 3 {
+        return vec![];
+    }
+    fn card(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points: 0,
+            effects,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+    vec![
+        // D144 水辺の労働者 (Water Worker): no cost, 3+ players. Using 漁 /
+        // 葦原 / 日雇い労働者, or the action space the round-4 card opened,
+        // yields 1 reed (agricola.cloudfree.jp ?p=2772; the BGA list names the
+        // three adjacent spaces plus 「4ラウンド目のアクションスペース」).
+        card(
+            "D144",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerGainAnySpace {
+                    spaces: vec![Space::Fishing, Space::ReedBank, Space::DayLaborer],
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                    revealed_in_round: 4,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
+        // D160 助産師 (Midwife): no cost, 4 players only. Whenever another
+        // player's FIRST worker of the round takes a family-growth action,
+        // gain 1 grain (agricola.cloudfree.jp ?p=2761).
+        card(
+            "D160",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+        ),
+        // D163 旅する壁職人 (Journeyman Bricklayer): no cost, 4 players only.
+        // On play gain 2 stone; whenever another player renovates to a stone
+        // house or builds a stone room, gain 1 stone (agricola.cloudfree.jp
+        // ?p=2758). The watch is one effect per affected action.
+        card(
+            "D163",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::AfterOtherPlayerStoneConstructionGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            ],
+        ),
+        // D166 厩の乳搾り (Stable Milker): no cost, 4 players only. Each time
+        // the owner builds at least 2 stables with one action, gain 1 cattle
+        // (agricola.cloudfree.jp ?p=2755, BGA forum t=39894).
+        card(
+            "D166",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterStableBuildGainAnimal {
+                    min_stables_built: 2,
+                    animal: Animal::Cattle,
+                },
+            ],
+        ),
+        // D168 家畜の世話人 (Stockman): no cost, 4 players only. The 2nd, 3rd
+        // and 4th stable the owner builds each yield 1 cattle / 1 wild boar /
+        // 1 sheep, cumulative within one action but never retroactive
+        // (agricola.playing.wiki/d/Stockman).
+        card(
+            "D168",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterStableOrdinalGainAnimal {
+                    stable_ordinal: 2,
+                    animal: Animal::Cattle,
+                },
+                CardEffect::AfterStableOrdinalGainAnimal {
+                    stable_ordinal: 3,
+                    animal: Animal::Boar,
+                },
+                CardEffect::AfterStableOrdinalGainAnimal {
+                    stable_ordinal: 4,
+                    animal: Animal::Sheep,
+                },
+            ],
+        ),
+        // D155 黒檀細工職人 (Ebonist): no cost, 4 players only. Each harvest,
+        // optionally turn exactly 1 wood into 1 food + 1 grain
+        // (agricola.cloudfree.jp ?p=2766). The feeding phase runs plan-driven:
+        // `FeedingPlan::d155_wood` selects the exchange in `harvest::feed`.
+        card(
+            "D155",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            }],
+        ),
+        // D133 ビール露店経営者 (Beer Tent Operator): no cost, 3+ players.
+        // During each harvest's feeding phase the owner may turn 1 wood +
+        // 1 grain into 1 bonus point and 2 food (agricola.cloudfree.jp
+        // ?p=2788). Selected through `FeedingPlan::d133_brew`.
+        card(
+            "D133",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            }],
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod verified_band_d_tests {
     use super::super::*;

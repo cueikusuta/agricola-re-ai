@@ -584,6 +584,12 @@ impl Game {
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             Some(previous.clone()),
+            // D160 助産師 reads the actor's placement ordinal BEFORE the engine
+            // commits this placement (`commit_worker_placement` runs after the
+            // post-work chain), so `0` here means "first person of the round".
+            Some(self.public.workers_placed[player]),
+            // D144 水辺の労働者 names the space the round-4 card opened.
+            &self.public.revealed,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1749,6 +1755,9 @@ impl Game {
                 c066_take_food_instead: false,
                 revealed_round_cards: self.public.revealed.clone(),
                 site: crate::registry::EventKind::WorkerPlaced,
+                actor_workers_placed: None,
+                house_after: None,
+                rooms_after: None,
             };
             match paused_phase {
                 crate::card_events::TriggerPhase::After => {
