@@ -713,9 +713,11 @@ fn resolve_phase_scan(
                     *amount,
                 )?,
                 // B127 女たらし: deterministic accept-when-affordable policy.
-                CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
-                    handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?
-                }
+                CardEffect::OnPlayPayGoodsFamilyGrowth {
+                    goods,
+                    animals,
+                    min_round,
+                } => handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?,
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1848,9 +1850,11 @@ pub fn execute_chosen_triggers(
                 *amount,
             )?,
             // B127 女たらし: deterministic accept-when-affordable policy.
-            CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
-                handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?
-            }
+            CardEffect::OnPlayPayGoodsFamilyGrowth {
+                goods,
+                animals,
+                min_round,
+            } => handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?,
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -5844,7 +5848,9 @@ pub fn dispatch_harvest_field(
     // the direct helper (once per player per harvest).
     let crafting_major_in_play = players.iter().any(owns_crafting_major);
     apply_harvest_crafting_major_point_bonus(
-        card_set, &mut players[player], crafting_major_in_play,
+        card_set,
+        &mut players[player],
+        crafting_major_in_play,
     )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();

@@ -508,11 +508,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
                 CardEffect::OnPlayPayGoodsFamilyGrowth {
-                    goods: vec![
-                        (Good::Stone, 1),
-                        (Good::Grain, 1),
-                        (Good::Vegetable, 1),
-                    ],
+                    goods: vec![(Good::Stone, 1), (Good::Grain, 1), (Good::Vegetable, 1)],
                     animals: vec![(Animal::Sheep, 1)],
                     min_round: 5,
                 },
@@ -532,10 +528,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestCraftingMajorPayFoodForPoint {
-                food: 2,
-                points: 1,
-            }],
+            effects: vec![CardEffect::HarvestCraftingMajorPayFoodForPoint { food: 2, points: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

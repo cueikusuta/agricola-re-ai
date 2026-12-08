@@ -112,9 +112,11 @@ type Purchase = (Vec<(Good, u32)>, Vec<(Animal, u32)>, u8);
 
 fn b127_purchase(card: &CardDefinition) -> Option<Purchase> {
     match &card.effects[1] {
-        CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
-            Some((goods.clone(), animals.clone(), *min_round))
-        }
+        CardEffect::OnPlayPayGoodsFamilyGrowth {
+            goods,
+            animals,
+            min_round,
+        } => Some((goods.clone(), animals.clone(), *min_round)),
         _ => None,
     }
 }
@@ -232,7 +234,10 @@ fn b127_is_not_projected_into_a_two_player_game() {
     // The card is 3+ players only (spec eligibility 2 = no): the guard
     // grammar must reject the raw card at 2 players.
     let set = set_with(&["B127"]);
-    assert!(set.validate(2).is_err(), "3+ only card must not validate at 2p");
+    assert!(
+        set.validate(2).is_err(),
+        "3+ only card must not validate at 2p"
+    );
     assert!(set.projected_for_players(2).is_err(), "no 2p projection");
 }
 
