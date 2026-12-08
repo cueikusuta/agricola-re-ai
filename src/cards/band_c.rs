@@ -1,7 +1,8 @@
 //! C-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
-    FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
+    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
+    ChoiceGainOption, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
+    PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Animal, Crop, Good, Space};
 
@@ -52,6 +53,100 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // ===== Issue #595: card-on-counter cards =====
+        // C075 薪 (Firewood): each round's homecoming places 1 wood on the
+        // card (engine timing: next round start); before building a cooking
+        // improvement, up to 4 wood moves to the stock (pre-payment hook).
+        CardDefinition {
+            use_limit: None,
+            id: "C075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::RoundStart,
+                    good: Good::Wood,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::BeforeCookingImprovementBuilt,
+                    good: Good::Wood,
+                    take: CardCounterTake::UpTo(4),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C115 種まき人 (Sower): each major improvement build stacks 1 reed
+        // from the supply; the printed anytime-move is applied at each round
+        // start (deterministic policy).
+        CardDefinition {
+            use_limit: None,
+            id: "C115".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::AfterMajorImprovementBuilt,
+                    good: Good::Reed,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::RoundStart,
+                    good: Good::Reed,
+                    take: CardCounterTake::All,
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C120 農作業従事者 (Agricultural Labourer): 8 clay on the card; each
+        // grain stocked takes 1 clay off the card.
+        CardDefinition {
+            use_limit: None,
+            id: "C120".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Clay,
+                    amount: 8,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::GrainStored,
+                    good: Good::Clay,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C148 泥だらけの入居者 (Mud Wallower): each accumulation-space use
+        // stacks 1 clay; at 4 clay the card force-exchanges for 1 boar kept
+        // on the card (handler postcondition).
+        CardDefinition {
+            use_limit: None,
+            id: "C148".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddGoodsToCard {
+                when: CardCounterWhen::AnyAccumulationSpace,
+                good: Good::Clay,
+                amount: 1,
+                from_supply: true,
+                point_per_unit_capped_by_rooms: false,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.

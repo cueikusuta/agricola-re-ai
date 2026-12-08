@@ -1,7 +1,8 @@
 //! D-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, ExchangeResource,
-    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
+    CountKind, ExchangeResource, FeedingExchangeOption, HarvestFieldRule, PostPlayDestination,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -80,6 +81,76 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // ===== Issue #595: card-on-counter cards =====
+        // D020 折り返し鋤 (Turnwrest Plow): 2 field tiles on the card; each
+        // Farmland or Cultivation use plows up to 2 of them.
+        CardDefinition {
+            use_limit: None,
+            id: "D020".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::PlowFieldTilesFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Farmland, Space::Cultivation]),
+                    max: 2,
+                    game_limit: None,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // D118 唐変木 (Bonehead): 6 wood parked on the card at play; each
+        // later card played from hand (including this one) takes 1 wood.
+        CardDefinition {
+            use_limit: None,
+            id: "D118".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Wood,
+                    amount: 6,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::AfterCardPlayedAny,
+                    good: Good::Wood,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // D158 マメな会計士 (Bean Counter): each action-space use in rounds
+        // 1-8 stacks 1 food; whenever the card holds 3, all 3 move to stock.
+        CardDefinition {
+            use_limit: None,
+            id: "D158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::WorkerPlacedRounds { from: 1, to: 8 },
+                    good: Good::Food,
+                    amount: 1,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::WorkerPlacedRounds { from: 1, to: 8 },
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(3),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).

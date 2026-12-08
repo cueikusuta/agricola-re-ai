@@ -430,7 +430,19 @@ impl Game {
                 &mut self.pending,
             )?;
         }
+        let grain_before = self.public.players[player].supply.grain;
         crate::harvest::yield_fields_now(&mut self.public.players[player], mods)?;
+        // Issue #595: B021 干し草小屋 / C120 農作業従事者 — grain stocked at
+        // this field phase fires the GrainStored counters once (batch semantics).
+        if !mods.skip && self.public.players[player].supply.grain > grain_before {
+            crate::card_events::fire_card_counter_manual_site(
+                &self.card_set,
+                std::slice::from_mut(&mut self.public.players[player]),
+                crate::cards::CardCounterWhen::GrainStored,
+                1,
+                &mut self.public.card_uses_game,
+            )?;
+        }
         // C006 石取り作業 / Stone Clearing (BGA spec
         // `harvest_at: "next_field_phase"`): stones placed on fields are
         // collected by the owner at the field phase and the per-field
@@ -933,6 +945,72 @@ fn execute_harvest_feeding_exchanges(
         for (good, amount) in auto_gains {
             if let Some(good) = good {
                 player.supply.gain(good, amount);
+            }
+        }
+
+        // Issue #595: feeding-phase card counters — E052 小部屋 (move all
+        // food parked on the card into stock) and E110 歯医者 (1 food per
+        // wood parked on the card; the wood stays as a multiplier).
+        for cid in player.played_cards.clone() {
+            let Some(effects) = card_effects.get(cid.as_str()) else {
+                continue;
+            };
+            for effect in effects.iter() {
+                match effect {
+                    CardEffect::TakeGoodsFromCard {
+                        when: crate::cards::CardCounterWhen::FeedingPhaseStart,
+                        good,
+                        take,
+                        to_owner,
+                    } => {
+                        let avail = player
+                            .card_goods_on_card
+                            .get(cid.as_str())
+                            .and_then(|m| m.get(good))
+                            .copied()
+                            .unwrap_or(0);
+                        let want = match take {
+                            crate::cards::CardCounterTake::Amount(n) => {
+                                if avail >= *n {
+                                    *n
+                                } else {
+                                    0
+                                }
+                            }
+                            crate::cards::CardCounterTake::UpTo(n) => avail.min(*n),
+                            crate::cards::CardCounterTake::All => avail,
+                        };
+                        if want > 0 {
+                            let m = player
+                                .card_goods_on_card
+                                .get_mut(cid.as_str())
+                                .expect("count > 0 implies entry");
+                            let cur = m.get_mut(good).expect("same entry");
+                            *cur -= want;
+                            if *to_owner {
+                                player.supply.gain(*good, want);
+                            }
+                        }
+                    }
+                    CardEffect::GainPerGoodsOnCard {
+                        when: crate::cards::CardCounterWhen::FeedingPhaseStart,
+                        good_on_card,
+                        gained,
+                        amount_per,
+                    } => {
+                        let n = player
+                            .card_goods_on_card
+                            .get(cid.as_str())
+                            .and_then(|m| m.get(good_on_card))
+                            .copied()
+                            .unwrap_or(0)
+                            .saturating_mul(*amount_per);
+                        if n > 0 {
+                            player.supply.gain(*gained, n);
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
 

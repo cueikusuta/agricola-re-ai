@@ -225,6 +225,15 @@ pub struct FirstRenovationStoneDiscount {
 /// total serializes as absent, so pre-A153/B154 saves stay byte-identical and
 /// the v5 state hash is unchanged (same pattern as D032's
 /// `field_goods_before_final_harvest`).
+fn map_of_maps_is_empty(m: &BTreeMap<String, BTreeMap<Good, u32>>) -> bool {
+    m.values().all(|inner| inner.is_empty())
+}
+fn map_counts_is_empty(m: &BTreeMap<String, u32>) -> bool {
+    m.values().all(|v| *v == 0)
+}
+fn map_of_animal_maps_is_empty(m: &BTreeMap<String, BTreeMap<Animal, u32>>) -> bool {
+    m.values().all(|inner| inner.is_empty())
+}
 fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
@@ -266,6 +275,20 @@ pub struct Player {
     /// D032 `field_goods_before_final_harvest` pattern).
     #[serde(default, skip_serializing_if = "animal_bonus_points_is_zero")]
     pub animal_acquisition_bonus_points: i32,
+    /// Issue #595 card-on-counter foundation: goods held on the face of played
+    /// cards, keyed by card id then good. Single-kind per card by the printed
+    /// definitions, stored per-good so the unified API stays exact.
+    #[serde(default, skip_serializing_if = "map_of_maps_is_empty")]
+    pub card_goods_on_card: BTreeMap<String, BTreeMap<Good, u32>>,
+    /// Field tiles parked on a card (B019/C019/D020), keyed by card id.
+    #[serde(default, skip_serializing_if = "map_counts_is_empty")]
+    pub card_field_tiles_on_card: BTreeMap<String, u32>,
+    /// Fence counters parked on a card (E074), keyed by card id.
+    #[serde(default, skip_serializing_if = "map_counts_is_empty")]
+    pub card_fences_on_card: BTreeMap<String, u32>,
+    /// Animals kept on a card (C148 wild boars), keyed by card id then animal.
+    #[serde(default, skip_serializing_if = "map_of_animal_maps_is_empty")]
+    pub card_animals_on_card: BTreeMap<String, BTreeMap<Animal, u32>>,
     /// Card ids for which an `AfterAnimalAcquisitionBonusPoints` bonus
     /// (A153 豚持ち / B154 羊持ち) has already been awarded this game
     /// (once_per_game frequency in the spec). Same skip rationale as
@@ -387,6 +410,10 @@ impl Player {
             animal_acquisition_bonus_points: 0,
             animal_acquisition_bonus_fired: BTreeSet::new(),
             pasture_capacity_bonus: 0,
+            card_goods_on_card: BTreeMap::new(),
+            card_field_tiles_on_card: BTreeMap::new(),
+            card_fences_on_card: BTreeMap::new(),
+            card_animals_on_card: BTreeMap::new(),
             free_fence_wood: 0,
             improvement_wood_discount: 0,
             wooden_room_cost: None,
@@ -445,6 +472,16 @@ impl Player {
                 .filter(|c| c.stable_animal == Some(kind))
                 .count() as u32
             + u32::from(self.pet == Some(kind))
+    }
+    /// Animals stored on played cards (`card_animals_on_card`, Issue #595
+    /// C148 泥だらけの入居者): they count toward the printed scoring category
+    /// of their kind but do not live on the farm — no feeding, no breeding,
+    /// no pasture capacity.
+    pub fn card_animal_count(&self, kind: Animal) -> u32 {
+        self.card_animals_on_card
+            .values()
+            .map(|m| m.get(&kind).copied().unwrap_or(0))
+            .sum()
     }
     /// Remove animals from the player's pastures.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
@@ -1691,6 +1728,7 @@ impl Game {
                 &self.card_use_limits,
                 &mut self.pending,
                 &self.public.revealed,
+                self.public.start_player,
             )
             // Before this change the same failure was a panic here; keeping the
             // expect would turn a rules error into a crash, so record it as a
