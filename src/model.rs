@@ -1845,9 +1845,34 @@ impl Game {
     /// This is the primary way to complete a paused action: the resolution
     /// is applied, then the stored continuation (e.g., finishing a work
     /// action's card-effect chain) is executed.
+    ///
+    /// The resumed completion generates any missing harvest plans with
+    /// [`crate::harvest::SimpleHarvestDetails`] — the historical, replay-path
+    /// behaviour (the plans a replay needs are recorded on the work event).
+    /// Callers that carry their own harvest policy must use
+    /// [`Self::resolve_pending_and_resume_with_policy`], so a caller-specified
+    /// policy is never silently replaced.
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resolve_pending_and_resume_with_policy(
+            resolution,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+    }
+
+    /// [`Self::resolve_pending_and_resume`] with the harvest policy the
+    /// resumed completion uses when it must generate missing feeding/breeding
+    /// plans. The policy object itself is not serializable into the stored
+    /// decision, so this is an in-process extension only: the replay path
+    /// (apply_recorded) keeps the default resolver, and a paused harvest-turn
+    /// work event records the concrete plans it will use, so replay never
+    /// depends on the policy object.
+    pub fn resolve_pending_and_resume_with_policy(
+        &mut self,
+        resolution: PendingResolution,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
@@ -1976,7 +2001,7 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
+                match self.resume_post_work(player, resume, *completion, policy) {
                     Err(err) => {
                         // Restore all state on error
                         *self = state_snapshot;
@@ -1999,11 +2024,18 @@ impl Game {
     }
 
     /// Execute the post-work continuation after a decision resolves.
+    ///
+    /// `policy` generates any missing harvest plans at the resumed harvest
+    /// (when the paused completion carries no explicit ones). The historical
+    /// default is `SimpleHarvestDetails`; `resolve_pending_and_resume_with_policy`
+    /// forwards the caller's policy so a caller-specified policy survives the
+    /// resume instead of being silently replaced.
     fn resume_post_work(
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -2497,8 +2529,8 @@ impl Game {
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
 
-        // Feeding/breeding plans from the original action (or generated now)
-        let policy = crate::harvest::SimpleHarvestDetails;
+        // Feeding/breeding plans from the original action (or generated now
+        // through the policy the resolver was given).
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
                 value
