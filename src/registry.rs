@@ -488,6 +488,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerPayToScheduleFood { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -753,6 +756,10 @@ impl CardRegistryBuilder {
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        // B060: the grain paid bounds the resource amount.
+                        crate::cards::CardEffect::AfterWorkerPayToScheduleFood { pay_amount, .. } => {
+                            *pay_amount
                         }
                         crate::cards::CardEffect::AfterWorkerGainAnySpace { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
@@ -1262,6 +1269,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_b_onplay_simple_cards(),
         // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
         crate::cards::verified_after_worker_space_cards(),
+        // B-deck after_worker_space food-scheduling chapter (B060 仕込み水).
+        crate::cards::verified_b_afterworker_schedule_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

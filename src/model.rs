@@ -3001,6 +3001,69 @@ impl Game {
                         }
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_pay_to_schedule_food")
+                {
+                    // B060 仕込み水: confirming pays the grain and reserves 1
+                    // food for the owner on each upcoming round space in BOTH
+                    // the source of truth (`delayed_well`) and the public
+                    // mirror (`well_food_schedule`), capped at round 14 so no
+                    // entry can outlive the 14-round game (PR #265 Finding A:
+                    // observations must see exactly what the engine grants).
+                    // A decline changes nothing; the pending is cleared by the
+                    // caller, so replay/resume cannot reserve twice.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let owner = pending
+                            .context
+                            .get("owner")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(pending.player as u64)
+                            as usize;
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("missing cost_amount in pending context")?
+                            as u32;
+                        let rounds = pending
+                            .context
+                            .get("rounds")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("missing rounds in pending context")?
+                            as u32;
+                        let round = pending
+                            .context
+                            .get("round")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("missing round in pending context")?
+                            as u8;
+                        self.public.players[owner]
+                            .supply
+                            .pay(cost_good, cost_amount)?;
+                        for i in 1..=rounds {
+                            let target_round = round + i as u8;
+                            if target_round <= 14 {
+                                self.public
+                                    .well_food_schedule
+                                    .entry(target_round)
+                                    .or_default()
+                                    .push(owner);
+                            }
+                        }
+                    }
+                    Ok(())
                 } else
                 // Check if this is an A118 harvest field optional exchange
                 if pending.context.get("type").and_then(|v| v.as_str())
