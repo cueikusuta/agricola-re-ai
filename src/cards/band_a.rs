@@ -1005,10 +1005,7 @@ mod verified_band_a_tests {
             remaining: 0,
         };
         p.farm[0].field_stones = 1;
-        assert!(
-            !can_play(&set, card, &p, 0),
-            "a stone field counts as sown"
-        );
+        assert!(!can_play(&set, card, &p, 0), "a stone field counts as sown");
     }
 
     /// A033 新しい土地: playable only once the farmyard is completely full.

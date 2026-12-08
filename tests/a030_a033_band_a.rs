@@ -48,7 +48,11 @@ fn dispatch_bake(
     round: u8,
     grain: u32,
     pause_permitted: bool,
-) -> (Transition, Option<agricola_re_ai::pending::PendingDecision>, Vec<Player>) {
+) -> (
+    Transition,
+    Option<agricola_re_ai::pending::PendingDecision>,
+    Vec<Player>,
+) {
     let mut cards = Default::default();
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("A030".to_owned());
@@ -89,7 +93,9 @@ fn a030_and_a033_are_registered_with_the_printed_shape() {
         let card_id = registry
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must be registered"));
-        let card = registry.get(card_id).expect("registered card is retrievable");
+        let card = registry
+            .get(card_id)
+            .expect("registered card is retrievable");
         assert_eq!(card.external_id, id);
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![], "{id} is printed with no cost");
@@ -239,6 +245,9 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
         additional_action_space_enabled: false,
     });
     game.public.players[0].supply.set(Good::Grain, 1);
+    // `Game::new` seeds the starting food, so assert on the delta.
+    let food_before = game.public.players[0].supply.get(Good::Food);
+    let other_food_before = game.public.players[1].supply.get(Good::Food);
     let hash = game.state_hash();
     game.pending = Some(agricola_re_ai::pending::PendingDecision::new(
         0,
@@ -264,7 +273,11 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
 
     assert!(!game.has_pending(), "the decision is cleared");
     assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
-    assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        food_before + 2,
+        "exactly the printed 2 food is gained"
+    );
     assert_eq!(
         game.public.players[0].bonus_points, 1,
         "the point lands in bonus_points, never card_points"
@@ -273,7 +286,11 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
         game.public.players[0].card_points, 0,
         "card_points must stay equal to the printed-point sum"
     );
-    assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
+    assert_eq!(
+        game.public.players[1].supply.get(Good::Food),
+        other_food_before,
+        "the exchange never touches another player's food"
+    );
 }
 
 /// A030: declining settles nothing at all — no partial exchange.
@@ -285,6 +302,7 @@ fn a030_declining_keeps_the_grain_and_grants_nothing() {
         additional_action_space_enabled: false,
     });
     game.public.players[0].supply.set(Good::Grain, 1);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let hash = game.state_hash();
     game.pending = Some(agricola_re_ai::pending::PendingDecision::new(
         0,
@@ -310,7 +328,11 @@ fn a030_declining_keeps_the_grain_and_grants_nothing() {
 
     assert!(!game.has_pending());
     assert_eq!(game.public.players[0].supply.get(Good::Grain), 1);
-    assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        food_before,
+        "declining pays and grants nothing"
+    );
     assert_eq!(game.public.players[0].bonus_points, 0);
 }
 
@@ -327,13 +349,13 @@ fn a030_without_grain_raises_no_decision() {
 }
 
 /// A030 fires on EVERY Bake Bread action, not only in the round after a
-/// harvest: the printed text is 「パンを焼くアクションをするたびに」. Round 10 is
-/// not harvest-adjacent (round 9 is), so this pins that the A063-style
-/// adjacency gate is not applied to A030.
+/// harvest: the printed text is 「パンを焼くアクションをするたびに」. Round 6 does
+/// not follow a harvest, so this pins that the A063-style adjacency gate is
+/// not applied to A030.
 #[test]
 fn a030_fires_on_any_bake_action_not_only_after_a_harvest() {
     let set = target_set();
-    let (transition, pending, players) = dispatch_bake(&set, 10, 1, true);
+    let (transition, pending, players) = dispatch_bake(&set, 6, 1, true);
     assert!(
         matches!(transition, Transition::Paused(_)),
         "a non-harvest-adjacent bake must still offer the exchange"
@@ -383,9 +405,10 @@ fn a063_bake_bonus_stays_harvest_adjacent() {
         &mut players,
         &mut market,
         &mut well,
-        // Round 10 does not follow a harvest (rounds 4/7/9/11/13/14 are
-        // harvest rounds), so the A063 bonus must stay dormant.
-        10,
+        // Round 6 does not follow a harvest (rounds 4/7/9/11/13/14 are
+        // harvest rounds, so only rounds 5/8/10/12/14/15 follow one), so the
+        // A063 bonus must stay dormant.
+        6,
         &std::collections::BTreeSet::new(),
         &mut budget,
         &mut uses,
@@ -417,14 +440,18 @@ fn a033_needs_a_completely_full_farmyard() {
         "a fresh farmyard is not full"
     );
 
-    // Fill every cell but one: still not full.
-    for cell in &mut player.farm[1..] {
+    // Fill every cell but one. `Player::new` already puts rooms on cells 0
+    // and 5, so cell 1 is the one space still free here.
+    for cell in &mut player.farm[2..] {
         cell.tile = Tile::Pasture { id: 0 };
     }
-    assert!(!can_play(&set, card, &player, 0), "one free cell is not full");
+    assert!(
+        !can_play(&set, card, &player, 0),
+        "one free cell is not full"
+    );
 
     // A stable alone also counts as "used".
-    player.farm[0].stable = true;
+    player.farm[1].stable = true;
     assert!(
         can_play(&set, card, &player, 0),
         "a stable uses the last free cell"
