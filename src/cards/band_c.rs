@@ -346,6 +346,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C140 包装の達人 (Packaging Artist): occupation, no cost, 0 points.
+        // On play gain 1 grain. Ongoing: each time the owner gains a "Minor
+        // Improvement" action (MeetingPlace, or the MajorImprovement space
+        // used with PlayMinor) they may take the Bake Bread action instead —
+        // the engine offers it as `Detail::BakeBreadInsteadOfMinor` on those
+        // spaces (ledger card_text + BGA agricola.cloudfree.jp ?p=2949).
+        card(
+            "C140",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread,
+                },
+            ],
+        ),
         // C022 籠椅子 (Basket Chair): cost 1 reed, 1 VP. On play, optionally move
         // the first person placed this work phase onto this card and immediately
         // place another person.

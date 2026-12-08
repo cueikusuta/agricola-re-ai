@@ -1,7 +1,7 @@
 //! D-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
-    HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, ExchangeResource,
+    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -299,6 +299,78 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 6,
                 },
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D006 珪化木 (Petrified Wood): cost 0, printed points 0, prerequisite
+        // 2 occupations (printed card / ledger). On play, immediately exchange
+        // up to 3 wood for 1 stone each, then pass to the left neighbour's hand
+        // via CardEffect::PostPlayPassLeft (same post_play convention as D007).
+        card(
+            "D006",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayExchange {
+                    give: vec![ExchangeResource::Good(Good::Wood)],
+                    receive: vec![ExchangeResource::Good(Good::Stone)],
+                    give_is_cost: false,
+                    optional: true,
+                    cap: Some(3),
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D038 搾乳台 (Milking Stool): cost 1 wood, printed points 0,
+        // prerequisite 2 occupations (printed card / ledger). During each
+        // harvest's field phase, gain 1/2/3 food if you own at least 1/3/5
+        // cattle. At end-game scoring, gain 1 bonus point per 2 cattle.
+        card(
+            "D038",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::AnimalCountThresholds {
+                        animal: Animal::Cattle,
+                        thresholds: [1, 3, 5],
+                        amounts: [1, 2, 3],
+                    },
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::AnimalPerDivisor {
+                        animal: Animal::Cattle,
+                        divisor: 2,
+                    },
+                },
+            ],
+        ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost,
+        // 0 points. On play gain 1 stone. Ongoing: major improvements on the
+        // BOTTOM row of the supply board (ClayOven/StoneOven/Joinery/Pottery/
+        // Basketry, `Improvement::is_bottom_row`) can be built with the
+        // "Minor Improvement" (MeetingPlace) action via
+        // `PassiveRule::AllowMajorViaMinorBottomRow`; cost and market rules
+        // are unchanged (ledger card_text + BGA ?p=2790).
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
+                },
             ],
         ),
         // D093 羊調査員 (Sheep Inspector): once per work phase after completing a
