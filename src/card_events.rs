@@ -171,7 +171,16 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // End-of-work-phase trigger chapter (t_7b45f356) — After phase of
+        // `EventKind::WorkPhaseEnd`.
+        CardEffect::WorkPhaseEndOfferSow { .. } | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+            TriggerPhase::After
+        }
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
         // Issue #595 card-on-counter foundation. On-play placements run in
         // the new card's own Before scan; the accumulation/consumption
         // variants run in the After scan at their `when` sites (manual
@@ -1052,6 +1061,9 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                // C144 葦屋根の改装業者: handled across non-actor players in
+                // `dispatch_after_renovation_other_players`.
+                CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1233,6 +1245,28 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                     handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
                 }
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+                    handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
+                }
+                CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                    rounds_per_field,
+                    food_per_space,
+                } => handle_on_play_place_food_on_next_round_spaces_per_planted_field(
+                    ctx,
+                    *rounds_per_field,
+                    *food_per_space,
+                )?,
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players,
+                    good,
+                    amount,
+                } => handle_on_play_gain_if_player_count(
+                    ctx,
+                    all_players.len(),
+                    *players,
+                    good,
+                    *amount,
+                )?,
                 CardEffect::OnPlayChoiceGain { .. } => {
                     // Resolved by the engine's PlayMinorChoice arm (choice index
                     // is action data): keep the scan a no-op so plain PlayMinor
@@ -1241,6 +1275,13 @@ fn resolve_phase_scan(
                 }
                 CardEffect::PostPlayPassLeft => {
                     // Zone move executed by the engine play arm, not here.
+                    EffectResult::Resolved
+                }
+                // End-of-work-phase trigger chapter (t_7b45f356) - stubbed
+                CardEffect::WorkPhaseEndOfferSow { .. }
+                | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    // TODO: Implement handle_end_of_work_phase_grant_sow/renovate
+                    // These create PendingDecision for sow/renovate offers
                     EffectResult::Resolved
                 }
             };
@@ -1556,6 +1597,9 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // AfterOtherRenovationGain is handled in dispatch_after_renovation_other_players
+        // across non-actor players; not via the generic phase scan.
+        CardEffect::AfterOtherRenovationGain { .. } => false,
         // Issue #595 card-on-counter conditions. Manual-site variants
         // (play scans, feeding phase, room construction, pre-payment) report
         // false here so the generic scan never double-fires them.
@@ -1721,6 +1765,9 @@ fn effect_condition_holds(
         // On-play effects always trigger when played — condition holds immediately.
         CardEffect::OnPlayChoiceGain { .. } => true,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
+        CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => true,
+        CardEffect::OnPlayGainIfPlayerCount { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
@@ -1752,6 +1799,35 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // End-of-work-phase trigger chapter (t_7b45f356): the round gate
+        // (allowed_rounds or round_min/round_max) is enforced here so the
+        // effect is not even considered on other rounds. E026 日時計 and
+        // E087 改築名人 are ledger rounds 7 and 9 ONLY — not the range
+        // [7,9] — so round 8 must evaluate false here.
+        CardEffect::WorkPhaseEndOfferSow {
+            allowed_rounds,
+            round_min,
+            round_max,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= round_min.unwrap_or(0) && round <= round_max.unwrap_or(14),
+                }
+        }
+        CardEffect::WorkPhaseEndOfferRenovate {
+            allowed_rounds,
+            round_min,
+            round_max,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= *round_min && round <= *round_max,
+                }
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2728,6 +2804,9 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
             }
+            // C144 葦屋根の改装業者: handled across non-actor players in
+            // dispatch_after_renovation_other_players.
+            CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -2914,10 +2993,36 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => {
                 handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
             }
+            CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+                handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
+            }
+            CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                rounds_per_field,
+                food_per_space,
+            } => handle_on_play_place_food_on_next_round_spaces_per_planted_field(
+                ctx,
+                *rounds_per_field,
+                *food_per_space,
+            )?,
+            CardEffect::OnPlayGainIfPlayerCount {
+                players,
+                good,
+                amount,
+            } => handle_on_play_gain_if_player_count(
+                ctx,
+                all_players.len(),
+                *players,
+                good,
+                *amount,
+            )?,
             CardEffect::PostPlayPassLeft => {
                 // Zone move executed by the engine play arm, not here.
                 EffectResult::Resolved
             }
+            // End-of-work-phase trigger chapter (t_7b45f356): handled by
+            // dispatch_work_phase_end which creates its own PendingDecisions.
+            CardEffect::WorkPhaseEndOfferSow { .. }
+            | CardEffect::WorkPhaseEndOfferRenovate { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -3107,6 +3212,89 @@ fn handle_on_play_add_stone_to_empty_fields(
             cell.field_stones = cell.field_stones.saturating_add(amount);
         }
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// C008 植物性肥料 (Plant Fertilizer): add `amount` more good of the same type
+/// to every field currently holding exactly 1 good (1 grain, 1 vegetable, or 1
+/// C006 field stone).
+fn handle_on_play_add_good_to_single_good_fields(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    for cell in &mut ctx.player.farm {
+        match &mut cell.tile {
+            crate::model::Tile::Field {
+                crop: Some(_),
+                remaining,
+            } if *remaining == 1 => {
+                let delta = u8::try_from(amount).unwrap_or(u8::MAX);
+                *remaining = remaining.saturating_add(delta);
+            }
+            crate::model::Tile::Field { crop: None, .. } if cell.field_stones == 1 => {
+                cell.field_stones = cell.field_stones.saturating_add(amount);
+            }
+            _ => {}
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// C047 園芸用熊手 (Garden Claw): place `food_per_space` food on each of the
+/// next `rounds_per_field * planted_fields` remaining round spaces (capped at
+/// round 14). Gained at the start of those rounds via `well_food_schedule`.
+fn handle_on_play_place_food_on_next_round_spaces_per_planted_field(
+    ctx: &mut DispatchContext<'_>,
+    rounds_per_field: u8,
+    food_per_space: u32,
+) -> Result<EffectResult, String> {
+    let planted_fields = ctx
+        .player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(
+                cell.tile,
+                crate::model::Tile::Field {
+                    crop: Some(_),
+                    remaining
+                } if remaining > 0
+            ) || cell.field_stones > 0
+        })
+        .count();
+    let total_spaces = planted_fields.saturating_mul(usize::from(rounds_per_field));
+    for offset in 1..=total_spaces {
+        let target = usize::from(ctx.round).saturating_add(offset);
+        if target > 14 {
+            break;
+        }
+        let entry = ctx.well_food_schedule.entry(target as u8).or_default();
+        for _ in 0..food_per_space {
+            entry.push(ctx.player.id);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// C144 葦屋根の改装業者 (Reed Roof Renovator): grant `amount` of `good` when
+/// played in a game with exactly `required_players` players.
+fn handle_on_play_gain_if_player_count(
+    ctx: &mut DispatchContext<'_>,
+    actual_players: usize,
+    required_players: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    if actual_players != usize::from(required_players) {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -3487,9 +3675,20 @@ fn handle_passive(
             };
         }
         crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        // D131 職人技術奨励者: continuous rule read live by the engine's
+        // action gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}
+        // C140 包装の達人: continuous rule read live by the engine's
+        // action gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread => {}
+        // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
+        // payment path; nothing to accumulate on play.
+        crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // C014 わら葺き屋根: each room construction pays `n` less reed.
+        crate::cards::PassiveRule::RoomReedDiscount(n) => p.room_reed_discount += n,
     }
     Ok(EffectResult::Resolved)
 }
@@ -6469,6 +6668,41 @@ pub fn dispatch_after_clay_construction(
     )? {
         return Ok(Transition::Paused(p));
     }
+    // C144 葦屋根の改装業者: scan non-actor players for AfterOtherRenovationGain
+    // after the actor's own After phase completes.
+    dispatch_after_renovation_other_players(
+        card_set,
+        player,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        &trigger,
+    )?;
+
+    // Recreate ctx for Interrupt phase (re-borrow the mutables).
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        well_food_schedule,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+    };
+
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
     // order they choose; a choice-requiring effect stops the chain).
@@ -6483,6 +6717,48 @@ pub fn dispatch_after_clay_construction(
         return Ok(Transition::Paused(p));
     }
     Ok(Transition::Completed)
+}
+
+/// Dispatch `CardEffect::AfterOtherRenovationGain` (C144 葦屋根の改装業者) to
+/// every player other than `actor` when `actor` has just renovated.
+pub(crate) fn dispatch_after_renovation_other_players(
+    card_set: &CardSet,
+    actor: usize,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    trigger: &PhaseTriggerData,
+) -> Result<(), String> {
+    if !renovation_qualifies(&players[actor], trigger) {
+        return Ok(());
+    }
+    for (card_owner, p) in players.iter_mut().enumerate() {
+        if card_owner == actor {
+            continue;
+        }
+        let played_cards = p.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterOtherRenovationGain { good, amount } = effect else {
+                    continue;
+                };
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, &card_id, EventKind::ClayConstruction, limit)?;
+                let next = p
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                p.supply.set(*good, next);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Dispatch HarvestField phase during harvest.
@@ -6830,6 +7106,9 @@ pub mod legacy {
                     crate::cards::PassiveRule::PastureCapacity(n) => {
                         player.pasture_capacity_bonus += n
                     }
+                    crate::cards::PassiveRule::RoomReedDiscount(n) => {
+                        player.room_reed_discount += n
+                    }
                     crate::cards::PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                     crate::cards::PassiveRule::ImprovementWoodDiscount(n) => {
                         player.improvement_wood_discount += n
@@ -6877,6 +7156,15 @@ pub mod legacy {
                         };
                     }
                     crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                    // D131 職人技術奨励者: continuous rule read live by the engine's
+                    // action gates; nothing to accumulate on play.
+                    crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}
+                    // C140 包装の達人: continuous rule read live by the engine's
+                    // action gates; nothing to accumulate on play.
+                    crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread => {}
+                    // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
+                    // payment path; nothing to accumulate on play.
+                    crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
@@ -13380,6 +13668,90 @@ mod a052_throwing_axe_tests {
             players[0].fields(),
             2,
             "each of two triggerable plow effects must execute exactly once"
+        );
+    }
+}
+
+/// E026 日時計 / E087 改築名人 round-gate behavior tests (Issue #761).
+///
+/// The ledger restricts both cards to rounds 7 and 9 ONLY — not the range
+/// [7,9]. These tests drive the real gate path
+/// (`effect_condition_holds` with an `EventKind::WorkPhaseEnd` trigger), so a
+/// regression to a range check (`round_min..=round_max` collapsing 8 into the
+/// window) fails here instead of only drifting in the card data.
+#[cfg(test)]
+mod e026_e087_round_gate_tests {
+    use super::*;
+    use crate::cards::{verified_band_e_cards, CardSet};
+    use crate::model::Player;
+    use std::collections::BTreeSet;
+
+    /// Evaluate E026/E087's `WorkPhaseEnd` offer effect through the real
+    /// condition path at `round`.
+    fn work_phase_end_gate_holds(card_id: &str, round: u8) -> bool {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let definition = set.definition(card_id).expect("E026/E087 definition");
+        let effect = definition
+            .effects
+            .iter()
+            .find(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::WorkPhaseEndOfferSow { .. }
+                        | CardEffect::WorkPhaseEndOfferRenovate { .. }
+                )
+            })
+            .expect("work-phase-end offer effect");
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: BTreeSet::new(),
+            site: EventKind::WorkPhaseEnd,
+            event_kind: EventKind::WorkPhaseEnd,
+            revealed_round_cards: Vec::new(),
+            c066_take_food_instead: false,
+        };
+        let player = Player::new(0, 0);
+        effect_condition_holds(
+            effect,
+            &trigger,
+            &player,
+            0,
+            &BTreeSet::new(),
+            round,
+            card_id,
+        )
+    }
+
+    #[test]
+    fn e026_offers_sow_on_rounds_7_and_9() {
+        assert!(work_phase_end_gate_holds("E026", 7));
+        assert!(work_phase_end_gate_holds("E026", 9));
+    }
+
+    #[test]
+    fn e026_does_not_trigger_on_round_8() {
+        assert!(
+            !work_phase_end_gate_holds("E026", 8),
+            "E026 日時計 is rounds 7 and 9 only; round 8 must not fire"
+        );
+    }
+
+    #[test]
+    fn e087_offers_renovate_on_rounds_7_and_9() {
+        assert!(work_phase_end_gate_holds("E087", 7));
+        assert!(work_phase_end_gate_holds("E087", 9));
+    }
+
+    #[test]
+    fn e087_does_not_trigger_on_round_8() {
+        assert!(
+            !work_phase_end_gate_holds("E087", 8),
+            "E087 改築名人 is rounds 7 and 9 only; round 8 must not fire"
         );
     }
 }
