@@ -1046,14 +1046,8 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
-                // A063's harvest-adjacent bonus is the only effect that the
-                // round gate applies to (see the comment at the function head).
                 CardEffect::AfterHarvestBakeGain { amount } => {
-                    if harvest_adjacent_bake_bonus {
-                        handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
-                    } else {
-                        EffectResult::Resolved
-                    }
+                    handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
                 CardEffect::AfterBakeBreadOptionalExchange {
                     grain_paid,
@@ -2280,11 +2274,7 @@ pub fn execute_chosen_triggers(
                 )?
             }
             CardEffect::AfterHarvestBakeGain { amount } => {
-                if harvest_adjacent_bake_bonus {
-                    handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
-                } else {
-                    EffectResult::Resolved
-                }
+                handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
             CardEffect::AfterBakeBreadOptionalExchange {
                 grain_paid,
@@ -4712,7 +4702,13 @@ fn handle_after_harvest_bake_gain(
     amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.baked {
+    // A063 オランダ式風車 prints 「収穫の後のパン焼き」 — the bonus only exists in
+    // the round immediately following a harvest round. This is a property of
+    // THAT effect, not of the bake event, so the gate lives here rather than in
+    // the dispatcher (A030 パン焼き天板 fires on every Bake Bread action).
+    let harvest_adjacent = ctx.round >= 2
+        && crate::model::HARVEST_ROUNDS.contains(&(ctx.round - 1));
+    if trigger.baked && harvest_adjacent {
         let p = &mut ctx.player;
         let next = p
             .supply
@@ -6295,7 +6291,6 @@ pub fn dispatch_after_harvest_bake(
     // action), so its owner must still be offered the exchange in rounds that
     // are not harvest-adjacent. The effects gated here are the harvest-adjacent
     // bake bonuses; everything else is dispatched when it matches the bake.
-    let harvest_adjacent_bake_bonus = round >= 2 && crate::model::HARVEST_ROUNDS.contains(&(round - 1));
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
