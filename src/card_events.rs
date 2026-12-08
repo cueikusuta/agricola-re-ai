@@ -187,6 +187,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBundleExchange { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => TriggerPhase::After,
+        CardEffect::OnPlayOptionalBakeBread => TriggerPhase::Before,
+        CardEffect::HarvestFeedingOptionalBakeBread => TriggerPhase::After,
+        CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerChoiceExchange { .. } => TriggerPhase::After,
         // E091 畑作り, harvest half — dormant like the other harvest-field
         // effects: the purchase is executed plan-driven by
         // `harvest::FeedingPlan::e091_plow_buys` inside `Game::harvest`, so the
@@ -1317,10 +1323,26 @@ fn resolve_phase_scan(
                     *num_spaces,
                     trigger_data,
                 )?,
-                // Dormant: harvest-feeding effects are executed by the engine's
-                // harvest step (harvest.rs), not via the phase scan.
+                CardEffect::AfterWorkerOptionalBundleExchange { space, cost, gain } => {
+                    handle_after_worker_optional_bundle_exchange(
+                        ctx,
+                        card_id,
+                        space,
+                        cost,
+                        gain,
+                        trigger_data,
+                    )?
+                }
+                CardEffect::AfterWorkerChoiceExchange { space, options } => {
+                    handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
+                }
+                // Plan-driven / action-detail effects resolved outside the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
-                | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                | CardEffect::HarvestFeedingOptionalExchange { .. }
+                | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+                | CardEffect::OnPlayOptionalBakeBread
+                | CardEffect::HarvestFeedingOptionalBakeBread
+                | CardEffect::AfterHarvestOptionalExchange { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -1978,12 +2000,25 @@ fn effect_condition_holds(
         }
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
-        // Dormant: harvest-feeding effects are executed by the engine's
-        // harvest step (harvest.rs); never triggerable via the phase scan.
-        // C049 ビール屋台 belongs to the same plan-driven family.
+        CardEffect::AfterWorkerOptionalBundleExchange { space, cost, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && can_afford_goods(&player.supply, cost)
+        }
+        CardEffect::AfterWorkerChoiceExchange { space, options } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && !options.is_empty()
+        }
+        // Plan-driven / action-detail effects executed in harvest.rs / engine.rs;
+        // never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
-        | CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => false,
+        | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+        | CardEffect::OnPlayOptionalBakeBread
+        | CardEffect::HarvestFeedingOptionalBakeBread
+        | CardEffect::AfterHarvestOptionalExchange { .. } => false,
         // D144 水辺の労働者: fires on the owner's own use of any listed space.
         CardEffect::AfterWorkerGainAnySpace { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
@@ -3223,10 +3258,26 @@ pub fn execute_chosen_triggers(
                 *num_spaces,
                 trigger_data,
             )?,
-            // Dormant: harvest-feeding effects are executed by the engine's
-            // harvest step (harvest.rs), not via the phase scan.
+            CardEffect::AfterWorkerOptionalBundleExchange { space, cost, gain } => {
+                handle_after_worker_optional_bundle_exchange(
+                    ctx,
+                    card_id,
+                    space,
+                    cost,
+                    gain,
+                    trigger_data,
+                )?
+            }
+            CardEffect::AfterWorkerChoiceExchange { space, options } => {
+                handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
+            }
+            // Plan-driven / action-detail effects resolved outside the phase scan.
             CardEffect::HarvestFeedingGain { .. }
-            | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            | CardEffect::HarvestFeedingOptionalExchange { .. }
+            | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+            | CardEffect::OnPlayOptionalBakeBread
+            | CardEffect::HarvestFeedingOptionalBakeBread
+            | CardEffect::AfterHarvestOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -4201,20 +4252,50 @@ fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+fn can_afford_goods(supply: &crate::model::Supply, cost: &[(Good, u32)]) -> bool {
+    let mut probe = supply.clone();
+    for (good, amount) in cost {
+        if probe.pay(*good, *amount).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+/// C082 よろず屋 (Hardware Store): after the owner resolves `space`, if the
+/// owner can pay all `cost` goods, emit an atomic `PendingKind::Custom`
+/// (`after_worker_optional_bundle_exchange`) so the owner may accept (pay all
+/// `cost`, gain all `gain`) or decline (no change).
+fn handle_after_worker_optional_bundle_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    cost: &[(Good, u32)],
+    gain: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(*space) || !can_afford_goods(&ctx.player.supply, cost) {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_bundle_exchange",
+        "space": space,
+        "cost": cost,
+        "gain": gain,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "confirmed": false }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 /// B060 仕込み水 (Brewing Water): after the owner uses `space` (Fishing), the
 /// owner MAY pay `pay_amount` of `pay_good` (1 grain) to reserve 1 food for
 /// the owner on each of the next `rounds` round spaces (capped at round 14).
-///
-/// Spec `optional: true, decision_owner: owner` (data/bga-card-specs/B060.json):
-/// an affordable owner pauses the chain on one atomic `PendingKind::Custom`
-/// (context type `after_worker_pay_to_schedule_food`) instead of firing
-/// unconditionally; a decline and an unpayable cost are indistinguishable on
-/// the board (nothing happens either way). The parameters ride in the decision
-/// `context` — the same channel C142's confirmed resolution reads — and the
-/// payment plus the reservation (source of truth `Game::delayed_well` AND
-/// public mirror `PublicState::well_food_schedule`, PR #265 Finding A) happen
-/// at resolution in `Game::apply_pending_resolution`. Each reserved round
-/// start then grants the food through the pre-existing well-relief path.
 fn handle_after_worker_pay_to_schedule_food(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -4227,8 +4308,6 @@ fn handle_after_worker_pay_to_schedule_food(
     if trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    // Offer the choice only when the cost is payable; an owner who cannot pay
-    // simply gets nothing (same as a decline).
     if ctx.player.supply.get(*pay_good) < pay_amount {
         return Ok(EffectResult::Resolved);
     }
@@ -4245,6 +4324,34 @@ fn handle_after_worker_pay_to_schedule_food(
     let kind = crate::pending::PendingKind::Custom {
         source_card: card_id.to_string(),
         payload: serde_json::json!({ "confirmed": false }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
+/// C138 家畜餌やり (Animal Feeder): after the owner resolves `space`, emit an
+/// atomic `PendingKind::Custom` (`after_worker_choice_exchange`) requiring the
+/// owner to select exactly one option from `options`.
+fn handle_after_worker_choice_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    options: &[crate::cards::WorkerChoiceOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(*space) || options.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_choice_exchange",
+        "space": space,
+        "options": options,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "option": 0 }),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
     Ok(EffectResult::Pending(decision))
