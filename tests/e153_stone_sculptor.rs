@@ -268,8 +268,12 @@ fn e153_pays_one_stone_per_harvest_across_two_harvests() {
     game.public.players[0].supply.stone = 10;
     game.apply_with_harvest_policy(day_laborer(), &policy)
         .expect("round-7 harvest must complete");
-        assert_eq!(game.public.players[0].supply.stone, 9, "each harvest pays exactly one stone");
-    assert_eq!(game.public.players[0].bonus_points, 2, "two harvests, two points");
+    assert_eq!(game.public.players[0].supply.stone, 9, "one stone per harvest");
+    assert_eq!(
+        game.public.players[0].bonus_points,
+        2,
+        "two harvests yield two bonus points in total"
+    );
 }
 
 /// The granted bonus point lives on the public player ledger, so a save/load
