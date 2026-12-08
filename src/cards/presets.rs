@@ -520,7 +520,7 @@ mod verified_minor_worker_tests {
         assert_eq!(card.points, 0);
         let mut p = Player::new(0, 0);
         let mut hand = vec!["A121".to_string()];
-        play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.clay, 1);
         assert_eq!(p.played_cards, vec!["A121"]);
     }
@@ -619,7 +619,7 @@ mod verified_minor_worker_tests {
         let mut hand = vec!["A121".to_string()];
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
         assert_eq!(p.supply.clay, 0, "an unplayed card must not fire");
-        play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.played_cards, vec!["A121".to_string()]);
         assert_eq!(p.supply.clay, 1, "on-play clay only so far");
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
@@ -742,7 +742,7 @@ mod verified_immediate_resource_tests {
         };
         let mut hand = vec![id.to_string()];
         let kind = set.definition(id).unwrap().kind;
-        play(&set, &mut hand, player, id, kind, 0)
+        play(&set, &mut hand, player, id, kind, 0, 0)
     }
 
     #[test]
@@ -2269,7 +2269,7 @@ mod passive_cards_tests {
         };
         let mut hand = vec![id.into()];
         let kind = set.definition(id).unwrap().kind;
-        play(&set, &mut hand, p, id, kind, 0).unwrap();
+        play(&set, &mut hand, p, id, kind, 0, 0).unwrap();
     }
     #[test]
     fn a012_pasture_extra_two_including_stable() {
@@ -2304,14 +2304,7 @@ mod passive_cards_tests {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
-        play(
-            &set,
-            &mut vec!["sample".into()],
-            &mut p,
-            "sample",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut vec!["sample".into()], &mut p, "sample", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.supply.wood, 0);
     }
@@ -2403,9 +2396,9 @@ mod passive_cards_tests {
         }
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
-        assert!(can_play(&set, set.definition("B050").unwrap(), &p, 0));
+        assert!(can_play(&set, set.definition("B050").unwrap(), &p, 0, 0));
         p.played_cards.extend((0..4).map(|i| format!("occ{i}")));
-        assert!(!can_play(&set, set.definition("B050").unwrap(), &p, 0));
+        assert!(!can_play(&set, set.definition("B050").unwrap(), &p, 0, 0));
     }
 }
 
@@ -2613,14 +2606,7 @@ mod simple_occupation_tests {
             definitions: verified_simple_occupations(2),
         };
         let mut p = Player::new(0, 0);
-        play(
-            &set,
-            &mut vec!["B102".into()],
-            &mut p,
-            "B102",
-            CardKind::Occupation,
-            0,
-        )
+        play(&set, &mut vec!["B102".into()], &mut p, "B102", CardKind::Occupation, 0, 0)
         .unwrap();
         assert_eq!(p.supply.clay, 3);
         // The 3-player subset carries its own Reed 2 variant and the
@@ -2913,14 +2899,7 @@ mod m6_extra_passive_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 3;
         p.supply.food = 3;
-        play(
-            &set,
-            &mut vec!["B010".into()],
-            &mut p,
-            "B010",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut vec!["B010".into()], &mut p, "B010", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.extra_housing, 1);
         assert_eq!(p.rooms(), 2);
@@ -2932,14 +2911,7 @@ mod m6_extra_passive_tests {
             definitions: verified_multiplayer_passive_cards(3),
         };
         let mut p = Player::new(0, 0);
-        play(
-            &set,
-            &mut vec!["A143".into()],
-            &mut p,
-            "A143",
-            CardKind::Occupation,
-            0,
-        )
+        play(&set, &mut vec!["A143".into()], &mut p, "A143", CardKind::Occupation, 0, 0)
         .unwrap();
         assert_eq!(p.stone_cost_discount, 1);
     }
@@ -3014,7 +2986,7 @@ mod verified_exchange_card_tests {
         };
         let mut hand = vec![id.to_string()];
         let kind = set.definition(id).unwrap().kind;
-        play(&set, &mut hand, player, id, kind, 0)
+        play(&set, &mut hand, player, id, kind, 0, 0)
     }
 
     /// The LEGACY `cards::play` projection resolves exactly ONE exchange unit

@@ -52,14 +52,7 @@ fn play_c013(game: &mut Game) {
     let a = actor(game);
     let p = &mut game.public.players[a];
     p.supply.wood = 1;
-    play(
-        &c013_set(),
-        &mut vec![C013.to_string()],
-        p,
-        C013,
-        CardKind::MinorImprovement,
-        0,
-    )
+    play(&c013_set(), &mut vec![C013.to_string()], p, C013, CardKind::MinorImprovement, 0, 0)
     .unwrap();
     assert_eq!(p.supply.wood, 0, "C013 costs exactly 1 wood");
 }

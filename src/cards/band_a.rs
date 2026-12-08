@@ -545,14 +545,7 @@ mod verified_band_a_tests {
         p.played_cards.push("minor1".into());
         p.improvements.push(Improvement::Well);
         assert_eq!(improvement_count_in_front(&set, &p), 2);
-        play(
-            &set,
-            &mut vec!["A117".into()],
-            &mut p,
-            "A117",
-            CardKind::Occupation,
-            0,
-        )
+        play(&set, &mut vec!["A117".into()], &mut p, "A117", CardKind::Occupation, 0, 0)
         .unwrap();
         // 進歩2つにつき木2。
         assert_eq!(p.supply.wood, 7);
@@ -655,7 +648,8 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1, // reed cost
-        );
+            0,
+        );
         assert!(result.is_err(), "Should fail with 0 occupations");
 
         // Test 2: prerequisite fails with 1 occupation
@@ -663,14 +657,7 @@ mod verified_band_a_tests {
         p.supply.reed = 1;
         p.improvements.push(Improvement::Well);
         p.played_cards.push("A117".into()); // 1 occupation
-        let result = play(
-            &set,
-            &mut vec!["A008".into()],
-            &mut p,
-            "A008",
-            CardKind::MinorImprovement,
-            1,
-        );
+        let result = play(&set, &mut vec!["A008".into()], &mut p, "A008", CardKind::MinorImprovement, 1, 0);
         assert!(result.is_err(), "Should fail with 1 occupation");
 
         // Test 3: prerequisite fails with 2 occupations but <2 improvements
@@ -680,14 +667,7 @@ mod verified_band_a_tests {
         p.played_cards.push("A117".into());
         p.played_cards.push("A101".into()); // 2 occupations
         assert_eq!(improvement_count_in_front(&set, &p), 1); // base only
-        let result = play(
-            &set,
-            &mut vec!["A008".into()],
-            &mut p,
-            "A008",
-            CardKind::MinorImprovement,
-            1,
-        );
+        let result = play(&set, &mut vec!["A008".into()], &mut p, "A008", CardKind::MinorImprovement, 1, 0);
         assert!(
             result.is_err(),
             "Should fail with 2 occupations but <2 improvements"
@@ -701,14 +681,7 @@ mod verified_band_a_tests {
         p.played_cards.push("A117".into());
         p.played_cards.push("A101".into()); // 2 occupations
         assert_eq!(improvement_count_in_front(&set, &p), 2);
-        play(
-            &set,
-            &mut vec!["A008".into()],
-            &mut p,
-            "A008",
-            CardKind::MinorImprovement,
-            1,
-        )
+        play(&set, &mut vec!["A008".into()], &mut p, "A008", CardKind::MinorImprovement, 1, 0)
         .unwrap();
         // Fixed 1 grain + 1 vegetable regardless of improvement count
         assert_eq!(p.supply.grain, 1);
@@ -723,14 +696,7 @@ mod verified_band_a_tests {
         p.played_cards.push("A117".into());
         p.played_cards.push("A101".into());
         assert_eq!(improvement_count_in_front(&set, &p), 3);
-        play(
-            &set,
-            &mut vec!["A008".into()],
-            &mut p,
-            "A008",
-            CardKind::MinorImprovement,
-            1,
-        )
+        play(&set, &mut vec!["A008".into()], &mut p, "A008", CardKind::MinorImprovement, 1, 0)
         .unwrap();
         // Still fixed 1 grain + 1 vegetable
         assert_eq!(p.supply.grain, 1);
@@ -745,14 +711,7 @@ mod verified_band_a_tests {
         let mut hand = vec!["A002".into()];
         let mut p = Player::new(0, 2); // 2 food for cost
                                        // No fields yet, should plow first field (cell 1)
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "A002",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "A002", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.fields(), 1, "A002 should plow 1 field");
         // Field should be adjacent to existing (first field is always valid)
@@ -782,14 +741,7 @@ mod verified_band_a_tests {
             remaining: 0,
         };
         // Play A002 - should plow adjacent to cell 5 (cell 4 or 6)
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "A002",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "A002", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.fields(), 2);
         // New field must be adjacent to cell 5
@@ -828,14 +780,7 @@ mod verified_band_a_tests {
             cell.tile = Tile::Pasture { id: 0 };
         }
         // Now no empty cell exists for plowing
-        let result = play(
-            &set,
-            &mut hand,
-            &mut p,
-            "A002",
-            CardKind::MinorImprovement,
-            0,
-        );
+        let result = play(&set, &mut hand, &mut p, "A002", CardKind::MinorImprovement, 0, 0);
         assert!(
             result.is_err(),
             "A002 should fail when no empty cell available"

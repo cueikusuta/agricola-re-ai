@@ -3053,14 +3053,7 @@ mod card_prerequisite_tests {
             remaining: 2,
         };
         assert_eq!(sown_field_count(&p), 1);
-        play(
-            &set_with_occ,
-            &mut vec!["C006".to_string()],
-            &mut p,
-            "C006",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set_with_occ, &mut vec!["C006".to_string()], &mut p, "C006", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.farm[0].field_stones, 1);
         assert_eq!(p.farm[1].field_stones, 1);
@@ -3558,14 +3551,7 @@ mod a063_baking_tests {
         player.supply.wood = 2;
         player.supply.stone = 2;
         let mut hand = vec!["A063".into()];
-        play(
-            &set,
-            &mut hand,
-            &mut player,
-            "A063",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut player, "A063", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(player.card_points, 2);
         assert_eq!(player.supply.wood, 0);

@@ -4314,7 +4314,7 @@ mod m6_passive_engine_tests {
             definitions: verified_passive_cards(),
         };
         let mut hand = vec![id.into()];
-        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
+        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0, 0).unwrap();
     }
     #[test]
     fn a012_capacity_with_stable() {
@@ -4396,14 +4396,7 @@ mod m6_extra_passive_engine_tests {
         p.supply.wood = 3;
         p.supply.food = 3;
         assert!(grow(&mut p.clone(), true).is_err());
-        play(
-            &set,
-            &mut vec!["B010".into()],
-            &mut p,
-            "B010",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut vec!["B010".into()], &mut p, "B010", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         grow(&mut p, true).unwrap();
         assert_eq!(p.family, 3);
@@ -4415,14 +4408,7 @@ mod m6_extra_passive_engine_tests {
             definitions: verified_multiplayer_passive_cards(3),
         };
         let mut p = Player::new(0, 0);
-        play(
-            &set,
-            &mut vec!["A143".into()],
-            &mut p,
-            "A143",
-            CardKind::Occupation,
-            0,
-        )
+        play(&set, &mut vec!["A143".into()], &mut p, "A143", CardKind::Occupation, 0, 0)
         .unwrap();
         assert!(major_cost(&p, Improvement::Well).contains(&(Good::Stone, 2)));
         p.house = House::Clay;
@@ -4719,14 +4705,7 @@ mod grow_with_minor_regression_tests {
         // Pre-play B010 using the play function directly on the player
         // play() will validate and remove the card from the hand
         let mut hand = game.cards.hands[0].clone();
-        play(
-            &set,
-            &mut hand,
-            &mut game.public.players[0],
-            "B010",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut game.public.players[0], "B010", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         game.cards.hands[0] = hand;
         game.public.players[0].supply.wood = 3;

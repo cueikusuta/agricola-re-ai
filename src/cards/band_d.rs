@@ -348,7 +348,7 @@ mod verified_band_d_tests {
         let set = set();
         let mut hand = vec!["D109".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         for space in [
             Space::GrainSeeds,
@@ -733,26 +733,12 @@ mod verified_band_d_tests {
         p.supply.stone = 1;
         // Prerequisite unmet (2 occupations) -> play refuses.
         p.played_cards.extend(["D100".into(), "D105".into()]);
-        assert!(play(
-            &set,
-            &mut hand,
-            &mut p,
-            "D030",
-            CardKind::MinorImprovement,
-            0
-        )
+        assert!(play(&set, &mut hand, &mut p, "D030", CardKind::MinorImprovement, 0, 0)
         .is_err());
         // With the third occupation the play succeeds and adds the printed
         // point immediately; the end-game bonus is still computed separately.
         p.played_cards.push("D109".into());
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "D030",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "D030", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.card_points, 1);
         assert_eq!(p.supply.stone, 0, "cost stone 1 was paid");

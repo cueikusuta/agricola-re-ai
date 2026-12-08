@@ -180,14 +180,7 @@ fn raw_b102_both_series_fire_in_two_player_game() {
     );
     let before_clay = game.public.players[owner].supply.clay;
     let before_reed = game.public.players[owner].supply.reed;
-    agricola_re_ai::cards::play(
-        &game.card_set,
-        &mut game.cards.hands[owner],
-        &mut game.public.players[owner],
-        "B102",
-        CardKind::Occupation,
-        0,
-    )
+    agricola_re_ai::cards::play(&game.card_set, &mut game.cards.hands[owner], &mut game.public.players[owner], "B102", CardKind::Occupation, 0, 0)
     .expect("raw B102 is playable today");
 
     // FIXED behaviour: only the two-player clay series fires (clay 3, reed 0)
@@ -279,14 +272,7 @@ fn normal_entry_b102_grants_only_two_player_series() {
 
     let before_clay = game.public.players[owner].supply.clay;
     let before_reed = game.public.players[owner].supply.reed;
-    agricola_re_ai::cards::play(
-        &game.card_set,
-        &mut game.cards.hands[owner],
-        &mut game.public.players[owner],
-        "B102",
-        CardKind::Occupation,
-        0,
-    )
+    agricola_re_ai::cards::play(&game.card_set, &mut game.cards.hands[owner], &mut game.public.players[owner], "B102", CardKind::Occupation, 0, 0)
     .expect("B102 is playable");
     assert_eq!(game.public.players[owner].supply.clay - before_clay, 3);
     assert_eq!(game.public.players[owner].supply.reed - before_reed, 0);

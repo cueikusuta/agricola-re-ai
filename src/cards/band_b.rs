@@ -891,14 +891,7 @@ mod verified_band_b_tests {
                                        // Add 2 occupations to satisfy prerequisite
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "B068",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.fields(), 1, "B068 should create 1 field");
         assert_eq!(
@@ -919,14 +912,7 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "B068",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         // Try to sow grain on the vegetable-only field - should fail
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
@@ -952,14 +938,7 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "B068",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
         p.supply.vegetable = 1;
@@ -989,14 +968,7 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "B068",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
         // Serialize and deserialize
@@ -1058,14 +1030,7 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
         let mut hand = vec!["B058".to_owned()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "B058",
-            CardKind::MinorImprovement,
-            0,
-        )
+        play(&set, &mut hand, &mut p, "B058", CardKind::MinorImprovement, 0, 0)
         .unwrap();
         assert_eq!(p.supply.food, 1);
         assert_eq!(p.supply.wood, 0, "cost wood 1 is paid");
