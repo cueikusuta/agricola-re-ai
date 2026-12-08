@@ -12,7 +12,7 @@
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
 use crate::cards::{CardEffect, CardSet};
-use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
+use crate::model::{Animal, Crop, Good, House, Improvement, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
@@ -5580,14 +5580,15 @@ pub fn dispatch_after_worker_with_previous(
 /// `needs_resolution` text records the Joinery -> Pottery -> Basketry chain).
 /// B101 建具大工's condition is "any player owns one of these".
 fn owns_crafting_major(player: &Player) -> bool {
-    player.improvements.iter().any(|improvement| {
-        matches!(
-            improvement,
-            crate::model::Improvement::Joinery
-                | crate::model::Improvement::Pottery
-                | crate::model::Improvement::Basketry
-        )
-    })
+    player.improvements.iter().any(is_crafting_major)
+}
+
+/// The three printed members of the crafting major-improvement line.
+fn is_crafting_major(improvement: &Improvement) -> bool {
+    matches!(
+        improvement,
+        Improvement::Joinery | Improvement::Pottery | Improvement::Basketry
+    )
 }
 
 /// Food the owner still owes this harvest if it were paid from food alone:
@@ -5622,23 +5623,24 @@ pub fn apply_harvest_crafting_major_point_bonus(
         return Ok(());
     }
     for id in player.played_cards.clone() {
-        let Some(card) = card_set.definition(&id) else {
-            continue;
-        };
-        for effect in &card.effects {
-            let (food, points) = match effect {
-                CardEffect::HarvestCraftingMajorPayFoodForPoint { food, points } => (food, *points),
-                _ => continue,
-            };
-            let reserve = harvest_feeding_reserve(player);
-            if player.supply.food < food.saturating_add(reserve) {
-                continue;
+        if let Some(card) = card_set.definition(&id) {
+            for effect in &card.effects {
+                let (food, points) = match effect {
+                    CardEffect::HarvestCraftingMajorPayFoodForPoint { food, points } => {
+                        (food, *points)
+                    }
+                    _ => continue,
+                };
+                let reserve = harvest_feeding_reserve(player);
+                if player.supply.food < food.saturating_add(reserve) {
+                    continue;
+                }
+                player.supply.pay(Good::Food, *food)?;
+                player.bonus_points = player
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("bonus points overflow")?;
             }
-            player.supply.pay(Good::Food, *food)?;
-            player.bonus_points = player
-                .bonus_points
-                .checked_add(points)
-                .ok_or("bonus points overflow")?;
         }
     }
     Ok(())
@@ -5842,9 +5844,7 @@ pub fn dispatch_harvest_field(
     // the direct helper (once per player per harvest).
     let crafting_major_in_play = players.iter().any(owns_crafting_major);
     apply_harvest_crafting_major_point_bonus(
-        card_set,
-        &mut players[player],
-        crafting_major_in_play,
+        card_set, &mut players[player], crafting_major_in_play,
     )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();

@@ -20,13 +20,10 @@ use agricola_re_ai::model::{Animal, Good, Improvement, Player};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn card(id: &str) -> CardDefinition {
-    let cards = verified_band_b_cards();
-    for card in cards {
-        if card.id == id {
-            return card;
-        }
-    }
-    panic!("{id} must be registered in verified_band_b_cards");
+    let mut cards = verified_band_b_cards();
+    let index = cards.iter().position(|card| card.id == id);
+    let index = index.expect("card must be registered in verified_band_b_cards");
+    cards.swap_remove(index)
 }
 
 fn set_with(ids: &[&str]) -> CardSet {
@@ -110,16 +107,16 @@ fn b127_three_players(owner: Player) -> Vec<Player> {
     vec![owner, Player::new(1, 0), Player::new(2, 0)]
 }
 
-fn b127_purchase(card: &CardDefinition) -> Option<(Vec<(Good, u32)>, Vec<(Animal, u32)>, u8)> {
-    for effect in &card.effects {
-        match effect {
-            CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
-                return Some((goods.clone(), animals.clone(), *min_round));
-            }
-            _ => {}
+/// The printed bundle, the paid animal, and the first round it is offered.
+type Purchase = (Vec<(Good, u32)>, Vec<(Animal, u32)>, u8);
+
+fn b127_purchase(card: &CardDefinition) -> Option<Purchase> {
+    match &card.effects[1] {
+        CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
+            Some((goods.clone(), animals.clone(), *min_round))
         }
+        _ => None,
     }
-    None
 }
 
 fn b101_costs(effect: &CardEffect) -> Option<(u32, i32)> {
@@ -139,7 +136,9 @@ fn b127_definition_matches_spec() {
     assert_eq!(card.kind, agricola_re_ai::cards::CardKind::Occupation);
     assert!(card.cost.is_empty(), "B127 has no printed cost");
     assert_eq!(card.points, 0);
-    let purchase = b127_purchase(&card).expect("B127 carries the purchase");
+    assert_eq!(card.effects.len(), 2, "prerequisite plus the purchase");
+    let found = b127_purchase(&card);
+    let purchase = found.expect("B127 carries the purchase");
     let (mut goods, animals, min_round) = purchase;
     assert_eq!(min_round, 5, "B127 is offered from round 5");
     goods.sort();
