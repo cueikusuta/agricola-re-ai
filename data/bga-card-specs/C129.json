@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms printed text (no on_play effect) and clarifies 'first person another player placed' excludes 2nd/3rd+ people"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=98231",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA developer (Kudenn / K. Acerbic) confirms space is 'Urgent Wish for Children', owner cannot already have a person there, and any occupying person must be that other player's first person placed in the round"
       }
     ]
   },
@@ -39,29 +51,6 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "family_growth_without_room",
-            "cost": {
-              "food": 2
-            }
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "On play, pay 2 food for Family Growth without room"
-    },
-    {
       "trigger": "passive",
       "conditions": [],
       "steps": [
@@ -69,9 +58,11 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "use_action_space_even_if_occupied",
-            "space": "urgent_child_wish",
-            "rounds": [12, 13]
+            "kind": "ignore_occupation",
+            "space": "urgent_wish_for_children",
+            "occupied_by_others": true,
+            "only_if_occupiers_are_first_person_placed_this_round": true,
+            "owner_not_already_present": true
           }
         }
       ],
@@ -79,28 +70,24 @@
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner",
-      "notes": "Can use Urgent Child Wish space (rounds 12-13) even if occupied by another player's first person"
+      "notes": "You can use the 'Urgent Wish for Children' action space (rounds 12-13) even if it is occupied by the first person another player placed that round, provided you do not already have a person there and no 2nd/3rd+ person occupies it."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact name of 'Urgent Child Wish' action space in BGA",
-      "effects: whether 'first person' means first worker placed that round or first family member",
-      "effects: interaction with other space-sharing effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C129-normal",
       "C129-urgent-child-wish"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "On play: pay 2 food for Family Growth without room. Can use Urgent Child Wish space (rounds 12-13) even if occupied by another player's first person. Not available in 2-player games."
+    "notes": "Confirmed per Compendium v4.1 and BGA developer reply (#98231): removed fabricated on_play effect; space is 'Urgent Wish for Children' (urgent_wish_for_children); applies only when occupied by other players' first person placed that round and owner has no person there."
   }
 }

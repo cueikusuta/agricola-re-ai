@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/de_15jahreagricolajubilaeumsbox.html_Argicola_Aniversery_Appendix_155_EN_WEB.pdf",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Official Lookout 15th Anniversary Appendix confirms printed text for C127 Lover"
+      },
+      {
+        "url": "https://hobbyjapan.co.jp/game/?p=19628",
+        "language": "ja",
+        "checked_on": "2026-12-08",
+        "note": "Hobby Japan Corbarius Deck official errata confirms 'まだプレイされていない残りラウンド数' (excludes current round)"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms mandatory food payment equal to complete rounds left to play (14 - current_round)"
       }
     ]
   },
@@ -43,14 +61,29 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "spend_resource",
           "target": "owner",
           "params": {
-            "kind": "family_growth_without_room",
-            "cost": {
-              "food": "rounds_remaining"
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "remaining_rounds"
+              ]
             }
-          }
+          },
+          "notes": "Mandatory payment of food equal to complete rounds left to play (14 - current_round, excluding current round)."
+        },
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "family_growth",
+            "without_room": true,
+            "must_pay_cost": false
+          },
+          "notes": "Standard 'Family Growth Even without Room' action."
         }
       ],
       "optional": false,
@@ -59,27 +92,23 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, pay food equal to rounds remaining, then Family Growth without needing a room"
+      "notes": "When you play this card, immediately pay an amount of food equal to the number of complete rounds left to play (14 - current_round) to take a 'Family Growth Even without Room' action. Payment is mandatory; if unable to pay, the card cannot be played."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' (includes current round?)",
-      "effects: whether food payment is mandatory or can choose not to grow",
-      "effects: interaction with other family growth effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C127-normal",
       "C127-early-game",
       "C127-late-game"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "On play: pay food equal to number of rounds not yet started, then take Family Growth action without needing a room. Not available in 2-player games."
+    "notes": "Confirmed per Official Lookout 15th Anniversary Appendix, Hobby Japan Errata, and Compendium v4.1: remaining rounds = 14 - current_round (excludes current round); food payment is mandatory; grants standard Family Growth Even without Room action."
   }
 }

@@ -58,3 +58,9 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-08 C154 双子の研究者（Twin Researcher）境界条件の人間決定
+
+- **対象**：`data/bga-card-specs/C154.json`（印刷本文："Each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food."）
+- **決定1（3スペース同数）**：同数のスペースが **1組以上** あれば発動する（4人戦の木材累積スペース3か所すべてが同数でも、`match_mode: "at_least_one_other_space"` として発動可）。
+- **決定2（比較対象）**：スペース本来の種別ではなく、使用前時点（`snapshot: "before_event"`）で各累積スペースに **実際に置かれている品物の種類と数** を参照して一致を判定する（`compare_actual_placed_goods: true`）。

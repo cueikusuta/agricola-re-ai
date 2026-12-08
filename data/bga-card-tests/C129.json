@@ -14,13 +14,10 @@
         "play": "C129"
       },
       "expected": {
-        "resources_spent": {
-          "food": 2
-        },
-        "family_members_gained": 1,
-        "room_required": false
+        "resources_spent": {},
+        "family_members_gained": 0
       },
-      "notes": "On play: pay 2 food for Family Growth without room"
+      "notes": "No immediate effect on play (passive ability only)"
     },
     {
       "id": "C129-urgent-child-wish",
@@ -32,12 +29,12 @@
       },
       "action": {
         "play": "C129",
-        "then_use_action": "urgent_child_wish"
+        "then_use_action": "urgent_wish_for_children"
       },
       "expected": {
         "action_allowed": true
       },
-      "notes": "Can use Urgent Child Wish even if occupied by another's first person"
+      "notes": "Can use Urgent Wish for Children even if occupied by another player's first person placed that round"
     }
   ]
 }
