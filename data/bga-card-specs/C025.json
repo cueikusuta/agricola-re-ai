@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
-    "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point."
+    "implementation_status": "implemented",
+    "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point. Implemented (PR): any_accumulation flag on the shared bake-bread variant fires after any accumulating space."
   }
-}
+}

@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+mod action_space_trigger_cards;
 mod after_worker_space;
 mod band_a;
 mod band_b;
@@ -23,6 +24,7 @@ mod band_d;
 mod band_e;
 mod presets;
 
+pub use action_space_trigger_cards::*;
 pub use after_worker_space::*;
 pub use band_a::*;
 pub use band_b::*;
@@ -355,6 +357,12 @@ pub enum CardEffect {
     AfterWorkerSpacePlowFields {
         spaces: Vec<Space>,
         amount: u32,
+        /// C091/D090: food charged when the granted plow is taken.
+        food_cost: u32,
+        /// C091: fire only for the round's first person.
+        first_person_only: bool,
+        /// A018: once per game.
+        once_per_game: bool,
     },
     /// A021 家族向け住宅 (Family Friendly Home): after the owner uses Build Rooms
     /// while rooms exceed people, also Family Growth and gain 1 food.
@@ -367,11 +375,70 @@ pub enum CardEffect {
     AfterWorkerSpaceImprovementAction {
         spaces: Vec<Space>,
         must_spend_stone: bool,
+        /// E130 やり手: one chosen cost component is lowered by this amount.
+        cost_discount: u32,
+        /// B131 装備品揃え / A095 釣り師 / E141 野菜販売人: hand minor
+        /// improvement cards are offered alongside the market improvements.
+        minor_card_ids: bool,
+        /// A095 釣り師: fire only when the space's food gain this use is at
+        /// most this amount (漁 with at most 2 food).
+        max_food_gain: Option<u32>,
     },
     /// A024 脱穀板 (Threshing Board): after the owner uses Farmland or Cultivation,
     /// grant an additional Bake Bread action.
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
+        /// C025 蒸気機械: fire after ANY accumulation space instead of a fixed list.
+        any_accumulation: bool,
+    },
+    /// Issue #580 A115/D112/E115: after using a listed space, grant one extra
+    /// sow action (optionally after gaining grain first — D112 若い農夫).
+    AfterWorkerSpaceSow {
+        spaces: Vec<Space>,
+        /// Grain granted immediately before the sow action (D112: 1).
+        gain_grain: u32,
+    },
+    /// Issue #580 A149 塗装美術家: after using the listed space, grant one
+    /// build-rooms action whose reed cost is reduced per room.
+    AfterWorkerSpaceBuildRooms {
+        spaces: Vec<Space>,
+        /// Reed discount per built room (A149: 1).
+        reed_discount_per_room: u32,
+    },
+    /// Issue #580 B087 日雇い農夫: after using the listed space, the owner may
+    /// build one room OR renovate, paying the full printed costs.
+    AfterWorkerSpaceBuildRoomOrRenovate {
+        spaces: Vec<Space>,
+    },
+    /// Issue #580 B128 配管工: after using the listed space, the owner may
+    /// renovate with the material payment reduced by `discount_amount`
+    /// (brick 2 or stone 2 cheaper — the material is the renovation target's).
+    AfterWorkerSpaceRenovateDiscount {
+        spaces: Vec<Space>,
+        discount_amount: u32,
+    },
+    /// Issue #580 C028/D028/C131/E131: after using the listed space, the owner
+    /// may play one occupation from hand for a flat food cost.
+    AfterWorkerSpacePlayOccupation {
+        spaces: Vec<Space>,
+        food_cost: u32,
+        /// C131 個人教師: only when any Lesson space is occupied.
+        require_lessons_occupied: bool,
+        /// E131 市場長: only when this placement is the round's last.
+        only_last_person: bool,
+    },
+    /// Issue #580 C015 猟師の囲い: grant one Build Fences action at the normal
+    /// cost after using the listed animal market. The printed timing is before
+    /// the animal is taken; the engine's work path applies the core action
+    /// atomically, so the granted fence build runs immediately after it (the
+    /// player can rearrange the animal into the new fence afterwards).
+    AfterWorkerSpaceBuildFences {
+        spaces: Vec<Space>,
+        /// B015 工作台: one fence segment of the granted pasture is free.
+        free_fences: u32,
+        /// B015 工作台: the pasture may only be paid with the wood gained by
+        /// the triggering space use (cap on the charged segments).
+        max_gained_wood: bool,
     },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
@@ -894,6 +961,18 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::AfterWorkerSpaceSow { .. } => "after_worker_space_sow",
+            CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. } => {
+                "after_worker_space_build_room_or_renovate"
+            }
+            CardEffect::AfterWorkerSpaceRenovateDiscount { .. } => {
+                "after_worker_space_renovate_discount"
+            }
+            CardEffect::AfterWorkerSpacePlayOccupation { .. } => {
+                "after_worker_space_play_occupation"
+            }
+            CardEffect::AfterWorkerSpaceBuildFences { .. } => "after_worker_space_build_fences",
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -1380,10 +1459,16 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceSow { .. }
+                        | CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                        | CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
+                        | CardEffect::AfterWorkerSpacePlayOccupation { .. } => 1,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
-                        CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => {
+                            (*wood_cost).max(1)
+                        }
                         CardEffect::AfterHarvestGain { amount, .. }
                         | CardEffect::AfterHarvestGainIfAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfFamilyAndRooms { amount, .. }
@@ -1474,7 +1559,9 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
+                        | CardEffect::AfterWorkerSpaceBuildFences { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()

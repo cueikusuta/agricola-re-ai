@@ -680,7 +680,8 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
-                    };
+
+};
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }
                 CardEffect::Passive { .. } => horizon * 5,
@@ -891,7 +892,15 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
-                                                            };
+
+                // Issue #580 granted sub-actions: no AI scoring weight yet.
+                crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => 1,
+            };
     }
     Some(value)
 }

@@ -72,18 +72,14 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: which resource cost is reduced by 1 (player chooses?)",
-      "effects: whether this applies to both minor and major improvements",
-      "effects: exact mechanics of 'cost reduced by 1 in chosen resource'"
-    ],
+    "status": "partial",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E130-normal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "When using 'Want Child' space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource. Occupations stay in play area."
+    "implementation_status": "implemented",
+    "notes": "When using 'Want Child' space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource. Occupations stay in play area. Implemented (PR): resolved — trigger space = FamilyGrowthWithRoom (子供がほしい); the granted ImprovementAction offers one discounted variant per cost component (chosen resource -1), covering both market majors and hand minors."
   }
-}
+}

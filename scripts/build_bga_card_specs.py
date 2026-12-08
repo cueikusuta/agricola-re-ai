@@ -2850,6 +2850,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="after_event",
                            notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
                 ],
+                "implementation_status": "implemented",
                 "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。",
                 "tests": [
                     case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
@@ -3641,6 +3642,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "After a wood accumulation space: an extra Sow action for exactly 1 field.",
+        "implementation_status": "implemented",
         "tests": [
             case("A115-normal", {"grain": 1}, {"use_space": "forest"},
                  {"sow_granted": True, "fields_allowed": 1}),
@@ -4032,11 +4034,12 @@ CARDS = {
     "A149": {
         "post": "played_area",
         "effects": [
-            effect("after_worker_space", [action("cultivation", one_field_only=True)],
-                   cond=[cond("worker_space_used", space="farmland")],
+            effect("after_worker_space", [action("build_rooms", reed_discount_per_room=1)],
+                   cond=[cond("worker_space_used", space="traveling_players")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Each Farmland use also grants a Cultivation action limited to 1 field.",
+        "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room.",
+        "implementation_status": "implemented",
         "tests": [
             case("A149-normal", {"grain": 1}, {"use_space": "farmland"},
                  {"cultivation_granted": True, "fields_allowed": 1}),
