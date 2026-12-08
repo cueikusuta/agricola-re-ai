@@ -1981,14 +1981,12 @@ mod band_c_day_laborer_and_harvest_e2e_tests {
             )
             .expect("C138 pauses");
         assert!(matches!(tr, Transition::Paused(_)));
-        assert_eq!(
-            g_sheep
-                .resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: json!({ "option": 0 }),
-                })
-                .expect("choose sheep"),
-            Transition::Completed
-        );
+        let done = g_sheep
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 0 }),
+            })
+            .expect("choose sheep");
+        assert_eq!(done, Transition::Completed);
         assert_eq!(g_sheep.public.players[0].animal_count(Animal::Sheep), 1);
         assert_eq!(g_sheep.public.players[0].supply.food, 2);
 

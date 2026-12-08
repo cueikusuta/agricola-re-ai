@@ -324,15 +324,7 @@ impl Game {
             if plan.c107_bake_grain == 0 {
                 continue;
             }
-            let owns_baker = self.card_set.enabled()
-                && self.public.players[id].played_cards.iter().any(|cid| {
-                    self.card_set.definition(cid).is_some_and(|def| {
-                        def.effects
-                            .iter()
-                            .any(|e| matches!(e, CardEffect::HarvestFeedingOptionalBakeBread))
-                    })
-                });
-            if !owns_baker {
+            if !owns_harvest_baker(&self.card_set, &self.public.players[id]) {
                 return Err("c107 bake requires the printed card".into());
             }
             crate::engine::bake_bread(&mut self.public.players[id], plan.c107_bake_grain)?;
@@ -542,6 +534,23 @@ fn pre_harvest_growth_cost(set: &crate::cards::CardSet, player: &Player) -> Opti
         }
     }
     None
+}
+
+fn owns_harvest_baker(set: &crate::cards::CardSet, player: &Player) -> bool {
+    if !set.enabled() {
+        return false;
+    }
+    for cid in &player.played_cards {
+        let Some(def) = set.definition(cid) else {
+            continue;
+        };
+        for effect in &def.effects {
+            if matches!(effect, CardEffect::HarvestFeedingOptionalBakeBread) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn after_harvest_exchange(
