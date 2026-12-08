@@ -492,7 +492,7 @@ impl Game {
                 &mut self.cards,
                 &mut self.public.players,
                 &mut self.public.improvement_market,
-                &mut self.delayed_well,
+                &mut self.public.well_food_schedule,
                 self.public.round,
                 &self.public.used,
                 &mut self.event_budget,
@@ -521,7 +521,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             &self.public.used,
             &mut self.event_budget,
@@ -546,7 +546,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             self.public.start_player,
             &self.public.used,
@@ -1566,7 +1566,7 @@ impl Game {
         let mut cards = self.cards.clone();
         let mut players = self.public.players.clone();
         let mut improvement_market = self.public.improvement_market.clone();
-        let mut delayed_well = self.delayed_well.clone();
+        let mut well_food_schedule = self.public.well_food_schedule.clone();
         let round = self.public.round;
         let used_spaces = self.public.used.clone();
         let mut event_budget = self.event_budget;
@@ -1582,7 +1582,7 @@ impl Game {
                 player: &mut players[player],
                 cards: &mut cards,
                 improvement_market: &mut improvement_market,
-                delayed_well: &mut delayed_well,
+                well_food_schedule: &mut well_food_schedule,
                 round,
                 start_player: self.public.start_player,
                 accumulations: Some(&self.public.accumulations),
@@ -1664,7 +1664,7 @@ impl Game {
         self.public.players = players;
         self.cards = cards;
         self.public.improvement_market = improvement_market;
-        self.delayed_well = delayed_well;
+        self.public.well_food_schedule = well_food_schedule;
         self.event_budget = event_budget;
         self.public.card_uses = card_uses;
         self.public.card_uses_game = card_uses_game;
@@ -2148,7 +2148,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2224,7 +2224,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2279,7 +2279,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -2345,7 +2344,7 @@ impl Game {
                     &mut self.cards,
                     &mut self.public.players,
                     &mut self.public.improvement_market,
-                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
                     self.public.round,
                     &self.public.used,
                     &mut self.event_budget,
@@ -2453,7 +2452,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2571,7 +2570,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2650,7 +2649,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2691,7 +2690,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2710,7 +2708,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2730,7 +2727,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2757,7 +2753,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *i,
@@ -2786,7 +2781,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -3271,7 +3265,6 @@ fn major_improvement_allowed_via_minor(
 fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     item: Improvement,
@@ -3322,7 +3315,6 @@ fn buy_improvement(
     p.improvements.push(item);
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
-            delayed_well.entry(r).or_default().push(p.id);
             well_food_schedule.entry(r).or_default().push(p.id);
         }
     }
