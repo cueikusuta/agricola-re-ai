@@ -354,9 +354,18 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::PostPlayPassLeft => {
                                     EventKind::CardPlayed
                                 }
-                                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
-                                    EventKind::CardPlayed
-                                }
+                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
+                    EventKind::CardPlayed
+                }
+                // B127 女たらし: an on-play purchase, indexed under the card-play
+                // event like the other on-play effects.
+                crate::cards::CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {
+                    EventKind::CardPlayed
+                }
+                // B101 建具大工: fires from the harvest field-phase dispatcher.
+                crate::cards::CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => {
+                    EventKind::Harvest
+                }
                                 crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
                     EventKind::ImprovementPlayed
                 }
@@ -675,6 +684,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,
+                        // B127 pays a fixed bundle (nothing to bound as a
+                        // single resource); B101's food is the amount it pays.
+                        crate::cards::CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => 1,
+                        crate::cards::CardEffect::HarvestCraftingMajorPayFoodForPoint {
+                            food, ..
+                        } => *food,
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }

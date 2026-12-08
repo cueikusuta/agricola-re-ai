@@ -491,6 +491,53 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B127 女たらし (Seducer): occupation, no cost, 0 points. From round 5
+        // on, on play the owner MAY pay 1 stone + 1 grain + 1 vegetable + 1
+        // sheep to grow the family by one person without needing a spare room
+        // (spec `grant_action` family_growth without_room). 3+ players only
+        // (spec eligibility 2 = no), expressed as the MinimumPlayers(3) guard
+        // that the pool and the play-time prerequisite scan both honour.
+        CardDefinition {
+            use_limit: None,
+            id: "B127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
+                    goods: vec![
+                        (Good::Stone, 1),
+                        (Good::Grain, 1),
+                        (Good::Vegetable, 1),
+                    ],
+                    animals: vec![(Animal::Sheep, 1)],
+                    min_round: 5,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B101 建具大工 (Furniture Carpenter): occupation, no cost, 0 points.
+        // Each harvest, if ANY player owns 家具製作所 (Joinery) or its printed
+        // upgrade chain 製陶所 (Pottery) / カゴ製作所 (Basketry), the owner MAY
+        // pay 2 food for 1 bonus point, at most once per harvest (spec trigger
+        // `harvest`, optional, limit_per_harvest 1). The global "any player"
+        // condition is evaluated by the harvest-field dispatcher; see the
+        // variant documentation in `cards/mod.rs`.
+        CardDefinition {
+            use_limit: None,
+            id: "B101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestCraftingMajorPayFoodForPoint {
+                food: 2,
+                points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -891,6 +891,20 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                                                // B127 女たらし: `cards::play` has no round
+                                                                // context, so the projection did not grow the
+                                                                // family; value one extra person across the
+                                                                // remaining rounds (heuristic, capped horizon).
+                                                                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {
+                                                                    horizon * 10
+                                                                }
+                                                                // B101 建具大工: conditional on any player's
+                                                                // crafting major; one point per harvest at a
+                                                                // 2-food price, discounted like the sibling
+                                                                // conditional arms.
+                                                                CardEffect::HarvestCraftingMajorPayFoodForPoint { points, .. } => {
+                                                                    i64::from(*points) * 6 * horizon / 4
+                                                                }
                                                             };
     }
     Some(value)

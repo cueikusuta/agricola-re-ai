@@ -58,6 +58,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // B127 女たらし: the printed purchase is an instantaneous play-time
+        // effect (pay the bundle, grow the family now) — Before phase.
+        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => TriggerPhase::Before,
+        // B101 建具大工: a harvest-time effect. The generic scan leaves it
+        // dormant (`effect_condition_holds` returns false) and the
+        // harvest-field dispatcher's direct helper owns the application, but
+        // the phase still names its site so ordering/introspection agree.
+        CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -699,6 +707,14 @@ fn resolve_phase_scan(
                     *remaining_rounds,
                     good,
                     *amount,
+                )?,
+                // B127 女たらし: deterministic accept-when-affordable policy.
+                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
+                    goods,
+                    animals,
+                    min_round,
+                } => handle_on_play_pay_goods_family_growth_without_room(
+                    ctx, goods, animals, *min_round,
                 )?,
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
@@ -1556,6 +1572,15 @@ fn effect_condition_holds(
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
+        // B127 女たらし: the purchase is offered from the printed round on.
+        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { min_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round >= *min_round
+        }
+        // B101 建具大工 never joins the generic phase scan: its "any player
+        // owns a crafting major" condition spans all seats, which this scan
+        // cannot see. `apply_harvest_crafting_major_point_bonus` (called from
+        // dispatch_harvest_field) owns the application.
+        CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => false,
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
@@ -1817,6 +1842,14 @@ pub fn execute_chosen_triggers(
                 *remaining_rounds,
                 good,
                 *amount,
+            )?,
+            // B127 女たらし: deterministic accept-when-affordable policy.
+            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
+                goods,
+                animals,
+                min_round,
+            } => handle_on_play_pay_goods_family_growth_without_room(
+                ctx, goods, animals, *min_round,
             )?,
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
@@ -2726,6 +2759,52 @@ fn handle_on_play_gain_if_remaining_rounds(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B127 女たらし (Seducer): on play from round 5 on, the owner MAY pay the
+/// printed bundle (goods plus animals) to grow the family by one person
+/// without a spare room. `effect_condition_holds` already gated the round and
+/// the card-play site.
+///
+/// The play executor cannot represent a play-time pause (see `dispatch_play`'s
+/// Before-phase contract), so the optional purchase uses a deterministic
+/// engine policy: accept whenever the owner is below the 5-person maximum and
+/// can pay the entire bundle. The payment is all-or-nothing, so a partial
+/// bundle is never taken. Family growth follows `engine::grow`'s state shape:
+/// one more person and one newborn for this round's feeding.
+fn handle_on_play_pay_goods_family_growth_without_room(
+    ctx: &mut DispatchContext<'_>,
+    goods: &[(Good, u32)],
+    animals: &[(Animal, u32)],
+    min_round: u8,
+) -> Result<EffectResult, String> {
+    // Defensive re-check: the scan gates both conditions, but the handler is
+    // also reachable from the chosen-order executor.
+    if ctx.round < min_round || ctx.player.family >= 5 {
+        return Ok(EffectResult::Resolved);
+    }
+    let affordable = goods
+        .iter()
+        .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+        && animals
+            .iter()
+            .all(|(animal, amount)| ctx.player.animal_count(*animal) >= *amount);
+    if !affordable {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for (good, amount) in goods {
+        p.supply.pay(*good, *amount)?;
+    }
+    for (animal, amount) in animals {
+        // The printed price can be paid with an animal kept in a pasture, a
+        // stable or as the pet; the pasture-only helper would reject the
+        // latter two.
+        p.remove_animals_anywhere(*animal, *amount)?;
+    }
+    p.family += 1;
+    p.newborns += 1;
     Ok(EffectResult::Resolved)
 }
 
@@ -5495,6 +5574,74 @@ pub fn dispatch_after_worker_with_previous(
     )
 }
 
+/// True when the player owns 家具製作所 (Joinery) or a printed upgrade of it,
+/// 製陶所 (Pottery) / カゴ製作所 (Basketry) — the crafting major-improvement
+/// line (`docs/issues/07.md` names the three Japanese labels; D027 再教育's
+/// `needs_resolution` text records the Joinery -> Pottery -> Basketry chain).
+/// B101 建具大工's condition is "any player owns one of these".
+fn owns_crafting_major(player: &Player) -> bool {
+    player.improvements.iter().any(|improvement| {
+        matches!(
+            improvement,
+            crate::model::Improvement::Joinery
+                | crate::model::Improvement::Pottery
+                | crate::model::Improvement::Basketry
+        )
+    })
+}
+
+/// Food the owner still owes this harvest if it were paid from food alone:
+/// 2 per adult and 1 per newborn (`harvest::feed`'s `owed` formula, which the
+/// engine applies before this card's harvest-tail effects but after the field
+/// phase where B101 resolves).
+fn harvest_feeding_reserve(player: &Player) -> u32 {
+    u32::from(player.family.saturating_sub(player.newborns)) * 2 + u32::from(player.newborns)
+}
+
+/// B101 建具大工 (Furniture Carpenter): at the harvest field phase, if ANY
+/// player owns a crafting major improvement, the card owner MAY pay food for
+/// bonus points (printed 2 food -> 1 point, once per harvest).
+///
+/// This is a direct helper (the A153/B154 route) rather than a generic phase
+/// scan: the "any player" condition spans every seat, while `effect_condition_holds`
+/// only sees the effect's owner. Called once per player per harvest by
+/// `dispatch_harvest_field`, so the printed "once per harvest" limit is the
+/// single call.
+///
+/// The optional purchase cannot pause the harvest chain (`harvest.rs` discards
+/// a dispatch Transition), so a deterministic engine policy decides: buy only
+/// when the owner can pay the food AND still cover this harvest's feeding from
+/// food alone. That keeps the AI from buying a point into starvation; a human
+/// policy layer can raise the option later via a harvest plan channel.
+pub fn apply_harvest_crafting_major_point_bonus(
+    card_set: &CardSet,
+    player: &mut Player,
+    crafting_major_in_play: bool,
+) -> Result<(), String> {
+    if !crafting_major_in_play {
+        return Ok(());
+    }
+    for id in player.played_cards.clone() {
+        let Some(card) = card_set.definition(&id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::HarvestCraftingMajorPayFoodForPoint { food, points } = effect {
+                let reserve = harvest_feeding_reserve(player);
+                if player.supply.food < food.saturating_add(reserve) {
+                    continue;
+                }
+                player.supply.pay(Good::Food, *food)?;
+                player.bonus_points = player
+                    .bonus_points
+                    .checked_add(*points)
+                    .ok_or("bonus points overflow")?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch StartRound phase for all players at round start.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_start_round(
@@ -5688,6 +5835,15 @@ pub fn dispatch_harvest_field(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    // B101 建具大工: the "any player owns a crafting major" condition spans
+    // every seat, so it is evaluated before the player borrow and applied via
+    // the direct helper (once per player per harvest).
+    let crafting_major_in_play = players.iter().any(owns_crafting_major);
+    apply_harvest_crafting_major_point_bonus(
+        card_set,
+        &mut players[player],
+        crafting_major_in_play,
+    )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace

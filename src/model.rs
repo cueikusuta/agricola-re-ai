@@ -402,6 +402,45 @@ impl Player {
                 .count() as u32
             + u32::from(self.pet == Some(kind))
     }
+    /// Remove `count` animals of `kind` from ANY holding the farm allows:
+    /// fenced pastures first (pasture id order), then stabled animals (farm
+    /// cell order), then the pet. All-or-nothing: when the farm holds fewer
+    /// than `count`, nothing is removed. Used by card costs paid with animals
+    /// (B127 女たらし pays 1 sheep), where `remove_animals`' pasture-only
+    /// contract would wrongly reject a sheep kept in a stable or as the pet.
+    pub fn remove_animals_anywhere(&mut self, kind: Animal, count: u32) -> Result<(), String> {
+        if self.animal_count(kind) < count {
+            return Err("not enough animals to remove".into());
+        }
+        let mut remaining = count;
+        for pasture in &mut self.pastures {
+            if remaining == 0 {
+                break;
+            }
+            if pasture.animal == Some(kind) {
+                let take = remaining.min(pasture.quantity);
+                pasture.quantity -= take;
+                remaining -= take;
+            }
+        }
+        self.pastures.retain(|p| p.quantity > 0);
+        for cell in &mut self.farm {
+            if remaining == 0 {
+                break;
+            }
+            if cell.stable_animal == Some(kind) {
+                cell.stable_animal = None;
+                remaining -= 1;
+            }
+        }
+        if remaining > 0 && self.pet == Some(kind) {
+            self.pet = None;
+            remaining -= 1;
+        }
+        debug_assert_eq!(remaining, 0, "animal_count checked above");
+        Ok(())
+    }
+
     /// Remove animals from the player's pastures.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
         let mut remaining = count;

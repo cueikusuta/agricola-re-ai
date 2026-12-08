@@ -796,6 +796,42 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B127 女たらし (Seducer): on play, from round `min_round` on, the owner
+    /// MAY pay `goods` and `animals` to grow the family by one person WITHOUT
+    /// requiring a spare room. The printed payment is 1 stone + 1 grain + 1
+    /// vegetable + 1 sheep, so the definition carries those goods and the
+    /// sheep as separate lists (animals are not `Good`s in this model).
+    ///
+    /// The play executor cannot pause for a play-time choice, so the handler
+    /// applies a deterministic engine policy: accept whenever the owner is
+    /// below the 5-person maximum and can pay the whole printed bundle. The
+    /// payment is all-or-nothing (never a partial purchase).
+    ///
+    /// Appended at the enum tail so existing variants' serde bytes, saved
+    /// games and `CardSet::content_hash` inputs are unchanged.
+    OnPlayPayGoodsFamilyGrowthWithoutRoom {
+        goods: Vec<(Good, u32)>,
+        animals: Vec<(Animal, u32)>,
+        min_round: u8,
+    },
+    /// B101 建具大工 (Furniture Carpenter): at the harvest field phase, if any
+    /// player owns a crafting major improvement — 家具製作所 (Joinery) or its
+    /// printed upgrades 製陶所 (Pottery) / カゴ製作所 (Basketry) — the owner MAY
+    /// pay `food` food for `points` bonus points, at most once per harvest.
+    ///
+    /// Fired by `card_events::apply_harvest_crafting_major_point_bonus` from
+    /// `dispatch_harvest_field` (the A153/B154 "direct helper" route) because
+    /// the condition spans every player's improvements; the generic phase scan
+    /// stays dormant for this variant. The optional purchase uses a
+    /// deterministic engine policy that keeps the owner's own feeding reserve
+    /// in food (see the helper), so the AI never buys a point into a starvation.
+    ///
+    /// Appended at the enum tail so existing variants' serde bytes are
+    /// unchanged.
+    HarvestCraftingMajorPayFoodForPoint {
+        food: u32,
+        points: i32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1005,12 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {
+                "on_play_pay_goods_family_growth_without_room"
+            }
+            CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => {
+                "harvest_crafting_major_pay_food_for_point"
+            }
         }
     }
 }
@@ -1483,6 +1525,11 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // B127 pays a fixed bundle (no single resource to
+                        // bound); B101's food is the resource it pays. Both
+                        // stay inside the 1..=30 sanity window.
+                        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => 1,
+                        CardEffect::HarvestCraftingMajorPayFoodForPoint { food, .. } => *food,
                     };
                     amount == 0 || amount > 30
                 })
@@ -2341,6 +2388,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     safe_gain(player, *gain_good, *gain_amount)?;
                 }
             }
+            // B127 女たらし needs the current round (round 5+) and the
+            // production play path's dispatcher round; this hand-less
+            // projection has no round context, so the dispatcher handler owns
+            // it (same split as D007's OnPlayGainIfRound).
+            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {}
             // B003 (OnPlayDrawPlayOrPassOccupation) and B005
             // (OnPlayGainByHandOccupationCount) read the owner's HAND, which
             // this hand-less projection path cannot see. They are resolved by
