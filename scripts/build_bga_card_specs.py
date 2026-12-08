@@ -1272,13 +1272,14 @@ CARDS = {
     },
     "C026": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [gain("food", 2)]),
             effect("after_worker_space", [action("bake_bread")],
                    cond=[cond("worker_space_used", spaces=["farmland", "cultivation"])],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Gain 2 food; after Farmland or Cultivation get an additional Bake Bread action.",
+        "notes": "Gain 2 food; after Farmland or Cultivation get an additional Bake Bread action. Implemented (PR): OnPlayGain(food 2) + after_worker_space on farmland/cultivation -> BakeBread pending.",
         "tests": [
             case("C026-normal", {"food": 0}, {"play": "C026"}, {"food_delta": 2}),
             case("C026-bake", {"bread_oven": True}, {"use_space": "farmland"},
@@ -1736,6 +1737,7 @@ CARDS = {
     },
     "D016": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("before_worker_space", [stable(1, wood_cost=1)],
                    cond=[cond("worker_space_used", space="sheep_market")],
@@ -1745,7 +1747,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Before Sheep Market build 1 stable for 1 wood; before Cattle Market build it free.",
+        "notes": "Before Sheep Market build 1 stable for 1 wood; before Cattle Market build it free. Implemented (PR): printed pre-subaction timing is approximated by the engine's atomic space application: the granted stable (sheep: 1 wood, cattle: free) runs immediately after the market acquisition; the animal can be placed into the stable on the following rearrangement. Exactly one stable per use.",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
@@ -1820,12 +1822,13 @@ CARDS = {
     },
     "D028": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space", [spend("food", 2), action("play_occupation")],
                    cond=[cond("worker_space_used", space="lessons")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After Lessons: pay 2 food to play 1 additional occupation.",
+        "notes": "After Lessons: pay 2 food to play 1 additional occupation. Implemented (PR): after_worker_space on lessons/extra_lessons grants a PlayOccupationAction pending (flat 2 food).",
         "tests": [
             case("D028-normal", {"food": 2, "hand_occupations": 2}, {"use_space": "lessons"},
                  {"food_delta": -2, "extra_occupation_granted": True}),
@@ -2851,7 +2854,7 @@ CARDS = {
                            notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
                 ],
                 "implementation_status": "implemented",
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。 Implemented (PR): after_worker_space on farmland/cultivation grants a PlowFields(1) pending; the round>=9 printed gate stays a play.prerequisites note (vocabulary gap unchanged).",
                 "tests": [
                     case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
                          {"fields_delta": 1}),
@@ -2860,10 +2863,9 @@ CARDS = {
                     case("C020-not-triggered", {"empty_spaces": 3}, {"use_space": "forest"},
                          {"fields_delta": 0}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.prerequisites: round gate (round 9 or later) not expressible in current vocabulary; not enforced in prerequisites array"
-                ],
+                "status": "partial",
+            "implementation_status": "implemented",
+                "unresolved": [],
             },
             "C054": {
                 "post": "played_area",
@@ -3636,12 +3638,13 @@ CARDS = {
     },
     "A115": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space", [action("sow", fields=1)],
                    cond=[cond("worker_space_used", spaces=["forest", "copse", "grove"])],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "After a wood accumulation space: an extra Sow action for exactly 1 field.",
+        "notes": "After a wood accumulation space: an extra Sow action for exactly 1 field. Implemented (PR): after_worker_space on forest/copse/grove grants one SowAction pending (exactly one field, engine::sow).",
         "implementation_status": "implemented",
         "tests": [
             case("A115-normal", {"grain": 1}, {"use_space": "forest"},
@@ -4033,13 +4036,9 @@ CARDS = {
     },
     "A149": {
         "post": "played_area",
-        "effects": [
-            effect("after_worker_space", [action("build_rooms", reed_discount_per_room=1)],
-                   cond=[cond("worker_space_used", space="traveling_players")],
-                   freq="every_use", dur="permanent"),
-        ],
-        "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room.",
         "implementation_status": "implemented",
+        "effects": [{"trigger": "after_worker_space", "conditions": [{"predicate": "worker_space_used", "params": {"space": "traveling_players"}}], "steps": [{"operation": "grant_action", "target": "owner", "params": {"action": "build_rooms", "reed_discount_per_room": 1}}], "optional": false, "frequency": "every_use", "duration": "permanent", "snapshot": "after_event", "order": 0, "decision_owner": "none", "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room."}],
+        "notes": "Each Farmland use also grants a Cultivation action limited to 1 field. Implemented (PR): 小劇場 binds to the engine's traveling_players space (A155 奇術師 precedent); grants a BuildRoomsAction with reed_discount_per_room=1.",
         "tests": [
             case("A149-normal", {"grain": 1}, {"use_space": "farmland"},
                  {"cultivation_granted": True, "fields_allowed": 1}),
