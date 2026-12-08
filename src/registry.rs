@@ -615,11 +615,6 @@ impl CardRegistryBuilder {
                             .max(*fence_amount)
                             .max(*food_amount)
                             .max(*points),
-                        // A041 キッチンスライサー: 一回の改良で二種の資源を得る。
-                        // 両方の量が上限を超えるほど大きいことはないので、大きい量が上限となる。
-                        crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
-                            (*wood).max(*vegetable)
-                        }
                         crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

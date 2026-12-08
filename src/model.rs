@@ -309,6 +309,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of []: v5
+    ///  values stay identical and legacy saves load with .
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -380,6 +387,7 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
@@ -437,6 +445,25 @@ impl Player {
         }
         self.fences_paid += amount;
         Ok(())
+    }
+    pub fn plow_field(&mut self) -> Result<(), String> {
+        let has_fields = self.fields() > 0;
+        for i in 0..FARM_CELLS {
+            if matches!(self.farm[i].tile, Tile::Empty)
+                && !self.farm[i].stable
+                && (!has_fields
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
+            {
+                self.farm[i].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                return Ok(());
+            }
+        }
+        Err("no valid field spot".into())
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
@@ -2164,6 +2191,7 @@ impl Game {
                             used_spaces: &used_spaces,
                             accumulations: None,
                             animal_accumulations: None,
+                            well_food_schedule: None,
                             event_budget: &mut event_budget,
                             card_uses: &mut card_uses,
                             card_uses_game: &mut card_uses_game,
@@ -2306,6 +2334,7 @@ impl Game {
                         start_player: next.public.start_player,
                         accumulations: None,
                         animal_accumulations: None,
+                        well_food_schedule: None,
                         used_spaces: &used_spaces,
                         event_budget: &mut event_budget,
                         card_uses: &mut card_uses,
@@ -2425,6 +2454,7 @@ impl Game {
                         // exactly what the original dispatch saw.
                         accumulations: Some(&next.public.accumulations),
                         animal_accumulations: Some(&next.public.animal_accumulations),
+                        well_food_schedule: None,
                         round,
                         start_player: next.public.start_player,
                         used_spaces: &used_spaces,
@@ -2792,6 +2822,7 @@ impl Game {
                     // exactly the amounts the original scan saw.
                     accumulations: Some(&self.public.accumulations),
                     animal_accumulations: Some(&self.public.animal_accumulations),
+                    well_food_schedule: None,
                     event_budget: &mut self.event_budget,
                     card_uses: &mut self.public.card_uses,
                     card_uses_game: &mut self.public.card_uses_game,
@@ -3239,7 +3270,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fence_budget_used() > 15 {
+    if player.occupied_stables() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
     // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real

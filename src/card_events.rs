@@ -198,6 +198,13 @@ pub struct DispatchContext<'a> {
     /// count). `None` on every other dispatch path, and a missing entry or
     /// zero count grants nothing. Runtime-only borrow, never serialized.
     pub animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    // Public mirror of `delayed_well` (PR #265 Finding A: `delayed_well` is the
+    // private source of truth, `PublicState::well_food_schedule` its public
+    // mirror). Provided by the after-worker dispatcher, whose handlers can
+    // schedule well food (B047/B060); `None` on dispatch paths that cannot
+    // fire those effects. Handlers that reserve well food write BOTH maps so
+    // observations (MCTS, save/restore) stay in sync with the source of truth.
+    pub well_food_schedule: Option<&'a mut BTreeMap<u8, Vec<usize>>>,
     pub event_budget: &'a mut u32,
     pub card_uses: &'a mut BTreeMap<String, u32>,
     /// Per-game card use counts for "once_per_game" effects.
@@ -524,6 +531,7 @@ fn resolve_phase_scan(
                 start_player: ctx.start_player,
                 accumulations: ctx.accumulations,
                 animal_accumulations: ctx.animal_accumulations,
+                well_food_schedule: None,
                 used_spaces: ctx.used_spaces,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,
@@ -5445,6 +5453,7 @@ pub fn dispatch_play(
         used_spaces,
         accumulations: None,
         animal_accumulations: None,
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game: &mut _card_uses_game,
@@ -5915,6 +5924,7 @@ pub fn dispatch_after_worker_with_previous(
         used_spaces,
         accumulations: Some(accumulations),
         animal_accumulations: Some(animal_accumulations),
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game,
@@ -5970,6 +5980,7 @@ pub fn dispatch_after_worker_with_previous(
         used_spaces,
         accumulations: Some(accumulations),
         animal_accumulations: Some(animal_accumulations),
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game,
@@ -6028,6 +6039,7 @@ pub fn dispatch_start_round(
             used_spaces,
             accumulations: Some(accumulations),
             animal_accumulations: None,
+            well_food_schedule: None,
             event_budget,
             card_uses,
             card_uses_game,
@@ -6115,6 +6127,7 @@ pub fn dispatch_after_clay_construction(
         used_spaces,
         accumulations: None,
         animal_accumulations: None,
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game,
@@ -6204,6 +6217,7 @@ pub fn dispatch_harvest_field(
         used_spaces,
         accumulations: Some(accumulations),
         animal_accumulations: None,
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game: &mut _card_uses_game,
@@ -6289,6 +6303,7 @@ pub fn dispatch_after_harvest_complete(
         round,
         used_spaces,
         accumulations: None,
+        well_food_schedule: None,
         start_player,
         card_uses_game: &mut _card_uses_game,
         animal_accumulations: None,
@@ -6368,6 +6383,7 @@ pub fn dispatch_after_harvest_bake(
         used_spaces,
         accumulations: None,
         animal_accumulations: None,
+        well_food_schedule: None,
         event_budget,
         card_uses,
         card_uses_game: &mut _card_uses_game,
@@ -12999,6 +13015,7 @@ mod a052_throwing_axe_tests {
             used_spaces: &BTreeSet::new(),
             accumulations: None,
             animal_accumulations: None,
+            well_food_schedule: None,
             event_budget: &mut 64u32,
             card_uses: &mut BTreeMap::new(),
             card_uses_game: &mut BTreeMap::new(),
