@@ -56,25 +56,28 @@ jobs:
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v6
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
-      - name: Save rustfmt diff as gist
+      - name: Post rustfmt diff as PR comment
         if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cargo fmt --all
-          DIFF=$(git diff)
-          PAYLOAD=$(jq -n --arg d "$DIFF" '{"description": "rustfmt diff", "public": false, "files": {"rustfmt-diff.patch": {"content": $d}}}')
-          RESP=$(curl -s -X POST \
-            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/gists" \
-            -d "$PAYLOAD")
-          GIST_URL=$(echo "$RESP" | jq -r '.html_url // "failed"')
-          echo "Gist URL: $GIST_URL"
-          echo "::notice::Gist URL: $GIST_URL"
+          DIFF=$(git diff | head -c 6000)
+          if [ -n "$DIFF" ]; then
+            gh pr comment ${{ github.event.pull_request.number }} --body "## rustfmt diff
+
+          \`\`\`diff
+          $DIFF
+          \`\`\`"
+          fi
         continue-on-error: true
 
   lint:
