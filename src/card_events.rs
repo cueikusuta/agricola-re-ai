@@ -82,6 +82,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // (documented on each handler).
         CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
@@ -744,6 +746,12 @@ fn resolve_phase_scan(
                         *food_cost,
                         all_players.len(),
                     )?
+                }
+                CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                    handle_on_play_pick_and_play_occupation(ctx, *sample_size)?
+                }
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    handle_on_play_gain_per_matching_improvement(ctx, pairs)?
                 }
                 CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                     handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
@@ -1570,6 +1578,8 @@ fn effect_condition_holds(
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
+        CardEffect::OnPlayPickAndPlayOccupation { .. } => true,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
         CardEffect::OnPlayExchangeGain { .. } => true,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => true,
@@ -1862,6 +1872,12 @@ pub fn execute_chosen_triggers(
                     *food_cost,
                     all_players.len(),
                 )?
+            }
+            CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                handle_on_play_pick_and_play_occupation(ctx, *sample_size)?
+            }
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                handle_on_play_gain_per_matching_improvement(ctx, pairs)?
             }
             CardEffect::OnPlayGainByHandOccupationCount { bands } => {
                 handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
@@ -2797,6 +2813,10 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::GrainFields => crate::cards::grain_fields_growing(ctx.player),
+        crate::cards::CountKind::VegetableFields => {
+            crate::cards::vegetable_fields_growing(ctx.player)
+        }
     };
     let bonus = count
         .checked_mul(amount)
@@ -3320,6 +3340,56 @@ pub fn handle_moonshine(
             // being silently dropped.
             crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
                 .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// A003 ペーパーナイフ (Paper Knife): sample up to `sample_size` occupations
+/// from the owner's hand and play one without paying its cost. Uses the same
+/// deterministic ID-sorted selection policy as B003 (`handle_moonshine`) so
+/// action-only replay remains exact.
+fn handle_on_play_pick_and_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    sample_size: u32,
+) -> Result<EffectResult, String> {
+    if sample_size == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let actor = ctx.actor;
+    let mut occupations: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .collect();
+    if occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    occupations.sort();
+    occupations.truncate(sample_size as usize);
+    let chosen = occupations.remove(0);
+    crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+        .map_err(|e| e.to_string())?;
+    crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+    if let Some(card) = ctx.card_set.definition(&chosen) {
+        crate::cards::update_card_points_on_play(ctx.player, card.points)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// A006 納屋 (Storage Barn): gain 1 of `good` for each owned matching major
+/// improvement in `pairs`.
+fn handle_on_play_gain_per_matching_improvement(
+    ctx: &mut DispatchContext<'_>,
+    pairs: &[(crate::model::Improvement, Good)],
+) -> Result<EffectResult, String> {
+    for (imp, good) in pairs {
+        if ctx.player.improvements.contains(imp) {
+            ctx.player.supply.gain(*good, 1);
         }
     }
     Ok(EffectResult::Resolved)

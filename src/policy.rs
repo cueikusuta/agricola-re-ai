@@ -680,6 +680,8 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::GrainFields => 1,
+                        crate::cards::CountKind::VegetableFields => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }
@@ -773,6 +775,10 @@ fn card_priority(
                                                                                                                                     // Draw occupation, play for food_cost or pass left.
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
                                                                                                                                     10 - i64::from(*food_cost)
+                                                                                                                                }
+                                                                                                                                CardEffect::OnPlayPickAndPlayOccupation { .. } => 12,
+                                                                                                                                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                                                                                                                                    pairs.iter().map(|(_, g)| card_good_value(*g)).sum::<i64>() / 2
                                                                                                                                 }
                                                                                                                                 CardEffect::OnPlayGainByHandOccupationCount { bands, .. } => {
                                                                                                                                     // Gain 1 resource based on hand occupation count.
