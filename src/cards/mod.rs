@@ -1509,8 +1509,7 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
-                            amount,
-                            ..
+                            amount, ..
                         } => *amount,
                     };
                     amount == 0 || amount > 30
