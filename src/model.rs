@@ -805,6 +805,209 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Extra goods placed on any action space (heterogeneous goods on
+    /// accumulation spaces such as stone on Forest/ClayPit or reed on
+    /// Grove/Hollow, and goods placed on non-accumulation spaces such as food
+    /// on GrainUtilization). Taken automatically by the next visitor.
+    /// `skip_serializing_if = "BTreeMap::is_empty"` preserves LOG_VERSION=5
+    /// state_hash and pre-existing save compatibility.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+    /// Player granted an immediate consecutive worker placement (C093/C130).
+    /// Consumed by `next_worker_or_round` and cleared at round start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consecutive_turn_player: Option<usize>,
+    /// Snapshot of `(taken_native_goods, taken_animals)` from the space just
+    /// used in the current work action, preserved across mid-action pauses and
+    /// cleared once the worker placement commits or a new round starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_work_taken: Option<(u32, u32)>,
+}
+
+impl PublicState {
+    /// Place `amount` of `good` onto `space`. If `good` matches the space's
+    /// native accumulation resource (excluding MeetingPlace), it is added to
+    /// `accumulations[space]`; otherwise it is stored in `space_extra_goods`.
+    pub fn place_good_on_space(&mut self, space: Space, good: Good, amount: u32, players: usize) {
+        if amount == 0 {
+            return;
+        }
+        if space != Space::MeetingPlace
+            && space
+                .accumulation_for(players)
+                .is_some_and(|(native, _)| native == good)
+        {
+            *self.accumulations.entry(space).or_default() += amount;
+        } else {
+            *self
+                .space_extra_goods
+                .entry(space)
+                .or_default()
+                .entry(good)
+                .or_default() += amount;
+        }
+    }
+
+    /// Take `amount` of `good` from `space` (checking native accumulation first
+    /// if `good` matches the native resource, then `space_extra_goods`).
+    pub fn take_good_from_space(
+        &mut self,
+        space: Space,
+        good: Good,
+        amount: u32,
+        players: usize,
+    ) -> Result<(), String> {
+        if amount == 0 {
+            return Ok(());
+        }
+        if space != Space::MeetingPlace
+            && space
+                .accumulation_for(players)
+                .is_some_and(|(native, _)| native == good)
+        {
+            let cur = self.accumulations.get(&space).copied().unwrap_or(0);
+            if cur < amount {
+                return Err(format!(
+                    "insufficient {good:?} on {space:?}: have {cur}, need {amount}"
+                ));
+            }
+            if cur == amount {
+                self.accumulations.remove(&space);
+            } else {
+                self.accumulations.insert(space, cur - amount);
+            }
+            return Ok(());
+        }
+        let cur = self
+            .space_extra_goods
+            .get(&space)
+            .and_then(|m| m.get(&good))
+            .copied()
+            .unwrap_or(0);
+        if cur < amount {
+            return Err(format!(
+                "insufficient extra {good:?} on {space:?}: have {cur}, need {amount}"
+            ));
+        }
+        if let Some(map) = self.space_extra_goods.get_mut(&space) {
+            if cur == amount {
+                map.remove(&good);
+            } else {
+                map.insert(good, cur - amount);
+            }
+            if map.is_empty() {
+                self.space_extra_goods.remove(&space);
+            }
+        }
+        Ok(())
+    }
+
+    /// Remove and return all extra goods placed on `space`.
+    pub fn take_all_extra_goods(&mut self, space: Space) -> BTreeMap<Good, u32> {
+        self.space_extra_goods.remove(&space).unwrap_or_default()
+    }
+
+    /// Total count of `good` currently resting on `space` (native + extra).
+    pub fn space_good_count(&self, space: Space, good: Good, players: usize) -> u32 {
+        let native = if space != Space::MeetingPlace
+            && space
+                .accumulation_for(players)
+                .is_some_and(|(n, _)| n == good)
+        {
+            self.accumulations.get(&space).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        let extra = self
+            .space_extra_goods
+            .get(&space)
+            .and_then(|m| m.get(&good))
+            .copied()
+            .unwrap_or(0);
+        native + extra
+    }
+
+    /// Move `amount` of `good` directly from `from` to `to`.
+    pub fn move_good_between_spaces(
+        &mut self,
+        from: Space,
+        to: Space,
+        good: Good,
+        amount: u32,
+        players: usize,
+    ) -> Result<(), String> {
+        self.take_good_from_space(from, good, amount, players)?;
+        self.place_good_on_space(to, good, amount, players);
+        Ok(())
+    }
+
+    /// Place `amount` animals onto an animal accumulation space.
+    pub fn place_animal_on_space(&mut self, space: Space, amount: u32) {
+        if amount > 0 {
+            *self.animal_accumulations.entry(space).or_default() += amount;
+        }
+    }
+
+    /// Take `amount` animals from an animal accumulation space and return their species.
+    pub fn take_animal_from_space(&mut self, space: Space, amount: u32) -> Result<Animal, String> {
+        let species = match space {
+            Space::SheepMarket => Animal::Sheep,
+            Space::PigMarket => Animal::Boar,
+            Space::CattleMarket => Animal::Cattle,
+            _ => return Err(format!("{space:?} is not an animal accumulation space")),
+        };
+        if amount == 0 {
+            return Ok(species);
+        }
+        let cur = self.animal_accumulations.get(&space).copied().unwrap_or(0);
+        if cur < amount {
+            return Err(format!(
+                "insufficient animals on {space:?}: have {cur}, need {amount}"
+            ));
+        }
+        if cur == amount {
+            self.animal_accumulations.remove(&space);
+        } else {
+            self.animal_accumulations.insert(space, cur - amount);
+        }
+        Ok(species)
+    }
+
+    /// Drain all remaining building resources (Wood, Clay, Reed, Stone) from
+    /// every space on the game board (native accumulations and extra goods).
+    pub fn take_all_building_resources_from_board(&mut self, players: usize) -> BTreeMap<Good, u32> {
+        let mut taken: BTreeMap<Good, u32> = BTreeMap::new();
+        let is_building = |g: Good| matches!(g, Good::Wood | Good::Clay | Good::Reed | Good::Stone);
+        let accum_spaces: Vec<Space> = self.accumulations.keys().copied().collect();
+        for space in accum_spaces {
+            if let Some((good, _)) = space.accumulation_for(players) {
+                if is_building(good) {
+                    if let Some(n) = self.accumulations.remove(&space) {
+                        if n > 0 {
+                            *taken.entry(good).or_default() += n;
+                        }
+                    }
+                }
+            }
+        }
+        let extra_spaces: Vec<Space> = self.space_extra_goods.keys().copied().collect();
+        for space in extra_spaces {
+            if let Some(map) = self.space_extra_goods.get_mut(&space) {
+                let goods: Vec<Good> = map.keys().copied().filter(|g| is_building(*g)).collect();
+                for good in goods {
+                    if let Some(n) = map.remove(&good) {
+                        if n > 0 {
+                            *taken.entry(good).or_default() += n;
+                        }
+                    }
+                }
+                if map.is_empty() {
+                    self.space_extra_goods.remove(&space);
+                }
+            }
+        }
+        taken
+    }
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1203,6 +1406,9 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            space_extra_goods: BTreeMap::new(),
+            consecutive_turn_player: None,
+            last_work_taken: None,
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1559,6 +1765,8 @@ impl Game {
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
+        self.public.consecutive_turn_player = None;
+        self.public.last_work_taken = None;
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
@@ -1634,6 +1842,61 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // B081 手引き車 (Handcart): before each work phase, take 1 building
+            // resource from at most 1 accumulation space meeting the per-good
+            // threshold (6 wood / 5 clay / 4 reed / 4 stone). Runs after
+            // replenishment and before the first worker placement.
+            let num_players = self.public.players.len();
+            for offset in 0..num_players {
+                let pid = (self.public.start_player + offset) % num_players;
+                let played = self.public.players[pid].played_cards.clone();
+                for card_id in played {
+                    let Some(def) = self.card_set.definition(&card_id) else {
+                        continue;
+                    };
+                    for effect in &def.effects {
+                        if let crate::cards::CardEffect::StartRoundTakeFromAccumulationThreshold {
+                            wood_min,
+                            clay_min,
+                            reed_min,
+                            stone_min,
+                            take_amount,
+                        } = effect
+                        {
+                            // Pick the highest-priority qualifying building-resource
+                            // accumulation space (Stone > Reed > Clay > Wood).
+                            let mut best: Option<(u8, u32, Space, Good)> = None;
+                            for (&space, &count) in &self.public.accumulations {
+                                let Some((good, _)) = space.accumulation_for(self.config.players) else {
+                                    continue;
+                                };
+                                let (min_req, prio) = match good {
+                                    Good::Stone => (*stone_min, 4),
+                                    Good::Reed => (*reed_min, 3),
+                                    Good::Clay => (*clay_min, 2),
+                                    Good::Wood => (*wood_min, 1),
+                                    _ => continue,
+                                };
+                                if count >= min_req && count >= *take_amount {
+                                    let cand = (prio, count, space, good);
+                                    if best.is_none_or(|b| cand.0 > b.0 || (cand.0 == b.0 && cand.1 > b.1)) {
+                                        best = Some(cand);
+                                    }
+                                }
+                            }
+                            if let Some((_, _, space, good)) = best {
+                                if self
+                                    .public
+                                    .take_good_from_space(space, good, *take_amount, self.config.players)
+                                    .is_ok()
+                                {
+                                    self.public.players[pid].supply.gain(good, *take_amount);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -2126,6 +2389,8 @@ impl Game {
                             event_kind: crate::registry::EventKind::Bake,
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
+                            taken_native_goods: 0,
+                            taken_animals: 0,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2269,6 +2534,8 @@ impl Game {
                         event_kind: crate::registry::EventKind::ClayConstruction,
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
+                        taken_native_goods: next.public.last_work_taken.map(|x| x.0).unwrap_or(0),
+                        taken_animals: next.public.last_work_taken.map(|x| x.1).unwrap_or(0),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2393,6 +2660,8 @@ impl Game {
                         event_kind: crate::registry::EventKind::WorkerPlaced,
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
+                        taken_native_goods: next.public.last_work_taken.map(|x| x.0).unwrap_or(0),
+                        taken_animals: next.public.last_work_taken.map(|x| x.1).unwrap_or(0),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2986,6 +3255,221 @@ impl Game {
                     None => Ok(()),
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
+                }
+            }
+            (
+                PendingKind::SpaceGoodsChoice { action, .. },
+                PendingResolution::SpaceGoodsChoice { selected },
+            ) => {
+                let Some(idx) = *selected else {
+                    return Ok(());
+                };
+                let pid = pending.player;
+                let players_count = self.config.players;
+                match action {
+                    crate::pending::SpaceGoodsPendingAction::ExchangeToSpace {
+                        space,
+                        give_good,
+                        give_amount,
+                        place_on_space,
+                        receive_goods,
+                        receive_animal,
+                        receive_bonus_points,
+                    } => {
+                        self.public.players[pid]
+                            .supply
+                            .pay(*give_good, *give_amount)?;
+                        if *place_on_space {
+                            self.public.place_good_on_space(
+                                *space,
+                                *give_good,
+                                *give_amount,
+                                players_count,
+                            );
+                        }
+                        for (g, amt) in receive_goods {
+                            self.public.players[pid].supply.gain(*g, *amt);
+                        }
+                        if *receive_bonus_points != 0 {
+                            self.public.players[pid].bonus_points += *receive_bonus_points;
+                        }
+                        if let Some(animal) = *receive_animal {
+                            let plan = crate::card_events::auto_animal_plan(
+                                &self.public.players[pid],
+                                animal,
+                                1,
+                            );
+                            crate::engine::place_animals(&mut self.public.players[pid], &plan, 1)?;
+                            crate::card_events::award_animal_acquisition_bonuses(
+                                &self.card_set,
+                                &mut self.public.players[pid],
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::TakeFromAccumulation {
+                        eligible_spaces,
+                        amount,
+                    } => {
+                        let space = eligible_spaces[idx];
+                        let (good, _) = space
+                            .accumulation_for(players_count)
+                            .ok_or("selected space is not a resource accumulation space")?;
+                        self.public
+                            .take_good_from_space(space, good, *amount, players_count)?;
+                        self.public.players[pid].supply.gain(good, *amount);
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::TakeFromPairedSpace {
+                        target_space,
+                        amount,
+                    } => {
+                        if let Some((good, _)) = target_space.accumulation_for(players_count) {
+                            self.public.take_good_from_space(
+                                *target_space,
+                                good,
+                                *amount,
+                                players_count,
+                            )?;
+                            self.public.players[pid].supply.gain(good, *amount);
+                        } else {
+                            let animal =
+                                self.public.take_animal_from_space(*target_space, *amount)?;
+                            let plan = crate::card_events::auto_animal_plan(
+                                &self.public.players[pid],
+                                animal,
+                                *amount,
+                            );
+                            crate::engine::place_animals(
+                                &mut self.public.players[pid],
+                                &plan,
+                                *amount,
+                            )?;
+                            crate::card_events::award_animal_acquisition_bonuses(
+                                &self.card_set,
+                                &mut self.public.players[pid],
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::PlaceOnPairedSpaceForConsecutiveTurn {
+                        target_space,
+                        good,
+                        amount,
+                    } => {
+                        self.public.place_good_on_space(
+                            *target_space,
+                            *good,
+                            *amount,
+                            players_count,
+                        );
+                        self.public.consecutive_turn_player = Some(pid);
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::PlaceGoodAndPlow {
+                        space,
+                        good,
+                        amount,
+                        valid_sites,
+                    } => {
+                        let site = valid_sites[idx];
+                        let p = &mut self.public.players[pid];
+                        if !matches!(p.farm[site].tile, Tile::Empty) || p.farm[site].stable {
+                            return Err("site not legal for plow".into());
+                        }
+                        p.supply.pay(*good, *amount)?;
+                        p.farm[site].tile = Tile::Field {
+                            crop: None,
+                            remaining: 0,
+                        };
+                        self.public
+                            .place_good_on_space(*space, *good, *amount, players_count);
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::ReturnGoodAndPlayOccupation {
+                        space,
+                        good,
+                        amount,
+                        occupation_food_cost,
+                        playable_occupations,
+                    } => {
+                        let card_id = playable_occupations[idx].clone();
+                        // Pay the returned resource to the space first, then validate & play
+                        // the chosen occupation for `occupation_food_cost` food.
+                        self.public.players[pid].supply.pay(*good, *amount)?;
+                        self.public
+                            .place_good_on_space(*space, *good, *amount, players_count);
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[pid],
+                            &mut self.public.players[pid],
+                            &card_id,
+                            crate::cards::CardKind::Occupation,
+                            *occupation_food_cost,
+                        )?;
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, pid, &card_id)?;
+                        let _ = crate::card_events::dispatch_play(
+                            &self.card_set,
+                            pid,
+                            &card_id,
+                            *occupation_food_cost,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            false,
+                        )?;
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::LeaveSingleAnimalForBonus {
+                        space,
+                        receive_goods,
+                    } => {
+                        // Leave the 1 animal on the accumulation space (player keeps the
+                        // 1 animal from the general supply) and gain the printed bonus goods.
+                        self.public.place_animal_on_space(*space, 1);
+                        for (g, amt) in receive_goods {
+                            self.public.players[pid].supply.gain(*g, *amt);
+                        }
+                        Ok(())
+                    }
+                    crate::pending::SpaceGoodsPendingAction::MoveFoodBetweenSpacesForAnimal {
+                        target_space,
+                        food_amount,
+                        receive_animal,
+                    } => {
+                        self.public.players[pid]
+                            .supply
+                            .pay(Good::Food, *food_amount)?;
+                        self.public.place_good_on_space(
+                            *target_space,
+                            Good::Food,
+                            *food_amount,
+                            players_count,
+                        );
+                        let plan = crate::card_events::auto_animal_plan(
+                            &self.public.players[pid],
+                            *receive_animal,
+                            1,
+                        );
+                        crate::engine::place_animals(&mut self.public.players[pid], &plan, 1)?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[pid],
+                        )?;
+                        Ok(())
+                    }
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

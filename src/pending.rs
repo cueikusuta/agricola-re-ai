@@ -231,6 +231,80 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// Common space-goods foundation choice (A056, A082, A108, A137, A164,
+    /// B028, C036, C093, C102, C114, C130, D019, D068, D101, D138, E166).
+    /// Appended at enum tail for backward save compatibility.
+    SpaceGoodsChoice {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Typed space-goods action offered to the player.
+        action: SpaceGoodsPendingAction,
+    },
+}
+
+/// Typed action offered by the common space-goods foundation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum SpaceGoodsPendingAction {
+    /// Pay `give_good` * `give_amount` (placing it on `space` when `place_on_space`
+    /// is true), and receive `receive_goods`, optional `receive_animal`, and
+    /// `receive_bonus_points` (A056/A108/A164/C036/C102/C114/D068/D101).
+    ExchangeToSpace {
+        space: crate::model::Space,
+        give_good: Good,
+        give_amount: u32,
+        place_on_space: bool,
+        receive_goods: Vec<(Good, u32)>,
+        receive_animal: Option<crate::model::Animal>,
+        receive_bonus_points: i32,
+    },
+    /// Take `amount` of the native building resource from one of `eligible_spaces` (A082).
+    TakeFromAccumulation {
+        eligible_spaces: Vec<crate::model::Space>,
+        amount: u32,
+    },
+    /// Take `amount` of good or animal from `target_space` (A137).
+    TakeFromPairedSpace {
+        target_space: crate::model::Space,
+        amount: u32,
+    },
+    /// Place `amount` of `good` from general supply onto `target_space`; if the
+    /// player still has unplaced workers this round, grant an immediate consecutive
+    /// turn (C093/C130).
+    PlaceOnPairedSpaceForConsecutiveTurn {
+        target_space: crate::model::Space,
+        good: Good,
+        amount: u32,
+    },
+    /// Pay `amount` of `good` onto `space` and plow 1 field at one of `valid_sites` (D019).
+    PlaceGoodAndPlow {
+        space: crate::model::Space,
+        good: Good,
+        amount: u32,
+        valid_sites: Vec<usize>,
+    },
+    /// Return `amount` of `good` onto `space` and play one of `playable_occupations`
+    /// from hand for `occupation_food_cost` food (B028).
+    ReturnGoodAndPlayOccupation {
+        space: crate::model::Space,
+        good: Good,
+        amount: u32,
+        occupation_food_cost: u32,
+        playable_occupations: Vec<String>,
+    },
+    /// Leave the single animal on `space` (returning 1 animal to `animal_accumulations`),
+    /// keep 1 animal from the general supply, and gain `receive_goods` (D138).
+    LeaveSingleAnimalForBonus {
+        space: crate::model::Space,
+        receive_goods: Vec<(Good, u32)>,
+    },
+    /// Move `food_amount` food from the used space onto `target_space` (deducting from
+    /// owner's supply and placing on `target_space`) to gain 1 `receive_animal` (E166).
+    MoveFoodBetweenSpacesForAnimal {
+        target_space: crate::model::Space,
+        food_amount: u32,
+        receive_animal: crate::model::Animal,
+    },
 }
 
 /// A single gain option.
@@ -320,6 +394,12 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// Resolution for `PendingKind::SpaceGoodsChoice`.
+    /// `None` declines the optional effect; `Some(index)` accepts it (index 0 for
+    /// single-action choices, or the candidate index for multi-choice lists).
+    SpaceGoodsChoice {
+        selected: Option<usize>,
+    },
 }
 
 impl PendingKind {
@@ -365,6 +445,12 @@ impl PendingKind {
             // re-run hash stay exact.
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
+            }
+            // Common space-goods foundation: all handlers only offer legal choices
+            // (and sort multi-candidate lists with the highest-priority choice first),
+            // so taking index 0 is always legal on the headless one-shot path.
+            Self::SpaceGoodsChoice { .. } => {
+                Some(PendingResolution::SpaceGoodsChoice { selected: Some(0) })
             }
             _ => None,
         }
@@ -510,6 +596,32 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::SpaceGoodsChoice { action, .. },
+                PendingResolution::SpaceGoodsChoice { selected },
+            ) => match selected {
+                None => Ok(()),
+                Some(idx) => {
+                    let max_len = match action {
+                        SpaceGoodsPendingAction::TakeFromAccumulation { eligible_spaces, .. } => {
+                            eligible_spaces.len()
+                        }
+                        SpaceGoodsPendingAction::PlaceGoodAndPlow { valid_sites, .. } => {
+                            valid_sites.len()
+                        }
+                        SpaceGoodsPendingAction::ReturnGoodAndPlayOccupation {
+                            playable_occupations,
+                            ..
+                        } => playable_occupations.len(),
+                        _ => 1,
+                    };
+                    if *idx < max_len {
+                        Ok(())
+                    } else {
+                        Err("selected index out of range for space goods choice".into())
+                    }
+                }
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

@@ -491,6 +491,41 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B028 林学教育 (Forestry Studies): minor, cost 2 food, 0 pts.
+        // After using Forest, may return 2 wood to Forest to play 1 occupation
+        // without paying an occupation cost.
+        CardDefinition {
+            use_limit: None,
+            id: "B028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+                spaces: vec![Space::Forest],
+                good: Good::Wood,
+                amount: 2,
+                occupation_food_cost: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B081 手引き車 (Handcart): minor, cost 1 wood, 0 pts.
+        // Before each work phase, may take 1 building resource from at most 1
+        // accumulation space with 6+/5+/4+/4+ wood/clay/reed/stone.
+        CardDefinition {
+            use_limit: None,
+            id: "B081".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::StartRoundTakeFromAccumulationThreshold {
+                wood_min: 6,
+                clay_min: 5,
+                reed_min: 4,
+                stone_min: 4,
+                take_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

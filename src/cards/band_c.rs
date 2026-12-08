@@ -346,6 +346,125 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C036 粘土地帯 (Clay Deposit): minor, prereq 1+ occ, cost 2 food, 0 pts.
+        // Immediately after using a clay accumulation space, may exchange 1 clay
+        // for 1 bonus point, placing the clay on that accumulation space.
+        CardDefinition {
+            use_limit: None,
+            id: "C036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerExchangeToSpace {
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Clay,
+                    give_amount: 1,
+                    return_to_space_min_players: 1,
+                    min_taken_native: 0,
+                    receive_goods: vec![],
+                    receive_animal: None,
+                    receive_bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C093 内地管理者 (Inner Districts Director): occupation, 0 pts.
+        // After using Forest or Clay Pit, may place 1 stone from general supply
+        // on the other space; if so, may immediately place another person.
+        CardDefinition {
+            use_limit: None,
+            id: "C093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                space_a: Space::Forest,
+                space_b: Space::ClayPit,
+                good: Good::Stone,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C102 森林保護者 (Tree Guard): occupation, 0 pts.
+        // After using a wood accumulation space, may place 4 wood from supply on
+        // that space to get 2 stone, 1 clay, 1 reed, and 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "C102".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerExchangeToSpace {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 4,
+                return_to_space_min_players: 1,
+                min_taken_native: 0,
+                receive_goods: vec![
+                    (Good::Stone, 2),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Grain, 1),
+                ],
+                receive_animal: None,
+                receive_bonus_points: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C114 土壌科学者 (Soil Scientist): occupation, 0 pts.
+        // After using a clay/stone accumulation space, may place 1 stone / 2 clay
+        // from supply on that space to get 2 grain / 1 vegetable respectively.
+        CardDefinition {
+            use_limit: None,
+            id: "C114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerExchangeToSpace {
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Stone,
+                    give_amount: 1,
+                    return_to_space_min_players: 1,
+                    min_taken_native: 0,
+                    receive_goods: vec![(Good::Grain, 2)],
+                    receive_animal: None,
+                    receive_bonus_points: 0,
+                },
+                CardEffect::AfterWorkerExchangeToSpace {
+                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+                    give_good: Good::Clay,
+                    give_amount: 2,
+                    return_to_space_min_players: 1,
+                    min_taken_native: 0,
+                    receive_goods: vec![(Good::Vegetable, 1)],
+                    receive_animal: None,
+                    receive_bonus_points: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C130 郊外指導者 (Outskirts Director): occupation (3+), 0 pts.
+        // After using Grove or Hollow, may place 2 reed from general supply on
+        // the other space; if so, may immediately place another person.
+        CardDefinition {
+            use_limit: None,
+            id: "C130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                space_a: Space::Grove,
+                space_b: Space::Hollow,
+                good: Good::Reed,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text"
       }
     ]
   },
@@ -45,14 +51,14 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: すぐに「牛市場」の累積スペースに共通のストックから牛1を加える。その後、「牛市場」にある牛1につき小麦1と食料1を得る。 - full effect semantics not yet encoded in established vocabulary"
+      "牛市場（CattleMarket）が未公開のラウンド（ラウンド1〜9）に装蹄師（C156）をプレイした場合の挙動（プレイ自体が禁止されるのか、牛配置をスキップして0獲得となるのか、または将来の牛市場に先置きするのか）が公式FAQ/BGA挙動の一次確認待ち"
     ],
     "test_case_ids": [
       "C156-normal"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-07",
     "implementation_status": "not_started",
-    "notes": "すぐに「牛市場」の累積スペースに共通のストックから牛1を加える。その後、「牛市場」にある牛1につき小麦1と食料1を得る。"
+    "notes": "Compendium v4.1: Immediately add 1 cattle from the general supply to the 'Cattle Market' accumulation space. Afterward, you get 1 grain plus 1 food for each cattle on 'Cattle Market'. 保留理由: ラウンド1〜9の牛市場未公開時のルール処理が一次ソースで未確定のため推測実装せず保留。"
   }
 }

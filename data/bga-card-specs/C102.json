@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "card_id": "C102",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "森林保護者",
+    "name_en": "Tree Guard"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "strong",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2987",
+        "language": "ja",
+        "checked_on": "2026-12-07",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space_category": "wood_accumulation"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "wood",
+                "amount": 4,
+                "destination": "used_space"
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "reed",
+                "amount": 1
+              },
+              {
+                "good": "grain",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each time you use a wood accumulation space, you can place 4 wood from your supply on that space to get 2 stone, 1 clay, 1 reed, and 1 grain."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "partial",
+    "unresolved_fields": [],
+    "test_case_ids": [],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Verified against Compendium v4.1 and BGA wiki; implemented via AfterWorkerExchangeToSpace and covered by Rust scenario test tests/space_goods_foundation.rs (status kept partial because data/bga-card-tests/C102.json is not added in this PR)."
+  }
+}

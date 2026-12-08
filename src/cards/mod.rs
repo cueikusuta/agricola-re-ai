@@ -723,6 +723,90 @@ pub enum CardEffect {
     AfterRenovationBuildStable {
         free_stables: u32,
     },
+    /// Common space-goods exchange returning/placing the given good onto the
+    /// used action space (A056/A108/A164/C036/C102/C114/D068/D101).
+    AfterWorkerExchangeToSpace {
+        spaces: Vec<Space>,
+        give_good: Good,
+        give_amount: u32,
+        /// Minimum player count at which the given good is placed onto the
+        /// used space (1 = always; 4 = 4+ players only as in D068).
+        return_to_space_min_players: u8,
+        /// Minimum native goods taken from the space on this worker action
+        /// (0 = unconditional; 1 = must have taken >= 1 native good as in A164).
+        min_taken_native: u32,
+        receive_goods: Vec<(Good, u32)>,
+        receive_animal: Option<Animal>,
+        receive_bonus_points: i32,
+    },
+    /// A082 労働証明書: after using any action space, optionally take `amount`
+    /// building resource from 1 accumulation space that still holds >= `min_remaining`.
+    AfterWorkerTakeFromAccumulation {
+        min_remaining: u32,
+        building_resources_only: bool,
+        amount: u32,
+    },
+    /// A137 川辺の羊飼い: after using `space_a` or `space_b`, optionally take
+    /// `amount` good/animal from the other paired accumulation space.
+    AfterWorkerTakeFromPairedSpace {
+        space_a: Space,
+        space_b: Space,
+        amount: u32,
+    },
+    /// C093 内地管理者 / C130 郊外指導者: after using `space_a` or `space_b`,
+    /// optionally place `amount` of `good` from general supply onto the other
+    /// space; if done, grant an immediate consecutive worker placement.
+    AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+        space_a: Space,
+        space_b: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// D019 粉砕鋤: after using one of `spaces`, optionally pay `amount` of
+    /// `good` onto that space to plow `plow_amount` field.
+    AfterWorkerPlaceGoodAndPlow {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+        plow_amount: u32,
+    },
+    /// B028 林学教育: after using one of `spaces`, optionally return `amount`
+    /// of `good` to that space to play 1 occupation from hand for
+    /// `occupation_food_cost` food.
+    AfterWorkerReturnGoodAndPlayOccupation {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+        occupation_food_cost: u32,
+    },
+    /// D138 動物好き: after using an animal accumulation space providing
+    /// exactly 1 animal, optionally leave that animal on the space (getting 1
+    /// from general supply instead) and gain `receive_goods`.
+    AfterWorkerLeaveSingleAnimalForBonus {
+        receive_goods: Vec<(Good, u32)>,
+    },
+    /// E166 肉焼き名人: after using `space_a` or `space_b`, optionally move
+    /// `food_amount` food from that space to the other space to gain 1
+    /// `receive_animal`.
+    AfterWorkerMoveFoodBetweenSpacesForAnimal {
+        space_a: Space,
+        space_b: Space,
+        food_amount: u32,
+        receive_animal: Animal,
+    },
+    /// B081 手引き車: before each work phase, take `take_amount` building
+    /// resource from at most 1 accumulation space with at least
+    /// `wood_min`/`clay_min`/`reed_min`/`stone_min` of that resource.
+    StartRoundTakeFromAccumulationThreshold {
+        wood_min: u32,
+        clay_min: u32,
+        reed_min: u32,
+        stone_min: u32,
+        take_amount: u32,
+    },
+    /// D098 交渉使節: immediately before the final harvest at the end of round
+    /// 14, take all building resources left on the entire game board.
+    BeforeFinalHarvestTakeAllBoardBuildingResources,
     /// B049 天秤 (Scales): each time the owner places an occupation or a
     /// minor improvement AFTER this card, if the counts of improvements in
     /// front (base improvements + played minor-improvement cards) and
@@ -964,6 +1048,32 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
+            CardEffect::AfterWorkerExchangeToSpace { .. } => "after_worker_exchange_to_space",
+            CardEffect::AfterWorkerTakeFromAccumulation { .. } => {
+                "after_worker_take_from_accumulation"
+            }
+            CardEffect::AfterWorkerTakeFromPairedSpace { .. } => {
+                "after_worker_take_from_paired_space"
+            }
+            CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. } => {
+                "after_worker_place_on_paired_space_for_consecutive_turn"
+            }
+            CardEffect::AfterWorkerPlaceGoodAndPlow { .. } => "after_worker_place_good_and_plow",
+            CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. } => {
+                "after_worker_return_good_and_play_occupation"
+            }
+            CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. } => {
+                "after_worker_leave_single_animal_for_bonus"
+            }
+            CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. } => {
+                "after_worker_move_food_between_spaces_for_animal"
+            }
+            CardEffect::StartRoundTakeFromAccumulationThreshold { .. } => {
+                "start_round_take_from_accumulation_threshold"
+            }
+            CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => {
+                "before_final_harvest_take_all_board_building_resources"
+            }
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
@@ -1409,7 +1519,17 @@ impl CardSet {
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
                         // non-resource effects.
-                        CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::AfterRenovationBuildStable { .. }
+                        | CardEffect::AfterWorkerExchangeToSpace { .. }
+                        | CardEffect::AfterWorkerTakeFromAccumulation { .. }
+                        | CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+                        | CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+                        | CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+                        | CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+                        | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+                        | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+                        | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+                        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
