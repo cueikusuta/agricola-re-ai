@@ -16,19 +16,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-test-v3
-      - name: Capture clippy and test-build output
+      - name: Run the suites and post the failures
         shell: bash
         run: |
           set +e
-          {
-            echo "### cargo clippy"
-            cargo clippy --locked --all-targets --all-features --message-format short 2>&1 | grep -E "^(src|tests)/.*(error|warning)" | head -n 80
-            echo
-            echo "### cargo test --no-run"
-            cargo test --locked --all-targets --no-run --message-format short 2>&1 | grep -E "^(src|tests)/.*error" | head -n 80
-          } > /tmp/diag.txt
-          wc -l /tmp/diag.txt
-          head -c 50000 /tmp/diag.txt > /tmp/diag2.txt
+          cargo test --release --locked --all-targets --no-fail-fast 2>&1 \
+            | grep -E "^(test .* FAILED|failures:|---- .* stdout ----|thread .* panicked|assertion|  left:|  right:|error\[)" \
+            | head -n 200 > /tmp/diag.txt
+          echo "### failures" >> /tmp/diag.txt
+          grep -c FAILED /tmp/diag.txt || true
+          head -c 60000 /tmp/diag.txt > /tmp/diag2.txt
           gh pr comment 869 --body-file /tmp/diag2.txt || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
