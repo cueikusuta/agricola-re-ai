@@ -49,7 +49,6 @@ fn d054_round_start_food(owner: usize, accumulations: &BTreeMap<Space, u32>) -> 
         &card_use_limits,
         &mut pending,
         &[],
-        0,
     )
     .expect("dispatch_start_round must succeed");
     (players[0].supply.food, players[1].supply.food)

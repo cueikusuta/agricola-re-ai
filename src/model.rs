@@ -73,6 +73,16 @@ pub enum Good {
     Vegetable,
 }
 
+impl Good {
+    /// 建築資材 (building resource): wood, clay, reed, stone — the four goods
+    /// the rulebook groups as building materials (e.g. E060 軍手 substitutes
+    /// occupation-cost food with one of these; A053 陶器パイプ counts "7
+    /// building resources" the same way).
+    pub fn is_building_material(self) -> bool {
+        matches!(self, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+    }
+}
+
 /// Decode a `Good` from the `{:?}` (Debug) name card payloads carry, such
 /// as the A118 exchange context written by the dispatcher. Unknown names
 /// are a hard error so a mismatch can never silently drop a payment
@@ -215,15 +225,6 @@ pub struct FirstRenovationStoneDiscount {
 /// total serializes as absent, so pre-A153/B154 saves stay byte-identical and
 /// the v5 state hash is unchanged (same pattern as D032's
 /// `field_goods_before_final_harvest`).
-fn map_of_maps_is_empty(m: &BTreeMap<String, BTreeMap<Good, u32>>) -> bool {
-    m.values().all(|inner| inner.is_empty())
-}
-fn map_counts_is_empty(m: &BTreeMap<String, u32>) -> bool {
-    m.values().all(|v| *v == 0)
-}
-fn map_of_animal_maps_is_empty(m: &BTreeMap<String, BTreeMap<Animal, u32>>) -> bool {
-    m.values().all(|inner| inner.is_empty())
-}
 fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
@@ -265,20 +266,6 @@ pub struct Player {
     /// D032 `field_goods_before_final_harvest` pattern).
     #[serde(default, skip_serializing_if = "animal_bonus_points_is_zero")]
     pub animal_acquisition_bonus_points: i32,
-    /// Issue #595 card-on-counter foundation: goods held on the face of played
-    /// cards, keyed by card id then good. Single-kind per card by the printed
-    /// definitions, stored per-good so the unified API stays exact.
-    #[serde(default, skip_serializing_if = "map_of_maps_is_empty")]
-    pub card_goods_on_card: BTreeMap<String, BTreeMap<Good, u32>>,
-    /// Field tiles parked on a card (B019/C019/D020), keyed by card id.
-    #[serde(default, skip_serializing_if = "map_counts_is_empty")]
-    pub card_field_tiles_on_card: BTreeMap<String, u32>,
-    /// Fence counters parked on a card (E074), keyed by card id.
-    #[serde(default, skip_serializing_if = "map_counts_is_empty")]
-    pub card_fences_on_card: BTreeMap<String, u32>,
-    /// Animals kept on a card (C148 wild boars), keyed by card id then animal.
-    #[serde(default, skip_serializing_if = "map_of_animal_maps_is_empty")]
-    pub card_animals_on_card: BTreeMap<String, BTreeMap<Animal, u32>>,
     /// Card ids for which an `AfterAnimalAcquisitionBonusPoints` bonus
     /// (A153 豚持ち / B154 羊持ち) has already been awarded this game
     /// (once_per_game frequency in the spec). Same skip rationale as
@@ -326,6 +313,14 @@ pub struct Player {
     /// stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub renovation_reed_discount: u32,
+    /// C014 わら葺き屋根 (Straw-Thatched Roof): reed saved on each room
+    /// construction payment (printed card: rooms no longer require reed).
+    /// Applied by `PassiveRule::RoomReedDiscount` and consulted by
+    /// `engine::can_build` / `engine::build_room`. `skip_serializing_if` keeps
+    /// the zero state out of JSON so existing saves, observations, state hashes
+    /// and content digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub room_reed_discount: u32,
     pub begging: u32,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -379,10 +374,6 @@ impl Player {
             animal_acquisition_bonus_points: 0,
             animal_acquisition_bonus_fired: BTreeSet::new(),
             pasture_capacity_bonus: 0,
-            card_goods_on_card: BTreeMap::new(),
-            card_field_tiles_on_card: BTreeMap::new(),
-            card_fences_on_card: BTreeMap::new(),
-            card_animals_on_card: BTreeMap::new(),
             free_fence_wood: 0,
             improvement_wood_discount: 0,
             wooden_room_cost: None,
@@ -396,6 +387,7 @@ impl Player {
             has_conservator: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
+            room_reed_discount: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
@@ -439,16 +431,6 @@ impl Player {
                 .filter(|c| c.stable_animal == Some(kind))
                 .count() as u32
             + u32::from(self.pet == Some(kind))
-    }
-    /// Animals stored on played cards (`card_animals_on_card`, Issue #595
-    /// C148 泥だらけの入居者): they count toward the printed scoring category
-    /// of their kind but do not live on the farm — no feeding, no breeding,
-    /// no pasture capacity.
-    pub fn card_animal_count(&self, kind: Animal) -> u32 {
-        self.card_animals_on_card
-            .values()
-            .map(|m| m.get(&kind).copied().unwrap_or(0))
-            .sum()
     }
     /// Remove animals from the player's pastures.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
@@ -567,6 +549,21 @@ impl Improvement {
             Self::Pottery => vec![(Good::Clay, 2), (Good::Stone, 2)],
             Self::Basketry => vec![(Good::Reed, 2), (Good::Stone, 2)],
         }
+    }
+
+    /// Is this major improvement on the BOTTOM row (下段) of the major-
+    /// improvement supply board? The 2016 Revised supply board lays the ten
+    /// cards out in two rows of five: the first row holds the Fireplaces and
+    /// Cooking Hearths (ascending clay cost) plus the Well; the second —
+    /// bottom — row holds the Clay Oven, Stone Oven, Joinery, Pottery and
+    /// Basketmaker's Workshop (Lookout appendix "Major Improvements"; the
+    /// compendium's bottom-row gloss "Clay oven to Basketmaker's Workshop"
+    /// matches). D131 職人技術奨励者 builds on this row definition.
+    pub fn is_bottom_row(self) -> bool {
+        matches!(
+            self,
+            Self::ClayOven | Self::StoneOven | Self::Joinery | Self::Pottery | Self::Basketry
+        )
     }
 
     /// Stable, typed identifier for this improvement (used in A023's typed
@@ -1680,7 +1677,6 @@ impl Game {
                 &self.card_use_limits,
                 &mut self.pending,
                 &self.public.revealed,
-                self.public.start_player,
             )
             // Before this change the same failure was a panic here; keeping the
             // expect would turn a rules error into a crash, so record it as a
@@ -2404,6 +2400,42 @@ impl Game {
                             &completion,
                         );
                     }
+                    // C144 葦屋根の改装業者: other players' after-renovation
+                    // triggers fire once the actor's After phase completes.
+                    if !(is_paused_step
+                        && resume.phase == crate::card_events::TriggerPhase::Interrupt)
+                    {
+                        crate::card_events::dispatch_after_renovation_other_players(
+                            &self.card_set,
+                            player,
+                            &mut players,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &self.card_use_limits,
+                            &trigger,
+                        )?;
+                    }
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &self.card_set,
+                        player: &mut players[player],
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        well_food_schedule: &mut well_food_schedule,
+                        round,
+                        start_player: player,
+                        used_spaces: &used_spaces,
+                        accumulations: None,
+                        animal_accumulations: None,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &self.card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                    };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
                         if resume.phase == crate::card_events::TriggerPhase::Interrupt {

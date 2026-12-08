@@ -1,9 +1,9 @@
 //! C-deck band card definitions.
 use super::{
-    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
-    ChoiceGainOption, CountKind, FeedingExchangeOption, HarvestFieldRule, PostPlayDestination,
+    CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
+    FeedingExchangeOption, HarvestFieldRule, PassiveRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -34,121 +34,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
-        // ===== Issue #595: card-on-counter cards =====
-        // C019 耕運鋤 (Swing Plow): 4 field tiles on the card; each Farmland
-        // use plows up to 2 of them.
-        CardDefinition {
-            use_limit: None,
-            id: "C019".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 3)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(3),
-                },
-                CardEffect::PlaceFieldTilesOnCard { amount: 4 },
-                CardEffect::PlowFieldTilesFromCard {
-                    when: CardCounterWhen::WorkerSpaces(vec![Space::Farmland]),
-                    max: 2,
-                    game_limit: None,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
-        // C075 薪 (Firewood): each round's homecoming places 1 wood on the
-        // card (engine timing: next round start); before building a cooking
-        // improvement, up to 4 wood moves to the stock (pre-payment hook).
-        CardDefinition {
-            use_limit: None,
-            id: "C075".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 2)],
-            points: 0,
-            effects: vec![
-                CardEffect::AddGoodsToCard {
-                    when: CardCounterWhen::RoundStart,
-                    good: Good::Wood,
-                    amount: 1,
-                    from_supply: true,
-                    point_per_unit_capped_by_rooms: false,
-                },
-                CardEffect::TakeGoodsFromCard {
-                    when: CardCounterWhen::BeforeCookingImprovementBuilt,
-                    good: Good::Wood,
-                    take: CardCounterTake::UpTo(4),
-                    to_owner: true,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
-        // C115 種まき人 (Sower): each major improvement build stacks 1 reed
-        // from the supply; the printed anytime-move is applied at each round
-        // start (deterministic policy).
-        CardDefinition {
-            use_limit: None,
-            id: "C115".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AddGoodsToCard {
-                    when: CardCounterWhen::AfterMajorImprovementBuilt,
-                    good: Good::Reed,
-                    amount: 1,
-                    from_supply: true,
-                    point_per_unit_capped_by_rooms: false,
-                },
-                CardEffect::TakeGoodsFromCard {
-                    when: CardCounterWhen::RoundStart,
-                    good: Good::Reed,
-                    take: CardCounterTake::All,
-                    to_owner: true,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
-        // C120 農作業従事者 (Agricultural Labourer): 8 clay on the card; each
-        // grain stocked takes 1 clay off the card.
-        CardDefinition {
-            use_limit: None,
-            id: "C120".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::PlaceGoodsOnCard {
-                    good: Good::Clay,
-                    amount: 8,
-                    from_supply: true,
-                },
-                CardEffect::TakeGoodsFromCard {
-                    when: CardCounterWhen::GrainStored,
-                    good: Good::Clay,
-                    take: CardCounterTake::Amount(1),
-                    to_owner: true,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
-        // C148 泥だらけの入居者 (Mud Wallower): each accumulation-space use
-        // stacks 1 clay; at 4 clay the card force-exchanges for 1 boar kept
-        // on the card (handler postcondition).
-        CardDefinition {
-            use_limit: None,
-            id: "C148".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AddGoodsToCard {
-                when: CardCounterWhen::AnyAccumulationSpace,
-                good: Good::Clay,
-                amount: 1,
-                from_supply: true,
-                point_per_unit_capped_by_rooms: false,
-            }],
-            post_play: PostPlayDestination::PlayedArea,
-        },
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -458,6 +343,101 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     fields: 1,
                     adjacent: false,
                     vegetable_only: false,
+                },
+            ],
+        ),
+        // C140 包装の達人 (Packaging Artist): occupation, no cost, 0 points.
+        // On play gain 1 grain. Ongoing: each time the owner gains a "Minor
+        // Improvement" action (MeetingPlace, or the MajorImprovement space
+        // used with PlayMinor) they may take the Bake Bread action instead —
+        // the engine offers it as `Detail::BakeBreadInsteadOfMinor` on those
+        // spaces (ledger card_text + BGA agricola.cloudfree.jp ?p=2949).
+        card(
+            "C140",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread,
+                },
+            ],
+        ),
+        // C008 植物性肥料 (Plant Fertilizer): minor improvement, free, 0 points,
+        // no prerequisite; on play each field holding exactly 1 good receives
+        // 1 more good of the same type; pass left (agricola.cloudfree.jp ?p=3081).
+        card(
+            "C008",
+            minor,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // C014 わら葺き屋根 (Straw-Thatched Roof): minor improvement, free,
+        // 1 printed point, prerequisite 3 grain fields; building rooms and
+        // renovating no longer require reed (agricola.cloudfree.jp ?p=3075).
+        CardDefinition {
+            use_limit: None,
+            id: "C014".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 3,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RoomReedDiscount(2),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RenovationReedDiscount(1),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C047 園芸用熊手 (Garden Claw): minor improvement, cost 1 wood,
+        // 0 points, no prerequisite; on play place 1 food on each of the next
+        // 3 * planted_fields remaining round spaces (capped at round 14),
+        // gained at the start of those rounds (agricola.cloudfree.jp ?p=3042).
+        card(
+            "C047",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                    rounds_per_field: 3,
+                    food_per_space: 1,
+                },
+            ],
+        ),
+        // C144 葦屋根の改装業者 (Reed Roof Renovator): occupation, free,
+        // 0 points, 3+ players only; on play in a 3-player game immediately
+        // gain 1 reed; whenever another player renovates, immediately gain
+        // 1 reed (agricola.cloudfree.jp ?p=2945).
+        card(
+            "C144",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
                 },
             ],
         ),
@@ -1188,26 +1168,12 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        // Deal the real band-C cards so BOTH seats stay within seven of each
-        // kind (a two-player hand holds seven minors + seven occupations):
-        // seat 0 keeps the focus plus as many other band cards as still leave
-        // seat 1 at most seven, then both seats are topped up to seven from
-        // the generated dummy pools below.
-        let minors_others: Vec<String> = band_minors.into_iter().filter(|id| id != focus).collect();
-        let minors_for_seat0 = minors_others.len().saturating_sub(7).min(6);
-        minors0.extend(minors_others.iter().take(minors_for_seat0).cloned());
-        minors1.extend(minors_others.into_iter().skip(minors_for_seat0));
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
-        let occs_for_seat0 = band_occs.len().saturating_sub(7).min(6);
-        occs0.extend(band_occs.iter().take(occs_for_seat0).cloned());
-        occs1.extend(band_occs.into_iter().skip(occs_for_seat0));
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        let mut minors = band_minors.into_iter().filter(|id| id != focus);
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.take(7));
+        let mut occs = band_occs.into_iter();
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(

@@ -954,72 +954,6 @@ fn execute_harvest_feeding_exchanges(
             }
         }
 
-        // Issue #595: feeding-phase card counters — E052 小部屋 (move all
-        // food parked on the card into stock) and E110 歯医者 (1 food per
-        // wood parked on the card; the wood stays as a multiplier).
-        for cid in player.played_cards.clone() {
-            let Some(effects) = card_effects.get(cid.as_str()) else {
-                continue;
-            };
-            for effect in effects.iter() {
-                match effect {
-                    CardEffect::TakeGoodsFromCard {
-                        when: crate::cards::CardCounterWhen::FeedingPhaseStart,
-                        good,
-                        take,
-                        to_owner,
-                    } => {
-                        let avail = player
-                            .card_goods_on_card
-                            .get(cid.as_str())
-                            .and_then(|m| m.get(good))
-                            .copied()
-                            .unwrap_or(0);
-                        let want = match take {
-                            crate::cards::CardCounterTake::Amount(n) => {
-                                if avail >= *n {
-                                    *n
-                                } else {
-                                    0
-                                }
-                            }
-                            crate::cards::CardCounterTake::UpTo(n) => avail.min(*n),
-                            crate::cards::CardCounterTake::All => avail,
-                        };
-                        if want > 0 {
-                            let m = player
-                                .card_goods_on_card
-                                .get_mut(cid.as_str())
-                                .expect("count > 0 implies entry");
-                            let cur = m.get_mut(good).expect("same entry");
-                            *cur -= want;
-                            if *to_owner {
-                                player.supply.gain(*good, want);
-                            }
-                        }
-                    }
-                    CardEffect::GainPerGoodsOnCard {
-                        when: crate::cards::CardCounterWhen::FeedingPhaseStart,
-                        good_on_card,
-                        gained,
-                        amount_per,
-                    } => {
-                        let n = player
-                            .card_goods_on_card
-                            .get(cid.as_str())
-                            .and_then(|m| m.get(good_on_card))
-                            .copied()
-                            .unwrap_or(0)
-                            .saturating_mul(*amount_per);
-                        if n > 0 {
-                            player.supply.gain(*gained, n);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
         // A062 樽詰ビール (Beer Keg): exchange n grain (1..=3) for exactly
         // 3 food and n - 1 bonus points.
         if plan.a062_grain > 0
@@ -1875,6 +1809,7 @@ mod harvest_feeding_tests {
 #[cfg(test)]
 mod field_stack_harvest_mechanism_tests {
     use super::*;
+    use crate::breeding::{BirthChoice, BirthDestination};
     use crate::model::{Animal, Config, Game, Pasture};
 
     fn cardless_game_in_harvest_round() -> Game {
@@ -2217,7 +2152,16 @@ mod field_stack_harvest_mechanism_tests {
             b165_grain_fields: vec![2, 3, 4],
             ..Default::default()
         };
-        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+        let mut breed = breeding_plans(&game);
+        // B165's boars land mid-harvest, after these plans are made; cover the
+        // now-eligible boar species with a discard so B165's gain is the only
+        // boar change (the newborn returns to supply). Production plans
+        // breeding AFTER the field phase, so this is a harness artefact only.
+        breed[0].births.push(BirthChoice {
+            species: Animal::Boar,
+            destination: BirthDestination::Discard,
+        });
+        game.harvest(&[plan, FeedingPlan::default()], &breed)
             .unwrap();
         let p0 = &game.public.players[0];
         // Each field loses one grain to the discard, then yields its last good.
@@ -2242,7 +2186,12 @@ mod field_stack_harvest_mechanism_tests {
             b165_grain_fields: vec![2, 3, 4, 6],
             ..Default::default()
         };
-        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+        let mut breed = breeding_plans(&game);
+        breed[0].births.push(BirthChoice {
+            species: Animal::Boar,
+            destination: BirthDestination::Discard,
+        });
+        game.harvest(&[plan, FeedingPlan::default()], &breed)
             .unwrap();
         let p0 = &game.public.players[0];
         assert_eq!(p0.supply.grain, 4, "all four fields yield their last grain");
