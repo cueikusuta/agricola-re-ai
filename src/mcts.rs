@@ -1213,8 +1213,10 @@ mod tests {
         // verified_passive_cards — they enter the two-player preset for all
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
+        // Updated: A070 掘り取り機 added to verified_round_and_harvest_cards
+        // (55 -> 56 total); digest re-measured.
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "ec7075ef91a9551c4a1d8d4d2bcac59b79e3ffcc65148fd62fb66491376994c2",
             "sample_game distribution changed — update this test only if intentional"
         );
     }

@@ -2075,6 +2075,23 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        } else {
+            // Dispatch RoundEnd effects for non-harvest rounds (A070 掘り取り機, etc.)
+            // The current round is the one that just ended.
+            let _ = crate::card_events::dispatch_round_end(
+                &self.card_set,
+                &mut self.public.players,
+                &mut self.cards,
+                &mut self.public.improvement_market,
+                &mut self.public.well_food_schedule,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+            )?;
         }
         if self.public.round == 14 {
             self.public.finished = true

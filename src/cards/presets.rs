@@ -1419,6 +1419,27 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A070 掘り取り機 (Lifting Machine): at the end of each round without a
+        // harvest, move 1 vegetable from a single own field to the supply.
+        // Cost: 1 wood. Prerequisite: at least 3 fields.
+        CardDefinition {
+            use_limit: None,
+            id: "A070".into(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::RoundEndMoveFieldGoodToSupply {
+                    good: Good::Vegetable,
+                    amount: 1,
+                    counts_as_field_phase: false,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -2686,9 +2707,11 @@ mod simple_occupation_tests {
         // A025/A026 (minors) + A085/A087 (occupations) join via
         // verified_passive_cards (PR #472): 51 -> 55 total (occupations
         // 19 -> 21, minors 32 -> 34).
-        assert_eq!(total, 55);
+        // A070 掘り取り機 (minor, 2p-eligible): 55 -> 56 total (occupations
+        // 21, minors 34 -> 35).
+        assert_eq!(total, 56);
         assert_eq!(occ, 21);
-        assert_eq!(minor, 34);
+        assert_eq!(minor, 35);
         assert!(verified_basic_card_set(3).is_err());
     }
 }

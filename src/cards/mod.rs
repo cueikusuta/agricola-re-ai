@@ -822,6 +822,16 @@ pub enum CardEffect {
     OnPlayGainPerMatchingImprovement {
         pairs: Vec<(Improvement, Good)>,
     },
+    /// A070 掘り取り機 (Lifting Machine) / A058 アスパラガスナイフ: at the end of a
+    /// round without a harvest, move `amount` of `good` from a single field's
+    /// crop stack to the owner's supply. Uses `field_ops::take_crop` internally.
+    /// The `counts_as_field_phase` flag is stored for spec fidelity but the
+    /// operation never triggers harvest-related card effects.
+    RoundEndMoveFieldGoodToSupply {
+        good: Good,
+        amount: u32,
+        counts_as_field_phase: bool,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1000,6 +1010,9 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::RoundEndMoveFieldGoodToSupply { .. } => {
+                "round_end_move_field_good_to_supply"
+            }
         }
     }
 }
@@ -1199,6 +1212,9 @@ pub enum CardRequirement {
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
     MinimumFences(u8),
+    /// A070 掘り取り機 (Lifting Machine): at least `n` field tiles on the farm.
+    /// Both sown and unsown field tiles count.
+    MinimumFields(u8),
     /// Strict upper bound on a species count ("fewer than N"), the mirror of
     /// [`CardRequirement::MinimumAnimals`] (B154 羊持ち: playable only with
     /// fewer than 7 sheep — the spec's `animal_count_less` predicate).
@@ -1428,7 +1444,8 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
-                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
+                        | CardEffect::RoundEndMoveFieldGoodToSupply { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -2059,6 +2076,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
+            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
@@ -4000,11 +4018,12 @@ mod p1_2_repro_tests {
         // 後に再計測。
         // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
         // 後に再計測。
+        // A070 掘り取り機（+1 minor: 55 -> 56 defs）後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "33edb939f7c1c70ce1a98d0aaf7633eae041098876577af3bc802ea8e46e9e3f",
+            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect; re-measured after A070 added)"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。

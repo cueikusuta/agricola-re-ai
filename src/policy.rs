@@ -716,7 +716,13 @@ fn card_priority(
                                                                 CardEffect::HarvestFieldOptionalExchange { gain, gain_amount, .. } => {
                                                                                                                                     card_good_value(*gain) * i64::from(*gain_amount) * horizon / 2
                                                                                                                                 }
-                                                                                                                                // OnPlayExchange (A036/D009): value the receive resources.
+                                                                // Round-end field good move (A070 掘り取り機): grants 1 vegetable
+                                                                // per non-harvest round. Value at vegetable value per remaining
+                                                                // non-harvest round (approximate with horizon/2).
+                                                                CardEffect::RoundEndMoveFieldGoodToSupply { good, amount, .. } => {
+                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                }
+                                                                // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
                                                                 CardEffect::OnPlayExchange { receive, .. } => {

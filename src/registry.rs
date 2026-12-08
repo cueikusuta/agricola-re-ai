@@ -179,6 +179,10 @@ pub enum EventKind {
     CardPlayed,
     /// Round start
     RoundStart,
+    /// Round end (returning home phase). Fires at the end of each round
+    /// before the next round starts. Used for effects like A070 掘り取り機
+    /// that trigger when a non-harvest round ends.
+    RoundEnd,
     /// Harvest phase (the field-phase trigger: fires BEFORE the fields yield
     /// their crops; cards that watch the field state belong here)
     Harvest,
@@ -200,6 +204,7 @@ impl EventKind {
             EventKind::WorkerPlaced,
             EventKind::CardPlayed,
             EventKind::RoundStart,
+            EventKind::RoundEnd,
             EventKind::Harvest,
             EventKind::ClayConstruction,
             EventKind::Bake,
@@ -457,6 +462,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // Round-end field good move (A070 掘り取り機)
+                crate::cards::CardEffect::RoundEndMoveFieldGoodToSupply { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -649,6 +658,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::RoundEndMoveFieldGoodToSupply { amount, .. }
                         | crate::cards::CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | crate::cards::CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount, ..

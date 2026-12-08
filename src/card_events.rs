@@ -172,6 +172,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // Round-end effects (A070 掘り取り機, A058 アスパラガスナイフ) fire at the
+        // end of each round — After phase.
+        CardEffect::RoundEndMoveFieldGoodToSupply { .. } => TriggerPhase::After,
     }
 }
 
@@ -650,6 +653,8 @@ fn resolve_phase_scan(
                 CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                     EffectResult::Resolved
                 }
+                // Round-end effects don't fire during card play.
+                CardEffect::RoundEndMoveFieldGoodToSupply { .. } => EffectResult::Resolved,
                 #[cfg(test)]
                 CardEffect::PendingProbe { options } => {
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
@@ -1664,6 +1669,12 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // Round-end field good move (A070 掘り取り機, A058 アスパラガスナイフ):
+        // fires at RoundEnd when the round has no harvest. The generic scan
+        // only gates the site; the `round_has_no_harvest` condition is
+        // evaluated in the handler (E111/C111 pattern) because it needs the
+        // previous round's harvest status.
+        CardEffect::RoundEndMoveFieldGoodToSupply { .. } => trigger.site == EventKind::RoundEnd,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => false,
         // Spec trigger `after_animal_acquisition` means acquisition
         // completion, not an event site — A153/B154 never join the generic
@@ -2344,6 +2355,21 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            // Round-end field good move (A070 掘り取り機, A058 アスパラガスナイフ):
+            // fires at RoundEnd for non-harvest rounds. The round number in
+            // DispatchContext is the round that just ended.
+            CardEffect::RoundEndMoveFieldGoodToSupply {
+                good,
+                amount,
+                counts_as_field_phase,
+            } => handle_round_end_move_field_good_to_supply(
+                ctx,
+                player,
+                good,
+                *amount,
+                *counts_as_field_phase,
+                round_now,
+            )?,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -2445,6 +2471,7 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -4415,6 +4442,72 @@ fn handle_start_round_gain_if_no_harvest_and_animals(
     Ok(EffectResult::Resolved)
 }
 
+/// A070 掘り取り機 / A058 アスパラガスナイフ (round-end half): at the end of a
+/// round without a harvest, move `amount` of `good` from a single field's
+/// crop stack to the owner's supply. The effect is optional — the owner
+/// chooses a field with the specified good. If no such field exists, nothing
+/// happens.
+///
+/// The `round_has_no_harvest` condition is evaluated here (E111/C111 pattern)
+/// because it depends on the round that just ended (previous round = current
+/// round - 1). The generic condition scan only gates the site.
+fn handle_round_end_move_field_good_to_supply(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+    counts_as_field_phase: bool,
+    round: u8,
+) -> Result<EffectResult, String> {
+    // Check if the round that just ended had no harvest.
+    // The current `round` is the round that just ended (not yet incremented).
+    if crate::model::HARVEST_ROUNDS.contains(&round) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Find a field with the specified good (crop).
+    let crop = match good {
+        Good::Grain => crate::model::Crop::Grain,
+        Good::Vegetable => crate::model::Crop::Vegetable,
+        _ => return Ok(EffectResult::Resolved), // Only grain/vegetable are valid
+    };
+    // Find the first field with the matching crop and at least 1 remaining.
+    // For now, pick the first valid field (deterministic for headless).
+    let mut target_field = None;
+    for (cell_idx, cell) in ctx.player.farm.iter().enumerate() {
+        if let crate::model::Tile::Field {
+            crop: Some(found_crop),
+            remaining,
+        } = cell.tile
+        {
+            if found_crop == crop && remaining > 0 {
+                target_field = Some(cell_idx);
+                break;
+            }
+        }
+    }
+    let Some(cell_idx) = target_field else {
+        return Ok(EffectResult::Resolved); // No valid field
+    };
+    // Use field_ops::take_crop to move the good from field to supply.
+    let taken = crate::field_ops::take_crop(ctx.player, cell_idx)?;
+    assert_eq!(taken, *good, "take_crop must return the expected good");
+    // The amount parameter is the number of goods to take (A070 takes 1).
+    // field_ops::take_crop always takes exactly 1. If amount > 1, we'd need
+    // to repeat, but current cards only use amount=1.
+    if amount > 1 {
+        // For future extensibility, but not needed for A070.
+        for _ in 1..amount {
+            if crate::field_ops::take_crop(ctx.player, cell_idx).is_err() {
+                break;
+            }
+        }
+    }
+    // The counts_as_field_phase flag is stored for spec fidelity but does not
+    // trigger any harvest-related card effects (per field_ops contract).
+    let _ = counts_as_field_phase;
+    Ok(EffectResult::Resolved)
+}
+
 fn handle_after_clay_construction_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -5771,6 +5864,86 @@ pub fn dispatch_start_round(
             &trigger,
             &all_players,
             false, // start-round: not post-work chain
+        )? {
+            return Ok(Transition::Paused(p));
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch RoundEnd phase for all players at round end.
+/// Fires at the end of each round before the next round starts.
+/// Used for effects like A070 掘り取り機 that trigger when a non-harvest round ends.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+pub fn dispatch_round_end(
+    card_set: &CardSet,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8, // The round that just ended (not yet incremented)
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    // Clone players for all_players parameter to avoid borrow checker issues
+    let all_players = players.to_vec();
+    // Get actor (start player) ID before the loop to avoid borrow checker issues
+    let actor = all_players[0].id;
+    for (player, p_ref) in players.iter_mut().enumerate() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: p_ref,
+            cards,
+            improvement_market,
+            well_food_schedule,
+            round, // The round that just ended
+            start_player: actor,
+            used_spaces,
+            accumulations: None,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false, // RoundEnd is not part of post-work chain
+        };
+
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: used_spaces.clone(),
+            site: EventKind::RoundEnd,
+            event_kind: EventKind::RoundEnd,
+            revealed_round_cards: Vec::new(),
+            c066_take_food_instead: false,
+        };
+
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // round-end: not post-work chain
+        )?;
+        // Then the interrupt phase for this player.
+        if let Transition::Paused(p) = resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::Interrupt,
+            &trigger,
+            &all_players,
+            false, // round-end: not post-work chain
         )? {
             return Ok(Transition::Paused(p));
         }
