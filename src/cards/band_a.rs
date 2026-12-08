@@ -431,6 +431,105 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A056 かご (Basket): cost 1 reed, 0 pts.
+        // After using a wood accumulation space, may exchange 2 wood for 3 food
+        // and place the 2 wood on that accumulation space.
+        CardDefinition {
+            use_limit: None,
+            id: "A056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerExchangeToSpace {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 2,
+                return_to_space_min_players: 1,
+                min_taken_native: 0,
+                receive_goods: vec![(Good::Food, 3)],
+                receive_animal: None,
+                receive_bonus_points: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A082 労働証明書 (Work Certificate): prereq 3+ occs, cost 0, 0 pts.
+        // After using any action space, may take 1 building resource from 1
+        // building-resource accumulation space with at least 4 remaining.
+        CardDefinition {
+            use_limit: None,
+            id: "A082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterWorkerTakeFromAccumulation {
+                    min_remaining: 4,
+                    building_resources_only: true,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A108 キノコ探し (Mushroom Collector): occupation, 0 pts.
+        // After using a wood accumulation space, may exchange 1 wood for 2 food
+        // and place the 1 wood on that accumulation space.
+        CardDefinition {
+            use_limit: None,
+            id: "A108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerExchangeToSpace {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 1,
+                return_to_space_min_players: 1,
+                min_taken_native: 0,
+                receive_goods: vec![(Good::Food, 2)],
+                receive_animal: None,
+                receive_bonus_points: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A137 川辺の羊飼い (Riverine Shepherd): occupation (3+), 0 pts.
+        // After using Sheep Market or Reed Bank, may take 1 good from the other.
+        CardDefinition {
+            use_limit: None,
+            id: "A137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerTakeFromPairedSpace {
+                space_a: Space::SheepMarket,
+                space_b: Space::ReedBank,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A164 柴刈り (Wood Worker): occupation (4+), 0 pts.
+        // Each time you take wood from an accumulation space, may exchange 1 wood
+        // for 1 sheep, placing the wood on that accumulation space.
+        CardDefinition {
+            use_limit: None,
+            id: "A164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerExchangeToSpace {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 1,
+                return_to_space_min_players: 1,
+                min_taken_native: 1,
+                receive_goods: vec![],
+                receive_animal: Some(crate::model::Animal::Sheep),
+                receive_bonus_points: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

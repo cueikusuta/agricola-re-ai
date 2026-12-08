@@ -58,3 +58,9 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-08 C156 装蹄師（Hoof Caregiver）：牛市場未公開時の挙動
+
+- 対象カード：`C156` 装蹄師（4人用職業、0点）。効果：「すぐに『牛市場』の累積スペースに共通のストックから牛1を加える。その後、『牛市場』にある牛1につき小麦1と食料1を得る。」
+- 人間裁定（案2採用）：**牛市場（`CattleMarket`）が未公開のラウンド（ラウンド1〜9）でもプレイ可能とし、未公開の間は牛の配置・小麦/食料の獲得はいずれも0（不発）とする**。牛市場が公開済みであれば、共通ストックから牛1を `CattleMarket` に追加し、追加後の `CattleMarket` 上の牛頭数と同数の小麦・食料を獲得する。
+- 実装：`CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal`（`required_round_card: Some(RoundCard::CattleMarket)`）および `Game::apply_on_play_space_goods`。回帰テスト：`tests/space_goods_foundation.rs`（`c156_hoof_caregiver_unrevealed_noop_and_revealed_gain`）。

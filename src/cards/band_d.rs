@@ -301,6 +301,102 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D019 粉砕鋤 (Pulverizer Plow): minor, prereq 1+ occ, cost 2 wood, 0 pts.
+        // After using a clay accumulation space, may pay 1 clay (placed on that
+        // space) to plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "D019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerPlaceGoodAndPlow {
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    good: Good::Clay,
+                    amount: 1,
+                    plow_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D068 小さなかご (Small Basket): minor, prereq 2+ occs, cost 0, 0 pts.
+        // After using Reed Bank, may pay 1 reed to get 1 vegetable; in 4+ player
+        // games, place that reed on Reed Bank.
+        CardDefinition {
+            use_limit: None,
+            id: "D068".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerExchangeToSpace {
+                    spaces: vec![Space::ReedBank],
+                    give_good: Good::Reed,
+                    give_amount: 1,
+                    return_to_space_min_players: 4,
+                    min_taken_native: 0,
+                    receive_goods: vec![(Good::Vegetable, 1)],
+                    receive_animal: None,
+                    receive_bonus_points: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D098 交渉使節 (Transactor): occupation, 0 pts.
+        // Immediately before the final harvest at the end of round 14, take all
+        // building resources left on the entire game board.
+        CardDefinition {
+            use_limit: None,
+            id: "D098".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D101 菓子職人 (Sugar Baker): occupation, 0 pts.
+        // After using Grain Utilization, may pay 1 food (placed on that space for
+        // the next visitor) to gain 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "D101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerExchangeToSpace {
+                spaces: vec![Space::GrainUtilization],
+                give_good: Good::Food,
+                give_amount: 1,
+                return_to_space_min_players: 1,
+                min_taken_native: 0,
+                receive_goods: vec![],
+                receive_animal: None,
+                receive_bonus_points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D138 動物好き (Pet Lover): occupation (3+), 0 pts.
+        // After using an animal accumulation space with exactly 1 animal, may
+        // leave it on the space (getting 1 from general supply instead) and gain
+        // 3 food and 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerLeaveSingleAnimalForBonus {
+                receive_goods: vec![(Good::Food, 3), (Good::Grain, 1)],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

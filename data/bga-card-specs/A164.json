@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text"
       }
     ]
   },
@@ -39,8 +45,15 @@
   },
   "effects": [
     {
-      "trigger": "passive",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space_category": "wood_accumulation"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "exchange",
@@ -49,12 +62,13 @@
             "give": [
               {
                 "good": "wood",
-                "amount": 1
+                "amount": 1,
+                "destination": "used_space"
               }
             ],
             "receive": [
               {
-                "good": "reed",
+                "animal": "sheep",
                 "amount": 1
               }
             ]
@@ -67,7 +81,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "the exchanged wood stays on the accumulation space"
+      "notes": "Each time you take wood from an accumulation space, you can exchange 1 wood for 1 sheep. Place the wood on the accumulation space."
     }
   ],
   "post_play": {
@@ -81,8 +95,8 @@
       "A164-declined"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "When taking wood from an accumulation: may exchange 1 wood for 1 reed; the wood stays there."
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Fixed receive good from reed to sheep per Compendium v4.1 and BGA wiki; implemented via AfterWorkerExchangeToSpace."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text"
       }
     ]
   },
@@ -37,23 +43,45 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_space",
+            "space": "traveling_players",
+            "good": "food",
+            "amount": 1,
+            "source": "owner_supply",
+            "grant_action": "minor_improvement",
+            "notes": "At the start of each round, you can place 1 food from your supply on Traveling Players to play a minor improvement by paying its cost."
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E152-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-07",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.00. Goods hint: none. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Verified against Compendium v4.1 and BGA wiki. Deferred from Rust engine implementation because Game::start_round cannot yet pause for interactive hand-card selection/payment (round-boundary PendingDecision)."
   }
 }

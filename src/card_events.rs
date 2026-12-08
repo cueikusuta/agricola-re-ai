@@ -169,6 +169,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerExchangeToSpace { .. }
+        | CardEffect::AfterWorkerTakeFromAccumulation { .. }
+        | CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+        | CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+        | CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+        | CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+        | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+        | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+        | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => TriggerPhase::After,
     }
 }
 
@@ -497,7 +508,9 @@ fn resolve_phase_scan(
             site: trigger_data.site,
             event_kind: trigger_data.site,
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
-            c066_take_food_instead: trigger_data.c066_take_food_instead,
+            taken_native_goods: 0,
+        taken_animals: 0,
+        c066_take_food_instead: trigger_data.c066_take_food_instead,
         };
 
         // Collect all players for snapshot
@@ -1002,6 +1015,126 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
+                CardEffect::AfterWorkerExchangeToSpace {
+                    spaces,
+                    give_good,
+                    give_amount,
+                    return_to_space_min_players,
+                    min_taken_native,
+                    receive_goods,
+                    receive_animal,
+                    receive_bonus_points,
+                } => handle_after_worker_exchange_to_space(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *give_good,
+                    *give_amount,
+                    *return_to_space_min_players,
+                    *min_taken_native,
+                    receive_goods,
+                    *receive_animal,
+                    *receive_bonus_points,
+                    trigger_data,
+                    all_players.len(),
+                )?,
+                CardEffect::AfterWorkerTakeFromAccumulation {
+                    min_remaining,
+                    building_resources_only,
+                    amount,
+                } => handle_after_worker_take_from_accumulation(
+                    ctx,
+                    card_id,
+                    *min_remaining,
+                    *building_resources_only,
+                    *amount,
+                    trigger_data,
+                    all_players.len(),
+                )?,
+                CardEffect::AfterWorkerTakeFromPairedSpace {
+                    space_a,
+                    space_b,
+                    amount,
+                } => handle_after_worker_take_from_paired_space(
+                    ctx,
+                    card_id,
+                    *space_a,
+                    *space_b,
+                    *amount,
+                    trigger_data,
+                    all_players.len(),
+                )?,
+                CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                    space_a,
+                    space_b,
+                    good,
+                    amount,
+                } => handle_after_worker_place_on_paired_space_for_consecutive_turn(
+                    ctx,
+                    card_id,
+                    *space_a,
+                    *space_b,
+                    *good,
+                    *amount,
+                    trigger_data,
+                    all_players.len(),
+                )?,
+                CardEffect::AfterWorkerPlaceGoodAndPlow {
+                    spaces,
+                    good,
+                    amount,
+                    plow_amount,
+                } => handle_after_worker_place_good_and_plow(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *good,
+                    *amount,
+                    *plow_amount,
+                    trigger_data,
+                )?,
+                CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+                    spaces,
+                    good,
+                    amount,
+                    occupation_food_cost,
+                } => handle_after_worker_return_good_and_play_occupation(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *good,
+                    *amount,
+                    *occupation_food_cost,
+                    trigger_data,
+                )?,
+                CardEffect::AfterWorkerLeaveSingleAnimalForBonus { receive_goods } => {
+                    handle_after_worker_leave_single_animal_for_bonus(
+                        ctx,
+                        card_id,
+                        receive_goods,
+                        trigger_data,
+                    )?
+                }
+                CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+                    space_a,
+                    space_b,
+                    food_amount,
+                    receive_animal,
+                } => handle_after_worker_move_food_between_spaces_for_animal(
+                    ctx,
+                    card_id,
+                    *space_a,
+                    *space_b,
+                    *food_amount,
+                    *receive_animal,
+                    trigger_data,
+                    all_players.len(),
+                )?,
+                CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+                | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => {
+                    EffectResult::Resolved
+                }
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
@@ -1326,6 +1459,12 @@ pub struct PhaseTriggerData {
     /// PR #385 review finding (b).
     #[serde(default)]
     pub c066_take_food_instead: bool,
+    /// Native goods taken from the space on this worker action (before clearing).
+    #[serde(default)]
+    pub taken_native_goods: u32,
+    /// Animals taken from the animal accumulation space on this worker action.
+    #[serde(default)]
+    pub taken_animals: u32,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1344,6 +1483,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             event_kind: Option<EventKind>,
             revealed_round_cards: Option<Vec<crate::model::RoundCard>>,
             c066_take_food_instead: Option<bool>,
+            taken_native_goods: Option<u32>,
+            taken_animals: Option<u32>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1362,6 +1503,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             event_kind: site, // Keep in sync for any downstream code that reads event_kind
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
+            taken_native_goods: h.taken_native_goods.unwrap_or(0),
+            taken_animals: h.taken_animals.unwrap_or(0),
         })
     }
 }
@@ -1500,6 +1643,74 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        CardEffect::AfterWorkerExchangeToSpace {
+            spaces,
+            give_good,
+            give_amount,
+            min_taken_native,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && trigger.taken_native_goods >= *min_taken_native
+                && player.supply.get(*give_good) >= *give_amount
+        }
+        CardEffect::AfterWorkerTakeFromAccumulation { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space.is_some()
+        }
+        CardEffect::AfterWorkerTakeFromPairedSpace {
+            space_a, space_b, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+        }
+        CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+            space_a, space_b, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+        }
+        CardEffect::AfterWorkerPlaceGoodAndPlow {
+            spaces,
+            good,
+            amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(*good) >= *amount
+        }
+        CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+            spaces,
+            good,
+            amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(*good) >= *amount
+        }
+        CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| {
+                    matches!(s, Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
+                })
+                && trigger.taken_animals == 1
+        }
+        CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+            space_a,
+            space_b,
+            food_amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s == *space_a || s == *space_b)
+                && trigger.taken_native_goods >= *food_amount
+                && player.supply.food >= *food_amount
+        }
+        CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => false,
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
@@ -2118,6 +2329,124 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::AfterWorkerExchangeToSpace {
+                spaces,
+                give_good,
+                give_amount,
+                return_to_space_min_players,
+                min_taken_native,
+                receive_goods,
+                receive_animal,
+                receive_bonus_points,
+            } => handle_after_worker_exchange_to_space(
+                ctx,
+                &trigger.card_id,
+                spaces,
+                *give_good,
+                *give_amount,
+                *return_to_space_min_players,
+                *min_taken_native,
+                receive_goods,
+                *receive_animal,
+                *receive_bonus_points,
+                trigger_data,
+                all_players.len(),
+            )?,
+            CardEffect::AfterWorkerTakeFromAccumulation {
+                min_remaining,
+                building_resources_only,
+                amount,
+            } => handle_after_worker_take_from_accumulation(
+                ctx,
+                &trigger.card_id,
+                *min_remaining,
+                *building_resources_only,
+                *amount,
+                trigger_data,
+                all_players.len(),
+            )?,
+            CardEffect::AfterWorkerTakeFromPairedSpace {
+                space_a,
+                space_b,
+                amount,
+            } => handle_after_worker_take_from_paired_space(
+                ctx,
+                &trigger.card_id,
+                *space_a,
+                *space_b,
+                *amount,
+                trigger_data,
+                all_players.len(),
+            )?,
+            CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+                space_a,
+                space_b,
+                good,
+                amount,
+            } => handle_after_worker_place_on_paired_space_for_consecutive_turn(
+                ctx,
+                &trigger.card_id,
+                *space_a,
+                *space_b,
+                *good,
+                *amount,
+                trigger_data,
+                all_players.len(),
+            )?,
+            CardEffect::AfterWorkerPlaceGoodAndPlow {
+                spaces,
+                good,
+                amount,
+                plow_amount,
+            } => handle_after_worker_place_good_and_plow(
+                ctx,
+                &trigger.card_id,
+                spaces,
+                *good,
+                *amount,
+                *plow_amount,
+                trigger_data,
+            )?,
+            CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+                spaces,
+                good,
+                amount,
+                occupation_food_cost,
+            } => handle_after_worker_return_good_and_play_occupation(
+                ctx,
+                &trigger.card_id,
+                spaces,
+                *good,
+                *amount,
+                *occupation_food_cost,
+                trigger_data,
+            )?,
+            CardEffect::AfterWorkerLeaveSingleAnimalForBonus { receive_goods } => {
+                handle_after_worker_leave_single_animal_for_bonus(
+                    ctx,
+                    &trigger.card_id,
+                    receive_goods,
+                    trigger_data,
+                )?
+            }
+            CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+                space_a,
+                space_b,
+                food_amount,
+                receive_animal,
+            } => handle_after_worker_move_food_between_spaces_for_animal(
+                ctx,
+                &trigger.card_id,
+                *space_a,
+                *space_b,
+                *food_amount,
+                *receive_animal,
+                trigger_data,
+                all_players.len(),
+            )?,
+            CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+            | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+            | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => EffectResult::Resolved,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
@@ -4912,6 +5241,436 @@ fn handle_after_placement_gain_if_improvements_equal_occupations(
 /// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
 /// Lessons/ExtraLessons + PlayOccupation (occupation action).
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+
+// =============================================================================
+// Common Space-Goods Foundation Handlers (A056/A082/A108/A137/A164/B028/C036/
+// C093/C102/C114/C130/D019/D068/D101/D138/E166)
+// =============================================================================
+
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_exchange_to_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    give_good: Good,
+    give_amount: u32,
+    return_to_space_min_players: u8,
+    min_taken_native: u32,
+    receive_goods: &[(Good, u32)],
+    receive_animal: Option<Animal>,
+    receive_bonus_points: i32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.taken_native_goods < min_taken_native {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(animal) = receive_animal {
+        if auto_animal_plan(ctx.player, animal, 1).discard > 0 {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let place_on_space = player_count >= return_to_space_min_players as usize;
+    let action = crate::pending::SpaceGoodsPendingAction::ExchangeToSpace {
+        space,
+        give_good,
+        give_amount,
+        place_on_space,
+        receive_goods: receive_goods.to_vec(),
+        receive_animal,
+        receive_bonus_points,
+    };
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_take_from_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_remaining: u32,
+    building_resources_only: bool,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space.is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(accums) = ctx.accumulations else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut candidates: Vec<(u8, u32, Space)> = Vec::new();
+    for (&space, &count) in accums {
+        if count < min_remaining || count < amount {
+            continue;
+        }
+        let Some((good, _)) = space.accumulation_for(player_count) else {
+            continue;
+        };
+        let prio = match good {
+            Good::Stone => 4,
+            Good::Reed => 3,
+            Good::Clay => 2,
+            Good::Wood => 1,
+            _ if !building_resources_only => 0,
+            _ => continue,
+        };
+        candidates.push((prio, count, space));
+    }
+    if candidates.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    // Highest-priority resource first, then largest pile, then deterministic Space order.
+    candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
+    let eligible_spaces: Vec<Space> = candidates.into_iter().map(|c| c.2).collect();
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::TakeFromAccumulation {
+            eligible_spaces,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_take_from_paired_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if target_space.accumulation_for(player_count).is_some() {
+        let count = ctx
+            .accumulations
+            .and_then(|m| m.get(&target_space).copied())
+            .unwrap_or(0);
+        if count < amount {
+            return Ok(EffectResult::Resolved);
+        }
+    } else {
+        let species = match target_space {
+            Space::SheepMarket => Animal::Sheep,
+            Space::PigMarket => Animal::Boar,
+            Space::CattleMarket => Animal::Cattle,
+            _ => return Ok(EffectResult::Resolved),
+        };
+        let count = ctx
+            .animal_accumulations
+            .and_then(|m| m.get(&target_space).copied())
+            .unwrap_or(0);
+        if count < amount || auto_animal_plan(ctx.player, species, amount).discard > 0 {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::TakeFromPairedSpace {
+            target_space,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_place_on_paired_space_for_consecutive_turn(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    good: Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !Space::regular_for(player_count).contains(&target_space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::PlaceOnPairedSpaceForConsecutiveTurn {
+            target_space,
+            good,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_place_good_and_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    good: Good,
+    amount: u32,
+    plow_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || plow_amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(good) < amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let has_fields = ctx
+        .player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, Tile::Field { .. }));
+    let mut valid_sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(ctx.player.farm[i].tile, Tile::Empty)
+            && !ctx.player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(ctx.player.farm[j].tile, Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
+    if valid_sites.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::PlaceGoodAndPlow {
+            space,
+            good,
+            amount,
+            valid_sites,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_return_good_and_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    good: Good,
+    amount: u32,
+    occupation_food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(good) < amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut after_return = ctx.player.clone();
+    if after_return.supply.pay(good, amount).is_err() {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(hand) = ctx.cards.hands.get(ctx.card_owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut playable_occupations: Vec<String> = hand
+        .iter()
+        .filter(|cid| {
+            ctx.card_set.definition(cid).is_some_and(|def| {
+                def.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play(ctx.card_set, def, &after_return, occupation_food_cost)
+            })
+        })
+        .cloned()
+        .collect();
+    playable_occupations.sort();
+    if playable_occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::ReturnGoodAndPlayOccupation {
+            space,
+            good,
+            amount,
+            occupation_food_cost,
+            playable_occupations,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_leave_single_animal_for_bonus(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    receive_goods: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.taken_animals != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !matches!(
+        space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    ) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::LeaveSingleAnimalForBonus {
+            space,
+            receive_goods: receive_goods.to_vec(),
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_move_food_between_spaces_for_animal(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    food_amount: u32,
+    receive_animal: Animal,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !Space::regular_for(player_count).contains(&target_space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.taken_native_goods < food_amount || ctx.player.supply.food < food_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    if auto_animal_plan(ctx.player, receive_animal, 1).discard > 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::MoveFoodBetweenSpacesForAnimal {
+            target_space,
+            food_amount,
+            receive_animal,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 pub fn dispatch_play(
     card_set: &CardSet,
     player: usize,
@@ -4966,6 +5725,8 @@ pub fn dispatch_play(
         site: EventKind::CardPlayed,
         event_kind: EventKind::CardPlayed,
         revealed_round_cards: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
         c066_take_food_instead: false,
     };
 
@@ -5387,6 +6148,53 @@ pub fn dispatch_after_worker_with_previous(
     allow_choose_trigger_order_pause: bool,
     previous_player: Option<Player>,
 ) -> Result<Transition, String> {
+    dispatch_after_worker_with_previous_and_taken(
+        card_set,
+        player,
+        space,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        accumulations,
+        animal_accumulations,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        previous_player,
+        (0, 0),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_worker_with_previous_and_taken(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    previous_player: Option<Player>,
+    last_work_taken: (u32, u32),
+) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
 
@@ -5400,6 +6208,8 @@ pub fn dispatch_after_worker_with_previous(
         event_kind: EventKind::WorkerPlaced,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        taken_native_goods: last_work_taken.0,
+        taken_animals: last_work_taken.1,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase. A pause here
@@ -5549,7 +6359,9 @@ pub fn dispatch_start_round(
             site: EventKind::RoundStart,
             event_kind: EventKind::RoundStart,
             revealed_round_cards: revealed_round_cards.to_vec(),
-            c066_take_food_instead: false,
+            taken_native_goods: 0,
+        taken_animals: 0,
+        c066_take_food_instead: false,
         };
 
         resolve_phase(
@@ -5636,6 +6448,8 @@ pub fn dispatch_after_clay_construction(
         site: EventKind::ClayConstruction,
         event_kind: EventKind::ClayConstruction,
         revealed_round_cards: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
         c066_take_food_instead: false,
     };
 
@@ -5725,6 +6539,8 @@ pub fn dispatch_harvest_field(
         site: EventKind::Harvest,
         event_kind: EventKind::Harvest,
         revealed_round_cards: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
         c066_take_food_instead: false,
     };
 
@@ -5813,7 +6629,7 @@ pub fn dispatch_after_harvest_complete(
         event_kind: EventKind::AfterHarvestComplete,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
-    };
+     taken_native_goods: 0, taken_animals: 0 };
 
     resolve_phase(
         &mut ctx,
@@ -5889,6 +6705,8 @@ pub fn dispatch_after_harvest_bake(
         site: EventKind::Bake,
         event_kind: EventKind::Bake,
         revealed_round_cards: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
         c066_take_food_instead: false,
     };
 
@@ -12519,7 +13337,9 @@ mod a052_throwing_axe_tests {
             site: EventKind::CardPlayed,
             event_kind: EventKind::CardPlayed,
             revealed_round_cards: vec![],
-            c066_take_food_instead: false,
+            taken_native_goods: 0,
+        taken_animals: 0,
+        c066_take_food_instead: false,
         };
         resolve_phase(
             &mut ctx,

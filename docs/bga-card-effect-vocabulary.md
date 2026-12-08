@@ -303,3 +303,27 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-07追補：累積スペースへの直接品物配置・残置・持ち出し共通基盤（t_f888c449）
+
+累積スペースおよび一般アクションスペースに対する品物の直接配置・残置・持ち出し・スペース間移動を表現するための共通語彙とエンジン基盤を定義する。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `before_final_harvest` | ラウンド14の労働フェイズ完了直後、最終収穫フェイズ開始直前に1回発火（D098）。 |
+
+### 新しい `operation:other` のkind / params
+| kind | params・意味 |
+|---|---|
+| `place_on_space` | `space`（使用中スペースまたはペアの他方スペース）, `good`, `amount`。通常品物または異種品物を指定スペースへ直接配置する（異種品物や非累積スペース上の品物は `PublicState.space_extra_goods` に保持し、次回訪問者が通常効果と併せて全て回収する）。A056/A108/A164/B028/C036/C093/C102/C114/C130/D019/D068/D101/E015/E152 で使用。 |
+| `take_from_accumulation` | `space`（使用中スペース以外の条件合致スペースまたはペアの他方スペース）, `good`, `amount`, `min_goods`。他の累積スペースから指定個数の品物（または家畜）を直接持ち出す。A082/A137/B081 で使用。 |
+| `place_on_paired_space_for_consecutive_turn` | `paired_spaces`, `place_good`, `place_amount`。ペアの一方を使用した後、共通ストックから他方のスペースに指定品物を配置することで、即座にもう1人配置する連続手番権（`PublicState.consecutive_turn_player`）を得る。C093/C130 で使用。 |
+| `leave_single_animal_for_bonus` | `bonus_goods`（食料3・小麦1）。家畜累積スペースに家畜がちょうど1頭だけ置かれていた場合、その家畜をスペース上に残し、代わりに共通ストックから同種家畜1頭とボーナス品物を得る。D138 で使用。 |
+| `move_good_between_spaces` | `paired_spaces`（`traveling_players` / `fishing`）, `good`, `amount`, `receive_animal`。使用したスペースの品物1個をペアの他方スペースへ移し、見返りに家畜を得る。E166 で使用。 |
+| `add_animal_to_space_and_gain_per_animal` | `space`（`cattle_market`）, `add_amount`, `rewards`（小麦1・食料1）。指定ラウンドカードが公開済みなら共通ストックから家畜を加え、その後の頭数分の品物を得る（未公開時はプレイ可能・不発）。C156 で使用。 |
+| `take_all_board_building_resources` | `resources`（`wood`/`clay`/`reed`/`stone`）。ゲームボード上の全スペース（`accumulations` と `space_extra_goods`）に残っている建設資材をすべて獲得する。D098 で使用。 |
+
+### エンジン実装状態（Rust）
+- 共通基盤（`PublicState.space_extra_goods`、`consecutive_turn_player`、`last_work_taken`、`PendingKind::SpaceGoodsChoice`、`SpaceGoodsPendingAction`、および `CardEffect` 10バリアント）を実装し、対象19枚（`A056`/`A082`/`A108`/`A137`/`A164`/`B028`/`B081`/`C036`/`C093`/`C102`/`C114`/`C130`/`C156`/`D019`/`D068`/`D098`/`D101`/`D138`/`E166`）を既定レジストリへ登録・シナリオテスト化済み。
+- **保留2枚**: `E015` 釘入れかごはインタラクティブな柵建設アクション付与（`BuildFences`）未実装のため実装見送り。`E152` バーゲンハンターは `start_round` での手札小進歩選択・支払い待ち（ラウンド境界跨ぎ `PendingDecision`）未対応のため実装見送り。

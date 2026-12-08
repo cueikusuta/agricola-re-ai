@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Before each work phase, you may take 1 building resource from at most 1 accumulation space that has 6+/5+/4+/4+ wood/clay/reed/stone respectively."
   }
 }

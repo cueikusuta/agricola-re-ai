@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; cross-checked exact printed card text"
       }
     ]
   },
@@ -44,9 +50,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "clay_pit"
-            ]
+            "space_category": "clay_accumulation"
           }
         }
       ],
@@ -58,7 +62,8 @@
             "give": [
               {
                 "good": "stone",
-                "amount": 1
+                "amount": 1,
+                "destination": "used_space"
               }
             ],
             "receive": [
@@ -75,7 +80,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Clay accumulation space: place 1 stone from supply on that space to get 2 grain."
     },
     {
       "trigger": "after_worker_space",
@@ -83,10 +89,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "western_quarry",
-              "eastern_quarry"
-            ]
+            "space_category": "stone_accumulation"
           }
         }
       ],
@@ -98,7 +101,8 @@
             "give": [
               {
                 "good": "clay",
-                "amount": 2
+                "amount": 2,
+                "destination": "used_space"
               }
             ],
             "receive": [
@@ -115,7 +119,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Stone accumulation space: place 2 clay from supply on that space to get 1 vegetable."
     }
   ],
   "post_play": {
@@ -129,8 +134,8 @@
       "C114-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "Each time after you use a clay/stone accumulation space, you can place 1 stone/2 clay from your supply on the space to get 2 grain/1 vegetable, respectively."
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Verified both clay->stone/2grain and stone->2clay/1veg arms; implemented via AfterWorkerExchangeToSpace + space_extra_goods."
   }
 }

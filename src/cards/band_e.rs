@@ -192,6 +192,23 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E166 肉焼き名人 (Roastmaster): occupation, 0 pts.
+        // After using Traveling Players or Fishing, may move 1 food from that
+        // space to the other to gain 1 cattle.
+        CardDefinition {
+            use_limit: None,
+            id: "E166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+                space_a: Space::TravelingPlayers,
+                space_b: Space::Fishing,
+                food_amount: 1,
+                receive_animal: crate::model::Animal::Cattle,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
