@@ -5231,22 +5231,6 @@ fn handle_after_placement_gain_if_improvements_equal_occupations(
 }
 
 // --- Public Dispatcher Entry Points ---
-/// Dispatch all phases for a card play action.
-///
-/// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
-/// fully resolved. A play-time interrupt (a choice in a card's Before phase)
-/// canNOT be represented here — the cost/zone move prerequisites are already
-/// mid-flight on the caller's working clone — so it is aborted with a precise
-/// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
-/// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
-/// resume contract covers the post-work chain.
-/// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
-/// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
-///
-/// `is_improvement_action` indicates whether this play originates from a "Major or Minor
-/// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
-/// action to play an improvement from your hand, you also get 3 food."). Only when true does
-/// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
 // =============================================================================
 // Common Space-Goods Foundation Handlers (A056/A082/A108/A137/A164/B028/C036/
 // C093/C102/C114/C130/D019/D068/D101/D138/E166)
@@ -5685,6 +5669,22 @@ fn handle_after_worker_move_food_between_spaces_for_animal(
     Ok(EffectResult::Pending(decision))
 }
 
+/// Dispatch all phases for a card play action.
+///
+/// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
+/// fully resolved. A play-time interrupt (a choice in a card's Before phase)
+/// canNOT be represented here — the cost/zone move prerequisites are already
+/// mid-flight on the caller's working clone — so it is aborted with a precise
+/// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
+/// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
+/// resume contract covers the post-work chain.
+/// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
+/// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
+///
+/// `is_improvement_action` indicates whether this play originates from a "Major or Minor
+/// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
+/// action to play an improvement from your hand, you also get 3 food."). Only when true does
+/// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_play(
     card_set: &CardSet,
