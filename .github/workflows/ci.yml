@@ -129,7 +129,7 @@ jobs:
           # GitHub allows only ~10 annotations per step, so emit just the
           # diagnosis: panic site, assertion operands, and the summary.
           printf '%s\n' "$out" \
-            | grep -E 'panicked at|left:|right:|assertion|^error\[|^error:|^failures:|^test result|FAILED' \
+            | grep -E '^---- |panicked at|left:|right:|assertion|^error\[|^error:|^failures:|^test result|FAILED|^stdout' \
             | tail -10 \
             | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
             echo "::error title=DIAG::$line"
