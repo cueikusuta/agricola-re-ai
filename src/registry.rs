@@ -192,6 +192,11 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// End of a work phase, once the round's worker quota is filled and
+    /// BEFORE the harvest. Site for the E023/E026 sow and E087 renovate
+    /// end-of-work-phase offers (t_7b45f356 chapter). Appended at the enum
+    /// tail so existing serialized saves stay byte-identical.
+    WorkPhaseEnd,
 }
 
 impl EventKind {
@@ -205,6 +210,7 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::WorkPhaseEnd,
         ]
     }
 }
@@ -353,6 +359,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
+                                | crate::cards::CardEffect::OnPlayGainIfPlayerCount { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft => {
                                     EventKind::CardPlayed
                                 }
@@ -421,6 +430,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                | crate::cards::CardEffect::AfterOtherRenovationGain { .. }
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -456,6 +466,12 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
+                }
+                // End-of-work-phase trigger chapter (t_7b45f356): E026/E087
+                // fire at the end of the work phase, once per allowed round.
+                crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
@@ -655,6 +671,10 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // End-of-work-phase trigger chapter (t_7b45f356):
+                        // offers are actions and report the neutral unit.
+                        | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
@@ -683,7 +703,16 @@ impl CardRegistryBuilder {
                         } => (*gain_amount).max(*pay_amount),
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
-                        } => *amount,
+                        }
+                        | crate::cards::CardEffect::AfterOtherRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { amount }
+                        | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                            food_per_space: amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. } => {
+                            *amount
+                        }
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }

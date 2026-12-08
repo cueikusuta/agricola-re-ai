@@ -89,7 +89,10 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
             }
         }
         Space::FarmExpansion => {
-            if p.supply.reed >= 2 && p.supply.wood >= 5 && p.family == p.rooms() as u8 {
+            if p.supply.reed >= crate::engine::room_build_reed_cost(p)
+                && p.supply.wood >= 5
+                && p.family == p.rooms() as u8
+            {
                 70
             } else {
                 9
@@ -375,7 +378,7 @@ impl DetailPolicy for SimpleDetails {
                 cell: empty_field_target(p)?,
             },
             Space::FarmExpansion => {
-                if p.supply.reed >= 2
+                if p.supply.reed >= crate::engine::room_build_reed_cost(p)
                     && p.supply.get(match p.house {
                         House::Wood => Good::Wood,
                         House::Clay => Good::Clay,
@@ -602,7 +605,10 @@ fn card_priority(
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
+                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                // End-of-work-phase trigger chapter (t_7b45f356)
+                                | CardEffect::WorkPhaseEndOfferSow { .. }
+                                | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -644,6 +650,7 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                | CardEffect::AfterOtherRenovationGain { good, amount }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -865,6 +872,13 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
+                                CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
+                                CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                                    ..
+                                } => 0,
+                                CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) / 2
+                                }
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
