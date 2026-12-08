@@ -26,7 +26,8 @@
 //! cross-check against the played-card set.
 
 use agricola_re_ai::cards::{
-    verified_band_e_cards, CardDefinition, CardEffect, CardKind, CardSet, FeedingExchangeOption,
+    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind, CardSet,
+    FeedingExchangeOption,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
@@ -45,7 +46,7 @@ fn e153_definition() -> CardDefinition {
 /// A two-player base set plus E153. E153 is an E-deck occupation, so it stays
 /// out of the built-in A/B preset and is appended explicitly here.
 fn e153_set() -> CardSet {
-    let mut set = agricola_re_ai::cards::verified_basic_card_set(2).expect("two-player base set");
+    let mut set = verified_basic_card_set(2).expect("two-player base set");
     set.definitions.push(e153_definition());
     set
 }
@@ -153,19 +154,17 @@ fn e153_is_in_the_band_e_catalog_with_the_frozen_exchange_shape() {
     assert_eq!(definition.kind, CardKind::Occupation);
     assert_eq!(definition.cost, vec![]);
     assert_eq!(definition.points, 0);
-    assert_eq!(
-        definition.effects,
-        vec![CardEffect::HarvestFeedingOptionalExchange {
-            options: vec![FeedingExchangeOption {
-                give: vec![(Good::Stone, 1)],
-                take_field_grain: false,
-                receive_food: 1,
-                receive_points: 1,
-                receive_animal: false,
-            }],
-        }],
-        "E153 prints a single optional 1 stone -> 1 food + 1 point exchange"
-    );
+    assert_eq!(definition.effects.len(), 1, "E153 has exactly one effect");
+    let CardEffect::HarvestFeedingOptionalExchange { options } = &definition.effects[0] else {
+        panic!("E153 must be a harvest feeding optional exchange");
+    };
+    assert_eq!(options.len(), 1, "E153 prints a single exchange option");
+    let option = &options[0];
+    assert_eq!(option.give, vec![(Good::Stone, 1)], "the price is 1 stone");
+    assert_eq!(option.receive_food, 1, "the exchange grants 1 food");
+    assert_eq!(option.receive_points, 1, "the exchange grants 1 point");
+    assert!(!option.take_field_grain, "the stone comes from supply");
+    assert!(!option.receive_animal, "no animal is involved");
 }
 
 /// E153-normal: with the card in play and stone available, the harvest pays
@@ -218,15 +217,14 @@ fn e153_declined_and_unaffordable_resolve_to_nothing() {
         "no point without the stone"
     );
     assert_eq!(
-        (
-            unaffordable_request.supply.food,
-            unaffordable_request.bonus_points
-        ),
-        (
-            unaffordable_decline.supply.food,
-            unaffordable_decline.bonus_points
-        ),
-        "an unaffordable request must behave exactly like declining"
+        unaffordable_request.supply.food,
+        unaffordable_decline.supply.food,
+        "an unaffordable request must match declining on food"
+    );
+    assert_eq!(
+        unaffordable_request.bonus_points,
+        unaffordable_decline.bonus_points,
+        "an unaffordable request must match declining on points"
     );
 }
 
