@@ -4496,6 +4496,20 @@ fn handle_harvest_field_gain(
                 three_or_more
             }
         }
+        crate::cards::HarvestFieldRule::AnimalCountThresholds {
+            animal,
+            thresholds,
+            amounts,
+        } => {
+            let count = p.animal_count(*animal);
+            let mut best = 0;
+            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                if count >= *threshold {
+                    best = *gained;
+                }
+            }
+            best
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
@@ -6348,6 +6362,20 @@ pub mod legacy {
                         // accumulation-count rules.
                         crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                         | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                        crate::cards::HarvestFieldRule::AnimalCountThresholds {
+                            animal,
+                            thresholds,
+                            amounts,
+                        } => {
+                            let count = player.animal_count(*animal);
+                            let mut best = 0;
+                            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
+                                if count >= *threshold {
+                                    best = *gained;
+                                }
+                            }
+                            best
+                        }
                     };
                     let gain = multiplier
                         .checked_mul(*amount)
