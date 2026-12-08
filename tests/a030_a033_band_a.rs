@@ -48,7 +48,11 @@ fn dispatch_bake(
     round: u8,
     grain: u32,
     pause_permitted: bool,
-) -> (Transition, Option<agricola_re_ai::pending::PendingDecision>, Vec<Player>) {
+) -> (
+    Transition,
+    Option<agricola_re_ai::pending::PendingDecision>,
+    Vec<Player>,
+) {
     let mut cards = Default::default();
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("A030".to_owned());
@@ -327,13 +331,13 @@ fn a030_without_grain_raises_no_decision() {
 }
 
 /// A030 fires on EVERY Bake Bread action, not only in the round after a
-/// harvest: the printed text is 「パンを焼くアクションをするたびに」. Round 10 is
-/// not harvest-adjacent (round 9 is), so this pins that the A063-style
-/// adjacency gate is not applied to A030.
+/// harvest: the printed text is 「パンを焼くアクションをするたびに」. Round 6 does
+/// not follow a harvest, so this pins that the A063-style adjacency gate is
+/// not applied to A030.
 #[test]
 fn a030_fires_on_any_bake_action_not_only_after_a_harvest() {
     let set = target_set();
-    let (transition, pending, players) = dispatch_bake(&set, 10, 1, true);
+    let (transition, pending, players) = dispatch_bake(&set, 6, 1, true);
     assert!(
         matches!(transition, Transition::Paused(_)),
         "a non-harvest-adjacent bake must still offer the exchange"
@@ -383,9 +387,10 @@ fn a063_bake_bonus_stays_harvest_adjacent() {
         &mut players,
         &mut market,
         &mut well,
-        // Round 10 does not follow a harvest (rounds 4/7/9/11/13/14 are
-        // harvest rounds), so the A063 bonus must stay dormant.
-        10,
+        // Round 6 does not follow a harvest (rounds 4/7/9/11/13/14 are
+        // harvest rounds, so only rounds 5/8/10/12/14/15 follow one), so the
+        // A063 bonus must stay dormant.
+        6,
         &std::collections::BTreeSet::new(),
         &mut budget,
         &mut uses,
@@ -417,14 +422,15 @@ fn a033_needs_a_completely_full_farmyard() {
         "a fresh farmyard is not full"
     );
 
-    // Fill every cell but one: still not full.
-    for cell in &mut player.farm[1..] {
+    // Fill every cell but one. `Player::new` already puts rooms on cells 0
+    // and 5, so cell 1 is the one space still free here.
+    for cell in &mut player.farm[2..] {
         cell.tile = Tile::Pasture { id: 0 };
     }
     assert!(!can_play(&set, card, &player, 0), "one free cell is not full");
 
     // A stable alone also counts as "used".
-    player.farm[0].stable = true;
+    player.farm[1].stable = true;
     assert!(
         can_play(&set, card, &player, 0),
         "a stable uses the last free cell"
