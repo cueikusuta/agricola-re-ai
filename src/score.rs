@@ -149,9 +149,23 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, players);
     let scores = players
         .iter()
-        .map(|p| score_with_cards(p, cards))
+        .enumerate()
+        .map(|(idx, p)| {
+            let mut result = score_with_cards(p, cards);
+            let shared = shared_bonuses.get(idx).copied().unwrap_or(0);
+            if shared != 0 {
+                let entry = result
+                    .categories
+                    .entry("card_bonus".to_owned())
+                    .or_insert(0);
+                *entry += shared;
+                result.total += shared;
+            }
+            result
+        })
         .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {

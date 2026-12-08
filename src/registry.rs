@@ -344,6 +344,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayGainByUnstartedRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
 | crate::cards::CardEffect::OnPlayExchange { .. }
@@ -496,6 +497,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
+                | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
                 #[cfg(test)]
@@ -566,11 +568,16 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
+                        | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainByUnstartedRounds {
+                            thresholds,
+                            ..
+                        } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }

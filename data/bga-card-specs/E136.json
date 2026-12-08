@@ -39,131 +39,65 @@
   },
   "effects": [
     {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 3
-          }
-        }
-      ],
+      "trigger": "on_play",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 2
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         },
         {
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "build_fence"
+            "action": "build_fences",
+            "requires_unstarted_rounds_at_least": 3
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
+      "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     },
     {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 6
-          }
-        }
-      ],
+      "trigger": "end_scoring",
+      "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
-          "target": "owner",
+          "operation": "other",
+          "target": "other",
           "params": {
-            "good": "wood",
-            "amount": 3
-          }
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action_type": "build_fence"
+            "kind": "all_player_most_metric",
+            "metric": "pastures",
+            "points": 2,
+            "tied_share": true,
+            "require_positive": false
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none"
-    },
-    {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 4
-          }
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action_type": "build_fence"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "end_game_scoring",
-      "conditions": [
-        {
-          "predicate": "most_pastures",
-          "params": {}
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_points",
-          "target": "owner",
-          "params": {
-            "amount": 2
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
-      "decision_owner": "none",
-      "notes": "At scoring, player(s) with most pastures gain 2 bonus points"
     }
   ],
   "post_play": {
@@ -172,17 +106,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether pre-rounds wood/fence gains are cumulative (2+3+4=9 wood at 9 pre-rounds) or only the highest applies",
-      "effects: whether '柵の建設' action is gained as an extra action space use or as a free fence build",
-      "effects: tie-breaking for 'most pastures' bonus"
+      "engine_gap: on_play 内で任意形状の「柵の建設（Build Fences）」追加アクションを付与・実行する共通機構が未実装（別基盤タスクとして切り出し予定のため近似実装せず保留）"
     ],
     "test_case_ids": [
       "E136-pre-rounds",
       "E136-scoring"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Pre-rounds: if 3/6/9 pre-rounds, gain 2/3/4 wood and 'build fence' action each. Scoring: most pastures = 2 bonus points (tied players all get it). Occupations stay in play area."
+    "notes": "仕様確定済み（3〜4人戦限定）: 未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）かつ「柵の建設」アクション（未開始3未満時は柵アクションも不発）。終了時、牧場数が最多の全プレイヤー（同数全員、全員0個時もタイとして全員得点）に2ボーナス点。保留理由: on_play 任意柵建設アクション付与機構の不足のみ（別基盤タスクで対応）。"
   }
 }

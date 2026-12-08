@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
-    ScoreBonusRule,
+    AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind, CardRequirement,
+    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::cards::CountKind;
 use crate::model::Improvement;
@@ -277,6 +277,32 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::AllAnimalThresholds,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A136 監督官 (Drudgery Reeve): occupation, 3+ players (MinimumPlayers(3)).
+        // On play, gain 2/3/4 wood for 3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative single highest tier; confirmed matching
+        // Compendium v4.1 and BGA).
+        // At end scoring, EACH player (owner and opponents) with at least 1/2/3 of
+        // EACH building resource (wood, clay, reed, stone) in supply gets 1/3/5 bonus points.
+        CardDefinition {
+            use_limit: None,
+            id: "A136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllBuildingResourceThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

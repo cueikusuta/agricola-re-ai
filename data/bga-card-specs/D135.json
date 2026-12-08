@@ -40,23 +40,56 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
-          "target": "owner",
+          "target": "other",
           "params": {
-            "action": "If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most vegetables on fields gains 2 bonus points."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "kind": "all_player_most_metric",
+            "metric": "vegetables_in_fields",
+            "points": 2,
+            "tied_share": true,
+            "require_positive": false
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "end_of_game",
       "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "none"
     }
   ],
@@ -65,20 +98,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0]: on-play wood gain based on rounds remaining (3/6/9 -> 2/3/4) needs round-count predicate",
-      "effects[1]: scoring tiebreaker for 'most vegetables on fields' needs tie-resolution rule",
-      "effects[1]: wiki warns about round-6 sowing cards (Liquid Fertilizer, Replanting, etc.) that could contest the bonus"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D135-on-play-9-rounds-remaining-gain-4-wood",
       "D135-on-play-6-rounds-remaining-gain-3-wood",
       "D135-scoring-most-vegetables-bonus"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. On play: if 3/6/9 rounds remain, gain 2/3/4 wood respectively. At scoring: player with most vegetables on fields gains 2 bonus VP. Status: needs_resolution due to round-count predicate and scoring tiebreaker."
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "確定・実装完了。未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）。終了時（最終収穫後）、畑上の野菜数が最多の全プレイヤー（同数全員、全員0個時もタイとして全員得点）に2ボーナス点。"
   }
 }
