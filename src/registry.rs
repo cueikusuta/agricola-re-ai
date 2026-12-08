@@ -358,6 +358,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
@@ -500,6 +501,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
+                | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
                 #[cfg(test)]
@@ -570,6 +572,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
+                        | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
@@ -681,6 +684,11 @@ impl CardRegistryBuilder {
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
+                        // E136: highest wood tier amount (the fence half is
+                        // non-resource metadata).
+                        crate::cards::CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                            thresholds, ..
+                        } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
                         }

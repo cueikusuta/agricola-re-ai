@@ -698,6 +698,16 @@ fn card_priority(
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
+                                // E136 all-player "most pastures" comparison — the
+                                // shared bonus can also go to opponents; scored like
+                                // the owner-only end-game bonuses.
+                                CardEffect::AllPlayerEndGameBonus { .. } => 12,
+                                // E136: highest unstarted-rounds wood tier + one free
+                                // pasture (≈ 1-2 wood value + animal capacity).
+                                CardEffect::OnPlayUnstartedRoundsWoodAndFence { good, thresholds, .. } => {
+                                    let top = thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0);
+                                    card_good_value(*good) * i64::from(top) + horizon * 3
+                                }
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                 CardEffect::AfterHarvestGain { good, amount, .. }
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {

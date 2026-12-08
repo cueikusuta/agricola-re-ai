@@ -15,10 +15,64 @@
         "game_start": {}
       },
       "expected": {
-        "wood_delta": 9,
-        "fence_actions_delta": 3
+        "wood_delta": 4,
+        "fence_actions_delta": 1
       },
-      "notes": "If 9 pre-rounds, gain 2+3+4=9 wood and 3 fence build actions (cumulative interpretation)"
+      "notes": "BGA wiki (agricola.cloudfree.jp ?p=2617): 「開始前のラウンドが3/6/9あるなら、すぐにそれぞれ木2/3/4と『柵の建設』のアクションを得る」— the HIGHEST covered tier applies (non-cumulative, same table shape as E135/A135); the wiki's 「4木で出す」「3木のころまで引っ張る」 commentary refers to one tier, not 2+3+4=9."
+    },
+    {
+      "id": "E136-pre-rounds-6",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pre_rounds": 6,
+        "wood": 0,
+        "fence_actions": 0
+      },
+      "action": {
+        "game_start": {}
+      },
+      "expected": {
+        "wood_delta": 3,
+        "fence_actions_delta": 1
+      },
+      "notes": "6 unstarted rounds -> the (6,3) tier (highest covered)"
+    },
+    {
+      "id": "E136-pre-rounds-3",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pre_rounds": 3,
+        "wood": 0,
+        "fence_actions": 0
+      },
+      "action": {
+        "game_start": {}
+      },
+      "expected": {
+        "wood_delta": 2,
+        "fence_actions_delta": 1
+      },
+      "notes": "3 unstarted rounds -> the (3,2) tier (lowest printed tier)"
+    },
+    {
+      "id": "E136-pre-rounds-2",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pre_rounds": 2,
+        "wood": 0,
+        "fence_actions": 0
+      },
+      "action": {
+        "game_start": {}
+      },
+      "expected": {
+        "wood_delta": 0,
+        "fence_actions_delta": 0
+      },
+      "notes": "Below all tiers (2 unstarted rounds): nothing is granted (wiki: 「開始前のラウンドが3以上ないと、出しても何もできない」)"
     },
     {
       "id": "E136-scoring",
@@ -35,6 +89,22 @@
         "points_delta": 2
       },
       "notes": "Most pastures = 2 bonus points"
+    },
+    {
+      "id": "E136-scoring-tie",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pastures": 2,
+        "opponent_pastures": 2
+      },
+      "action": {
+        "end_game_scoring": {}
+      },
+      "expected": {
+        "points_delta": 2
+      },
+      "notes": "Tie: every player tied for the most pastures gets the bonus (BGA wiki: 「牧場が一番多いプレイヤーは全員ボーナス2点を得る」)"
     }
   ]
 }

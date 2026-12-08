@@ -81,6 +81,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time pause, so the printed choices use fixed engine policies
         // (documented on each handler).
         CardEffect::OnPlayBuildPasture { .. } => TriggerPhase::Before,
+        // E136 畜産労働者: on-play, instantaneous (Before phase).
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => TriggerPhase::Before,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPickAndPlayOccupation { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
@@ -148,6 +150,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestStartGain { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        // All-player end-game bonus (E136): scoring-time only, no Before/After
+        // event dispatch of its own — standalone in standings_with_cards.
+        CardEffect::AllPlayerEndGameBonus { .. } => TriggerPhase::After,
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
         CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
@@ -749,6 +754,19 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayBuildPasture { spaces } => {
                     handle_on_play_build_pasture(ctx, player, *spaces)?
                 }
+                // E136 畜産労働者: highest unstarted-rounds tier grants wood
+                // and free pasture fences.
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good,
+                    thresholds,
+                    fence_spaces,
+                } => handle_on_play_unstarted_rounds_wood_and_fence(
+                    ctx,
+                    player,
+                    good,
+                    thresholds,
+                    *fence_spaces,
+                )?,
                 CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                     handle_on_play_draw_play_or_pass_occupation(
                         ctx,
@@ -1207,6 +1225,11 @@ fn resolve_phase_scan(
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
                 }
+                CardEffect::AllPlayerEndGameBonus { .. } => {
+                    // Scoring is handled separately in standings_with_cards; no
+                    // runtime effect.
+                    EffectResult::Resolved
+                }
                 // On-play effects handled by apply_on_play_effects in the play path
                 // for the legacy API; here the Before-phase scan resolves them for
                 // the production path.
@@ -1534,6 +1557,8 @@ fn effect_condition_holds(
         CardEffect::AfterOccupationGainPerFoodCost { .. } => false,
         // EndGameBonus is scored at game end only; never triggers during the game.
         CardEffect::EndGameBonus { .. } => false,
+        // E136 all-player bonus is scoring-only (standings_with_cards).
+        CardEffect::AllPlayerEndGameBonus { .. } => false,
         // A109 小商人 fires only from dispatch_play's dedicated after-play scan
         // for improvements.
         CardEffect::AfterImprovementPlayedGain { .. } => false,
@@ -1637,6 +1662,10 @@ fn effect_condition_holds(
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
         CardEffect::OnPlayBuildPasture { .. } => true,
+        // E136 畜産労働者: on CardPlayed; the tier check (unstarted rounds vs
+        // thresholds) happens in the handler, so the scan always reports the
+        // effect triggerable.
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayPickAndPlayOccupation { .. } => true,
         CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
@@ -1971,6 +2000,19 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayBuildPasture { spaces } => {
                 handle_on_play_build_pasture(ctx, player, *spaces)?
             }
+            // E136 畜産労働者: highest unstarted-rounds tier grants wood and
+            // free pasture fences.
+            CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                good,
+                thresholds,
+                fence_spaces,
+            } => handle_on_play_unstarted_rounds_wood_and_fence(
+                ctx,
+                player,
+                good,
+                thresholds,
+                *fence_spaces,
+            )?,
             CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                 handle_on_play_draw_play_or_pass_occupation(
                     ctx,
@@ -2425,6 +2467,10 @@ pub fn execute_chosen_triggers(
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
+                EffectResult::Resolved
+            }
+            CardEffect::AllPlayerEndGameBonus { .. } => {
+                // Scoring is handled separately in standings_with_cards.
                 EffectResult::Resolved
             }
             // On-play choice is action data resolved by the engine's
@@ -3500,6 +3546,49 @@ fn handle_on_play_build_pasture(
             break;
         };
         crate::engine::build_free_single_cell_pasture(p, cell)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
+/// table grants wood AND free pasture fences. `unstarted_rounds = 14 -
+/// current_round` (the current round has already started, so it is not
+/// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
+/// the unstarted count fires (non-cumulative; below all thresholds nothing is
+/// granted). The triggered tier grants its wood and `fence_spaces` free
+/// pasture fences via the same B002 小牧場 mechanism as
+/// `handle_on_play_build_pasture`.
+fn handle_on_play_unstarted_rounds_wood_and_fence(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    thresholds: &[(u8, u32)],
+    fence_spaces: u8,
+) -> Result<EffectResult, String> {
+    let unstarted_rounds = 14u8.saturating_sub(ctx.round);
+    let amount = thresholds
+        .iter()
+        .filter(|(min_rounds, _)| unstarted_rounds >= *min_rounds)
+        .map(|(_, amt)| *amt)
+        .max()
+        .unwrap_or(0);
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+        for _ in 0..fence_spaces {
+            let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+                .into_iter()
+                .next()
+            else {
+                break;
+            };
+            crate::engine::build_free_single_cell_pasture(p, cell)?;
+        }
     }
     Ok(EffectResult::Resolved)
 }

@@ -1,6 +1,7 @@
 //! E-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind, CardRequirement,
+    HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -299,6 +300,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E136 畜産労働者 (Animal Husbandry Worker): occupation, no cost,
+        // 0 points. On play, the unstarted-rounds table (>= 3 / >= 6 / >= 9
+        // unstarted rounds) grants wood 2/3/4 AND one free 「柵の建設」
+        // action per triggered tier; the HIGHEST covered tier fires
+        // (non-cumulative; below all thresholds nothing is granted). At end
+        // scoring, EVERY player tied for the most pastures gets 2 bonus
+        // points (BGA wiki agricola.cloudfree.jp ?p=2617: 「開始前のラウンドが
+        // 3/6/9あるなら、すぐにそれぞれ木2/3/4と『柵の建設』のアクションを得る。
+        // 得点計算に牧場が一番多いプレイヤーは全員ボーナス2点を得る。」).
+        // Out of the A/B two-player preset, same as the rest of band E.
+        CardDefinition {
+            use_limit: None,
+            id: "E136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                    fence_spaces: 1,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostPastures(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -336,6 +365,45 @@ mod verified_band_e_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.wood, 4);
+    }
+
+    #[test]
+    fn e136_cost_points_and_mechanism_integration() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E136").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // On-play effect: highest unstarted-rounds tier (3/6/9) grants wood
+        // 2/3/4 and one free fence build (non-cumulative).
+        let effect = card
+            .effects
+            .iter()
+            .find(|effect| matches!(effect, CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }))
+            .expect("E136 carries the unstarted-rounds wood+fence effect");
+        let CardEffect::OnPlayUnstartedRoundsWoodAndFence {
+            good,
+            thresholds,
+            fence_spaces,
+        } = effect
+        else {
+            unreachable!("matched above");
+        };
+        assert_eq!(*good, Good::Wood);
+        assert_eq!(*thresholds, vec![(3, 2), (6, 3), (9, 4)]);
+        assert_eq!(*fence_spaces, 1);
+        // End-game effect: all players tied for the most pastures get 2 points.
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::MostPastures(2)
+            }
+        )));
+        // Absent from the two-player preset (E-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E136").is_none());
     }
 
     #[test]

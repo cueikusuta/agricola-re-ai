@@ -170,19 +170,19 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether pre-rounds wood/fence gains are cumulative (2+3+4=9 wood at 9 pre-rounds) or only the highest applies",
-      "effects: whether '柵の建設' action is gained as an extra action space use or as a free fence build",
-      "effects: tie-breaking for 'most pastures' bonus"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E136-pre-rounds",
-      "E136-scoring"
+      "E136-pre-rounds-6",
+      "E136-pre-rounds-3",
+      "E136-pre-rounds-2",
+      "E136-scoring",
+      "E136-scoring-tie"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Pre-rounds: if 3/6/9 pre-rounds, gain 2/3/4 wood and 'build fence' action each. Scoring: most pastures = 2 bonus points (tied players all get it). Occupations stay in play area."
+    "checked_by": "BGA wiki cross-check (JA page; interpretation-only items resolved against BGA)",
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "resolved against BGA wiki (agricola.cloudfree.jp ?p=2617): (1) the unstarted-rounds table is NON-cumulative — the highest covered tier (>=3/6/9) grants wood 2/3/4 and one 'Build Fences' action, matching the sibling E135/A135 table and the wiki's 「4木で出す」「3木のころまで引っ張る」 commentary; (2) the 「柵の建設」 action is a FREE fence build (B002 小牧場 mechanism: one empty farmyard cell fenced at no wood cost), not an extra action-space use — the wiki explicitly compares it to 小牧場; (3) the most-pastures bonus goes to EVERY tied player. Engine: CardEffect::OnPlayUnstartedRoundsWoodAndFence + AllPlayerEndGameBonus(MostPastures(2)) in src/cards/band_e.rs, scored via standings_with_cards."
   }
 }
