@@ -37,6 +37,11 @@ fn card_accumulations_field_exists_and_serializes() {
         card_uses_game: std::collections::BTreeMap::new(),
         // New field - will cause compile error until added
         card_accumulations: std::collections::BTreeMap::new(),
+        player_placements: std::collections::BTreeMap::new(),
+        last_turn_actor: None,
+        workers_on_cards: std::collections::BTreeMap::new(),
+        dual_space_uses: 0,
+        immediate_extra_turn_player: None,
     };
 
     // Test serde round-trip
