@@ -357,9 +357,8 @@ impl Game {
         // gained animals are placed AFTER the breeding plan applies (see
         // below) so the pre-computed breeding plan's births are not disrupted
         // by a capacity the gained animal would take.
-        // TEMPORARILY COMMENTED FOR ISOLATION
-        // let e083_grants =
-        //     crate::card_events::breeding_phase_start_grants(&self.card_set, &self.public.players);
+        let e083_grants =
+            crate::card_events::breeding_phase_start_grants(&self.card_set, &self.public.players);
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
         }
@@ -367,13 +366,12 @@ impl Game {
         // normal animal-acquisition priority. Done before
         // `award_animal_acquisition_bonuses` so A153/B154 threshold bonuses
         // see the gained animal too.
-        // TEMPORARILY COMMENTED FOR ISOLATION
-        // if !e083_grants.is_empty() {
-        //     crate::card_events::apply_breeding_phase_start_grants(
-        //         &mut self.public.players,
-        //         &e083_grants,
-        //     )?;
-        // }
+        if !e083_grants.is_empty() {
+            crate::card_events::apply_breeding_phase_start_grants(
+                &mut self.public.players,
+                &e083_grants,
+            )?;
+        }
         // A153/B154: breeding births are animal acquisitions too — the spec
         // trigger `after_animal_acquisition` evaluates after every birth
         // route as well as on the market / card-granted routes.
