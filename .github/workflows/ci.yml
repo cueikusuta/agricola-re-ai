@@ -61,6 +61,18 @@ jobs:
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
+      - name: Show rustfmt diff on failure
+        if: failure()
+        run: |
+          cargo fmt --all -- > /tmp/fmt-output.txt 2>&1 || true
+          git diff > /tmp/fmt-diff.txt 2>/dev/null || true
+          {
+            echo "## rustfmt diff (first 3000 chars)"
+            echo '```diff'
+            head -c 3000 /tmp/fmt-diff.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
 
   lint:
     name: clippy
