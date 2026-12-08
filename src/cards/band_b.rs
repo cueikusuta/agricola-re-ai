@@ -1,7 +1,7 @@
 //! B-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
-    PostPlayDestination, ScoreBonusRule,
+    AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind, CardRequirement, CountKind,
+    HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -487,6 +487,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     fields: 1,
                     adjacent: true,
                     vegetable_only: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B136 執事 (House Steward): occupation, 3+ players (MinimumPlayers(3)).
+        // On play, gain 1/2/3/4 wood for 1/3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring, EACH player tied for the
+        // most rooms gets 3 bonus points (every player starts with 2 rooms).
+        CardDefinition {
+            use_limit: None,
+            id: "B136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostRooms(3),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

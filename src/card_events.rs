@@ -58,6 +58,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainByUnstartedRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -144,7 +145,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
         CardEffect::HarvestStartGain { .. } => TriggerPhase::After,
         // End game scoring — After phase
-        CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => {
+            TriggerPhase::After
+        }
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
         CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
@@ -700,6 +703,9 @@ fn resolve_phase_scan(
                     good,
                     *amount,
                 )?,
+                CardEffect::OnPlayGainByUnstartedRounds { good, thresholds } => {
+                    handle_on_play_gain_by_unstarted_rounds(ctx, player, good, thresholds)?
+                }
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1167,7 +1173,7 @@ fn resolve_phase_scan(
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
-                CardEffect::EndGameBonus { .. } => {
+                CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
                 }
@@ -1467,8 +1473,8 @@ fn effect_condition_holds(
         // C116 調度品職員 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => false,
-        // EndGameBonus is scored at game end only; never triggers during the game.
-        CardEffect::EndGameBonus { .. } => false,
+        // EndGameBonus / AllPlayerEndGameBonus are scored at game end only; never trigger during the game.
+        CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => false,
         // A109 小商人 fires only from dispatch_play's dedicated after-play scan
         // for improvements.
         CardEffect::AfterImprovementPlayedGain { .. } => false,
@@ -1555,6 +1561,9 @@ fn effect_condition_holds(
         } => {
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
+        }
+        CardEffect::OnPlayGainByUnstartedRounds { thresholds, .. } => {
+            crate::cards::lookup_unstarted_rounds_tier(round, thresholds) > 0
         }
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
@@ -1818,6 +1827,9 @@ pub fn execute_chosen_triggers(
                 good,
                 *amount,
             )?,
+            CardEffect::OnPlayGainByUnstartedRounds { good, thresholds } => {
+                handle_on_play_gain_by_unstarted_rounds(ctx, player, good, thresholds)?
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -2283,7 +2295,7 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
-            CardEffect::EndGameBonus { .. } => {
+            CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
             }
@@ -2726,6 +2738,29 @@ fn handle_on_play_gain_if_remaining_rounds(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// Bureaucrat / Reeve / Overseer family (A136, B136, C135, C136, etc.):
+/// on play, grant the single highest matching `(min_unstarted_rounds, amount)`
+/// tier of `good` based on `14 - ctx.round` complete rounds remaining.
+fn handle_on_play_gain_by_unstarted_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    thresholds: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let amount = crate::cards::lookup_unstarted_rounds_tier(ctx.round, thresholds);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 

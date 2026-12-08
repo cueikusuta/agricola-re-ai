@@ -303,3 +303,21 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：官僚・監督官系（未開始ラウンド数即時木材＋終了時全員条件・比較ボーナス）（A136/B136/C135/C136/D135/D136/E135/E136）
+
+### カウント源・数量式
+- `unstarted_rounds`（`remaining_rounds` の厳密定義）：プレイ時点での未開始（完全）ラウンド数 `14 - current_round`（ラウンド1なら13、ラウンド11なら3、ラウンド13なら1、ラウンド14なら0）。
+- `op: "table"` による閾値表（例 `{"1": 1, "3": 2, "6": 3, "9": 4}` や `{"3": 2, "6": 3, "9": 4}`）は**累積ではなく該当する最大の単一段階のみ**を適用する。未達時は 0。
+
+### 新しい `operation: other` の `kind`（`trigger: "end_scoring"`, `target: "other"`）
+| kind | params・意味 |
+|---|---|
+| `all_player_building_resource_thresholds` | `thresholds`（例 `{"1": 1, "2": 3, "3": 5}`）。所有者だけでなく**全プレイヤー**それぞれについて、建築資材4種（木・粘土・葦・石）の各ストック最小値に応じたボーナス点を付与（A136）。 |
+| `all_player_no_negative_points` | `points`（例 `3`）。**全プレイヤー**それぞれについて、マイナス点（負点カテゴリ、未使用マス、物乞いカード、負の印刷カード点、負のボーナス点）が一切ない場合にボーナス点を付与（C135）。 |
+| `all_player_most_metric` | `metric`（`rooms` / `highest_single_pasture_capacity` / `vegetables_in_fields` / `fenced_stables` / `total_vegetables` / `pastures`）, `points`, `tied_share: true`, `require_positive`（`true` なら全員0のとき0点、`false` なら全員0でも全員得点）。**全プレイヤー**で指標を比較し、最多のプレイヤー全員にボーナス点を付与（B136/C136、および D135/D136/E135/E136 の設計基盤）。 |
+
+### エンジン実装状態（Rust）
+- `CardEffect::OnPlayGainByUnstartedRounds`（`14 - round` の単一最高段階取得）および `CardEffect::AllPlayerEndGameBonus`（`AllPlayerScoreBonusRule`・`standings_with_cards` 配線）を共通基盤として実装。
+- **A136 / B136 / C135 / C136** を `bga_checked`・実装完了として適用（A136 は BGA 優先で 1/3/6/9→木1/2/3/4、印刷版との差分を仕様注記に明記）。
+- **D135 / D136 / E135 / E136** は「全員0のときの最多タイ扱い」等の未確定論点および E136 の `on_play` 任意形状「柵の建設（Build Fences）」アクション付与機構不足のため `needs_resolution` として保留。

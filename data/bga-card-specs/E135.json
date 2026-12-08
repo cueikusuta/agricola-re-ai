@@ -39,137 +39,57 @@
   },
   "effects": [
     {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 1
-          }
-        }
-      ],
+      "trigger": "on_play",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 1
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "1": 1,
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
+      "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
     },
     {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 3
-          }
-        }
-      ],
+      "trigger": "end_scoring",
+      "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
-          "target": "owner",
+          "operation": "other",
+          "target": "other",
           "params": {
-            "good": "wood",
-            "amount": 2
+            "kind": "all_player_most_metric",
+            "metric": "total_vegetables",
+            "points": 3,
+            "tied_share": true
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none"
-    },
-    {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 3
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 4
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "end_game_scoring",
-      "conditions": [
-        {
-          "predicate": "most_vegetables",
-          "params": {}
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_points",
-          "target": "owner",
-          "params": {
-            "amount": 3
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 4,
-      "decision_owner": "none",
-      "notes": "At scoring, player(s) with most total vegetables gain 3 bonus points"
     }
   ],
   "post_play": {
@@ -178,16 +98,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether pre-rounds wood gains are cumulative (1+2+3+4=10 wood at 9 pre-rounds) or only the highest applies",
-      "effects: tie-breaking for 'most vegetables' bonus"
+      "effects[1]: 終了時に全プレイヤーの合計野菜（畑＋ストック）が0個のとき、同数最多として全員に+3点するか0点（1個以上必要）とするかが一次出典・BGA実測で未確定",
+      "bga.eligibility: E135の2人戦可否（3+人戦限定かどうか）が台帳上でunknownのまま未確定"
     ],
     "test_case_ids": [
       "E135-pre-rounds",
       "E135-scoring"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Pre-rounds: if 1/3/6/9+ pre-rounds, gain 1/2/3/4 wood respectively (cumulative?). Scoring: most vegetables = 3 bonus points (tied players all get it). Occupations stay in play area."
+    "notes": "確定済み: 未開始ラウンド(14-round)1/3/6/9以上で木1/2/3/4（単一最高段階）。終了時、合計野菜数（畑＋ストック）が最多の全プレイヤー（同数全員）に3ボーナス点（Compendium v4.1）。保留理由: 全員0個のときの扱いおよび2人戦可否の確認待ちのため保留。"
   }
 }

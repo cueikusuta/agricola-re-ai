@@ -796,6 +796,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Bureaucrat / Reeve / Overseer family (A136, B136, C135, C136, etc.):
+    /// on play, compute `unstarted_rounds = 14 - current_round` and immediately
+    /// grant the single highest matching `(min_unstarted_rounds, amount)` tier
+    /// of `good` (non-cumulative; 0 if below all thresholds). Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are unchanged.
+    OnPlayGainByUnstartedRounds {
+        good: Good,
+        thresholds: Vec<(u8, u32)>,
+    },
+    /// Bureaucrat / Reeve / Overseer family: end-game scoring bonus evaluated
+    /// for ALL players (owner and opponents) when any player has this card in
+    /// play. Appended at the enum tail so existing serde variants and
+    /// saved-game bytes are unchanged.
+    AllPlayerEndGameBonus {
+        rule: AllPlayerScoreBonusRule,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +985,8 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayGainByUnstartedRounds { .. } => "on_play_gain_by_unstarted_rounds",
+            CardEffect::AllPlayerEndGameBonus { .. } => "all_player_end_game_bonus",
         }
     }
 }
@@ -1244,6 +1262,48 @@ pub enum ScoreBonusRule {
     AllAnimalThresholds,
 }
 
+/// Total number of rounds in Agricola: Revised Edition (2016).
+pub const TOTAL_ROUNDS: u8 = 14;
+
+/// Number of complete (unstarted) rounds remaining after `current_round` (1..=14).
+/// Round 1 -> 13, Round 5 -> 9, Round 11 -> 3, Round 13 -> 1, Round 14 -> 0.
+pub fn unstarted_rounds_remaining(current_round: u8) -> u8 {
+    TOTAL_ROUNDS.saturating_sub(current_round)
+}
+
+/// Look up the single highest matching `(min_unstarted_rounds, amount)` tier
+/// for `current_round`. Non-cumulative: returns `0` when below all thresholds.
+pub fn lookup_unstarted_rounds_tier(current_round: u8, thresholds: &[(u8, u32)]) -> u32 {
+    let remaining = unstarted_rounds_remaining(current_round);
+    thresholds
+        .iter()
+        .filter(|(min_rounds, _)| remaining >= *min_rounds)
+        .max_by_key(|(min_rounds, _)| *min_rounds)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0)
+}
+
+/// End-game scoring bonus evaluated for ALL players whenever ANY player has
+/// played a card carrying `CardEffect::AllPlayerEndGameBonus { rule }`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AllPlayerScoreBonusRule {
+    /// A136 監督官 (Drudgery Reeve): each player with at least 1/2/3 of EACH
+    /// building resource (wood, clay, reed, stone) in supply gets 1/3/5 bonus points.
+    AllBuildingResourceThresholds,
+    /// B136 執事 (House Steward): each player tied for the most rooms gets
+    /// `points` bonus points (B136 = 3).
+    MostRooms(i32),
+    /// C135 村長 (Constable): each player with no negative points (negative
+    /// categories, unused spaces, begging cards, negative printed card points,
+    /// or negative owner card bonus) gets `points` bonus points (C135 = 3).
+    NoNegativePoints(i32),
+    /// C136 牧場長 (Ranch Provost): each player with a pasture of highest
+    /// single-pasture capacity (`player.pasture_capacity(pasture)`) gets
+    /// `points` bonus points (C136 = 3). Players with no pasture do not qualify.
+    HighestSinglePastureCapacity(i32),
+}
+
 /// Where a card goes after being played. Defaults to the owner's played area;
 /// the printed "pass left" cards move to the left neighbour's hand instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1355,6 +1415,7 @@ impl CardSet {
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. } => *amount,
                         CardEffect::EndGameBonus { .. }
+                        | CardEffect::AllPlayerEndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
@@ -1393,6 +1454,9 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
+                        CardEffect::OnPlayGainByUnstartedRounds { thresholds, .. } => {
+                            thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
+                        }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -2704,6 +2768,127 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
             _ => 0,
         })
         .sum()
+}
+
+/// Shared helper for comparative "each player with the most X gets `points`"
+/// all-player end-game bonuses. When `require_positive` is `true`, a maximum of
+/// 0 awards nothing; when `false`, all players tied at 0 receive `points`.
+fn award_most_metric<F>(
+    players: &[Player],
+    points: i32,
+    require_positive: bool,
+    metric: F,
+) -> Vec<i32>
+where
+    F: Fn(&Player) -> u32,
+{
+    let values: Vec<u32> = players.iter().map(metric).collect();
+    let Some(&max_val) = values.iter().max() else {
+        return Vec::new();
+    };
+    if require_positive && max_val == 0 {
+        return vec![0; players.len()];
+    }
+    values
+        .into_iter()
+        .map(|v| if v == max_val { points } else { 0 })
+        .collect()
+}
+
+/// Returns `true` if `player` has zero negative points in base scoring
+/// categories (including unused spaces, begging cards, and negative card/bonus
+/// totals), no played card with a negative printed point value, and no negative
+/// owner-scoped end-game card bonus.
+fn player_has_no_negative_points(definitions: &[CardDefinition], player: &Player) -> bool {
+    let base = crate::score::score(player);
+    if base.categories.values().any(|&v| v < 0) {
+        return false;
+    }
+    let has_negative_printed_card = player.played_cards.iter().any(|id| {
+        definitions
+            .iter()
+            .find(|c| c.id == *id)
+            .is_some_and(|c| c.points < 0)
+    });
+    if has_negative_printed_card {
+        return false;
+    }
+    end_game_bonus_for_definitions(definitions, player) >= 0
+}
+
+/// Compute per-player end-game bonuses from all `CardEffect::AllPlayerEndGameBonus`
+/// cards played by ANY player in `players`.
+pub fn all_player_end_game_bonuses(set: &CardSet, players: &[Player]) -> Vec<i32> {
+    all_player_end_game_bonuses_for_definitions(&set.definitions, players)
+}
+
+/// Same computation as [`all_player_end_game_bonuses`] over a borrowed
+/// definition slice.
+pub fn all_player_end_game_bonuses_for_definitions(
+    definitions: &[CardDefinition],
+    players: &[Player],
+) -> Vec<i32> {
+    let mut totals = vec![0i32; players.len()];
+    if players.is_empty() {
+        return totals;
+    }
+    for owner in players {
+        for card_id in &owner.played_cards {
+            let Some(card) = definitions.iter().find(|c| c.id == *card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AllPlayerEndGameBonus { rule } = effect else {
+                    continue;
+                };
+                let delta: Vec<i32> = match *rule {
+                    AllPlayerScoreBonusRule::AllBuildingResourceThresholds => players
+                        .iter()
+                        .map(|p| {
+                            let min_res = p
+                                .supply
+                                .wood
+                                .min(p.supply.clay)
+                                .min(p.supply.reed)
+                                .min(p.supply.stone);
+                            match min_res {
+                                0 => 0,
+                                1 => 1,
+                                2 => 3,
+                                _ => 5,
+                            }
+                        })
+                        .collect(),
+                    AllPlayerScoreBonusRule::MostRooms(points) => {
+                        award_most_metric(players, points, true, |p| p.rooms() as u32)
+                    }
+                    AllPlayerScoreBonusRule::NoNegativePoints(points) => players
+                        .iter()
+                        .map(|p| {
+                            if player_has_no_negative_points(definitions, p) {
+                                points
+                            } else {
+                                0
+                            }
+                        })
+                        .collect(),
+                    AllPlayerScoreBonusRule::HighestSinglePastureCapacity(points) => {
+                        award_most_metric(players, points, true, |p| {
+                            p.pastures
+                                .iter()
+                                .map(|past| p.pasture_capacity(past))
+                                .max()
+                                .unwrap_or(0)
+                        })
+                    }
+                };
+                for (slot, add) in totals.iter_mut().zip(delta) {
+                    *slot += add;
+                }
+            }
+        }
+    }
+    totals
 }
 
 #[cfg(test)]
