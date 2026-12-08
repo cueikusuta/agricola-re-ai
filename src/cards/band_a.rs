@@ -3,6 +3,8 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
     ScoreBonusRule,
 };
+use crate::cards::CountKind;
+use crate::model::Improvement;
 use crate::model::{Animal, Good, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
@@ -430,6 +432,60 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 vegetable_only: false,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A003 ペーパーナイフ (Paper Knife): minor improvement, 1 wood, 0 points;
+        // pick up to 3 random occupations from hand and play 1 free; pass left.
+        // agricola.cloudfree.jp ?p=3422
+        CardDefinition {
+            use_limit: None,
+            id: "A003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPickAndPlayOccupation { sample_size: 3 }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // A006 納屋 (Storage Barn): minor improvement, 0 cost, 0 points;
+        // for each owned Well/Joinery/Pottery/Basketmaker's Workshop gain 1
+        // stone/wood/clay/reed; pass left. agricola.cloudfree.jp ?p=3419
+        CardDefinition {
+            use_limit: None,
+            id: "A006".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainPerMatchingImprovement {
+                pairs: vec![
+                    (Improvement::Well, Good::Stone),
+                    (Improvement::Joinery, Good::Wood),
+                    (Improvement::Pottery, Good::Clay),
+                    (Improvement::Basketry, Good::Reed),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // A007 園芸用ナイフ (Gardener's Knife): minor improvement, 1 wood, 0 points;
+        // gain 1 food per grain field and 1 grain per vegetable field; pass left.
+        // agricola.cloudfree.jp ?p=3418
+        CardDefinition {
+            use_limit: None,
+            id: "A007".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::GrainFields,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::VegetableFields,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
