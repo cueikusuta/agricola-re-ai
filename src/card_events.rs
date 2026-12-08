@@ -5970,11 +5970,9 @@ fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
         return true;
     }
     // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
-    if let Some(cell) = player
-        .farm
-        .iter_mut()
-        .find(|c| c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none())
-    {
+    if let Some(cell) = player.farm.iter_mut().find(|c| {
+        c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none()
+    }) {
         cell.stable_animal = Some(animal);
         return true;
     }

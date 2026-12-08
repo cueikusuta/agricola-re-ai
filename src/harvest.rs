@@ -357,8 +357,10 @@ impl Game {
         // gained animals are placed AFTER the breeding plan applies (see
         // below) so the pre-computed breeding plan's births are not disrupted
         // by a capacity the gained animal would take.
-        let e083_grants =
-            crate::card_events::breeding_phase_start_grants(&self.card_set, &self.public.players);
+        let e083_grants = crate::card_events::breeding_phase_start_grants(
+            &self.card_set,
+            &self.public.players,
+        );
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
         }
