@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2609",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E144; occupation with 0 printed points)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=168281",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #168281 documenting trigger on E054 Contraband and choice of any building resource"
       }
     ]
   },
@@ -35,26 +47,63 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": null
+    "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_card_played_or_built",
+      "conditions": [
+        {
+          "predicate": "any_player",
+          "params": {}
+        },
+        {
+          "predicate": "card_converts_building_resource_to_food",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_corresponding_building_resource",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "When any player (including owner) plays or builds a card that allows turning building resources into food, owner gains 1 corresponding building resource and 1 reed. Exact qualifying card list and multi-resource choice behavior remain unresolved."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "post_play.destination",
-      "play.printed_points"
+      "effects: exact qualifying criteria/list for 'cards that let them turn building resources into food' (e.g. conditional/indirect converters like E054 Contraband or mixed food+VP converters like E153 Stone Sculptor)",
+      "effects: when a triggered card can convert multiple/any building resource types, whether owner chooses 1 of the 4 building resources (observed on BGA in bug #168281)"
     ],
     "test_case_ids": [
       "E144-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 8.00. Goods hint: 木材レンガ葦石. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved printed_points=0 (standard occupation; Compendium v4.1 confirms no VP) and post_play.destination=played_area. Core effect identified from Compendium v4.1, but qualifying card boundary and multi-resource choice rule remain needs_resolution (see BGA bug #168281)."
   }
 }

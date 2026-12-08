@@ -303,3 +303,35 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-08追補：E帯 137〜151 の追加語彙
+
+本節は E137〜E151 の仕様JSON確定に伴う追加語彙を定義する。**本節の存在は Rust エンジンでの実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `harvest_feeding_phase` | 各収穫の食料供給フェイズ（E142） |
+| `after_card_played_or_built` | 職業または大小進歩がプレイ・建設された直後（E144） |
+
+### 新しいpredicate / 既存predicate拡張
+| predicate | パラメータ・評価 |
+|---|---|
+| `round_number` | 既存の `n` / `min` に加え、`max`（現在ラウンドが `max` 以下）を許容（E138, E139, E145） |
+| `next_round_after_play` | —：このカードをプレイした次のラウンド（`play_round + 1`）中（E140） |
+| `all_spaces_unoccupied` | `space_category`：指定カテゴリ（例：`clay_accumulation_space`）の全アクションスペースが未使用（E143） |
+| `action_space_has_placed_stable` | —：使用されたアクションスペースにこのカードで置かれた所有者の厩がある（E148） |
+| `building_stone_room` | —：石の部屋を建設する支払い時（E150） |
+| `card_converts_building_resource_to_food` | —：プレイ・建設されたカードが建築資材を食料に変換する効果を持つ（E144・詳細判定基準は未確定） |
+
+### 新しい `operation:other` のkind・数量式
+| kind/式 | params・意味 |
+|---|---|
+| `place_on_round_spaces`（拡張） | `round_selection: "single_future_round"`, `amount_formula: "target_round_minus_current_round"`：未来の1ラウンドを選び、現在ラウンドとの差分だけ品物を置く（E139） |
+| `place_stables_on_action_spaces` | `spaces`, `max_per_space`：指定アクションスペース群へ個人ストックから各最大1棟の厩を配置する（E148） |
+| `take_unbuilt_fences_and_build` | `source_players`, `max_per_other_player`, `wood_cost`, `allow_over_15_fences`：他プレイヤーの未建設の柵を取って無料で建設する（15本上限超過可、E149） |
+| `allow_family_growth_without_room` | —：空き部屋がなくても家族増員アクションスペース（Basic Wish for Children）を使用できる（E151） |
+| `gain_animal_by_fenced_stables` | `tiers`, `cumulative: false`：柵内厩数（1/2/3+）に応じて羊1/猪1/牛1を非累積で得る（E147） |
+| `gain_corresponding_building_resource` | `amount`：トリガーカードが変換対象とする建築資材を得る（E144・複数資材対応時の選択可否は未確定） |
+| `gain_improvement_printed_cost` | `source: "general_supply"`：直前にプレイ・建設した進歩の印刷コストを一般ストックから得る（E146・選択式/非資源コストの扱いは未確定） |
+| `custom(["count", "building_resources_taken_from_space"])` | 当該累積スペースから取得した建築資材の総数（E140） |
