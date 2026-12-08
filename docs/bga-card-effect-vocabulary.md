@@ -88,6 +88,8 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `forbid_round_spaces` | `rounds`。指定ラウンドのアクションスペースをゲーム終了まで使用禁止にする継続効果。スペースはそのラウンドのカードが公開されて初めて存在するため、公開後に出てくる（D050 で使用）|
+| `forbid_family_growth` | `until_round`, `unless`。`until_round` を含むラウンドまで所有者の家族の増員を禁止する継続効果。`unless: all_other_players_grew_family` で、他のプレイヤー全員が既に増員済みなら禁止が解ける（E155 で使用）|
 
 ## 数量式（`amount` / `points` に入る式木）
 
@@ -165,6 +167,9 @@
 | `lessons_used_by_fewer_players` | — | 「授業」スペースを使ったプレイヤー数が他のスペースより少ない |
 | `has_stone_house` | — | 所有者が石の家に住んでいる |
 | `goods_on_upcoming_round_spaces` | — | 開始前のラウンドスペースのいずれかに所有者が受け取る品物がある |
+| `round_at_most` | `max` | 現在ラウンドが `max` 以下。「ラウンドN以前に出す」形式のプレイ窗口（A020/D050 で使用） |
+| `max_cards_in_play_any_player` | `max_cards` | いずれかのプレイヤー（所有者を含む）の前に出しているカードが `max_cards` 枚以下であること。`max_cards`+1 枚に達したプレイヤーがいると出せない（C032 で使用） |
+| `unplayed_rounds_exceed_unused_farmyard_spaces` | — | 完了していない残りラウンド数（14-現在ラウンド）が未使用の農場スペース数より多い。同数では出せず、最終ラウンドにも出せない（D037 で使用） |
 
 ## 発動頻度・持続・状態参照
 

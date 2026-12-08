@@ -3,7 +3,7 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
     PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -18,6 +18,54 @@ use crate::model::{Animal, Good, Space};
 /// card below). Because every built-in review entry is fail-closed
 /// `unverified`, no pool gate admits these cards until official eligibility
 /// is recorded, and the experimental pool only ever grants the on-play half.
+/// B033 暖炉 (Mantlepiece): printed -3 points; on play +1 bonus point per
+/// COMPLETE round left to play (2016 Lookout glossary: the current round is
+/// not a "completed" round, so the count is 14 - round); the owner may no
+/// longer renovate (`PassiveRule::ForbidRenovation`, consulted by the
+/// renovation legality gates). Prerequisite: clay or stone house.
+pub fn b033_mantlepiece() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B033".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Stone, 1)],
+        points: -3,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HouseIs(vec![House::Clay, House::Stone]),
+            },
+            CardEffect::OnPlayGainPointsPerRoundsLeft {
+                points_per_round: 1,
+            },
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidRenovation,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// B036 ガラスビン (Bottles): cost (1 clay + 1 food) per family member,
+/// paid at play (`DynamicCost::PerFamilyMember`); 4 printed points; no
+/// other effect. The card image carries no travel arrow, so it stays in
+/// the owner's played area (2016 appendix: only "traveling" cards are
+/// passed left, shown by the arrow next to the illustration).
+pub fn b036_bottles() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B036".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 4,
+        effects: vec![CardEffect::DynamicCost(
+            crate::cards::DynamicCost::PerFamilyMember {
+                per: vec![(Good::Clay, 1), (Good::Food, 1)],
+            },
+        )],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -491,6 +539,8 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        b033_mantlepiece(),
+        b036_bottles(),
     ]
 }
 
@@ -891,7 +941,15 @@ mod verified_band_b_tests {
                                        // Add 2 occupations to satisfy prerequisite
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.fields(), 1, "B068 should create 1 field");
         assert_eq!(
@@ -912,7 +970,15 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // Try to sow grain on the vegetable-only field - should fail
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
@@ -938,7 +1004,15 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
         p.supply.vegetable = 1;
@@ -968,7 +1042,15 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 1);
         p.played_cards.push("B122".into());
         p.played_cards.push("B142".into());
-        play(&set, &mut hand, &mut p, "B068", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B068",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         let veg_field_idx = *p.vegetable_only_fields.iter().next().unwrap();
         // Serialize and deserialize
@@ -1030,7 +1112,15 @@ mod verified_band_b_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
         let mut hand = vec!["B058".to_owned()];
-        play(&set, &mut hand, &mut p, "B058", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B058",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.supply.food, 1);
         assert_eq!(p.supply.wood, 0, "cost wood 1 is paid");

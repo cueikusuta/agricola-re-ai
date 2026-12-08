@@ -131,7 +131,15 @@ fn e001_requires_fifteen_fences() {
     let result = {
         p.supply.set(Good::Wood, 2);
         let mut hand = vec!["E001".to_owned()];
-        agricola_re_ai::cards::play(&set, &mut hand, &mut p, "E001", CardKind::MinorImprovement, 0, 0)
+        agricola_re_ai::cards::play(
+            &set,
+            &mut hand,
+            &mut p,
+            "E001",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
     };
 
     assert!(result.is_err());

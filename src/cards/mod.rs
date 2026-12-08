@@ -1139,7 +1139,9 @@ pub enum PassiveRule {
     /// space-round binding is the fixed round deck: the card at
     /// `revealed[i]` belongs to round `i + 1`, so the banned space set only
     /// exists once those rounds are revealed.
-    ForbidRoundSpaces { rounds: [u8; 3] },
+    ForbidRoundSpaces {
+        rounds: [u8; 3],
+    },
     /// E155 空想家 (Visionary): through `until_round` (inclusive) the owner
     /// cannot grow the family; when `unless_all_others_grown` is set, the
     /// ban lifts as soon as every other player has grown their family
@@ -1218,7 +1220,6 @@ pub enum HarvestFieldRule {
     /// unaffected.
     WoodAccumThreeOrMore,
 }
-
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2239,7 +2240,8 @@ pub fn can_play(
             // round, which the caller supplies.
             CardRequirement::RoundAtMost(max_round) => round <= *max_round,
             CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces => {
-                u32::from(14u8.saturating_sub(round)) > u32::try_from(unused_farmyard_spaces(player)).unwrap_or(u32::MAX)
+                u32::from(14u8.saturating_sub(round))
+                    > u32::try_from(unused_farmyard_spaces(player)).unwrap_or(u32::MAX)
             }
             // Cross-player bound: judged with the full table by
             // `cards_playable` / `handle_prerequisite`.
@@ -3053,7 +3055,15 @@ mod card_prerequisite_tests {
             remaining: 2,
         };
         assert_eq!(sown_field_count(&p), 1);
-        play(&set_with_occ, &mut vec!["C006".to_string()], &mut p, "C006", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set_with_occ,
+            &mut vec!["C006".to_string()],
+            &mut p,
+            "C006",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.farm[0].field_stones, 1);
         assert_eq!(p.farm[1].field_stones, 1);
@@ -3551,7 +3561,15 @@ mod a063_baking_tests {
         player.supply.wood = 2;
         player.supply.stone = 2;
         let mut hand = vec!["A063".into()];
-        play(&set, &mut hand, &mut player, "A063", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "A063",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(player.card_points, 2);
         assert_eq!(player.supply.wood, 0);

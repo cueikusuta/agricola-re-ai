@@ -1819,16 +1819,14 @@ pub fn execute_chosen_triggers(
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?
             }
-            CardEffect::Prerequisite { rule } => {
-                handle_prerequisite(
-                    ctx,
-                    player,
-                    &trigger.card_id,
-                    rule,
-                    trigger_data,
-                    all_players,
-                )?
-            }
+            CardEffect::Prerequisite { rule } => handle_prerequisite(
+                ctx,
+                player,
+                &trigger.card_id,
+                rule,
+                trigger_data,
+                all_players,
+            )?,
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
@@ -2511,15 +2509,9 @@ fn handle_prerequisite(
             let unused = p
                 .farm
                 .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Empty
-                    ) && !cell.stable
-                })
+                .filter(|cell| matches!(cell.tile, crate::model::Tile::Empty) && !cell.stable)
                 .count();
-            u32::from(14u8.saturating_sub(ctx.round))
-                > u32::try_from(unused).unwrap_or(u32::MAX)
+            u32::from(14u8.saturating_sub(ctx.round)) > u32::try_from(unused).unwrap_or(u32::MAX)
         }
         // C032 張出便所: no player (owner included) may have reached the
         // bound; judged against the whole table threaded through
@@ -7293,7 +7285,15 @@ mod tests {
         let set = equivalence_pool();
         let mut legacy_hand = vec!["M1".to_string()];
         let mut legacy = [Player::new(0, 0)];
-        crate::cards::play(&set, &mut legacy_hand, &mut legacy[0], "M1", CardKind::MinorImprovement, 0, 0)
+        crate::cards::play(
+            &set,
+            &mut legacy_hand,
+            &mut legacy[0],
+            "M1",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
 
         // engine path
@@ -7314,7 +7314,15 @@ mod tests {
                 players: &mut players,
                 improvement_market: &mut market,
             };
-            crate::cards::play_validate_pay(&set, &mut ctx.cards.hands[0], &mut ctx.players[0], "M1", CardKind::MinorImprovement, 0, 0)
+            crate::cards::play_validate_pay(
+                &set,
+                &mut ctx.cards.hands[0],
+                &mut ctx.players[0],
+                "M1",
+                CardKind::MinorImprovement,
+                0,
+                0,
+            )
             .unwrap();
             crate::card_zones::play_from_hand(&mut ctx, 0, "M1").unwrap();
             dispatch_play(
@@ -9589,7 +9597,15 @@ mod tests {
         // Path 1: legacy cards::play
         let mut legacy_hand = vec!["A117".to_string()];
         let mut legacy = base_player.clone();
-        crate::cards::play(&set, &mut legacy_hand, &mut legacy, "A117", CardKind::Occupation, 0, 0)
+        crate::cards::play(
+            &set,
+            &mut legacy_hand,
+            &mut legacy,
+            "A117",
+            CardKind::Occupation,
+            0,
+            0,
+        )
         .unwrap();
         let legacy_wood = legacy.supply.wood;
 
@@ -9611,7 +9627,15 @@ mod tests {
                 players: &mut players,
                 improvement_market: &mut market,
             };
-            crate::cards::play_validate_pay(&set, &mut ctx.cards.hands[0], &mut ctx.players[0], "A117", CardKind::Occupation, 0, 0)
+            crate::cards::play_validate_pay(
+                &set,
+                &mut ctx.cards.hands[0],
+                &mut ctx.players[0],
+                "A117",
+                CardKind::Occupation,
+                0,
+                0,
+            )
             .unwrap();
             crate::card_zones::play_from_hand(&mut ctx, 0, "A117").unwrap();
             dispatch_play(
@@ -9737,7 +9761,15 @@ mod tests {
                         players: &mut players,
                         improvement_market: &mut market,
                     };
-                    crate::cards::play_validate_pay(&set, &mut ctx.cards.hands[0], &mut ctx.players[0], id, kind, 0, 0)
+                    crate::cards::play_validate_pay(
+                        &set,
+                        &mut ctx.cards.hands[0],
+                        &mut ctx.players[0],
+                        id,
+                        kind,
+                        0,
+                        0,
+                    )
                     .unwrap_or_else(|e| panic!("path2 validate {id}: {e}"));
                     crate::card_zones::play_from_hand(&mut ctx, 0, id)
                         .unwrap_or_else(|e| panic!("path2 play_from_hand {id}: {e}"));
@@ -12403,7 +12435,15 @@ mod a052_throwing_axe_tests {
                 players: &mut players,
                 improvement_market: &mut market,
             };
-            crate::cards::play_validate_pay(set, &mut ctx.cards.hands[0], &mut ctx.players[0], card_id, kind, fee, 0)?;
+            crate::cards::play_validate_pay(
+                set,
+                &mut ctx.cards.hands[0],
+                &mut ctx.players[0],
+                card_id,
+                kind,
+                fee,
+                0,
+            )?;
             crate::card_zones::play_from_hand(&mut ctx, 0, card_id)?;
             dispatch_play(
                 set,
@@ -12433,7 +12473,15 @@ mod a052_throwing_axe_tests {
         // Control: legacy cards::play path still works (pre-existing behaviour).
         let mut legacy_hand = vec!["A002".to_string()];
         let mut legacy = Player::new(0, 2);
-        crate::cards::play(&set, &mut legacy_hand, &mut legacy, "A002", CardKind::MinorImprovement, 0, 0)
+        crate::cards::play(
+            &set,
+            &mut legacy_hand,
+            &mut legacy,
+            "A002",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(legacy.fields(), 1, "legacy path must plow 1 field");
 

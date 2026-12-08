@@ -2,12 +2,41 @@
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
 /// [`verified_band_c_cards`] and [`verified_band_d_cards`].
+/// E155 空想家 (Visionary): occupation. Played in round 4 or before, gain
+/// 1 stone + 1 vegetable + 2 wild boar (`OnPlayGainIfRoundAtMost`); through
+/// round 11 (inclusive) the owner cannot grow the family unless every other
+/// player has already grown (`PassiveRule::ForbidFamilyGrowth`, enforced by
+/// the family-growth legality gates).
+pub fn e155_visionary() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E155".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::OnPlayGainIfRoundAtMost {
+                max_round: 4,
+                goods: vec![(Good::Stone, 1), (Good::Vegetable, 1)],
+                animals: vec![(Animal::Boar, 2)],
+            },
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidFamilyGrowth {
+                    until_round: 11,
+                    unless_all_others_grown: true,
+                },
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -192,6 +221,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        e155_visionary(),
     ]
 }
 

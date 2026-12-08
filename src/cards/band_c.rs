@@ -14,6 +14,24 @@ use crate::model::{Animal, Good, Space};
 /// the built-in A/B two-player pack (E/D/C-prefixed cards are filtered or never
 /// added), so adding band cards here must not change its pool size, its
 /// distribution digest, or any recorded replay hash.
+/// C032 張出便所 (Abort Oriel): unplayable while ANY player (the owner
+/// included) has 5 or more cards in play (`MaxCardsInPlayAnyPlayer(5)`,
+/// enforced by `cards_playable` / `handle_prerequisite`). 3 printed points,
+/// no effect.
+pub fn c032_abort_oriel() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "C032".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Clay, 2)],
+        points: 3,
+        effects: vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MaxCardsInPlayAnyPlayer(5),
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -346,6 +364,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        c032_abort_oriel(),
     ]
 }
 #[cfg(test)]
@@ -563,7 +582,15 @@ mod verified_band_c_tests {
             remaining: 2,
         };
         let mut hand = vec!["C006".to_string()];
-        play(&set, &mut hand, &mut p, &card_id, CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            &card_id,
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // Each empty field gets 1 stone
         assert_eq!(p.farm[0].field_stones, 1);
@@ -603,7 +630,15 @@ mod verified_band_c_tests {
         };
         // All fields occupied — no empty field to place stones on
         let mut hand = vec!["C006".to_string()];
-        play(&set, &mut hand, &mut p, &card_id, CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            &card_id,
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // No empty field means nothing placed
         assert_eq!(p.farm[2].field_stones, 0);
@@ -680,7 +715,15 @@ mod verified_band_c_tests {
             quantity: 1,
         });
         let mut hand = vec!["C007".to_string()];
-        play(&set, &mut hand, &mut p, "C007", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // First option (flat) applied: 3 food
         assert_eq!(p.supply.food, 3);
@@ -735,7 +778,15 @@ mod verified_band_c_tests {
             quantity: 4,
         });
         let mut hand = vec!["C007".to_string()];
-        play(&set, &mut hand, &mut p, "C007", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // per_sheep: 1 food per sheep × 4 sheep = 4 food
         assert_eq!(p.supply.food, 4);
@@ -784,7 +835,15 @@ mod verified_band_c_tests {
         p.supply.wood = 1;
         // No sheep — zero-sheep case
         let mut hand = vec!["C007".to_string()];
-        play(&set, &mut hand, &mut p, "C007", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C007",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         // per_sheep: 1 food per sheep × 0 sheep = 0 food
         assert_eq!(p.supply.food, 0);
@@ -852,7 +911,15 @@ mod verified_band_c_tests {
             crop: None,
             remaining: 0,
         };
-        let result = play(&set, &mut hand, &mut p, "C017", CardKind::MinorImprovement, 0, 0);
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        );
         assert!(result.is_err(), "C017 should fail with <3 fields");
     }
 
@@ -874,7 +941,15 @@ mod verified_band_c_tests {
             crop: None,
             remaining: 0,
         };
-        play(&set, &mut hand, &mut p, "C017", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.fields(), 4, "C017 should plow 1 additional field");
         // New field is placed at first available empty cell (position 4 is adjacent to 3)
@@ -924,7 +999,15 @@ mod verified_band_c_tests {
             crop: None,
             remaining: 0,
         };
-        let result = play(&set, &mut hand, &mut p, "C017", CardKind::MinorImprovement, 0, 0);
+        let result = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C017",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        );
         assert!(result.is_err(), "C017 should fail with >3 fields");
     }
 

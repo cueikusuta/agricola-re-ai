@@ -927,7 +927,10 @@ fn c004_cost_food_1_pinned() {
     let card = real_card(&defs, "C004");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C004 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0, 0), "food 1 -> C004 playable");
+    assert!(
+        can_play(&set, card, &player, 0, 0),
+        "food 1 -> C004 playable"
+    );
     player.supply.food = 0;
     assert!(
         !can_play(&set, card, &player, 0, 0),
@@ -942,7 +945,10 @@ fn c005_cost_food_1_pinned() {
     let card = real_card(&defs, "C005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0, 0), "food 1 -> C005 playable");
+    assert!(
+        can_play(&set, card, &player, 0, 0),
+        "food 1 -> C005 playable"
+    );
     player.supply.food = 0;
     assert!(
         !can_play(&set, card, &player, 0, 0),
@@ -957,7 +963,10 @@ fn d005_cost_food_1_pinned() {
     let card = real_card(&defs, "D005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "D005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0, 0), "food 1 -> D005 playable");
+    assert!(
+        can_play(&set, card, &player, 0, 0),
+        "food 1 -> D005 playable"
+    );
     player.supply.food = 0;
     assert!(
         !can_play(&set, card, &player, 0, 0),

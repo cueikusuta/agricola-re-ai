@@ -2304,7 +2304,15 @@ mod passive_cards_tests {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
-        play(&set, &mut vec!["sample".into()], &mut p, "sample", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut vec!["sample".into()],
+            &mut p,
+            "sample",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.supply.wood, 0);
     }
@@ -2606,7 +2614,15 @@ mod simple_occupation_tests {
             definitions: verified_simple_occupations(2),
         };
         let mut p = Player::new(0, 0);
-        play(&set, &mut vec!["B102".into()], &mut p, "B102", CardKind::Occupation, 0, 0)
+        play(
+            &set,
+            &mut vec!["B102".into()],
+            &mut p,
+            "B102",
+            CardKind::Occupation,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.supply.clay, 3);
         // The 3-player subset carries its own Reed 2 variant and the
@@ -2899,7 +2915,15 @@ mod m6_extra_passive_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 3;
         p.supply.food = 3;
-        play(&set, &mut vec!["B010".into()], &mut p, "B010", CardKind::MinorImprovement, 0, 0)
+        play(
+            &set,
+            &mut vec!["B010".into()],
+            &mut p,
+            "B010",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.extra_housing, 1);
         assert_eq!(p.rooms(), 2);
@@ -2911,7 +2935,15 @@ mod m6_extra_passive_tests {
             definitions: verified_multiplayer_passive_cards(3),
         };
         let mut p = Player::new(0, 0);
-        play(&set, &mut vec!["A143".into()], &mut p, "A143", CardKind::Occupation, 0, 0)
+        play(
+            &set,
+            &mut vec!["A143".into()],
+            &mut p,
+            "A143",
+            CardKind::Occupation,
+            0,
+            0,
+        )
         .unwrap();
         assert_eq!(p.stone_cost_discount, 1);
     }

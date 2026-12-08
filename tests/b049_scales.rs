@@ -208,7 +208,10 @@ fn b049_prereq_gating() {
     );
     let mut poor = b049_player(&[]);
     poor.supply.set(Good::Wood, 0);
-    assert!(!can_play(&set, card, &poor, 0, 0), "1 wood cost is required");
+    assert!(
+        !can_play(&set, card, &poor, 0, 0),
+        "1 wood cost is required"
+    );
 }
 
 #[test]
