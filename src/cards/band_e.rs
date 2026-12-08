@@ -1,6 +1,7 @@
 //! E-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
+    ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -190,6 +191,35 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect (scoring-only card).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E153 石の彫刻家 (Stone Sculptor): occupation, no cost, 0 printed
+        // points. In the feeding phase of every harvest the owner may
+        // exchange exactly 1 stone for 1 food and 1 bonus point
+        // (agricola.cloudfree.jp ?p=2600: 「各収穫時に、ちょうど石材1を
+        // ボーナス1点と食料1に交換できる。」). Expressed entirely with the
+        // existing `HarvestFeedingOptionalExchange` vocabulary: the option's
+        // `give` bundle is the 1 stone price and `receive_food` /
+        // `receive_points` carry the reward, so no new variant is needed.
+        // The exchange is plan-driven (`FeedingPlan::e153_stone_exchange`)
+        // and executed by `harvest::execute_harvest_feeding_exchanges`;
+        // like every feeding-exchange card, the generic phase scan stays
+        // dormant for this effect.
+        CardDefinition {
+            use_limit: None,
+            id: "E153".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Stone, 1)],
+                    take_field_grain: false,
+                    receive_food: 1,
+                    receive_points: 1,
+                    receive_animal: false,
+                }],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

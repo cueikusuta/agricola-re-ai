@@ -89,6 +89,14 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// E153 石の彫刻家 (Stone Sculptor): during the feeding phase of each
+    /// harvest the owner may exchange exactly 1 stone for 1 food and 1 bonus
+    /// point. `false` declines. The printed effect is a single unit
+    /// ("ちょうど石材1"), so the plan carries no amount: at most one such
+    /// exchange resolves per harvest, and the exchange is skipped (no partial
+    /// payment) when the owner cannot cover the 1 stone.
+    #[serde(default)]
+    pub e153_stone_exchange: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +112,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            e153_stone_exchange: false,
         }
     }
 }
@@ -729,6 +738,24 @@ fn execute_harvest_feeding_exchanges(
                 player.supply.vegetable -= 1;
             }
         }
+
+        // E153 石の彫刻家 (Stone Sculptor): exchange exactly 1 stone for
+        // 1 food and 1 bonus point, at most once per harvest and only when
+        // the owner actually holds the stone (best-effort: an unaffordable
+        // request resolves to nothing, never a partial payment). The bonus
+        // point lands on `bonus_points`, the ledger `score.rs` reports as
+        // its own `bonus_points` category rather than in `cards`.
+        if plan.e153_stone_exchange
+            && owns("E153", &player.played_cards)
+            && player.supply.stone >= 1
+        {
+            player.supply.stone -= 1;
+            player.supply.food = player.supply.food.checked_add(1).ok_or("food overflow")?;
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(1)
+                .ok_or("bonus points overflow")?;
+        }
     }
     Ok(())
 }
@@ -1084,6 +1111,29 @@ mod harvest_feeding_tests {
         ]
     }
 
+    /// E153 石の彫刻家's definition, mirroring the production entry in
+    /// `cards::band_e::verified_band_e_cards` so the feeding-exchange harness
+    /// can look the card's effects up.
+    fn e153_card_defs() -> Vec<CardDefinition> {
+        vec![CardDefinition {
+            use_limit: None,
+            id: "E153".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Stone, 1)],
+                    take_field_grain: false,
+                    receive_food: 1,
+                    receive_points: 1,
+                    receive_animal: false,
+                }],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        }]
+    }
+
     #[test]
     fn a062_exchanges_grain_for_food_and_points() {
         let mut player = make_player_with_cards(&["A062"]);
@@ -1205,6 +1255,80 @@ mod harvest_feeding_tests {
         let p = &mut players[0];
         assert_eq!(p.supply.vegetable, 0);
         assert_eq!(p.supply.food, 0);
+    }
+
+    /// E153 石の彫刻家: 1 stone -> 1 food + 1 bonus point, exactly once per
+    /// harvest (spec case E153-normal: stone -1, food +1, bonus_points +1).
+    #[test]
+    fn e153_exchanges_one_stone_for_food_and_bonus_point() {
+        let mut player = make_player_with_cards(&["E153"]);
+        player.supply.stone = 2;
+        let plan = FeedingPlan {
+            e153_stone_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
+            .unwrap();
+        let p = &mut players[0];
+        assert_eq!(p.supply.stone, 1, "exactly one stone is paid");
+        assert_eq!(p.supply.food, 1, "the exchange grants 1 food");
+        assert_eq!(p.bonus_points, 1, "the exchange grants 1 bonus point");
+        assert_eq!(p.card_points, 0, "E153 grants no card points");
+    }
+
+    /// E153 declined (spec case E153-declined): nothing is paid or granted.
+    #[test]
+    fn e153_declined_changes_nothing() {
+        let mut player = make_player_with_cards(&["E153"]);
+        player.supply.stone = 2;
+        let plan = FeedingPlan::default();
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
+            .unwrap();
+        let p = &mut players[0];
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.bonus_points, 0);
+    }
+
+    /// E153 without the stone (spec case E153-no-stone): the request resolves
+    /// to nothing — never a partial exchange (no food, no point), and still no
+    /// error, matching the best-effort contract of every feeding exchange.
+    #[test]
+    fn e153_without_stone_is_a_no_op() {
+        let mut player = make_player_with_cards(&["E153"]);
+        player.supply.stone = 0;
+        let plan = FeedingPlan {
+            e153_stone_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
+            .unwrap();
+        let p = &mut players[0];
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.bonus_points, 0);
+    }
+
+    /// E153 is owner-only: the flag does nothing for a player who does not
+    /// have the card in play.
+    #[test]
+    fn e153_requires_the_card() {
+        let mut player = make_player_with_cards(&[]);
+        player.supply.stone = 2;
+        let plan = FeedingPlan {
+            e153_stone_exchange: true,
+            ..Default::default()
+        };
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
+            .unwrap();
+        let p = &mut players[0];
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.bonus_points, 0);
     }
 
     #[test]
