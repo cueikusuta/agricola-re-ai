@@ -8,7 +8,7 @@ use crate::draft::{
 use crate::draft_ai::{decision_rng, DraftAiKind};
 use crate::draft_game::{card_catalog, pool_from_card_set, start_game_from_draft};
 use crate::engine::{Action, Detail, FreeAction};
-use crate::harvest::{FeedingPlan, HarvestDetailPolicy};
+use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
@@ -110,6 +110,22 @@ impl Session {
         Ok(())
     }
 
+    /// CPU-side apply: identical to [`Self::queue_or_apply`] except the
+    /// apply goes through `policy::apply_for_ai`, so CPU seats auto-resolve
+    /// their own pause-capable card effects (C147 牛の飼育師
+    /// ChooseAnimalPlacement) instead of dying on the engine's pause Err.
+    /// The human seat keeps the precise Err: exposing
+    /// ChooseAnimalPlacement to the human UI is a separate work item.
+    fn cpu_apply(&mut self, action: Action) -> Result<(), String> {
+        if self.game.will_harvest_after_work() {
+            self.game.preview_harvest(&action, None)?;
+            self.pending = Some(PendingHarvest::Feeding(action));
+        } else {
+            crate::policy::apply_for_ai(&mut self.game, action, &SimpleHarvestDetails)?;
+        }
+        Ok(())
+    }
+
     pub fn advance_cpu(&mut self) -> Result<(), String> {
         let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
             &CardChoiceDetails
@@ -149,7 +165,7 @@ impl Session {
             let action = details
                 .produce(&obs, space)
                 .ok_or("CPU could not make action details")?;
-            self.queue_or_apply(action)?;
+            self.cpu_apply(action)?;
         }
         Err("CPU turn count exceeded".into())
     }
@@ -665,7 +681,11 @@ impl Session {
                     })
                     .collect();
                 let policy = ManualHarvest { feeding, breeding };
-                next.game.apply_with_harvest_policy(action, &policy)?;
+                if next.game.public.active_player == 0 {
+                    next.game.apply_with_harvest_policy(action, &policy)?;
+                } else {
+                    crate::policy::apply_for_ai(&mut next.game, action, &policy)?;
+                }
                 next.pending = None;
                 next.advance_cpu()?;
             }
@@ -1218,6 +1238,81 @@ mod tests {
                 .unwrap();
         }
         panic!("harvest was never reached");
+    }
+
+    #[test]
+    fn cpu_final_placement_in_harvest_round_pauses_for_human_harvest() {
+        // Seed where human (seat 0) is start player in a 2-player game, so CPU
+        // (seat 1) places the final worker of round 4 unless Start Player is
+        // taken by seat 1. We verify explicitly that `active_player != 0` when
+        // the harvest pause triggers.
+        let seed = (0..100u64)
+            .find(|&s| {
+                Game::new(Config {
+                    players: 2,
+                    seed: s,
+                    additional_action_space_enabled: false,
+                })
+                .public
+                .start_player
+                    == 0
+            })
+            .expect("seed with human start player");
+        let mut session = Session::new(Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        let mut saw_cpu_triggered_harvest = false;
+        for _ in 0..80 {
+            if let Some(PendingHarvest::Feeding(action)) = session.pending.clone() {
+                if session.game.public.active_player != 0 {
+                    saw_cpu_triggered_harvest = true;
+                }
+                let round_before = session.game.public.round;
+                let before = session.game.state_hash();
+                let preview = session.game.preview_harvest(&action, None).unwrap();
+                assert_eq!(preview.round, round_before);
+                session
+                    .harvest(&json!({"feeding": FeedingPlan::default()}))
+                    .unwrap();
+                assert_eq!(session.game.state_hash(), before);
+                let (action, plans) = match session.pending.clone().unwrap() {
+                    PendingHarvest::Breeding(action, plans) => (action, plans),
+                    _ => panic!("breeding choice must follow feeding choice"),
+                };
+                let after_feeding = session.game.preview_harvest(&action, Some(&plans)).unwrap();
+                let choice = BreedingPlan::simple(&after_feeding.players[0]);
+                session.harvest(&json!({"breeding": choice})).unwrap();
+                assert!(
+                    session.game.public.round > round_before,
+                    "round must advance after human submits CPU-triggered harvest"
+                );
+                let replay =
+                    Game::replay(session.game.config.clone(), &session.game.log.events).unwrap();
+                assert_eq!(replay.state_hash(), session.game.state_hash());
+                if saw_cpu_triggered_harvest {
+                    return;
+                }
+                continue;
+            }
+            if session.game.public.finished {
+                break;
+            }
+            let space = session.game.legal_spaces()[0];
+            let detail = SimpleDetails
+                .produce(&session.game.observation(0).unwrap(), space)
+                .unwrap()
+                .detail;
+            session
+                .play(&json!({"space": space, "detail": detail}))
+                .unwrap();
+        }
+        assert!(
+            saw_cpu_triggered_harvest,
+            "expected a CPU final placement in a harvest round to pause for human harvest"
+        );
     }
 
     #[test]
