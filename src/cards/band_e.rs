@@ -214,6 +214,23 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E112 穀物泥棒 (Grain Thief): cost 0, no printed points. Each time the
+        // owner harvests a grain field, they may leave the grain on the field
+        // and take 1 grain from the common stock instead. The mechanism is
+        // plan-driven: FeedingPlan::e112_leave_crop_fields lists the fields,
+        // Game::harvest gates on owning the printed card, and yield_fields_now
+        // leaves the crop standing while granting 1 grain from supply
+        // (harvest.rs). No CardEffect variant is needed because the entire
+        // effect resolves in the engine's field phase.
+        CardDefinition {
+            use_limit: None,
+            id: "E112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -269,6 +286,19 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e112_grain_thief_is_registered_occupation_no_cost() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E112").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(card.post_play, PostPlayDestination::PlayedArea));
     }
 
     #[test]
