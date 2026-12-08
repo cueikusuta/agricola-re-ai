@@ -217,37 +217,51 @@ impl Game {
                     &mut self.pending,
                 )?;
             }
-            let p = &mut self.public.players[p];
-            for cell in &mut p.farm {
-                if let Tile::Field {
-                    crop: Some(kind),
-                    remaining,
-                } = &mut cell.tile
-                {
-                    if *remaining > 0 {
-                        let good = if *kind == Crop::Grain {
-                            Good::Grain
-                        } else {
-                            Good::Vegetable
-                        };
-                        p.supply.gain(good, 1);
-                        *remaining -= 1;
-                        if *remaining == 0 {
-                            cell.tile = Tile::Field {
-                                crop: None,
-                                remaining: 0,
+            let p_idx = p;
+            let mut harvested_fields = 0u32;
+            {
+                let p = &mut self.public.players[p_idx];
+                for cell in &mut p.farm {
+                    if let Tile::Field {
+                        crop: Some(kind),
+                        remaining,
+                    } = &mut cell.tile
+                    {
+                        if *remaining > 0 {
+                            let good = if *kind == Crop::Grain {
+                                Good::Grain
+                            } else {
+                                Good::Vegetable
                             };
+                            p.supply.gain(good, 1);
+                            *remaining -= 1;
+                            harvested_fields += 1;
+                            if *remaining == 0 {
+                                cell.tile = Tile::Field {
+                                    crop: None,
+                                    remaining: 0,
+                                };
+                            }
                         }
                     }
                 }
+                // C006 石取り作業 / Stone Clearing (BGA spec
+                // `harvest_at: "next_field_phase"`): stones placed on fields are
+                // collected by the owner at the field phase and the per-field
+                // counter is reset. Single source of truth shared with the legacy
+                // `cards::harvest_field_rewards` via
+                // [`crate::cards::harvest_field_stones`].
+                crate::cards::harvest_field_stones(&self.card_set, p)?;
             }
-            // C006 石取り作業 / Stone Clearing (BGA spec
-            // `harvest_at: "next_field_phase"`): stones placed on fields are
-            // collected by the owner at the field phase and the per-field
-            // counter is reset. Single source of truth shared with the legacy
-            // `cards::harvest_field_rewards` via
-            // [`crate::cards::harvest_field_stones`].
-            crate::cards::harvest_field_stones(&self.card_set, p)?;
+            if carded && harvested_fields > 0 {
+                crate::card_events::dispatch_harvest_field_card_stacks(
+                    &self.card_set,
+                    p_idx,
+                    harvested_fields,
+                    &mut self.public.players,
+                    &mut self.public.card_stacks,
+                )?;
+            }
         }
         Ok(())
     }

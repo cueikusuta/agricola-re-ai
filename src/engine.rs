@@ -186,6 +186,23 @@ pub enum FreeAction {
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
     },
+    /// Anytime free action: pay the card's defined cost to pop and gain the
+    /// top token from a LIFO card stack (e.g. A102 Grocer, B083 Muddy Puddles).
+    TakeTopFromCardStack {
+        card_id: String,
+    },
+    /// Anytime free action: pay the card's defined price to take 1 matching
+    /// token from a multiset card stack (e.g. D114 Seed Trader).
+    BuyFromCardStack {
+        card_id: String,
+        token: crate::card_stack::CardStackToken,
+    },
+    /// Anytime free action: place 1 unique supply good onto a card's multiset
+    /// stack to gain the card's defined reward (e.g. D124 Emissary).
+    DepositUniqueToCardStack {
+        card_id: String,
+        good: Good,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -563,6 +580,14 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
+        crate::card_events::dispatch_after_worker_card_stacks(
+            &self.card_set,
+            player,
+            action.space,
+            &mut self.public.players,
+            previous,
+            &mut self.public.card_stacks,
+        )?;
         Ok((Transition::Completed, None))
     }
 
@@ -1984,6 +2009,12 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        crate::card_events::load_card_stacks_on_play(
+                            &self.card_set,
+                            id,
+                            card_id,
+                            &mut self.public.card_stacks,
+                        )?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
                         {
@@ -2059,6 +2090,12 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             true, // is_improvement_action
+                        )?;
+                        crate::card_events::load_card_stacks_on_play(
+                            &self.card_set,
+                            id,
+                            card_id,
+                            &mut self.public.card_stacks,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -2181,6 +2218,12 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                crate::card_events::load_card_stacks_on_play(
+                    &self.card_set,
+                    id,
+                    card_id,
+                    &mut self.public.card_stacks,
+                )?;
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -2288,6 +2331,12 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         false, // is_improvement_action
+                    )?;
+                    crate::card_events::load_card_stacks_on_play(
+                        &self.card_set,
+                        id,
+                        card_id,
+                        &mut self.public.card_stacks,
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
@@ -2407,6 +2456,12 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
+                    crate::card_events::load_card_stacks_on_play(
+                        &self.card_set,
+                        id,
+                        card_id,
+                        &mut self.public.card_stacks,
+                    )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
                     {
@@ -2485,6 +2540,12 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         true, // is_improvement_action
+                    )?;
+                    crate::card_events::load_card_stacks_on_play(
+                        &self.card_set,
+                        id,
+                        card_id,
+                        &mut self.public.card_stacks,
                     )?;
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(
@@ -2767,6 +2828,143 @@ impl Game {
                 pet,
             } => {
                 rearrange_animals(p, pasture, stables, *pet)?;
+            }
+            FreeAction::TakeTopFromCardStack { card_id } => {
+                if !p.played_cards.contains(card_id) {
+                    return Err(format!("card {card_id} is not played by player {id}"));
+                }
+                let def = self
+                    .card_set
+                    .definition(card_id)
+                    .ok_or_else(|| format!("unknown card {card_id}"))?;
+                let (cost_good, cost_amount) = def
+                    .effects
+                    .iter()
+                    .find_map(|e| match e {
+                        crate::cards::CardEffect::CardStackFreeTakeTop {
+                            cost_good,
+                            cost_amount,
+                        } => Some((*cost_good, *cost_amount)),
+                        _ => None,
+                    })
+                    .ok_or_else(|| {
+                        format!("card {card_id} does not support TakeTopFromCardStack")
+                    })?;
+                let key = crate::card_stack::CardStackKey::new(id, card_id);
+                let has_item = self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .is_some_and(|s| !s.is_empty());
+                if !has_item {
+                    return Err(format!("card stack for {card_id} is empty"));
+                }
+                p.supply.pay(cost_good, cost_amount)?;
+                let tok = self
+                    .public
+                    .card_stacks
+                    .get_mut(&key)
+                    .and_then(|s| s.pop().ok())
+                    .ok_or_else(|| format!("card stack for {card_id} is empty"))?;
+                if self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .is_some_and(|s| s.is_empty())
+                {
+                    self.public.card_stacks.remove(&key);
+                }
+                crate::card_events::grant_card_stack_token(&self.card_set, p, &tok, 1)?;
+            }
+            FreeAction::BuyFromCardStack { card_id, token } => {
+                if !p.played_cards.contains(card_id) {
+                    return Err(format!("card {card_id} is not played by player {id}"));
+                }
+                let def = self
+                    .card_set
+                    .definition(card_id)
+                    .ok_or_else(|| format!("unknown card {card_id}"))?;
+                let (cost_good, cost_amount) = def
+                    .effects
+                    .iter()
+                    .find_map(|e| match e {
+                        crate::cards::CardEffect::CardStackFreeBuyMultiset { prices } => {
+                            prices.iter().find_map(|(tok, g, amt)| {
+                                if tok == token {
+                                    Some((*g, *amt))
+                                } else {
+                                    None
+                                }
+                            })
+                        }
+                        _ => None,
+                    })
+                    .ok_or_else(|| format!("card {card_id} has no purchase price for {token:?}"))?;
+                let key = crate::card_stack::CardStackKey::new(id, card_id);
+                let avail = self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .map(|s| s.count(token))
+                    .unwrap_or(0);
+                if avail == 0 {
+                    return Err(format!("card stack for {card_id} has no {token:?} left"));
+                }
+                p.supply.pay(cost_good, cost_amount)?;
+                if let Some(stack) = self.public.card_stacks.get_mut(&key) {
+                    stack.remove(token, 1)?;
+                }
+                if self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .is_some_and(|s| s.is_empty())
+                {
+                    self.public.card_stacks.remove(&key);
+                }
+                crate::card_events::grant_card_stack_token(&self.card_set, p, token, 1)?;
+            }
+            FreeAction::DepositUniqueToCardStack { card_id, good } => {
+                if !p.played_cards.contains(card_id) {
+                    return Err(format!("card {card_id} is not played by player {id}"));
+                }
+                let def = self
+                    .card_set
+                    .definition(card_id)
+                    .ok_or_else(|| format!("unknown card {card_id}"))?;
+                let (allowed_goods, gain_good, gain_amount) = def
+                    .effects
+                    .iter()
+                    .find_map(|e| match e {
+                        crate::cards::CardEffect::CardStackFreeDepositUniqueForGain {
+                            allowed_goods,
+                            gain_good,
+                            gain_amount,
+                        } => Some((allowed_goods, *gain_good, *gain_amount)),
+                        _ => None,
+                    })
+                    .ok_or_else(|| {
+                        format!("card {card_id} does not support DepositUniqueToCardStack")
+                    })?;
+                if !allowed_goods.contains(good) {
+                    return Err(format!("good {good:?} is not allowed on {card_id}"));
+                }
+                let tok = crate::card_stack::CardStackToken::Good(*good);
+                let key = crate::card_stack::CardStackKey::new(id, card_id);
+                if self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .is_some_and(|s| s.contains(&tok))
+                {
+                    return Err(format!("good {good:?} was already placed on {card_id}"));
+                }
+                p.supply.pay(*good, 1)?;
+                let stack = self.public.card_stacks.entry(key).or_insert_with(|| {
+                    crate::card_stack::CardStack::new(crate::card_stack::CardStackMode::Multiset)
+                });
+                stack.add(tok, 1)?;
+                p.supply.gain(gain_good, gain_amount);
             }
         }
         Ok(())

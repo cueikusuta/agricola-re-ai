@@ -491,6 +491,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B083 泥溜り (Muddy Puddles): pile (bottom to top) 1 wild boar, 1 food,
+        // 1 cattle, 1 food, 1 sheep; at any time pay 1 clay to take the top item
+        // (Compendium v4.1 / BGA wiki ?p=3174).
+        CardDefinition {
+            use_limit: None,
+            id: "B083".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::CardStackLoad {
+                    tokens: vec![
+                        crate::card_stack::CardStackToken::Animal(Animal::Boar),
+                        crate::card_stack::CardStackToken::Good(Good::Food),
+                        crate::card_stack::CardStackToken::Animal(Animal::Cattle),
+                        crate::card_stack::CardStackToken::Good(Good::Food),
+                        crate::card_stack::CardStackToken::Animal(Animal::Sheep),
+                    ],
+                },
+                CardEffect::CardStackFreeTakeTop {
+                    cost_good: Good::Clay,
+                    cost_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

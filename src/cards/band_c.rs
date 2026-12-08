@@ -346,6 +346,49 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C081 資源拠点 (Material Hub): prereq 1 reed & 1 stone in supply, cost
+        // 1 wood + 1 clay; place 2 of each building resource on this card; each
+        // time any player takes at least 5 wood / 4 clay / 3 reed / 3 stone in
+        // a single worker action, owner gets 1 of that resource from this card
+        // (Compendium v4.1 / BGA wiki ?p=3008).
+        CardDefinition {
+            use_limit: None,
+            id: "C081".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Reed,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Stone,
+                        number: 1,
+                    },
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        (crate::card_stack::CardStackToken::Good(Good::Wood), 2),
+                        (crate::card_stack::CardStackToken::Good(Good::Clay), 2),
+                        (crate::card_stack::CardStackToken::Good(Good::Reed), 2),
+                        (crate::card_stack::CardStackToken::Good(Good::Stone), 2),
+                    ],
+                },
+                CardEffect::AfterAnyTakeGainFromCardStack {
+                    thresholds: vec![
+                        (Good::Wood, 5),
+                        (Good::Clay, 4),
+                        (Good::Reed, 3),
+                        (Good::Stone, 3),
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

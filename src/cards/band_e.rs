@@ -192,6 +192,31 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E040 蜂の彫像 (Bee Statue): cost 2 clay; pile (bottom to top) 1 veg,
+        // 1 stone, 1 grain, 1 stone, 1 grain; each Day Laborer use takes the top
+        // good (Compendium v4.1 / BGA wiki ?p=2713).
+        CardDefinition {
+            use_limit: None,
+            id: "E040".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::CardStackLoad {
+                    tokens: vec![
+                        crate::card_stack::CardStackToken::Good(Good::Vegetable),
+                        crate::card_stack::CardStackToken::Good(Good::Stone),
+                        crate::card_stack::CardStackToken::Good(Good::Grain),
+                        crate::card_stack::CardStackToken::Good(Good::Stone),
+                        crate::card_stack::CardStackToken::Good(Good::Grain),
+                    ],
+                },
+                CardEffect::AfterWorkerPopCardStack {
+                    space: Space::DayLaborer,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

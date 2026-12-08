@@ -37,23 +37,74 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "card_stack_load_multiset",
+            "tokens": {
+              "grain": 3,
+              "food": 3
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "resource_market"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "after_worker_take_from_card_stack",
+            "tokens": {
+              "grain": 1,
+              "food": 1
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "play.prerequisites"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D156-initial-setup",
       "D156-building-materials-gain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Initial placement of 3 grain + 3 food on card. Gain 1 grain + 1 food per Building Materials use. Prerequisite 'Building Materials' action space usage unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "4+ players. On play, place 3 grain and 3 food on this card. Each time owner uses Resource Market, take 1 grain and 1 food from this card. Confirmed against Compendium v4.1 and BGA wiki (?p=2765)."
   }
 }
