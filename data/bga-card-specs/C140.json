@@ -85,10 +85,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C140-on-play",
       "C140-bake-bread-at-meetingplace-with-resources",
@@ -100,7 +98,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; each time you get a Minor Improvement action, you can take a Bake Bread action instead."
+    "implementation_status": "implemented",
+    "notes": "Gain 1 grain on play; each time you gain a Minor Improvement action (MeetingPlace, or MajorImprovement used with PlayMinor) you may take the Bake Bread action instead (engine: Detail::BakeBreadInsteadOfMinor; bake prerequisites = grain + baking improvement). Ledger card_text + BGA ?p=2949."
   }
 }

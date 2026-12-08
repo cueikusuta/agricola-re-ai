@@ -502,6 +502,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost,
+        // 0 points. On play gain 1 stone. Ongoing: major improvements on the
+        // BOTTOM row of the supply board (ClayOven/StoneOven/Joinery/Pottery/
+        // Basketry, `Improvement::is_bottom_row`) can be built with the
+        // "Minor Improvement" (MeetingPlace) action via
+        // `PassiveRule::AllowMajorViaMinorBottomRow`; cost and market rules
+        // are unchanged (ledger card_text + BGA ?p=2790).
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
+                },
+            ],
+        ),
     ]
 }
 

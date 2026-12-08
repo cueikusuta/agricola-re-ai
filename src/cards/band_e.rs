@@ -29,6 +29,30 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E060 軍手 (Working Gloves): minor improvement, no cost, 0 points.
+        // On play gain 1 food. Ongoing: when paying an occupation cost
+        // (Lessons/ExtraLessons fee), up to 2 food may be substituted with
+        // 1 building material — the engine offers it as
+        // `Detail::PlayOccupationWithCostSubstitution`; only the fee is
+        // substitutable, never the printed cost (ledger card_text +
+        // BGA agricola.cloudfree.jp ?p=2693).
+        CardDefinition {
+            use_limit: None,
+            id: "E060".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::OccupationCostFoodSubstitution { max_food: 2 },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E107 土地調査士 (Land Surveyor): at the field phase, 2/4/6/7 or
         // more plowed fields yield 1/2/3/4 food
         // (agricola.cloudfree.jp ?p=2646).

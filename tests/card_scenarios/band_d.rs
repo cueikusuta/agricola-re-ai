@@ -3,7 +3,7 @@
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Good, House, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.

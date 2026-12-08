@@ -489,6 +489,26 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// C140 包装の達人 (Packaging Artist): take the Bake Bread action INSTEAD
+    /// of the granted "Minor Improvement" action (MeetingPlace, or the
+    /// MajorImprovement space used with PlayMinor). Action data is the grain
+    /// amount to bake; the space is still consumed. Requires the played
+    /// `PassiveRule::ReplaceMinorActionWithBakeBread` plus an oven and grain
+    /// (`can_bake` semantics via `bake_bread`). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    BakeBreadInsteadOfMinor {
+        bake: u32,
+    },
+    /// E060 軍手 (Working Gloves): play an occupation paying the
+    /// Lessons/ExtraLessons fee, optionally substituting 1 building material
+    /// (wood/clay/reed/stone) for the whole 2-food fee
+    /// (`PassiveRule::OccupationCostFoodSubstitution`, `max_food = 2`).
+    /// `None` pays the fee in food like plain `PlayOccupation`. Appended at
+    /// the enum tail so existing serialized details stay unchanged.
+    PlayOccupationWithCostSubstitution {
+        card_id: String,
+        substitute_material: Option<Good>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -584,7 +604,8 @@ fn detail_played_card_id(detail: &Detail) -> Option<&str> {
         | Detail::PlayMinor { card_id }
         | Detail::PlayMinorWithRoundSpaces { card_id, .. }
         | Detail::PlayMinorChoice { card_id, .. }
-        | Detail::GrowWithMinor { card_id } => Some(card_id),
+        | Detail::GrowWithMinor { card_id }
+        | Detail::PlayOccupationWithCostSubstitution { card_id, .. } => Some(card_id),
         _ => None,
     }
 }
@@ -3282,6 +3303,39 @@ impl Game {
                             },
                         )?;
                     }
+                    Detail::BakeBreadInsteadOfMinor { bake } => {
+                        // C140 包装の達人 (Packaging Artist): the granted
+                        // "Minor Improvement" action may be replaced by the
+                        // Bake Bread action. The replacement consumes the
+                        // Meeting Place (it is an alternative, not an extra
+                        // action), still grants the start-player marker below,
+                        // and requires the printed bake prerequisites (grain +
+                        // a baking improvement) via `bake_bread`.
+                        let has_c140 = p.played_cards.iter().any(|cid| {
+                            self.card_set.definition(cid).is_some_and(|c| {
+                                c.effects.iter().any(|e| {
+                                    matches!(
+                                        e,
+                                        crate::cards::CardEffect::Passive {
+                                            rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread
+                                        }
+                                    )
+                                })
+                            })
+                        });
+                        if !has_c140 {
+                            return Err(
+                                "Bake Bread instead of Minor Improvement requires C140 (Packaging Artist) played"
+                                    .into(),
+                            );
+                        }
+                        if *bake == 0 {
+                            return Err(
+                                "bake amount required for the Bake Bread alternative".into()
+                            );
+                        }
+                        bake_bread(p, *bake)?;
+                    }
                     _ => return Err("invalid starting-player details".into()),
                 }
                 // Now handle the rest of the action
@@ -3293,8 +3347,16 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, substitute_material) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, &None),
+                    // E060 軍手: same occupation play, with an optional
+                    // building-material substitution for the fee (see the
+                    // payment hook below).
+                    Detail::PlayOccupationWithCostSubstitution {
+                        card_id,
+                        substitute_material,
+                    } => (card_id, substitute_material),
+                    _ => return Err("occupation selection required".into()),
                 };
                 let count = self.public.players[id]
                     .played_cards
@@ -3312,6 +3374,31 @@ impl Game {
                 } else {
                     1
                 };
+                // E060 軍手 (Working Gloves): the fee — only the
+                // Lessons/ExtraLessons extra food, never the occupation's
+                // printed cost — may be substituted with 1 building material
+                // (wood/clay/reed/stone, `Good::is_building_material`) when it
+                // is exactly 2 food (1 resource covers the whole fee; 0/1/3+
+                // food fees cannot be substituted, and any invalid or
+                // unaffordable substitution request falls back to the normal
+                // food payment). The substitute must be in supply now.
+                let substitution = match substitute_material {
+                    Some(material)
+                        if fee == 2
+                            && material.is_building_material()
+                            && self.player_has_passive(
+                                id,
+                                crate::cards::PassiveRule::OccupationCostFoodSubstitution {
+                                    max_food: 2,
+                                },
+                            )
+                            && self.public.players[id].supply.get(*material) >= 1 =>
+                    {
+                        Some(*material)
+                    }
+                    _ => None,
+                };
+                let paid_fee = if substitution.is_some() { fee - 2 } else { fee };
                 crate::cards::play_validate_pay(
                     &self.card_set,
                     &mut self.cards.hands[id],
@@ -3319,8 +3406,11 @@ impl Game {
                     card_id,
                     crate::cards::CardKind::Occupation,
                     self.public.round,
-                    fee,
+                    paid_fee,
                 )?;
+                if let Some(material) = substitution {
+                    self.public.players[id].supply.pay(material, 1)?;
+                }
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -3681,6 +3771,36 @@ impl Game {
                             mode: PurchaseMode::Auto,
                         },
                     )?;
+                }
+                Detail::BakeBreadInsteadOfMinor { bake } => {
+                    // C140 包装の達人: the MajorImprovement space used with
+                    // PlayMinor is also a "Minor Improvement" action, so the
+                    // Bake Bread replacement is offered here too. The space is
+                    // consumed by the replacement (no improvement is bought,
+                    // no minor is played).
+                    let p = &mut self.public.players[id];
+                    let has_c140 = p.played_cards.iter().any(|cid| {
+                        self.card_set.definition(cid).is_some_and(|c| {
+                            c.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::Passive {
+                                        rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    if !has_c140 {
+                        return Err(
+                            "Bake Bread instead of Minor Improvement requires C140 (Packaging Artist) played"
+                                .into(),
+                        );
+                    }
+                    if *bake == 0 {
+                        return Err("bake amount required for the Bake Bread alternative".into());
+                    }
+                    bake_bread(p, *bake)?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -4321,11 +4441,14 @@ pub(crate) struct PurchaseArgs<'a> {
     pub(crate) allocation: Option<&'a [BakeAllocation]>,
     pub(crate) mode: PurchaseMode,
 }
-/// D026 / E024 passive: may a played card let the owner build `improvement`
-/// with a Minor Improvement (MeetingPlace) action? Queried from played card
-/// definitions only — no persistent Player state.
+/// D026 / E024 / D131 passive: may a played card let the owner build
+/// `improvement` with a Minor Improvement (MeetingPlace) action? Queried from
+/// played card definitions only — no persistent Player state.
 /// D026 (`joinery_and_well_only = true`): Joinery and Well only.
 /// E024 (`joinery_and_well_only = false`): any major improvement.
+/// D131 (`AllowMajorViaMinorBottomRow`): any BOTTOM-row major improvement
+/// (`Improvement::is_bottom_row`: ClayOven/StoneOven/Joinery/Pottery/
+/// Basketry); cost, market presence and exchange rules stay unchanged.
 fn major_improvement_allowed_via_minor(
     card_set: &crate::cards::CardSet,
     played_cards: &[String],
@@ -4333,22 +4456,23 @@ fn major_improvement_allowed_via_minor(
 ) -> bool {
     played_cards.iter().any(|card_id| {
         card_set.definition(card_id).is_some_and(|card| {
-            card.effects.iter().any(|e| {
-                if let crate::cards::CardEffect::Passive {
+            card.effects.iter().any(|e| match e {
+                crate::cards::CardEffect::Passive {
                     rule:
                         crate::cards::PassiveRule::AllowMajorViaMinor {
                             joinery_and_well_only,
                         },
-                } = e
-                {
+                } => {
                     if *joinery_and_well_only {
                         matches!(improvement, Improvement::Joinery | Improvement::Well)
                     } else {
                         true
                     }
-                } else {
-                    false
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
+                } => improvement.is_bottom_row(),
+                _ => false,
             })
         })
     })
