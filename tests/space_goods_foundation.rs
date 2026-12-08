@@ -80,7 +80,6 @@ fn game_with_played_card(players: usize, owner: usize, card_id: &str) -> Game {
         players,
         seed: 42,
         additional_action_space_enabled: false,
-        ..Config::default()
     };
     let mut g =
         Game::with_cards_and_hands_with_start_player(cfg, set, hands, owner).expect("game init");
@@ -175,11 +174,7 @@ fn foundation_heterogeneous_extra_goods_and_serialization_roundtrip() {
         wood_before + forest_wood
     );
     assert_eq!(loaded.public.players[1].supply.stone, stone_before + 2);
-    assert!(loaded
-        .public
-        .space_extra_goods
-        .get(&Space::Forest)
-        .is_none());
+    assert!(!loaded.public.space_extra_goods.contains_key(&Space::Forest));
 }
 
 #[test]
@@ -579,7 +574,7 @@ fn d068_small_basket_3p_vs_4p_reed_return() {
 #[test]
 fn d098_transactor_takes_all_board_building_resources_before_final_harvest() {
     let mut g = game_with_played_card(2, 0, "D098");
-    g.public.revealed.extend(g.hidden_round_deck.drain(..));
+    g.public.revealed.append(&mut g.hidden_round_deck);
     g.public.round = 14;
     // Set up last worker placement of round 14.
     g.public.work_quota = vec![2, 2];
@@ -791,7 +786,7 @@ fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
         .into_iter()
         .find(|c| c.id == "C156")
         .expect("C156 definition");
-    let mut defs = (*g.card_set).definitions.clone();
+    let mut defs = g.card_set.definitions.clone();
     defs.push(c156_def);
     g.card_set = std::sync::Arc::new(CardSet { definitions: defs });
     g.cards.hands[0].push("C156".to_owned());
@@ -823,7 +818,7 @@ fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
         .into_iter()
         .find(|c| c.id == "C156")
         .expect("C156 definition");
-    let mut defs2 = (*g2.card_set).definitions.clone();
+    let mut defs2 = g2.card_set.definitions.clone();
     defs2.push(c156_def2);
     g2.card_set = std::sync::Arc::new(CardSet { definitions: defs2 });
     g2.cards.hands[0].push("C156".to_owned());
