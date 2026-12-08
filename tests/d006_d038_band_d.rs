@@ -30,7 +30,14 @@ fn band_d_set() -> CardSet {
 
 fn game_with_band_d() -> Game {
     let mut set = verified_basic_card_set(2).expect("2p base set");
-    set.definitions.extend(verified_band_d_cards());
+    set.definitions
+        .extend(verified_band_d_cards().into_iter().filter(|card| {
+            CardSet {
+                definitions: vec![card.clone()],
+            }
+            .projected_for_players(2)
+            .is_ok()
+        }));
     let config = Config {
         players: 2,
         seed: 19,
@@ -47,7 +54,14 @@ fn game_with_band_d() -> Game {
 /// full production harvest through the public API.
 fn round4_harvest_fixture(pastures: Vec<Vec<usize>>) -> Game {
     let mut set = verified_basic_card_set(2).expect("2p base set");
-    set.definitions.extend(verified_band_d_cards());
+    set.definitions
+        .extend(verified_band_d_cards().into_iter().filter(|card| {
+            CardSet {
+                definitions: vec![card.clone()],
+            }
+            .projected_for_players(2)
+            .is_ok()
+        }));
     let config = Config {
         players: 2,
         seed: 19,

@@ -438,16 +438,18 @@ impl Player {
                 }
                 remaining -= take;
                 if remaining == 0 {
-                    return Ok(());
+                    break;
                 }
             }
         }
-        for cell in &mut self.farm {
-            if cell.stable_animal == Some(kind) {
-                cell.stable_animal = None;
-                remaining -= 1;
-                if remaining == 0 {
-                    return Ok(());
+        if remaining > 0 {
+            for cell in &mut self.farm {
+                if cell.stable_animal == Some(kind) {
+                    cell.stable_animal = None;
+                    remaining -= 1;
+                    if remaining == 0 {
+                        break;
+                    }
                 }
             }
         }
@@ -456,6 +458,8 @@ impl Player {
             remaining -= 1;
         }
         debug_assert_eq!(remaining, 0);
+        // Clean up empty pastures (existing engine contract pinned by ch06_onplay_exchange)
+        self.pastures.retain(|p| p.quantity > 0);
         Ok(())
     }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
