@@ -728,6 +728,33 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C144 葦屋根の改装業者 (Reed Roof Renovator): each time ANOTHER player
+    /// renovates, the card owner immediately gains `amount` of `good`.
+    /// Dispatched across all non-actor players in `dispatch_after_clay_construction`.
+    AfterOtherRenovationGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C008 植物性肥料 (Plant Fertilizer): on play, each field holding
+    /// exactly 1 good immediately receives `amount` more good of the same type.
+    OnPlayAddGoodToSingleGoodFields {
+        amount: u32,
+    },
+    /// C047 園芸用熊手 (Garden Claw): on play, place `food_per_space` food on
+    /// each of the next `rounds_per_field * planted_fields` remaining round
+    /// spaces (capped at round 14), gained at the start of those rounds via
+    /// `well_food_schedule`.
+    OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+        rounds_per_field: u8,
+        food_per_space: u32,
+    },
+    /// C144 葦屋根の改装業者 (Reed Roof Renovator): on play, if the game has
+    /// exactly `players` players, immediately gain `amount` of `good`.
+    OnPlayGainIfPlayerCount {
+        players: u8,
+        good: Good,
+        amount: u32,
+    },
     /// B016 解体ハンマー (Mining Hammer): after each renovation the owner MAY
     /// build up to `free_stables` stables without paying wood (printed card:
     /// 1 stable at wood cost 0). The construction is optional, so the handler
@@ -1023,6 +1050,14 @@ impl CardEffect {
                 "after_worker_gain_if_animal_accumulation_at_least"
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
+            CardEffect::AfterOtherRenovationGain { .. } => "after_other_renovation_gain",
+            CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
+                "on_play_add_good_to_single_good_fields"
+            }
+            CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => {
+                "on_play_place_food_on_next_round_spaces_per_planted_field"
+            }
+            CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
@@ -1113,6 +1148,9 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    /// C014 わら葺き屋根 (Straw-Thatched Roof): each room construction pays
+    /// `n` less reed (saturating at 0).
+    RoomReedDiscount(u32),
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.
@@ -1559,7 +1597,14 @@ impl CardSet {
                             base_amount: amount,
                             ..
                         }
-                        | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => *amount,
+                        | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. }
+                        | CardEffect::AfterOtherRenovationGain { amount, .. }
+                        | CardEffect::OnPlayAddGoodToSingleGoodFields { amount }
+                        | CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                            food_per_space: amount,
+                            ..
+                        }
+                        | CardEffect::OnPlayGainIfPlayerCount { amount, .. } => *amount,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
@@ -2527,6 +2572,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // D081 屋根梯子: each renovation pays `n` less reed. The engine's
                 // renovation gate and payment consult the accumulated field.
                 PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
+                PassiveRule::RoomReedDiscount(n) => player.room_reed_discount += n,
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
@@ -2559,6 +2605,25 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     }
                 }
             }
+            CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+                for cell in &mut player.farm {
+                    match &mut cell.tile {
+                        Tile::Field {
+                            crop: Some(_),
+                            remaining,
+                        } if *remaining == 1 => {
+                            let delta = u8::try_from(*amount).unwrap_or(u8::MAX);
+                            *remaining = remaining.saturating_add(delta);
+                        }
+                        Tile::Field { crop: None, .. } if cell.field_stones == 1 => {
+                            cell.field_stones = cell.field_stones.saturating_add(*amount);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
+            | CardEffect::OnPlayGainIfPlayerCount { .. } => {}
             CardEffect::OnPlayChoiceGain { options } => {
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {

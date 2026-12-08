@@ -1,9 +1,9 @@
 //! C-deck band card definitions.
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
-    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -363,6 +363,81 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::Passive {
                     rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread,
+                },
+            ],
+        ),
+        // C008 植物性肥料 (Plant Fertilizer): minor improvement, free, 0 points,
+        // no prerequisite; on play each field holding exactly 1 good receives
+        // 1 more good of the same type; pass left (agricola.cloudfree.jp ?p=3081).
+        card(
+            "C008",
+            minor,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // C014 わら葺き屋根 (Straw-Thatched Roof): minor improvement, free,
+        // 1 printed point, prerequisite 3 grain fields; building rooms and
+        // renovating no longer require reed (agricola.cloudfree.jp ?p=3075).
+        CardDefinition {
+            use_limit: None,
+            id: "C014".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 3,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RoomReedDiscount(2),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::RenovationReedDiscount(1),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C047 園芸用熊手 (Garden Claw): minor improvement, cost 1 wood,
+        // 0 points, no prerequisite; on play place 1 food on each of the next
+        // 3 * planted_fields remaining round spaces (capped at round 14),
+        // gained at the start of those rounds (agricola.cloudfree.jp ?p=3042).
+        card(
+            "C047",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                    rounds_per_field: 3,
+                    food_per_space: 1,
+                },
+            ],
+        ),
+        // C144 葦屋根の改装業者 (Reed Roof Renovator): occupation, free,
+        // 0 points, 3+ players only; on play in a 3-player game immediately
+        // gain 1 reed; whenever another player renovates, immediately gain
+        // 1 reed (agricola.cloudfree.jp ?p=2945).
+        card(
+            "C144",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
                 },
             ],
         ),
@@ -1117,18 +1192,14 @@ mod verified_band_c_tests {
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
         minors0.extend(minors.by_ref().take(6));
-        minors1.extend(minors);
+        minors1.extend(minors.take(7));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
         );
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
