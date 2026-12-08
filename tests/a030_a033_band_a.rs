@@ -93,7 +93,9 @@ fn a030_and_a033_are_registered_with_the_printed_shape() {
         let card_id = registry
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must be registered"));
-        let card = registry.get(card_id).expect("registered card is retrievable");
+        let card = registry
+            .get(card_id)
+            .expect("registered card is retrievable");
         assert_eq!(card.external_id, id);
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![], "{id} is printed with no cost");
@@ -243,6 +245,8 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
         additional_action_space_enabled: false,
     });
     game.public.players[0].supply.set(Good::Grain, 1);
+    // `Game::new` seeds the starting food, so assert on the delta.
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let hash = game.state_hash();
     game.pending = Some(agricola_re_ai::pending::PendingDecision::new(
         0,
@@ -268,7 +272,11 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
 
     assert!(!game.has_pending(), "the decision is cleared");
     assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
-    assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        food_before + 2,
+        "exactly the printed 2 food is gained"
+    );
     assert_eq!(
         game.public.players[0].bonus_points, 1,
         "the point lands in bonus_points, never card_points"
@@ -289,6 +297,7 @@ fn a030_declining_keeps_the_grain_and_grants_nothing() {
         additional_action_space_enabled: false,
     });
     game.public.players[0].supply.set(Good::Grain, 1);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let hash = game.state_hash();
     game.pending = Some(agricola_re_ai::pending::PendingDecision::new(
         0,
@@ -314,7 +323,11 @@ fn a030_declining_keeps_the_grain_and_grants_nothing() {
 
     assert!(!game.has_pending());
     assert_eq!(game.public.players[0].supply.get(Good::Grain), 1);
-    assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        food_before,
+        "declining pays and grants nothing"
+    );
     assert_eq!(game.public.players[0].bonus_points, 0);
 }
 
