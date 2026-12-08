@@ -1283,7 +1283,11 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            // Preview: no per-player harvest skip is applied (the skip state
+            // and plan fields route through Game::harvest, not the preview).
+            let no_skips = vec![false; preview.public.players.len()];
+            preview
+                .feed_after_fields(harvest_plans.as_deref().expect("feeding plans"), &no_skips)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -1500,7 +1504,10 @@ impl Game {
         }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
-            next.feed_after_fields(plans)?;
+            // Preview path: no per-player harvest skip applied (C108/E058
+            // route through Game::harvest, not this preview).
+            let no_skips = vec![false; next.public.players.len()];
+            next.feed_after_fields(plans, &no_skips)?;
         }
         Ok(next.public)
     }
