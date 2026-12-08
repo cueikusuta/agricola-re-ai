@@ -796,6 +796,60 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D042 教育手当 (Education Bonus): when the owner plays the occupation that
+    /// is their `ordinal`-th occupation of the game (counted from the game
+    /// start, including the one just played), gain `amount` of `good`
+    /// immediately. Occupations already played when the card entered play are
+    /// never paid retroactively: the effect only exists from the moment the
+    /// card is in the played area. Fired by `dispatch_play`'s occupation
+    /// after-play scan, which is the only place the occupation ordinal is
+    /// known; the generic phase scan never fires it.
+    ///
+    /// Serialization compatibility: appended at the enum tail so existing
+    /// variants' serialized representation is unaffected.
+    AfterOccupationOrdinalGain {
+        ordinal: u8,
+        good: Good,
+        amount: u32,
+    },
+    /// D042 教育手当 (Education Bonus), 6th-occupation row: the printed reward
+    /// of the 6th occupation is 1 FIELD, not a good. The field is plowed at
+    /// resolution time through `engine::auto_plow_fields` (the same
+    /// deterministic placement the on-play plow cards use); a farm with no
+    /// legal empty cell cannot take it and the gain is lost.
+    ///
+    /// Serialization compatibility: appended at the enum tail.
+    AfterOccupationOrdinalPlowField {
+        ordinal: u8,
+    },
+    /// D089 厩番 (Stablehand): whenever the owner builds at least one fence in a
+    /// worker action, build `stables` stable(s) immediately at wood cost 0.
+    /// "Build at least 1 fence" is measured against the pre-action snapshot
+    /// (`PhaseTriggerData::previous_player`), so every fence route inside one
+    /// action — Fencing, Farm Redevelopment and a card-driven pasture build
+    /// such as B002 小牧場 — fires the card, but each action fires it only
+    /// once. The printed construction is mandatory ("you must build
+    /// immediately"); placement has no decision channel in the After phase, so
+    /// sites use the same deterministic farm-order choice as the on-play
+    /// stable cards.
+    ///
+    /// Serialization compatibility: appended at the enum tail.
+    AfterWorkerFenceBuildStable {
+        stables: u32,
+    },
+    /// D123 改築準備 (Renovation Preparer): whenever the owner adds rooms in an
+    /// action, gain `brick_per_wood_room` clay per wood room or
+    /// `stone_per_clay_room` stone per clay room. The room count is measured
+    /// against the pre-action snapshot and the material is read from the house
+    /// AFTER the action, so a renovation that also builds rooms in the same
+    /// action pays for rooms of the new material. Stone rooms are outside the
+    /// printed card and pay nothing.
+    ///
+    /// Serialization compatibility: appended at the enum tail.
+    AfterRoomBuildGain {
+        brick_per_wood_room: u32,
+        stone_per_clay_room: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1023,12 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterOccupationOrdinalGain { .. } => "after_occupation_ordinal_gain",
+            CardEffect::AfterOccupationOrdinalPlowField { .. } => {
+                "after_occupation_ordinal_plow_field"
+            }
+            CardEffect::AfterWorkerFenceBuildStable { .. } => "after_worker_fence_build_stable",
+            CardEffect::AfterRoomBuildGain { .. } => "after_room_build_gain",
         }
     }
 }
@@ -1476,6 +1536,19 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        // D042 教育手当: the ordinal-gain rows carry a normal
+                        // good amount; the 6th-occupation row grants a field
+                        // instead and reports the neutral unit, like the other
+                        // no-good-amount variants above.
+                        CardEffect::AfterOccupationOrdinalGain { amount, .. } => *amount,
+                        CardEffect::AfterOccupationOrdinalPlowField { .. } => 1,
+                        // D089 厩番: the stable amount lives in the effect.
+                        CardEffect::AfterWorkerFenceBuildStable { stables } => *stables,
+                        // D123 改築準備: the larger per-room amount bounds it.
+                        CardEffect::AfterRoomBuildGain {
+                            brick_per_wood_room,
+                            stone_per_clay_room,
+                        } => (*brick_per_wood_room).max(*stone_per_clay_room),
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

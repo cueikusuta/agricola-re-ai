@@ -67,8 +67,8 @@
       "D020-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution."
+    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution. 2026-12-08 BGA wiki re-read resolved the effect wording: two field tiles sit on the card, and each use of the plow-field or cultivate space may additionally plow up to two of them (the tiles are consumed). Not implemented: the engine keeps fields only as farm cells and has no card-side field-tile storage, no after-space-use extra plow over a card pool, and no serialized representation for a field held off-farm."
   }
 }

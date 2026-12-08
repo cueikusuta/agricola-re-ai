@@ -421,6 +421,16 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
+                // D123 改築準備: room-build reward, same clay construction site.
+                crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
+                    EventKind::ClayConstruction
+                }
+                // D042 教育手当: fired by dispatch_play's occupation after-play
+                // scan, so it is indexed under the card-play event.
+                crate::cards::CardEffect::AfterOccupationOrdinalGain { .. }
+                | crate::cards::CardEffect::AfterOccupationOrdinalPlowField { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -446,6 +456,10 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // D089 厩番: fence-build reward on the worker-placed site.
+                crate::cards::CardEffect::AfterWorkerFenceBuildStable { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
@@ -617,6 +631,21 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // D042 教育手当: the ordinal-gain rows carry a normal
+                        // good amount; the field row reports the neutral unit.
+                        crate::cards::CardEffect::AfterOccupationOrdinalGain { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::AfterOccupationOrdinalPlowField { .. } => 1,
+                        // D089 厩番: the stable count lives in the effect.
+                        crate::cards::CardEffect::AfterWorkerFenceBuildStable { stables } => {
+                            *stables
+                        }
+                        // D123 改築準備: the larger per-room amount bounds it.
+                        crate::cards::CardEffect::AfterRoomBuildGain {
+                            brick_per_wood_room,
+                            stone_per_clay_room,
+                        } => (*brick_per_wood_room).max(*stone_per_clay_room),
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

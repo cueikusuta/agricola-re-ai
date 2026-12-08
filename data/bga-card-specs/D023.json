@@ -55,8 +55,8 @@
       "D023-rounds6to8"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Cost none. Effect: your-only action space. Rounds 3-5: perform a renovation action. Rounds 6-8: gain one of vegetable/boar/cattle. Action-space formalization needs resolution."
+    "notes": "Cost none. Effect: your-only action space. Rounds 3-5: perform a renovation action. Rounds 6-8: gain one of vegetable/boar/cattle. Action-space formalization needs resolution. 2026-12-08 BGA wiki re-read resolved the card's shape: the card itself is an action space only the owner may use, performing a renovation in rounds 3-5 and one of vegetable/boar/cattle in rounds 6-8. Not implemented: Space is a closed enum with no card-defined spaces, Detail has no verb that places a worker on a card, and player observations carry no owner-only card space, so the mechanism the card needs does not exist yet."
   }
 }

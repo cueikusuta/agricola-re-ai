@@ -68,6 +68,16 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
+        // D042 教育手当: fired by dispatch_play's dedicated occupation after-play
+        // scan (the only place the game-wide occupation ordinal is known).
+        CardEffect::AfterOccupationOrdinalGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOccupationOrdinalPlowField { .. } => TriggerPhase::After,
+        // D089 厩番: fence-build trigger — After phase, measured against the
+        // pre-action snapshot carried by the after-worker dispatcher.
+        CardEffect::AfterWorkerFenceBuildStable { .. } => TriggerPhase::After,
+        // D123 改築準備: room-build trigger — After phase, fired by the clay
+        // construction dispatch (the room build site).
+        CardEffect::AfterRoomBuildGain { .. } => TriggerPhase::After,
         // On-play plow fields are instantaneous play-time effects — Before
         // phase. Placement is derived from the board via auto_plow_fields and
         // never needs a player decision at play time.
@@ -642,6 +652,10 @@ fn resolve_phase_scan(
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
                 CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+                // D042 教育手当: never fires via the generic phase scan;
+                // dispatch_play's occupation after-play scan owns it.
+                CardEffect::AfterOccupationOrdinalGain { .. } => EffectResult::Resolved,
+                CardEffect::AfterOccupationOrdinalPlowField { .. } => EffectResult::Resolved,
                 // B049 天秤: never fires via the generic phase scan;
                 // dispatch_play's two after-play scans own it.
                 CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -892,6 +906,10 @@ fn resolve_phase_scan(
                         trigger_data,
                     )?
                 }
+                // D089 厩番 (Stablehand): fence build -> free stable(s).
+                CardEffect::AfterWorkerFenceBuildStable { stables } => {
+                    handle_after_worker_fence_build_stable(ctx, *stables, trigger_data)?
+                }
                 // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
                 // >= min -> gain.
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -996,6 +1014,16 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                // D123 改築準備 (Renovation Preparer): room build -> brick/stone.
+                CardEffect::AfterRoomBuildGain {
+                    brick_per_wood_room,
+                    stone_per_clay_room,
+                } => handle_after_room_build_gain(
+                    ctx,
+                    *brick_per_wood_room,
+                    *stone_per_clay_room,
+                    trigger_data,
+                )?,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1475,6 +1503,31 @@ fn effect_condition_holds(
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGain { .. } => false,
+        // D042 教育手当 fires only from dispatch_play's occupation after-play
+        // scan (the ordinal is not part of the generic phase trigger data).
+        CardEffect::AfterOccupationOrdinalGain { .. } => false,
+        CardEffect::AfterOccupationOrdinalPlowField { .. } => false,
+        // D089 厩番: a fence BUILD trigger, not a Fencing-space trigger.
+        // Fencing, Farm Redevelopment and card-driven pasture builds all add
+        // fences inside one work action, so the count is taken from the
+        // pre-action snapshot exactly like A068.
+        CardEffect::AfterWorkerFenceBuildStable { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| player.fences.len() > prev.fences.len())
+        }
+        // D123 改築準備: a room BUILD trigger judged from the pre-action
+        // snapshot, so a renovation-only action (house material changed, no
+        // room added) never fires it.
+        CardEffect::AfterRoomBuildGain { .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| player.rooms() > prev.rooms())
+        }
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
@@ -1764,6 +1817,10 @@ pub fn execute_chosen_triggers(
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
             CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+            // D042 教育手当: never fires via the generic phase scan;
+            // dispatch_play's occupation after-play scan owns it.
+            CardEffect::AfterOccupationOrdinalGain { .. } => EffectResult::Resolved,
+            CardEffect::AfterOccupationOrdinalPlowField { .. } => EffectResult::Resolved,
             // B049 天秤: never fires via the generic phase scan;
             // dispatch_play's two after-play scans own it.
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -2016,6 +2073,10 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerGainIfFencesAtLeastRound { good, amount, .. } => {
                 handle_after_worker_gain_if_fences_at_least_round(ctx, good, *amount, trigger_data)?
             }
+            // D089 厩番 (Stablehand): fence build -> free stable(s).
+            CardEffect::AfterWorkerFenceBuildStable { stables } => {
+                handle_after_worker_fence_build_stable(ctx, *stables, trigger_data)?
+            }
             // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
             // >= min -> gain.
             CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -2110,6 +2171,16 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
             }
+            // D123 改築準備 (Renovation Preparer): room build -> brick/stone.
+            CardEffect::AfterRoomBuildGain {
+                brick_per_wood_room,
+                stone_per_clay_room,
+            } => handle_after_room_build_gain(
+                ctx,
+                *brick_per_wood_room,
+                *stone_per_clay_room,
+                trigger_data,
+            )?,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -3088,6 +3159,100 @@ fn handle_after_worker_gain_if_fences_at_least_round(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// D089 厩番 (Stablehand): whenever the owner builds at least one fence in this
+/// worker action, build `stables` stables immediately at wood cost 0.
+///
+/// The printed text is "Whenever you build at least 1 fence, you also receive
+/// 1 stable which you must build immediately. (This may be built inside or
+/// outside the fenced area.) (You do not need to pay any Wood for the
+/// stable.)" — once per fence-building action, mandatory, any legal stable
+/// site (including inside the freshly fenced pasture). The fence count comes
+/// from the pre-action snapshot, so it covers every fence route inside the
+/// action: Fencing, Farm Redevelopment, and a card-driven pasture build such
+/// as B002 小牧場 (the official Mini Pasture clarification fires Stablehand).
+///
+/// Placement has no decision channel in the After phase, so the cell follows
+/// the same deterministic farm-order choice as the on-play stable cards. A
+/// farm already holding 4 stables (or without an empty cell) simply cannot
+/// take it and nothing is built.
+fn handle_after_worker_fence_build_stable(
+    ctx: &mut DispatchContext<'_>,
+    stables: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = &trigger.previous_player else {
+        return Ok(EffectResult::Resolved);
+    };
+    if ctx.player.fences.len() <= prev.fences.len() {
+        return Ok(EffectResult::Resolved);
+    }
+    for _ in 0..stables {
+        let Some(cell) = crate::engine::free_stable_site_candidates(
+            ctx.player,
+            crate::cards::StablePlacementScope::AnySite,
+        )
+        .into_iter()
+        .next() else {
+            break;
+        };
+        crate::engine::build_free_stable(ctx.player, cell, 0)
+            .map_err(|e| format!("fence-build stable failed: {e}"))?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// D042 教育手当 (Education Bonus), 6th-occupation row: plow one field at the
+/// same deterministic cell the on-play plow cards use (`adjacent: true`, so a
+/// new field must touch an existing one once the farm has fields). A farm
+/// with no legal empty cell cannot take the field; the printed gain is lost
+/// and the occupation play itself still succeeds.
+fn plow_one_field_if_possible(player: &mut Player) {
+    let _placed = crate::engine::auto_plow_fields(player, 1, true, false).unwrap_or(0);
+}
+
+/// D123 改築準備 (Renovation Preparer): when this action added rooms, grant
+/// `brick_per_wood_room` clay per wood room or `stone_per_clay_room` stone per
+/// clay room. The room count is read from the pre-action snapshot and the
+/// material from the house AFTER the action, so a Farm Redevelopment that
+/// renovates and then builds rooms pays for rooms of the new material. Stone
+/// rooms are outside the printed card and grant nothing.
+fn handle_after_room_build_gain(
+    ctx: &mut DispatchContext<'_>,
+    brick_per_wood_room: u32,
+    stone_per_clay_room: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::ClayConstruction {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = &trigger.previous_player else {
+        return Ok(EffectResult::Resolved);
+    };
+    let built = ctx.player.rooms().saturating_sub(prev.rooms());
+    if built == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let (good, per_room) = match ctx.player.house {
+        House::Wood => (Good::Clay, brick_per_wood_room),
+        House::Clay => (Good::Stone, stone_per_clay_room),
+        House::Stone => return Ok(EffectResult::Resolved),
+    };
+    let total = per_room
+        .checked_mul(built as u32)
+        .ok_or("room-build bonus overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    p.supply.set(good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -5030,6 +5195,21 @@ pub fn dispatch_play(
             // occupation's own printed food cost is the individual cost and
             // never feeds it.
             let food_paid = extra_food_paid;
+            // D042 教育手当: the printed reward table is keyed to the owner's
+            // 1st..6th occupation OF THE GAME (counted from the game start),
+            // and the rows that fall before the card is in play are never
+            // paid retroactively. The new occupation is already last in
+            // `played_cards`, so this count is its 1-based ordinal.
+            let occupation_ordinal = ctx
+                .player
+                .played_cards
+                .iter()
+                .filter(|owned| {
+                    card_set
+                        .definition(owned.as_str())
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
             let played = ctx.player.played_cards.clone();
             let owned = played.len().saturating_sub(1); // exclude the new card
             for id in &played[..owned] {
@@ -5057,6 +5237,51 @@ pub fn dispatch_play(
                                 .checked_add(total)
                                 .ok_or("resource overflow")?;
                             p.supply.set(*good, next);
+                        }
+                        continue;
+                    }
+                    // D042 教育手当: only the row whose ordinal equals the
+                    // occupation just played pays; the other five rows grant
+                    // nothing (no retroactive payment, no double grant).
+                    if let CardEffect::AfterOccupationOrdinalGain {
+                        ordinal: required,
+                        good,
+                        amount,
+                    } = effect
+                    {
+                        if occupation_ordinal == u32::from(*required) {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            let p = &mut ctx.player;
+                            let next = p
+                                .supply
+                                .get(*good)
+                                .checked_add(*amount)
+                                .ok_or("resource overflow")?;
+                            p.supply.set(*good, next);
+                        }
+                        continue;
+                    }
+                    // D042 教育手当, 6th-occupation row: the printed reward is
+                    // 1 FIELD (not a good), plowed at the same deterministic
+                    // cell the on-play plow cards use.
+                    if let CardEffect::AfterOccupationOrdinalPlowField { ordinal: required } =
+                        effect
+                    {
+                        if occupation_ordinal == u32::from(*required) {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            plow_one_field_if_possible(&mut *ctx.player);
                         }
                         continue;
                     }

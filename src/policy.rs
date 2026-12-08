@@ -688,6 +688,29 @@ fn card_priority(
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
+                // D089 厩番: a free stable per fence-building action saves the
+                // printed 2 wood; value it like the B016 renovation arm.
+                CardEffect::AfterWorkerFenceBuildStable { stables } => {
+                    horizon * 6 * i64::from(*stables)
+                }
+                // D123 改築準備: the reward needs a room build, so value one
+                // per-room grant ("2 brick" ~= 2 clay) at a conditional
+                // discount.
+                CardEffect::AfterRoomBuildGain {
+                    brick_per_wood_room,
+                    stone_per_clay_room,
+                } => {
+                    let per_room = (*brick_per_wood_room).max(*stone_per_clay_room);
+                    card_good_value(Good::Clay) * i64::from(per_room) * horizon / 2
+                }
+                // D042 教育手当: each row pays at most once per game, and only
+                // when the matching occupation ordinal is still ahead.
+                CardEffect::AfterOccupationOrdinalGain { good, amount, .. } => {
+                    card_good_value(*good) * i64::from(*amount)
+                }
+                // A field is worth roughly one field's scoring and crop
+                // potential (same valuation as the on-play plow arm).
+                CardEffect::AfterOccupationOrdinalPlowField { .. } => horizon * 2,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                 CardEffect::AfterHarvestGain { good, amount, .. }

@@ -40,43 +40,86 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
+      "trigger": "after_room_construction",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "wood"
+          }
+        }
+      ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "Each time you build a wood/brick room, gain 2 brick / 2 stone per room respectively."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "good": "clay",
+            "amount": {
+              "op": "per",
+              "args": [
+                "rooms_built",
+                2
+              ]
+            }
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_room_construction",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "clay"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": {
+              "op": "per",
+              "args": [
+                "rooms_built",
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
       "decision_owner": "none"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Occupation stays in play area"
+    "notes": "occupation stays in the played area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: trigger on room build (wood vs brick) with different rewards needs conditional step formalization",
-      "effects: 'per room' scaling for multi-room builds needs clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D123-build-wood-room-gain-brick",
       "D123-build-brick-room-gain-stone"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. Ongoing: when building a wood room gain 2 brick per room; when building a brick room gain 2 stone per room. Status: needs_resolution due to conditional trigger formalization."
+    "checked_on": "2026-12-08",
+    "implementation_status": "tested",
+    "notes": "BGA wiki row (2026-12-08) confirmed: 2 clay per wood room built and 2 stone per clay room built, scaled per room. Stone rooms are outside the printed card. Implementation reads the room count from the pre-action snapshot and the house material after the action, so a farm redevelopment that renovates and then builds rooms pays for rooms of the new material."
   }
 }

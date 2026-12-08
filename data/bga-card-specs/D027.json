@@ -67,8 +67,8 @@
       "D027-pottery-to-basket"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Cost food1. Prereq: 1 occupation. Effect: at end of the turn you renovate, exchange your furniture workshop for a pottery, or a pottery for a basket workshop. Exchange mechanics need resolution."
+    "notes": "Cost food1. Prereq: 1 occupation. Effect: at end of the turn you renovate, exchange your furniture workshop for a pottery, or a pottery for a basket workshop. Exchange mechanics need resolution. 2026-12-08 BGA wiki re-read resolved the effect: at the end of the turn in which the owner renovated they may, optionally, swap their joinery for a pottery or their pottery for a basket maker's workshop, and the swap does not fire the build-time effects of the new improvement. Not implemented: the printed swap exchanges two distinct major improvement identities together with the public improvement market copy without firing the improvement-played event, and no effect vocabulary entry or engine primitive performs that bookkeeping; approximating it as a plain gain/exchange would be wrong."
   }
 }

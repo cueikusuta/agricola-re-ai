@@ -52,7 +52,7 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
@@ -64,8 +64,8 @@
       "D051-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "This card is an action space usable by all players. The player who uses this space immediately gains 1 food. During return home phase..."
+    "notes": "This card is an action space usable by all players. The player who uses this space immediately gains 1 food. During return home phase... 2026-12-08 BGA wiki re-read corrected the spec's earlier reading: the card is an action space every player may use, the user immediately gains one food, and just before the return-home phase the player standing on it may use one unoccupied action space. Not implemented: the card needs a shared, card-defined action space plus a pre-return-home extra-action window, and neither exists (Space is a closed enum, no Detail verb places a worker on a card). The post_play destination was corrected to the played area."
   }
 }

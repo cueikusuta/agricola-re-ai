@@ -46,22 +46,52 @@
     "prerequisites": [],
     "printed_points": 1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "round_space_in",
+          "params": {
+            "values": [
+              8,
+              9,
+              10,
+              11
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "which specific spaces count as round 8-11",
-      "whether it includes accumulation spaces"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D055-cost-prereq"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each time you use a round 8-11 action space, gain 1 additional food."
+    "checked_on": "2026-12-08",
+    "implementation_status": "tested",
+    "notes": "BGA wiki row (2026-12-08) confirmed: using an action space that entered the game in rounds 8-11 grants 1 extra food. Stages 3 and 4 hold exactly four round cards (vegetable seeds, pig market, cattle market, eastern quarry), so the printed set is those four spaces and the engine models it as four after-worker gains; the spec keeps the round-space predicate."
   }
 }

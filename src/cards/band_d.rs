@@ -5,10 +5,11 @@ use super::{
 };
 use crate::model::{Animal, Good, Space};
 
-/// D-deck band 070-120 cards whose printed effects are fully expressible with
-/// the current typed effect vocabulary (BGA Agricola card wiki;
-/// D100 p=2821, D105 p=2816, D109 p=2812). Kept out of the A/B two-player
-/// preset, same as [`verified_band_c_cards`].
+/// D-deck band cards whose printed effects are fully expressible with the
+/// current typed effect vocabulary (BGA Agricola card wiki; D042 p=2879,
+/// D055 p=2866, D089 p=2832, D100 p=2821, D105 p=2816, D109 p=2812,
+/// D123 p=2798). Kept out of the A/B two-player preset, same as
+/// [`verified_band_c_cards`].
 pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -300,6 +301,97 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::PostPlayPassLeft,
             ],
+        ),
+        // D042 教育手当 (Education Bonus): cost 1 food, prerequisite 2
+        // improvements, printed 0 points. When the owner plays the 1st..6th
+        // occupation of the game they immediately get 1 grain / 1 clay /
+        // 1 reed / 1 stone / 1 vegetable / 1 field respectively (BGA wiki
+        // D042), and occupations played before this card entered play are
+        // never paid retroactively. The 6th row is a FIELD, not a good.
+        CardDefinition {
+            use_limit: None,
+            id: "D042".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumImprovements(2),
+                },
+                CardEffect::AfterOccupationOrdinalGain {
+                    ordinal: 1,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationOrdinalGain {
+                    ordinal: 2,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationOrdinalGain {
+                    ordinal: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationOrdinalGain {
+                    ordinal: 4,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationOrdinalGain {
+                    ordinal: 5,
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationOrdinalPlowField { ordinal: 6 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D055 新しい市場 (New Market): cost 1 wood + 1 clay, printed 1 point.
+        // Each time the owner uses an action space added in rounds 8-11 they
+        // gain 1 additional food. Stages 3 and 4 hold exactly four round
+        // cards — Vegetable Seeds, Pig Market, Cattle Market and Eastern
+        // Quarry — and those are the only spaces revealed in rounds 8-11, so
+        // four AfterWorkerGain rows express the printed set without adding a
+        // round-window condition to the vocabulary.
+        CardDefinition {
+            use_limit: None,
+            id: "D055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                gain(Space::VegetableSeeds, Good::Food, 1),
+                gain(Space::PigMarket, Good::Food, 1),
+                gain(Space::CattleMarket, Good::Food, 1),
+                gain(Space::EasternQuarry, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D089 厩番 (Stablehand): no cost, no printed points. Whenever the owner
+        // builds at least 1 fence in a worker action, they build 1 stable
+        // immediately without paying wood (BGA wiki D089 / printed English
+        // "Whenever you build at least 1 fence, you also receive 1 stable
+        // which you must build immediately."). The construction is mandatory
+        // and may stand inside or outside the freshly fenced area.
+        card(
+            "D089",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerFenceBuildStable { stables: 1 }],
+        ),
+        // D123 改築準備 (Renovation Preparer): no cost, no printed points.
+        // Whenever the owner builds wood rooms they get 2 brick (clay) per
+        // room; whenever they build brick rooms they get 2 stone per room
+        // (BGA wiki D123). Stone rooms are outside the printed card.
+        card(
+            "D123",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterRoomBuildGain {
+                brick_per_wood_room: 2,
+                stone_per_clay_room: 2,
+            }],
         ),
     ]
 }

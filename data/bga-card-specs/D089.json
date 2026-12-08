@@ -49,36 +49,33 @@
           "params": {
             "amount": 1,
             "wood_cost": 0
-          }
+          },
+          "notes": "may stand inside or outside the fenced area; at most 4 stables per farm"
         }
       ],
-      "optional": true,
-      "frequency": "every_fence_build",
-      "duration": "instant",
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "none"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "職業: stays in play area"
+    "notes": "occupation stays in the played area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: after_fence_build for '柵を1本以上建てるたび' - trigger on each fence built or per build action?",
-      "effects[0].steps[0].params: build_stable with wood_cost=0 for free stable needs vocabulary confirmation",
-      "effects[0].frequency: 'every_fence_build' vs 'every_build_action_with_fence' needs clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
       "D089-build-3-fences-get-3-stables",
       "D089-decline-stable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: Whenever you build 1+ fences, may build 1 stable for free (no wood cost). Stage外: single site fence building / stable building. Stays in play area."
+    "checked_on": "2026-12-08",
+    "implementation_status": "tested",
+    "notes": "BGA wiki row (2026-12-08) confirmed once per fence-building action, not once per fence: a single free stable follows any action that builds at least one fence (fencing, farm redevelopment, and card-driven pasture builds), the construction is mandatory, and the cell may be inside or outside the fence. Implementation measures the fences built against the pre-action snapshot and places the stable at the same deterministic farm-order site the on-play stable cards use."
   }
 }

@@ -78,8 +78,8 @@
       "D127-no-day-laborer-combo"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization."
+    "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization. 2026-12-08 BGA wiki re-read resolved the card: it is an action space only the owner may use, usable only when every other player has strictly more rooms, and it grants the day-labourer, build-room and major-improvement actions together (major improvements only, and the day-labourer part does not trigger day-labourer combos). Not implemented: card-defined owner-only spaces and a compound three-action grant are both outside the current Space/Detail vocabulary."
   }
 }
