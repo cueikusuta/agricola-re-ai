@@ -745,9 +745,10 @@ fn execute_harvest_feeding_exchanges(
         // request resolves to nothing, never a partial payment). The bonus
         // point lands on `bonus_points`, the ledger `score.rs` reports as
         // its own `bonus_points` category rather than in `cards`.
-        let e153_owned = owns("E153", &player.played_cards);
-        let e153_affordable = player.supply.stone >= 1;
-        if plan.e153_stone_exchange && e153_owned && e153_affordable {
+        if plan.e153_stone_exchange
+            && owns("E153", &player.played_cards)
+            && player.supply.stone >= 1
+        {
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(1).ok_or("food overflow")?;
             player.bonus_points = player
@@ -1111,10 +1112,10 @@ mod harvest_feeding_tests {
     }
 
     /// E153 石の彫刻家's definition, mirroring the production entry in
-    /// `cards::band_e::verified_band_e_cards`, appended to the shared
-    /// `card_defs()` catalog so the harness resolves the owner's card.
-    fn e153_card_def() -> CardDefinition {
-        CardDefinition {
+    /// `cards::band_e::verified_band_e_cards` so the feeding-exchange harness
+    /// can look the card's effects up.
+    fn e153_card_defs() -> Vec<CardDefinition> {
+        vec![CardDefinition {
             use_limit: None,
             id: "E153".to_owned(),
             kind: CardKind::Occupation,
@@ -1130,14 +1131,7 @@ mod harvest_feeding_tests {
                 }],
             }],
             post_play: PostPlayDestination::PlayedArea,
-        }
-    }
-
-    /// The shared catalog plus E153.
-    fn card_defs_with_e153() -> Vec<CardDefinition> {
-        let mut defs = card_defs();
-        defs.push(e153_card_def());
-        defs
+        }]
     }
 
     #[test]
@@ -1274,7 +1268,7 @@ mod harvest_feeding_tests {
             ..Default::default()
         };
         let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs_with_e153())
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
             .unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.stone, 1, "exactly one stone is paid");
@@ -1290,7 +1284,7 @@ mod harvest_feeding_tests {
         player.supply.stone = 2;
         let plan = FeedingPlan::default();
         let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs_with_e153())
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
             .unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.stone, 2);
@@ -1310,7 +1304,7 @@ mod harvest_feeding_tests {
             ..Default::default()
         };
         let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs_with_e153())
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
             .unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.stone, 0);
@@ -1329,7 +1323,7 @@ mod harvest_feeding_tests {
             ..Default::default()
         };
         let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs_with_e153())
+        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &e153_card_defs())
             .unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.stone, 2);
