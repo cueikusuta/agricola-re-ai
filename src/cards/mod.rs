@@ -873,84 +873,6 @@ pub struct FeedingExchangeOption {
     pub receive_animal: bool,
 }
 
-/// Reward side of one option inside [`CardEffect::AfterWorkerChoiceExchange`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WorkerChoiceReward {
-    /// Gain a resource from the supply.
-    Good {
-        /// Good added to the owner's supply.
-        good: Good,
-        /// Units gained.
-        amount: u32,
-    },
-    /// Gain or purchase livestock placed via `place_animals`.
-    Animal {
-        /// Livestock species acquired.
-        animal: Animal,
-        /// Number of animals acquired.
-        amount: u32,
-        /// Reject overflow discards when `true`.
-        requires_capacity: bool,
-    },
-}
-
-/// One exclusive option inside [`CardEffect::AfterWorkerChoiceExchange`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct WorkerChoiceOption {
-    /// Goods paid from the owner's supply when selecting this option.
-    pub cost: Vec<(Good, u32)>,
-    /// Good or animal received when selecting this option.
-    pub gain: WorkerChoiceReward,
-}
-
-pub(crate) fn bundle_exchange_max_amount(cost: &[(Good, u32)], gain: &[(Good, u32)]) -> u32 {
-    if cost.is_empty()
-        || gain.is_empty()
-        || cost.iter().any(|(_, n)| *n == 0)
-        || gain.iter().any(|(_, n)| *n == 0)
-    {
-        return 0;
-    }
-    let mut max_amount = 0u32;
-    for (_, n) in cost.iter().chain(gain.iter()) {
-        max_amount = max_amount.max(*n);
-    }
-    max_amount
-}
-
-pub(crate) fn optional_exchange_max_amount(cost_amount: u32, gain_amount: u32) -> u32 {
-    if cost_amount == 0 || gain_amount == 0 {
-        return 0;
-    }
-    cost_amount.max(gain_amount)
-}
-
-pub(crate) fn choice_exchange_max_amount(options: &[WorkerChoiceOption]) -> u32 {
-    if options.is_empty() {
-        return 0;
-    }
-    let mut max_amount = 0u32;
-    for option in options {
-        if option.cost.iter().any(|(_, n)| *n == 0) {
-            return 0;
-        }
-        let reward_amount = match option.gain {
-            WorkerChoiceReward::Good { amount, .. }
-            | WorkerChoiceReward::Animal { amount, .. } => amount,
-        };
-        if reward_amount == 0 {
-            return 0;
-        }
-        max_amount = max_amount.max(reward_amount);
-        for (_, n) in &option.cost {
-            max_amount = max_amount.max(*n);
-        }
-    }
-    max_amount
-}
-
 impl CardEffect {
     /// Stable public name for this implemented effect category. Used to build
     /// the neutral draft-AI catalog (#104). It describes only effects the
@@ -1097,6 +1019,16 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterWorkerOptionalBundleExchange { .. } => {
+                "after_worker_optional_bundle_exchange"
+            }
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
+                "harvest_start_optional_family_growth"
+            }
+            CardEffect::OnPlayOptionalBakeBread => "on_play_optional_bake_bread",
+            CardEffect::HarvestFeedingOptionalBakeBread => "harvest_feeding_optional_bake_bread",
+            CardEffect::AfterHarvestOptionalExchange { .. } => "after_harvest_optional_exchange",
+            CardEffect::AfterWorkerChoiceExchange { .. } => "after_worker_choice_exchange",
         }
     }
 }
@@ -1611,6 +1543,20 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::AfterWorkerOptionalBundleExchange { cost, gain, .. } => {
+                            bundle_exchange_max_amount(cost, gain)
+                        }
+                        CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } => *food_cost,
+                        CardEffect::OnPlayOptionalBakeBread
+                        | CardEffect::HarvestFeedingOptionalBakeBread => 1,
+                        CardEffect::AfterHarvestOptionalExchange {
+                            cost_amount,
+                            gain_amount,
+                            ..
+                        } => optional_exchange_max_amount(*cost_amount, *gain_amount),
+                        CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                            choice_exchange_max_amount(options)
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -3941,7 +3887,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 13] = [
+        let count_independent: [Vec<CardDefinition>; 14] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -3951,6 +3897,7 @@ mod p1_2_repro_tests {
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
+            verified_band_c_day_laborer_and_harvest_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
             // on_play build_stable cards (A001/C002/E001)
