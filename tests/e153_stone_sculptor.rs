@@ -26,8 +26,8 @@
 //! cross-check against the played-card set.
 
 use agricola_re_ai::cards::{
-    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind, CardSet,
-    FeedingExchangeOption,
+    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind,
+    FeedingExchangeOption, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
@@ -190,10 +190,7 @@ fn e153_normal_exchanges_one_stone_for_food_and_a_bonus_point() {
         declined.bonus_points + 1,
         "the exchange grants exactly one bonus point more than declining"
     );
-    assert_eq!(
-        with_exchange.card_points, declined.card_points,
-        "bonus points must not be reported as printed card points"
-    );
+    assert_eq!(with_exchange.card_points, declined.card_points, "no card points");
     assert_eq!(with_exchange.supply.stone, 1, "2 stone in, 1 stone left");
     assert_eq!(declined.bonus_points, 0, "declining grants no point");
 }
@@ -208,14 +205,8 @@ fn e153_declined_and_unaffordable_resolve_to_nothing() {
 
     assert_eq!(affordable_decline.supply.stone, 2, "declining pays nothing");
     assert_eq!(affordable_decline.bonus_points, 0);
-    assert_eq!(
-        unaffordable_request.supply.stone, 0,
-        "no stone is taken from an empty pile"
-    );
-    assert_eq!(
-        unaffordable_request.bonus_points, 0,
-        "no point without the stone"
-    );
+    assert_eq!(unaffordable_request.supply.stone, 0, "no stone from an empty pile");
+    assert_eq!(unaffordable_request.bonus_points, 0, "no point without the stone");
     assert_eq!(
         unaffordable_request.supply.food,
         unaffordable_decline.supply.food,
@@ -278,16 +269,8 @@ fn e153_pays_one_stone_per_harvest_across_two_harvests() {
     game.public.players[0].supply.stone = 10;
     game.apply_with_harvest_policy(day_laborer(), &policy)
         .expect("round-7 harvest must complete");
-    assert_eq!(
-        game.public.players[0].supply.stone,
-        9,
-        "each harvest pays exactly one stone"
-    );
-    assert_eq!(
-        game.public.players[0].bonus_points,
-        2,
-        "two harvests yield two bonus points in total"
-    );
+        assert_eq!(game.public.players[0].supply.stone, 9, "each harvest pays exactly one stone");
+    assert_eq!(game.public.players[0].bonus_points, 2, "two harvests, two points");
 }
 
 /// The granted bonus point lives on the public player ledger, so a save/load
