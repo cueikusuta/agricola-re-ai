@@ -951,17 +951,17 @@ fn apply_harvest_exchange_option(
             .ok_or("harvest exchange bonus points overflow")?;
     }
     if !option.others_receive_goods.is_empty() {
-        for other_id in 0..players.len() {
+        for (other_id, other_player) in players.iter_mut().enumerate() {
             if other_id == owner_id {
                 continue;
             }
             for &(g, amt) in &option.others_receive_goods {
-                let next = players[other_id]
+                let next = other_player
                     .supply
                     .get(g)
                     .checked_add(amt)
                     .ok_or("harvest exchange other-player resource overflow")?;
-                players[other_id].supply.set(g, next);
+                other_player.supply.set(g, next);
             }
         }
     }

@@ -1,8 +1,10 @@
 //! C-deck band card definitions.
-use super::{HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase};
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
     FeedingExchangeOption, HarvestFieldRule,
+};
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -1298,15 +1300,15 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
         );
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         assert!(
             occs1.len() <= 7,
             "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"

@@ -1,8 +1,10 @@
 //! D-deck band card definitions.
-use super::{HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase};
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
     HarvestFieldRule, ScoreBonusRule,
+};
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
 };
 use crate::model::{Animal, Good, Space};
 

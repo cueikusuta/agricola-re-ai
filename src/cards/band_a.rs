@@ -1,8 +1,11 @@
 //! A-deck band card definitions.
-use super::{HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase, PostPlayDestination};
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
     ScoreBonusRule,
+};
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
+    PostPlayDestination,
 };
 use crate::model::{Animal, Good, Space};
 

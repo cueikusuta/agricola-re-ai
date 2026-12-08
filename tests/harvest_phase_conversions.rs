@@ -8,9 +8,10 @@ use agricola_re_ai::cards::{
     verified_band_e_cards, CardKind, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::harvest::{FeedingPlan, HarvestExchangeChoice, HarvestDetailPolicy};
+use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy, HarvestExchangeChoice};
 use agricola_re_ai::model::{
-    Animal, Config, Crop, Game, House, Improvement, Observation, Pasture, Player, Space, Tile, pasture_border,
+    pasture_border, Animal, Config, Crop, Game, House, Improvement, Observation, Pasture, Player,
+    Space, Tile,
 };
 use agricola_re_ai::score::score;
 use std::collections::BTreeSet;
@@ -165,18 +166,37 @@ fn a061_requires_baking_improvement_and_converts_one_grain_without_bake_trigger(
     let mut p = Player::new(0, 0);
     p.supply.reed = 1;
     assert!(
-        play(&set, &mut hand, &mut p, "A061", CardKind::MinorImprovement, 0).is_err(),
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A061",
+            CardKind::MinorImprovement,
+            0
+        )
+        .is_err(),
         "A061 must reject play without a baking improvement"
     );
     p.improvements.push(Improvement::Fireplace2);
-    play(&set, &mut hand, &mut p, "A061", CardKind::MinorImprovement, 0).unwrap();
+    play(
+        &set,
+        &mut hand,
+        &mut p,
+        "A061",
+        CardKind::MinorImprovement,
+        0,
+    )
+    .unwrap();
 
     // Harvest conversion: uses best baking improvement (ClayOven = 5 food) and
     // caps at 1 grain even if times=2 is requested.
     let mut g = harvest_fixture(2, &["A061"]);
-    g.public.improvement_market
+    g.public
+        .improvement_market
         .retain(|i| !matches!(i, Improvement::Fireplace2 | Improvement::ClayOven));
-    g.public.players[0].improvements.push(Improvement::Fireplace2);
+    g.public.players[0]
+        .improvements
+        .push(Improvement::Fireplace2);
     g.public.players[0].improvements.push(Improvement::ClayOven);
     g.public.players[0].supply.grain = 2;
     g.public.players[0].supply.food = 0; // DayLaborer +2 + ClayOven +5 - 4 feed = 3
@@ -198,11 +218,27 @@ fn c029_prerequisite_no_grain_and_harvest_bonus_points_plus_others_food() {
     p.supply.wood = 2;
     p.supply.grain = 1;
     assert!(
-        play(&set, &mut hand, &mut p, "C029", CardKind::MinorImprovement, 0).is_err(),
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C029",
+            CardKind::MinorImprovement,
+            0
+        )
+        .is_err(),
         "C029 must reject play when grain > 0"
     );
     p.supply.grain = 0;
-    play(&set, &mut hand, &mut p, "C029", CardKind::MinorImprovement, 0).unwrap();
+    play(
+        &set,
+        &mut hand,
+        &mut p,
+        "C029",
+        CardKind::MinorImprovement,
+        0,
+    )
+    .unwrap();
 
     // Harvest in 3-player game: pay 1 grain -> +2 bonus points, players 1 & 2 each +1 food.
     let mut g = harvest_fixture(3, &["C029"]);
@@ -382,11 +418,27 @@ fn e039_requires_boar_and_converts_clay_to_food_or_bonus_point() {
     let mut p = Player::new(0, 0);
     p.supply.wood = 1;
     assert!(
-        play(&set, &mut hand, &mut p, "E039", CardKind::MinorImprovement, 0).is_err(),
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "E039",
+            CardKind::MinorImprovement,
+            0
+        )
+        .is_err(),
         "E039 must reject play without a wild boar"
     );
     p.pet = Some(Animal::Boar);
-    play(&set, &mut hand, &mut p, "E039", CardKind::MinorImprovement, 0).unwrap();
+    play(
+        &set,
+        &mut hand,
+        &mut p,
+        "E039",
+        CardKind::MinorImprovement,
+        0,
+    )
+    .unwrap();
 
     // Option 0: 1 clay -> 2 food
     let mut g = harvest_fixture(2, &["E039"]);

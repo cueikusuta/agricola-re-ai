@@ -2456,22 +2456,18 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true,
-        crate::cards::CardRequirement::HasBakingImprovement => {
-            p.improvements.iter().any(|i| {
-                matches!(
-                    i,
-                    crate::model::Improvement::Fireplace2
-                        | crate::model::Improvement::Fireplace3
-                        | crate::model::Improvement::Hearth4
-                        | crate::model::Improvement::Hearth5
-                        | crate::model::Improvement::ClayOven
-                        | crate::model::Improvement::StoneOven
-                )
-            })
-        }
-        crate::cards::CardRequirement::MaxGood { good, max } => {
-            p.supply.get(*good) <= *max
-        } // Validated at card set level
+        crate::cards::CardRequirement::HasBakingImprovement => p.improvements.iter().any(|i| {
+            matches!(
+                i,
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
+            )
+        }),
+        crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max, // Validated at card set level
     };
 
     if !ok {

@@ -883,10 +883,7 @@ pub enum HarvestExchangeCondition {
     /// A059 じゃがいも畝立て機: requires at least 1 vegetable harvested in
     /// this harvest's field phase; optional if supply >= `optional_at`,
     /// mandatory (forced once) if supply >= `mandatory_at`.
-    VegetablesHarvestedSupplyThreshold {
-        optional_at: u32,
-        mandatory_at: u32,
-    },
+    VegetablesHarvestedSupplyThreshold { optional_at: u32, mandatory_at: u32 },
 }
 
 /// One printed option of a `CardEffect::HarvestExchange`.

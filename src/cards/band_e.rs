@@ -1,9 +1,11 @@
 //! E-deck band card definitions.
-use super::{HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase};
-use crate::model::Animal;
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
+use super::{
+    HarvestExchangeCap, HarvestExchangeCondition, HarvestExchangeOption, HarvestExchangePhase,
+};
+use crate::model::Animal;
 use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
