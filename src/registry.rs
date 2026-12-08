@@ -394,6 +394,9 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+                    EventKind::CardPlayed
+                }
                 // B049 fires from dispatch_play's two after-play scans when an
                 // occupation or an improvement is placed, so it is indexed under
                 // the card-play event.
@@ -691,6 +694,10 @@ impl CardRegistryBuilder {
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterOccupationBuildStableAtCounts {
+                            counts,
+                            ..
+                        } => counts.len().max(1) as u32,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }

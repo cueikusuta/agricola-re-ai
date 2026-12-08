@@ -807,6 +807,17 @@ pub enum CardEffect {
     OnPlayGainPerMatchingImprovement {
         pairs: Vec<(Improvement, Good)>,
     },
+    /// E089 厩大工 (Stallwright): after playing an occupation (including this
+    /// card itself), if the owner's total played occupation count is in
+    /// `counts` (printed: 2, 3, 5, 7), build 1 stable at `wood_cost` wood
+    /// (printed: 0). Fired from `dispatch_play`'s occupation-play scan using
+    /// the existing `engine::free_stable_site_candidates` /
+    /// `engine::build_free_stable` foundation. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    AfterOccupationBuildStableAtCounts {
+        counts: Vec<u8>,
+        wood_cost: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -984,6 +995,9 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+                "after_occupation_build_stable_at_counts"
+            }
         }
     }
 }
@@ -1413,6 +1427,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                            counts.len().max(1) as u32
+                        }
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
