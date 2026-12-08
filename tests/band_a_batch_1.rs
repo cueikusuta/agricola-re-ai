@@ -1,23 +1,29 @@
-//! A030 パン焼き天板 (Baking Sheet) and A033 新しい土地 (Big Country).
+//! A-deck cards verified in one batch: A030 パン焼き天板 (Baking Sheet),
+//! A031 担保 (Debt Security) and A033 新しい土地 (Big Country).
 //!
-//! Both cards are A-deck minor improvements, verified against the printed card
-//! text and `data/bga-card-specs/{A030,A033}.json`.
+//! Each card is checked against its printed text and
+//! `data/bga-card-specs/{A030,A031,A033}.json`.
 //!
 //! * A030 — prerequisite 「小麦畑がない」 (no grain fields at all). Each time the
 //!   owner performs a real Bake Bread action they MAY exchange exactly 1 grain
 //!   for 2 food and 1 bonus point. Declining pays and grants nothing.
+//! * A031 — cost 2 food, no prerequisite. At end-game scoring the owner gains
+//!   points equal to the smaller of their major-improvement count and their
+//!   unused farmyard-space count.
 //! * A033 — prerequisite `farmyard_all_used`. On play, gain 1 bonus point and
 //!   2 food for each complete round still to play (`15 - round`).
 //!
-//! Everything is driven through the production dispatch / resolution paths, so
-//! the assertions cover what actually mutates the state rather than the shape of
-//! the definition.
+//! Everything is driven through the production dispatch / resolution / scoring
+//! paths, so the assertions cover what actually mutates the state rather than
+//! the shape of the definition.
 
 use agricola_re_ai::card_events::{dispatch_after_harvest_bake, dispatch_play};
 use agricola_re_ai::cards::{
-    can_play, verified_band_a_cards, CardEffect, CardKind, CardRequirement, CardSet,
+    can_play, end_game_bonus, verified_band_a_cards, CardEffect, CardKind, CardRequirement,
+    CardSet, ScoreBonusRule,
 };
-use agricola_re_ai::model::{Config, Crop, Game, Good, Player, Tile};
+use agricola_re_ai::model::{Config, Crop, Game, Good, Improvement, Player, Tile};
+use agricola_re_ai::score::{score, score_with_cards};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 use agricola_re_ai::registry::build_default_registry;
 use serde_json::json;
@@ -555,4 +561,114 @@ fn a033_grants_nothing_in_the_final_round() {
     .expect("dispatch_play A033 at round 15");
     assert_eq!(players[0].bonus_points, 0);
     assert_eq!(players[0].supply.get(Good::Food), 0);
+}
+
+// ---------------------------------------------------------------------------
+// A031 — end-game bonus: min(major improvements, unused farmyard spaces)
+// ---------------------------------------------------------------------------
+
+/// A player whose farmyard leaves exactly `free` spaces empty and stable-free.
+fn player_with_free_spaces(free: usize) -> Player {
+    let mut player = Player::new(0, 0);
+    for cell in &mut player.farm {
+        cell.tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+    }
+    for cell in player.farm.iter_mut().take(free) {
+        cell.tile = Tile::Empty;
+    }
+    player
+}
+
+#[test]
+fn a031_is_printed_with_its_cost_and_shape() {
+    let registry = build_default_registry().expect("default registry builds");
+    let card_id = registry.card_id("A031").expect("A031 must be registered");
+    let card = registry.get(card_id).expect("registered card is retrievable");
+    assert_eq!(card.external_id, "A031");
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Food, 2)]);
+    assert_eq!(card.points, 0);
+    assert!(matches!(
+        card.effects.first(),
+        Some(CardEffect::EndGameBonus {
+            rule: ScoreBonusRule::MajorImprovementsOrUnusedSpacesLeast,
+        })
+    ));
+}
+
+/// The smaller operand wins, in both directions, and the bonus is uncapped.
+#[test]
+fn a031_scores_the_smaller_of_majors_and_unused_spaces() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let card = set.definition("A031").expect("A031 definition");
+
+    // 2 major improvements against 4 unused spaces -> 2.
+    let mut player = player_with_free_spaces(4);
+    player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
+    assert_eq!(end_game_bonus(&set, &player), 2);
+
+    // 5 major improvements against 1 unused space -> 1.
+    let mut player = player_with_free_spaces(1);
+    player.improvements = vec![
+        Improvement::Fireplace2,
+        Improvement::Fireplace3,
+        Improvement::Hearth4,
+        Improvement::Well,
+        Improvement::Joinery,
+    ];
+    assert_eq!(end_game_bonus(&set, &player), 1);
+
+    // No major improvement -> 0 even with a wide-open farmyard.
+    let mut player = player_with_free_spaces(10);
+    player.played_cards.push(card.id.clone());
+    assert_eq!(end_game_bonus(&set, &player), 0);
+
+    // A completely used farmyard -> 0 even with many majors: there is no
+    // "unused space" left to score against.
+    let mut player = player_with_free_spaces(0);
+    player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
+    assert_eq!(end_game_bonus(&set, &player), 0);
+}
+
+/// A stable on an otherwise empty space uses that space, so it does not count
+/// as free — the complement of `farmyard_all_used`.
+#[test]
+fn a031_a_stable_occupies_a_previously_free_space() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut player = player_with_free_spaces(3);
+    player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
+    assert_eq!(end_game_bonus(&set, &player), 2);
+
+    // Stable two of the three free spaces; only 1 unused space remains.
+    player.farm[0].stable = true;
+    player.farm[1].stable = true;
+    assert_eq!(end_game_bonus(&set, &player), 1);
+}
+
+/// The bonus reaches the real score sheet through `score_with_cards`, and never
+/// leaks into the printed-point counter.
+#[test]
+fn a031_bonus_lands_on_the_end_score_only() {
+    let set = CardSet {
+        definitions: verified_band_a_cards(),
+    };
+    let mut player = player_with_free_spaces(3);
+    player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
+    player.played_cards.push("A031".to_owned());
+    assert_eq!(player.card_points, 0, "A031 is printed with 0 points");
+
+    let plain = score(&player);
+    let scored = score_with_cards(&player, &set);
+    assert_eq!(
+        scored.total - plain.total,
+        2,
+        "the card adds exactly the min(...) bonus"
+    );
 }

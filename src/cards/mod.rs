@@ -1407,6 +1407,15 @@ pub enum ScoreBonusRule {
         animal: Animal,
         divisor: u32,
     },
+    /// A031 担保 (Debt Security): at end-game scoring, gain points equal to
+    /// the smaller of (number of major improvements in front of the owner)
+    /// and (number of unused farmyard spaces). A space is unused when it
+    /// carries an `Empty` tile and no stable — the exact complement of
+    /// [`farmyard_all_used`], so the two can never disagree. The bonus is
+    /// uncapped (the printed text has no ceiling; a full farmyard simply
+    /// scores nothing). Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    MajorImprovementsOrUnusedSpacesLeast,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2917,6 +2926,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::AnimalPerDivisor { animal, divisor } => {
                     player.animal_count(*animal).saturating_div(*divisor) as i32
+                }
+                ScoreBonusRule::MajorImprovementsOrUnusedSpacesLeast => {
+                    let majors = player.improvements.len();
+                    let unused = player
+                        .farm
+                        .iter()
+                        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
+                        .count();
+                    i32::try_from(majors.min(unused)).unwrap_or(i32::MAX)
                 }
             },
             _ => 0,

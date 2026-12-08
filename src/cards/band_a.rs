@@ -314,6 +314,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A031 担保 (Debt Security): Minor Improvement, cost 2 food,
+        // 0 printed points, no prerequisite. At end-game scoring the owner
+        // gains points equal to the smaller of their major-improvement count
+        // and their unused farmyard-space count. The printed text 「得点計算
+        // 時、あなたの前に置かれた大きな改善の数と、あなたの農場の未使用の
+        // スペースの数のうち、少ない方と同じ得点を得る」 has no cap, and
+        // neither does the rule. Spec: data/bga-card-specs/A031.json
+        // (`end_scoring`, `min(count(major_improvement),
+        // count(unused_farmyard_space))`).
+        CardDefinition {
+            use_limit: None,
+            id: "A031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MajorImprovementsOrUnusedSpacesLeast,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A030 パン焼き天板 (Baking Sheet): Minor Improvement, cost none,
         // 0 printed points. Prerequisite: no grain fields at all — the wiki's
         // 「条件 小麦畑がない」, encoded by the spec as `grain_field_count`
@@ -1006,6 +1026,36 @@ mod verified_band_a_tests {
         };
         p.farm[0].field_stones = 1;
         assert!(!can_play(&set, card, &p, 0), "a stone field counts as sown");
+    }
+
+    /// A031 担保: the end-game bonus is min(majors, unused spaces) and is
+    /// additive on top of the ordinary score.
+    #[test]
+    fn a031_scores_least_of_majors_and_unused_spaces() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        // Seal every space, then reopen three of them.
+        for cell in &mut p.farm {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        for cell in p.farm.iter_mut().take(3) {
+            cell.tile = Tile::Empty;
+        }
+        p.improvements = vec![Improvement::Fireplace2, Improvement::Well];
+        p.played_cards.push("A031".to_owned());
+        assert_eq!(end_game_bonus(&set, &p), 2);
+        // A stable occupies a previously free space.
+        p.farm[0].stable = true;
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 1);
+        // No majors -> no bonus, however empty the farmyard.
+        p.improvements.clear();
+        assert_eq!(end_game_bonus(&set, &p), 0);
     }
 
     /// A033 新しい土地: playable only once the farmyard is completely full.
