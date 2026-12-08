@@ -165,6 +165,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
+        // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
+        // in card_events.rs), not via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+            TriggerPhase::After
+        }
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -1167,6 +1173,11 @@ fn resolve_phase_scan(
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                // Dormant: E083 牧人の笛 is executed directly by the engine's
+                // harvest step, not via the phase scan.
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                    EffectResult::Resolved
+                }
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -1666,6 +1677,9 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
+        // step; never triggerable via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2283,6 +2297,11 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            // Dormant: E083 牧人の笛 is executed directly by the engine's
+            // harvest step, not via the phase scan.
+            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                EffectResult::Resolved
+            }
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -5824,6 +5843,149 @@ pub fn dispatch_after_harvest_complete(
         false, // harvest tail: not post-work chain
     )?;
     Ok(Transition::Completed)
+}
+
+/// E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
+/// condition check.
+///
+/// At the start of the breeding phase of each harvest (after feeding, before
+/// births), for each player who owns a card carrying
+/// [`CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable`], judge
+/// the printed condition — "at least one unfenced stable without an animal"
+/// (a stable on a `Tile::Empty` cell with no `stable_animal`) — from the live
+/// farm state, and return the `(player, animal, amount)` grants to apply.
+///
+/// The grants are returned rather than applied here so the engine can place
+/// the gained animals AFTER the pre-computed breeding plan applies its births
+/// (see [`apply_breeding_phase_start_grants`]): placing them before births
+/// could exceed a pasture/stable capacity the breeding plan already targets,
+/// and the breeding plan is fixed by the time the harvest step runs. The
+/// condition is still judged at breeding-phase-start (before births), which is
+/// the printed timing.
+pub fn breeding_phase_start_grants(
+    card_set: &CardSet,
+    players: &[Player],
+) -> Vec<(usize, Animal, u32)> {
+    if !card_set.enabled() {
+        return Vec::new();
+    }
+    let mut grants = Vec::new();
+    for (index, player) in players.iter().enumerate() {
+        // A player owns at most one copy of any card; collect the first
+        // matching effect (the printed card carries exactly one).
+        let mut found: Option<(Animal, u32)> = None;
+        for id in &player.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    animal,
+                    amount,
+                } = effect
+                {
+                    found = Some((*animal, *amount));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some((animal, amount)) = found else {
+            continue;
+        };
+        // Condition: at least one unfenced stable (a stable on an Empty cell,
+        // i.e. NOT inside a fenced pasture) without an animal in it.
+        let has_empty_unfenced_stable = player.farm.iter().any(|cell| {
+            cell.stable
+                && matches!(cell.tile, Tile::Empty)
+                && cell.stable_animal.is_none()
+        });
+        if has_empty_unfenced_stable {
+            grants.push((index, animal, amount));
+        }
+    }
+    grants
+}
+
+/// E083 牧人の笛, breeding-phase-start half — the placement.
+///
+/// Applies the grants returned by [`breeding_phase_start_grants`] by placing
+/// each gained animal following normal animal-acquisition priority (the same
+/// order as a breeding birth: a pasture of the species with spare capacity,
+/// then an empty pasture with spare capacity, then an empty unfenced stable,
+/// then the pet slot, then discard). Called by the engine's harvest step
+/// AFTER the breeding plan applies its births and BEFORE
+/// `award_animal_acquisition_bonuses`, so A153/B154 threshold bonuses see the
+/// gained animal too.
+pub fn apply_breeding_phase_start_grants(
+    players: &mut [Player],
+    grants: &[(usize, Animal, u32)],
+) -> Result<(), String> {
+    for &(index, animal, amount) in grants {
+        let player = players
+            .get_mut(index)
+            .ok_or("breeding_phase_start grant for invalid player")?;
+        for _ in 0..amount {
+            place_gained_animal(player, animal);
+        }
+    }
+    Ok(())
+}
+
+/// Place one gained animal following breeding-birth priority. Returns `true`
+/// when the animal was housed (pasture/stable/pet) and `false` when it was
+/// discarded (no legal destination). The priority mirrors
+/// `breeding::BreedingPlan::simple`'s destination search so a card-granted
+/// animal lands where a birth would.
+fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
+    // 1. A pasture already holding this species with spare capacity.
+    if let Some(id) = player
+        .pastures
+        .iter()
+        .find(|p| p.animal == Some(animal) && p.quantity < player.pasture_capacity(p))
+        .map(|p| p.id)
+    {
+        let pasture = player
+            .pastures
+            .iter_mut()
+            .find(|p| p.id == id)
+            .expect("pasture id just found");
+        pasture.quantity += 1;
+        pasture.animal = Some(animal);
+        return true;
+    }
+    // 2. An empty pasture with spare capacity.
+    if let Some(id) = player
+        .pastures
+        .iter()
+        .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
+        .map(|p| p.id)
+    {
+        let pasture = player
+            .pastures
+            .iter_mut()
+            .find(|p| p.id == id)
+            .expect("pasture id just found");
+        pasture.quantity += 1;
+        pasture.animal = Some(animal);
+        return true;
+    }
+    // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
+    if let Some(cell) = player.farm.iter_mut().find(|c| {
+        c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none()
+    }) {
+        cell.stable_animal = Some(animal);
+        return true;
+    }
+    // 4. The pet slot, if empty.
+    if player.pet.is_none() {
+        player.pet = Some(animal);
+        return true;
+    }
+    // 5. No legal destination — the animal is returned to the general supply.
+    false
 }
 
 /// Dispatch AfterHarvestBake phase when baking occurs.
