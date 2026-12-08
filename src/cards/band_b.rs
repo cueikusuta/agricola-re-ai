@@ -507,7 +507,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
+                CardEffect::OnPlayPayGoodsFamilyGrowth {
                     goods: vec![
                         (Good::Stone, 1),
                         (Good::Grain, 1),

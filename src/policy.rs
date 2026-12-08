@@ -895,7 +895,7 @@ fn card_priority(
                                                                 // context, so the projection did not grow the
                                                                 // family; value one extra person across the
                                                                 // remaining rounds (heuristic, capped horizon).
-                                                                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {
+                                                                CardEffect::OnPlayPayGoodsFamilyGrowth { .. } => {
                                                                     horizon * 10
                                                                 }
                                                                 // B101 建具大工: conditional on any player's

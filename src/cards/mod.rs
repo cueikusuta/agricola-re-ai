@@ -809,7 +809,7 @@ pub enum CardEffect {
     ///
     /// Appended at the enum tail so existing variants' serde bytes, saved
     /// games and `CardSet::content_hash` inputs are unchanged.
-    OnPlayPayGoodsFamilyGrowthWithoutRoom {
+    OnPlayPayGoodsFamilyGrowth {
         goods: Vec<(Good, u32)>,
         animals: Vec<(Animal, u32)>,
         min_round: u8,
@@ -1005,7 +1005,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
-            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {
+            CardEffect::OnPlayPayGoodsFamilyGrowth { .. } => {
                 "on_play_pay_goods_family_growth_without_room"
             }
             CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => {
@@ -1528,7 +1528,7 @@ impl CardSet {
                         // B127 pays a fixed bundle (no single resource to
                         // bound); B101's food is the resource it pays. Both
                         // stay inside the 1..=30 sanity window.
-                        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => 1,
+                        CardEffect::OnPlayPayGoodsFamilyGrowth { .. } => 1,
                         CardEffect::HarvestCraftingMajorPayFoodForPoint { food, .. } => *food,
                     };
                     amount == 0 || amount > 30
@@ -2392,7 +2392,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // production play path's dispatcher round; this hand-less
             // projection has no round context, so the dispatcher handler owns
             // it (same split as D007's OnPlayGainIfRound).
-            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => {}
+            CardEffect::OnPlayPayGoodsFamilyGrowth { .. } => {}
             // B003 (OnPlayDrawPlayOrPassOccupation) and B005
             // (OnPlayGainByHandOccupationCount) read the owner's HAND, which
             // this hand-less projection path cannot see. They are resolved by

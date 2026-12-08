@@ -60,7 +60,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
         // B127 女たらし: the printed purchase is an instantaneous play-time
         // effect (pay the bundle, grow the family now) — Before phase.
-        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPayGoodsFamilyGrowth { .. } => TriggerPhase::Before,
         // B101 建具大工: a harvest-time effect. The generic scan leaves it
         // dormant (`effect_condition_holds` returns false) and the
         // harvest-field dispatcher's direct helper owns the application, but
@@ -655,6 +655,10 @@ fn resolve_phase_scan(
                 CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                     EffectResult::Resolved
                 }
+                // B101 建具大工: never fires via the generic phase scan (its
+                // "any player owns a crafting major" condition spans seats);
+                // the harvest-field dispatcher's direct helper owns it.
+                CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => EffectResult::Resolved,
                 #[cfg(test)]
                 CardEffect::PendingProbe { options } => {
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
@@ -709,13 +713,9 @@ fn resolve_phase_scan(
                     *amount,
                 )?,
                 // B127 女たらし: deterministic accept-when-affordable policy.
-                CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
-                    goods,
-                    animals,
-                    min_round,
-                } => handle_on_play_pay_goods_family_growth_without_room(
-                    ctx, goods, animals, *min_round,
-                )?,
+                CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
+                    handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?
+                }
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1573,7 +1573,7 @@ fn effect_condition_holds(
             remaining == *remaining_rounds
         }
         // B127 女たらし: the purchase is offered from the printed round on.
-        CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom { min_round, .. } => {
+        CardEffect::OnPlayPayGoodsFamilyGrowth { min_round, .. } => {
             trigger.site == EventKind::CardPlayed && round >= *min_round
         }
         // B101 建具大工 never joins the generic phase scan: its "any player
@@ -1794,6 +1794,10 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
                 EffectResult::Resolved
             }
+            // B101 建具大工: never fires via the generic phase scan (its
+            // "any player owns a crafting major" condition spans seats);
+            // the harvest-field dispatcher's direct helper owns it.
+            CardEffect::HarvestCraftingMajorPayFoodForPoint { .. } => EffectResult::Resolved,
             #[cfg(test)]
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?
@@ -1844,13 +1848,9 @@ pub fn execute_chosen_triggers(
                 *amount,
             )?,
             // B127 女たらし: deterministic accept-when-affordable policy.
-            CardEffect::OnPlayPayGoodsFamilyGrowthWithoutRoom {
-                goods,
-                animals,
-                min_round,
-            } => handle_on_play_pay_goods_family_growth_without_room(
-                ctx, goods, animals, *min_round,
-            )?,
+            CardEffect::OnPlayPayGoodsFamilyGrowth { goods, animals, min_round } => {
+                handle_b127_family_growth_purchase(ctx, goods, animals, *min_round)?
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -2773,7 +2773,7 @@ fn handle_on_play_gain_if_remaining_rounds(
 /// can pay the entire bundle. The payment is all-or-nothing, so a partial
 /// bundle is never taken. Family growth follows `engine::grow`'s state shape:
 /// one more person and one newborn for this round's feeding.
-fn handle_on_play_pay_goods_family_growth_without_room(
+fn handle_b127_family_growth_purchase(
     ctx: &mut DispatchContext<'_>,
     goods: &[(Good, u32)],
     animals: &[(Animal, u32)],
@@ -5626,17 +5626,19 @@ pub fn apply_harvest_crafting_major_point_bonus(
             continue;
         };
         for effect in &card.effects {
-            if let CardEffect::HarvestCraftingMajorPayFoodForPoint { food, points } = effect {
-                let reserve = harvest_feeding_reserve(player);
-                if player.supply.food < food.saturating_add(reserve) {
-                    continue;
-                }
-                player.supply.pay(Good::Food, *food)?;
-                player.bonus_points = player
-                    .bonus_points
-                    .checked_add(*points)
-                    .ok_or("bonus points overflow")?;
+            let (food, points) = match effect {
+                CardEffect::HarvestCraftingMajorPayFoodForPoint { food, points } => (food, *points),
+                _ => continue,
+            };
+            let reserve = harvest_feeding_reserve(player);
+            if player.supply.food < food.saturating_add(reserve) {
+                continue;
             }
+            player.supply.pay(Good::Food, *food)?;
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(points)
+                .ok_or("bonus points overflow")?;
         }
     }
     Ok(())
