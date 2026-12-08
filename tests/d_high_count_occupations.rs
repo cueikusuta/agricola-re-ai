@@ -100,6 +100,7 @@ fn dispatch(
         previous,
         actor_workers_placed,
         revealed,
+        false,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players

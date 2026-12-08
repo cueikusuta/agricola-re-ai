@@ -553,6 +553,14 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
                     EventKind::RoundStart
                 }
+                crate::cards::CardEffect::AfterWorkerOptionalBundleExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerChoiceExchange { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayOptionalBakeBread => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 // C019 耕運鋤: the stacking half is a Before (CardPlayed) step
                 // and the plow half is an after-worker trigger.
                 crate::cards::CardEffect::CardFieldTiles { .. } => EventKind::CardPlayed,
@@ -564,6 +572,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+                | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread
                 // C041's post-feeding exchange and C049's feeding exchange are
                 // plan-driven by the harvest step, not phase-scan triggers.
                 | crate::cards::CardEffect::AfterFeedingOptionalExchange { .. }
@@ -875,15 +885,32 @@ impl CardRegistryBuilder {
                             wood_cost, ..
                         } => (*wood_cost).max(1),
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
-
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         // Issue #580 granted sub-actions: single-decision effects.
-                        crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalBakeBread
+                        | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBundleExchange {
+                            cost,
+                            gain,
+                            ..
+                        } => crate::cards::bundle_exchange_max_amount(cost, gain),
+                        crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth {
+                            food_cost,
+                        } => *food_cost,
+                        crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                            cost_amount,
+                            gain_amount,
+                            ..
+                        } => crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount),
+                        crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                            crate::cards::choice_exchange_max_amount(options)
+                        }
                         // C019 耕運鋤: the stacked tile count is a non-`Good`
                         // ledger; the per-use plow bound is what may move at
                         // once, and the stacking half is bounded by its tiles.
@@ -1271,6 +1298,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         crate::cards::verified_round_start_cards(),
         crate::cards::verified_band_c_cards(),
+        crate::cards::verified_band_c_day_laborer_and_harvest_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
