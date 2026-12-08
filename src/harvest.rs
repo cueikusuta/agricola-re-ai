@@ -117,6 +117,17 @@ pub struct FeedingPlan {
     /// Enforced at execution.
     #[serde(default)]
     pub e112_leave_crop_fields: Vec<usize>,
+    /// B165 獲物調達人 (Game Provider) route (same mechanism): BEFORE the
+    /// harvest's field phase yields, the owner may discard 1 grain from each
+    /// of these SEPARATE standing grain fields (1/3/4 distinct fields,
+    /// 「別々の畑から小麦を1/3/4つ捨て」) and gain 1/2/3 boars respectively.
+    /// The number of listed fields selects the printed tier (1 -> 1 boar,
+    /// 3 -> 2, 4 -> 3); each listed cell must hold a standing grain stack.
+    /// The discards leave the farm via [`crate::field_ops::discard_crops`] and
+    /// the boars are placed via the normal animal-placement path. Requires the
+    /// owner to hold B165. Enforced at execution in [`Game::harvest`].
+    #[serde(default)]
+    pub b165_grain_fields: Vec<usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -136,6 +147,7 @@ impl Default for FeedingPlan {
             d072_extra_field_harvests: vec![],
             e073_full_harvest_field: None,
             e112_leave_crop_fields: vec![],
+            b165_grain_fields: vec![],
         }
     }
 }
@@ -176,6 +188,13 @@ impl FeedingPlan {
         validate_field_cell_list(&self.e112_leave_crop_fields, "e112 leave-crop fields")?;
         if let Some(cell) = self.e073_full_harvest_field {
             validate_field_cell_list(std::slice::from_ref(&cell), "e073 full-harvest field")?;
+        }
+        validate_field_cell_list(&self.b165_grain_fields, "b165 grain fields")?;
+        // B165 offers exactly three printed tiers — discard grain from 1/3/4
+        // separate fields for 1/2/3 boars — so only 0 (declined) or one of
+        // those counts is a valid plan; 2 or 5+ fields is not a printed option.
+        if !matches!(self.b165_grain_fields.len(), 0 | 1 | 3 | 4) {
+            return Err("b165 grain fields must list 0, 1, 3 or 4 distinct fields".into());
         }
         Ok(())
     }
@@ -534,6 +553,50 @@ impl Game {
                 c063_field_cell[id] = Some(cell_idx);
             }
         }
+        // B165 獲物調達人 (Game Provider) route: BEFORE the harvest's field
+        // phase yields, the owner may discard 1 grain from each of 1/3/4
+        // SEPARATE standing grain fields and gain 1/2/3 boars (one shared
+        // choice per harvest). The listed fields carry the tier (1 -> 1 boar,
+        // 3 -> 2, 4 -> 3). It runs for every player whose field phase actually
+        // happens: a whole-harvest-skipped (C108) or field-phase-skipped (E058)
+        // player runs no part of the effect. An affirmative plan without the
+        // printed card, or that names a field not holding a standing grain
+        // stack, is an engine/policy bug and errors loudly (the D072/a118
+        // precedent); the default plan stays dormant.
+        for (id, plan) in feeding.iter().enumerate() {
+            if plan.b165_grain_fields.is_empty()
+                || whole_harvest_skipped[id]
+                || field_phase_skipped[id]
+            {
+                continue;
+            }
+            let p = &mut self.public.players[id];
+            let owns_b165 = p.played_cards.iter().any(|c| c == "B165");
+            if !owns_b165 {
+                return Err("b165 grain fields require the printed card".into());
+            }
+            for &cell in &plan.b165_grain_fields {
+                crate::field_ops::ensure_field(p, cell)?;
+                let is_grain = matches!(
+                    crate::field_ops::field_stack(p, cell),
+                    Some((Crop::Grain, _))
+                );
+                if !is_grain {
+                    return Err("b165 grain fields must each hold a standing grain stack".into());
+                }
+                crate::field_ops::discard_crops(p, cell, 1)?;
+            }
+            let boars = match plan.b165_grain_fields.len() {
+                1 => 1u32,
+                3 => 2,
+                4 => 3,
+                _ => unreachable!("b165 field count is validated to 0/1/3/4"),
+            };
+            for _ in 0..boars {
+                place_one_animal(p, Animal::Boar);
+            }
+        }
+
         // Per-player field-phase modifications, derived from the plans and
         // gated by card ownership. An affirmative modification without the
         // printed card is an engine/policy bug and errors loudly (the a118
@@ -2105,5 +2168,164 @@ mod field_stack_harvest_mechanism_tests {
         assert!(json.contains("harvest_skip_pending"));
         let back: Player = serde_json::from_str(&json).unwrap();
         assert!(back.harvest_skip_pending);
+    }
+
+    /// Mark the given cells as empty unfenced stables (one animal each), so the
+    /// boars B165 grants have somewhere to stand. Stables (unlike pastures)
+    /// never breed, so the boar-count assertions stay stable across the
+    /// breeding phase.
+    fn empty_stables(player: &mut Player, cells: &[usize]) {
+        for &cell in cells {
+            player.farm[cell].tile = Tile::Empty;
+            player.farm[cell].stable = true;
+        }
+    }
+
+    #[test]
+    fn b165_discard_one_separate_field_gains_one_boar() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Grain, 3);
+        empty_stables(&mut game.public.players[0], &[12]);
+        game.public.players[0].played_cards.push("B165".into());
+        // Enough stored food so feeding never eats the yielded grain.
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            b165_grain_fields: vec![2],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        // The discard removes one grain BEFORE the field yields; the field then
+        // yields its last good from the common stock (3 -> discard 1 -> 2 ->
+        // yield 1 -> 1).
+        assert_eq!(stack(&game, 0, 2), Some((Crop::Grain, 1)));
+        assert_eq!(p0.supply.grain, 1, "the surviving field yields one grain");
+        assert_eq!(p0.animal_count(Animal::Boar), 1, "one boar is gained");
+    }
+
+    #[test]
+    fn b165_discard_three_separate_fields_gains_two_boars() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Grain, 2);
+        plant(&mut game, 0, 3, Crop::Grain, 2);
+        plant(&mut game, 0, 4, Crop::Grain, 2);
+        empty_stables(&mut game.public.players[0], &[12, 13, 14]);
+        game.public.players[0].played_cards.push("B165".into());
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            b165_grain_fields: vec![2, 3, 4],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        // Each field loses one grain to the discard, then yields its last good.
+        assert_eq!(stack(&game, 0, 2), None, "each discarded field is emptied");
+        assert_eq!(
+            p0.supply.grain, 3,
+            "all three fields yield their last grain"
+        );
+        assert_eq!(p0.animal_count(Animal::Boar), 2, "two boars are gained");
+    }
+
+    #[test]
+    fn b165_discard_four_separate_fields_gains_three_boars() {
+        let mut game = cardless_game_in_harvest_round();
+        for cell in [2, 3, 4, 6] {
+            plant(&mut game, 0, cell, Crop::Grain, 2);
+        }
+        empty_stables(&mut game.public.players[0], &[12, 13, 14]);
+        game.public.players[0].played_cards.push("B165".into());
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            b165_grain_fields: vec![2, 3, 4, 6],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 4, "all four fields yield their last grain");
+        assert_eq!(p0.animal_count(Animal::Boar), 3, "three boars are gained");
+    }
+
+    #[test]
+    fn b165_requires_the_printed_card_and_stays_dormant_by_default() {
+        // An affirmative plan without B165 is rejected loudly (the D072/E073
+        // precedent).
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Grain, 2);
+        empty_stables(&mut game.public.players[0], &[12]);
+        let plan = FeedingPlan {
+            b165_grain_fields: vec![2],
+            ..Default::default()
+        };
+        assert!(game
+            .harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .is_err());
+
+        // The default plan stays dormant even when B165 is held: fields yield
+        // normally and no boar is gained.
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Grain, 2);
+        empty_stables(&mut game.public.players[0], &[12]);
+        game.public.players[0].played_cards.push("B165".into());
+        game.public.players[0].supply.food = 10;
+        game.harvest(
+            &[FeedingPlan::default(), FeedingPlan::default()],
+            &breeding_plans(&game),
+        )
+        .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 1, "the field yields normally");
+        assert_eq!(stack(&game, 0, 2), Some((Crop::Grain, 1)));
+        assert_eq!(p0.animal_count(Animal::Boar), 0, "no boar without a plan");
+    }
+
+    #[test]
+    fn b165_requires_each_field_to_hold_a_standing_grain_stack() {
+        // A listed field holding a vegetable (not grain) is rejected loudly.
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 3, Crop::Vegetable, 2);
+        empty_stables(&mut game.public.players[0], &[12]);
+        game.public.players[0].played_cards.push("B165".into());
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            b165_grain_fields: vec![3],
+            ..Default::default()
+        };
+        assert!(game
+            .harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .is_err());
+    }
+
+    #[test]
+    fn b165_field_count_must_be_a_printed_tier() {
+        // 2 and 5+ fields are not printed options; only 0 (declined) or 1/3/4.
+        for cells in [vec![2, 3], vec![2, 3, 4, 6, 12]] {
+            let plan = FeedingPlan {
+                b165_grain_fields: cells,
+                ..Default::default()
+            };
+            assert!(plan.validate().is_err());
+        }
+        for cells in [vec![], vec![2], vec![2, 3, 4], vec![2, 3, 4, 6]] {
+            let plan = FeedingPlan {
+                b165_grain_fields: cells,
+                ..Default::default()
+            };
+            assert!(plan.validate().is_ok());
+        }
+    }
+
+    #[test]
+    fn old_feeding_plan_json_defaults_b165_grain_fields_to_empty() {
+        // `#[serde(default)]` keeps pre-mechanism saves byte-identical when the
+        // field is absent.
+        let serialized = serde_json::to_string(&FeedingPlan::default()).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
+        value.as_object_mut().unwrap().remove("b165_grain_fields");
+        let recovered: FeedingPlan = serde_json::from_value(value).unwrap();
+        assert!(recovered.b165_grain_fields.is_empty());
     }
 }
