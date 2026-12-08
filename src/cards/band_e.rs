@@ -2,7 +2,7 @@
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -190,6 +190,30 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect (scoring-only card).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E083 牧人の笛 (Shepherd's Whistle): cost 1 wood, 0 printed points. At
+        // the start of the breeding phase of each harvest, if the owner has at
+        // least one unfenced stable without an animal, gain 1 sheep
+        // (agricola.cloudfree.jp ?p=2670). The gained animal is placed after
+        // the breeding plan applies (see the harvest-step wiring in
+        // harvest.rs and the handlers in card_events.rs). The effect variant
+        // is `continue` in the registry event index — the generic phase scan
+        // never fires it; the engine's harvest step calls
+        // `breeding_phase_start_grants` / `apply_breeding_phase_start_grants`
+        // directly.
+        CardDefinition {
+            use_limit: None,
+            id: "E083".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -632,5 +656,177 @@ mod verified_band_e_tests {
             .unwrap();
             assert_eq!(players[0].supply.food, expected);
         }
+    }
+
+    #[test]
+    fn e083_gains_sheep_when_an_unfenced_stable_has_no_animal() {
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
+        use crate::model::Animal;
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E083".into());
+        // An unfenced stable (stable on an Empty cell) without an animal.
+        p.farm[14].stable = true;
+        // farm[14] defaults to Tile::Empty and stable_animal None.
+
+        // Condition holds at breeding-phase start -> one sheep grant.
+        let grants = breeding_phase_start_grants(&set, std::slice::from_ref(&p));
+        assert_eq!(grants, vec![(0, Animal::Sheep, 1)]);
+
+        // Place the granted sheep: it lands in the empty unfenced stable.
+        let mut players = vec![p];
+        apply_breeding_phase_start_grants(&mut players, &grants).unwrap();
+        assert_eq!(
+            players[0].farm[14].stable_animal,
+            Some(Animal::Sheep),
+            "the gained sheep fills the empty unfenced stable"
+        );
+    }
+
+    #[test]
+    fn e083_does_not_fire_for_a_fenced_stable() {
+        use crate::card_events::breeding_phase_start_grants;
+        use crate::model::{Animal, Pasture};
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E083".into());
+        // A fenced stable: stable on a Pasture cell (inside a fence), empty.
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![14],
+            animal: None,
+            quantity: 0,
+        });
+        p.farm[14].tile = Tile::Pasture { id: 0 };
+        p.farm[14].stable = true;
+        // No unfenced empty stable exists -> no grant.
+        let grants = breeding_phase_start_grants(&set, std::slice::from_ref(&p));
+        assert!(
+            grants.is_empty(),
+            "a fenced stable does not qualify; expected no grant, got {grants:?}"
+        );
+        // Sanity: the pasture itself has no animal either, so the only
+        // disqualifier is the stable being fenced.
+        assert_eq!(p.animal_count(Animal::Sheep), 0);
+    }
+
+    #[test]
+    fn e083_does_not_fire_when_the_unfenced_stable_is_occupied() {
+        use crate::card_events::breeding_phase_start_grants;
+        use crate::model::Animal;
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E083".into());
+        // An unfenced stable that already holds an animal.
+        p.farm[14].stable = true;
+        p.farm[14].stable_animal = Some(Animal::Sheep);
+        let grants = breeding_phase_start_grants(&set, std::slice::from_ref(&p));
+        assert!(
+            grants.is_empty(),
+            "an occupied unfenced stable does not qualify; expected no grant, got {grants:?}"
+        );
+    }
+
+    #[test]
+    fn e083_registered_with_printed_cost_and_absent_from_two_player_preset() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E083").expect("E083 is in band E");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        // Like the other band E cards, E083 stays out of the verified
+        // two-player preset (it is an experimental-pool card).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E083").is_none(),
+            "E083 must stay out of the A/B two-player preset"
+        );
+    }
+
+    #[test]
+    fn e083_gained_sheep_fills_a_pasture_before_an_empty_stable() {
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
+        use crate::model::{Animal, Pasture};
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E083".into());
+        // A sheep pasture with one sheep and spare capacity (capacity is
+        // 2 for a one-cell pasture without a stable).
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![13],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        p.farm[13].tile = Tile::Pasture { id: 0 };
+        // AND an empty unfenced stable (the condition would also be satisfied
+        // by this alone). The gained sheep must prefer the pasture.
+        p.farm[14].stable = true;
+
+        let grants = breeding_phase_start_grants(&set, std::slice::from_ref(&p));
+        assert_eq!(grants, vec![(0, Animal::Sheep, 1)]);
+
+        let mut players = vec![p];
+        apply_breeding_phase_start_grants(&mut players, &grants).unwrap();
+        // The pasture gained the sheep (1 -> 2); the empty stable stays empty.
+        assert_eq!(players[0].pastures[0].quantity, 2);
+        assert_eq!(players[0].pastures[0].animal, Some(Animal::Sheep));
+        assert_eq!(
+            players[0].farm[14].stable_animal, None,
+            "the stable is only a fallback destination"
+        );
+    }
+
+    #[test]
+    fn e083_fires_every_harvest_while_the_condition_holds() {
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
+        use crate::model::Animal;
+
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut players = vec![Player::new(0, 0)];
+        players[0].played_cards.push("E083".into());
+        // Two empty unfenced stables so the condition survives the first
+        // placement (the first sheep fills one stable, the second still
+        // leaves the other empty for the next harvest's condition check).
+        players[0].farm[13].stable = true;
+        players[0].farm[14].stable = true;
+
+        // First harvest: condition holds (two empty stables) -> sheep into
+        // the first empty stable.
+        let g1 = breeding_phase_start_grants(&set, &players);
+        assert_eq!(g1, vec![(0, Animal::Sheep, 1)]);
+        apply_breeding_phase_start_grants(&mut players, &g1).unwrap();
+        assert_eq!(players[0].animal_count(Animal::Sheep), 1);
+
+        // Second harvest: one stable is now occupied, but the other is still
+        // empty, so the condition still holds -> a second sheep.
+        let g2 = breeding_phase_start_grants(&set, &players);
+        assert_eq!(g2, vec![(0, Animal::Sheep, 1)]);
+        apply_breeding_phase_start_grants(&mut players, &g2).unwrap();
+        assert_eq!(players[0].animal_count(Animal::Sheep), 2);
+
+        // Third harvest: both unfenced stables are occupied -> no grant.
+        let g3 = breeding_phase_start_grants(&set, &players);
+        assert!(g3.is_empty(), "no empty unfenced stable left -> no grant");
     }
 }

@@ -352,8 +352,25 @@ impl Game {
             &self.card_set.definitions,
         )?;
         self.feed_after_fields(feeding)?;
+        // E083 牧人の笛: judge the breeding-phase-start condition (an unfenced
+        // stable without an animal) BEFORE births, at the printed timing. The
+        // gained animals are placed AFTER the breeding plan applies (see
+        // below) so the pre-computed breeding plan's births are not disrupted
+        // by a capacity the gained animal would take.
+        let e083_grants =
+            crate::card_events::breeding_phase_start_grants(&self.card_set, &self.public.players);
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
+        }
+        // E083 牧人の笛: place the granted animals after births, following
+        // normal animal-acquisition priority. Done before
+        // `award_animal_acquisition_bonuses` so A153/B154 threshold bonuses
+        // see the gained animal too.
+        if !e083_grants.is_empty() {
+            crate::card_events::apply_breeding_phase_start_grants(
+                &mut self.public.players,
+                &e083_grants,
+            )?;
         }
         // A153/B154: breeding births are animal acquisitions too — the spec
         // trigger `after_animal_acquisition` evaluates after every birth
