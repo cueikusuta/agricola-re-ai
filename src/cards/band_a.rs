@@ -5,7 +5,7 @@ use super::{
 };
 use crate::cards::CountKind;
 use crate::model::Improvement;
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -310,6 +310,61 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     animal: Animal::Cattle,
                     good: Good::Grain,
                     amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A030 パン焼き天板 (Baking Sheet): Minor Improvement, cost none,
+        // 0 printed points. Prerequisite: no grain fields at all — the wiki's
+        // 「条件 小麦畑がない」, encoded by the spec as `grain_field_count`
+        // with n = 0 and expressed here as the strict upper bound
+        // `CropFieldsLess { crop: Grain, number: 1 }` (an upper bound because
+        // `MinimumCropFields` can only ask for a minimum). Each time the owner
+        // bakes bread they may exchange exactly 1 grain for 2 food and
+        // 1 bonus point; declining pays and grants nothing, and the points land
+        // in `bonus_points` (never `card_points`, which must equal the
+        // printed-point sum). Spec: data/bga-card-specs/A030.json
+        // (`after_bake_bread`, optional: true, decision_owner: owner).
+        CardDefinition {
+            use_limit: None,
+            id: "A030".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::CropFieldsLess {
+                        crop: Crop::Grain,
+                        number: 1,
+                    },
+                },
+                CardEffect::AfterBakeBreadOptionalExchange {
+                    grain_paid: 1,
+                    food_gained: 2,
+                    points_gained: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A033 新しい土地 (Big Country): Minor Improvement, cost none,
+        // 0 printed points. Prerequisite: the farmyard is completely full
+        // (`CardRequirement::FarmyardAllUsed`). On play, gain 1 bonus point and
+        // 2 food for each complete round still to play (the public
+        // `15 - round` count). Spec: data/bga-card-specs/A033.json
+        // (`farmyard_all_used`; `per(count("remaining_rounds"), n)` steps).
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    points_per_round: 1,
+                    food_per_round: 2,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -913,5 +968,64 @@ mod verified_band_a_tests {
             result.is_err(),
             "A002 should fail when no empty cell available"
         );
+    }
+
+    /// A030 パン焼き天板: the printed prerequisite is "no grain fields at all",
+    /// i.e. an upper bound of zero growing-grain fields (a C006 stone field
+    /// counts as sown, exactly like `MinimumCropFields`).
+    #[test]
+    fn a030_requires_no_grain_fields() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A030").expect("A030 definition");
+        let mut p = Player::new(0, 0);
+        assert!(can_play(&set, card, &p, 0), "no fields at all is playable");
+
+        // A plowed but unsown field does not count as a grain field.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(
+            can_play(&set, card, &p, 0),
+            "an empty field is not a grain field"
+        );
+
+        // A growing grain field is exactly what the card forbids.
+        p.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 0), "a grain field blocks A030");
+
+        // A stone field counts as sown, so it blocks the card too.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[0].field_stones = 1;
+        assert!(
+            !can_play(&set, card, &p, 0),
+            "a stone field counts as sown"
+        );
+    }
+
+    /// A033 新しい土地: playable only once the farmyard is completely full.
+    #[test]
+    fn a033_requires_a_full_farmyard() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A033").expect("A033 definition");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 0),
+            "a fresh farmyard is far from full"
+        );
+        for cell in &mut p.farm {
+            cell.tile = Tile::Pasture { id: 0 };
+        }
+        assert!(can_play(&set, card, &p, 0), "a full farmyard unlocks A033");
     }
 }

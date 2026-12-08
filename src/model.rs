@@ -2890,6 +2890,48 @@ impl Game {
                     }
                     Ok(())
                 } else
+                // A030 パン焼き天板 (Baking Sheet): atomic owner yes/no bake
+                // exchange. Accepting pays the grain, grants the food and adds
+                // the points to `bonus_points` (never `card_points`, which must
+                // stay equal to the sum of printed points); declining settles
+                // nothing at all. The payment is re-checked against the current
+                // supply so a hand-crafted resolution can never buy food with
+                // grain the owner no longer holds — and, because the whole arm
+                // is fallible, a shortage rolls the decision back instead of
+                // leaving a half-applied exchange.
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_bake_bread_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let grain_paid = pending
+                            .context
+                            .get("grain_paid")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let food_gained = pending
+                            .context
+                            .get("food_gained")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let points_gained = pending
+                            .context
+                            .get("points_gained")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0) as i32;
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(Good::Grain, grain_paid)?;
+                        player.supply.gain(Good::Food, food_gained);
+                        player.bonus_points = player
+                            .bonus_points
+                            .checked_add(points_gained)
+                            .ok_or("bonus points overflow")?;
+                    }
+                    Ok(())
+                } else
                 // Check if this is an A118 harvest field optional exchange
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("harvest_field_optional_exchange")

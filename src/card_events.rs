@@ -58,6 +58,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -122,6 +123,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
+        // A030 パン焼き天板: the owner's yes/no bake exchange is a decision, so
+        // it sits in Interrupt (the slot A118's optional exchange uses) and
+        // pauses the post-work bake chain only where the engine can commit a
+        // PendingDecision (`pause_permitted`).
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
@@ -708,6 +714,15 @@ fn resolve_phase_scan(
                     good,
                     *amount,
                 )?,
+                CardEffect::OnPlayGainPerRemainingRound {
+                    points_per_round,
+                    food_per_round,
+                } => handle_on_play_gain_per_remaining_round(
+                    ctx,
+                    *points_per_round,
+                    *food_per_round,
+                    round_now,
+                )?,
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1031,9 +1046,27 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
+                // A063's harvest-adjacent bonus is the only effect that the
+                // round gate applies to (see the comment at the function head).
                 CardEffect::AfterHarvestBakeGain { amount } => {
-                    handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
+                    if harvest_adjacent_bake_bonus {
+                        handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
+                    } else {
+                        EffectResult::Resolved
+                    }
                 }
+                CardEffect::AfterBakeBreadOptionalExchange {
+                    grain_paid,
+                    food_gained,
+                    points_gained,
+                } => handle_after_bake_bread_optional_exchange(
+                    ctx,
+                    card_id,
+                    *grain_paid,
+                    *food_gained,
+                    *points_gained,
+                    trigger_data,
+                )?,
                 CardEffect::HarvestFieldGain { rule, good, amount } => {
                     handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
                 }
@@ -1536,7 +1569,20 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
-        CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        // A063 オランダ式風車 is the harvest-adjacent bake bonus, so its
+        // condition stays tied to the harvest-adjacent round (`round`).
+        CardEffect::AfterHarvestBakeGain { .. } => {
+            trigger.site == EventKind::Bake && trigger.baked && round >= 2
+                && crate::model::HARVEST_ROUNDS.contains(&(round - 1))
+        }
+        // A030 パン焼き天板: only a real bake action fires the exchange, and
+        // only when the owner holds the grain it costs — with no grain there is
+        // nothing to trade, so no decision is ever raised.
+        CardEffect::AfterBakeBreadOptionalExchange { grain_paid, .. } => {
+            trigger.site == EventKind::Bake
+                && trigger.baked
+                && player.supply.get(Good::Grain) >= *grain_paid
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
             trigger.site == EventKind::Harvest
@@ -1592,6 +1638,10 @@ fn effect_condition_holds(
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
+        // A033 新しい土地: a plain on-play scaling gain — it triggers whenever
+        // the card is played, and a remaining-round count of zero simply
+        // grants nothing (the handler multiplies by it).
+        CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
@@ -1898,6 +1948,15 @@ pub fn execute_chosen_triggers(
                 *remaining_rounds,
                 good,
                 *amount,
+            )?,
+            CardEffect::OnPlayGainPerRemainingRound {
+                points_per_round,
+                food_per_round,
+            } => handle_on_play_gain_per_remaining_round(
+                ctx,
+                *points_per_round,
+                *food_per_round,
+                round_now,
             )?,
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
@@ -2221,8 +2280,24 @@ pub fn execute_chosen_triggers(
                 )?
             }
             CardEffect::AfterHarvestBakeGain { amount } => {
-                handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
+                if harvest_adjacent_bake_bonus {
+                    handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
+                } else {
+                    EffectResult::Resolved
+                }
             }
+            CardEffect::AfterBakeBreadOptionalExchange {
+                grain_paid,
+                food_gained,
+                points_gained,
+            } => handle_after_bake_bread_optional_exchange(
+                ctx,
+                &trigger.card_id,
+                *grain_paid,
+                *food_gained,
+                *points_gained,
+                trigger_data,
+            )?,
             CardEffect::HarvestFieldGain { rule, good, amount } => {
                 handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
             }
@@ -2490,6 +2565,25 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        // A030 パン焼き天板: strict upper bound on the same count
+        // `MinimumCropFields` reports (growing crop of `crop`, or a C006 stone
+        // field), so the two bounds can never disagree.
+        crate::cards::CardRequirement::CropFieldsLess { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    ) || cell.field_stones > 0
+                })
+                .count()
+                < usize::from(*number)
+        }
+        crate::cards::CardRequirement::FarmyardAllUsed => crate::cards::farmyard_all_used(p),
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -2832,6 +2926,44 @@ fn handle_on_play_gain_if_remaining_rounds(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// A033 新しい土地 (Big Country): on play, gain `points_per_round` bonus
+/// points and `food_per_round` food for each complete round still to play
+/// (printed: 1 point + 2 food per remaining round). The remaining-round count
+/// is the public `15 - round`, i.e. the current round and every later one —
+/// the same quantity `OnPlayGainIfRemainingRounds` gates on, expressed as a
+/// multiplier instead of a table row.
+///
+/// Points are credited to `Player::bonus_points`, never `card_points`:
+/// `CardSet::validate_card_points` requires `card_points` to equal the sum of
+/// the played cards' printed points, so a mid-game grant can only live in
+/// `bonus_points`, which final scoring counts.
+fn handle_on_play_gain_per_remaining_round(
+    ctx: &mut DispatchContext<'_>,
+    points_per_round: i32,
+    food_per_round: u32,
+    round: u8,
+) -> Result<EffectResult, String> {
+    let remaining = u32::from(15u8.saturating_sub(round));
+    let points = points_per_round
+        .checked_mul(i32::try_from(remaining).map_err(|_| "remaining rounds overflow")?)
+        .ok_or("on-play bonus point overflow")?;
+    let food = food_per_round
+        .checked_mul(remaining)
+        .ok_or("on-play food overflow")?;
+    let p = &mut ctx.player;
+    p.bonus_points = p
+        .bonus_points
+        .checked_add(points)
+        .ok_or("bonus points overflow")?;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(food)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -4592,6 +4724,46 @@ fn handle_after_harvest_bake_gain(
     Ok(EffectResult::Resolved)
 }
 
+/// A030 パン焼き天板 (Baking Sheet): after the owner bakes bread, they MAY pay
+/// `grain_paid` grain for `food_gained` food and `points_gained` bonus points.
+///
+/// The exchange belongs to the owner's own decision, so this pauses the
+/// post-work bake chain through `PendingKind::Custom` (context type
+/// `after_bake_bread_optional_exchange`) with `confirmed: false`; the engine's
+/// `PendingResolution::Custom` arm settles it atomically. When the dispatch
+/// cannot carry a decision (`pause_permitted == false`: the one-shot `apply`
+/// chain, the >=2-triggerable fallback and the chosen-order executor) or the
+/// owner holds too little grain, nothing is exchanged and the action still
+/// succeeds — the same documented decline path the optional B016/A118 effects
+/// take. A partial exchange is impossible by construction.
+#[allow(clippy::too_many_arguments)] // one argument per printed exchange slot
+fn handle_after_bake_bread_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    grain_paid: u32,
+    food_gained: u32,
+    points_gained: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !trigger.baked || ctx.player.supply.get(Good::Grain) < grain_paid || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_bake_bread_optional_exchange",
+        "grain_paid": grain_paid,
+        "food_gained": food_gained,
+        "points_gained": points_gained,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "confirmed": false }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
 fn handle_harvest_field_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -6113,13 +6285,17 @@ pub fn dispatch_after_harvest_bake(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
-    // Same gate as the legacy cards::after_harvest_baking: a bake bonus only
-    // exists in the round immediately after a harvest round. Without this the
-    // dispatcher would award bake bonuses in rounds where the legacy path (and
-    // every existing test) awards nothing.
-    if round < 2 || !crate::model::HARVEST_ROUNDS.contains(&(round - 1)) {
-        return Ok(Transition::Completed);
-    }
+    // Same gate as the legacy cards::after_harvest_baking: the A063
+    // 「収穫の後のパン焼き」bonus only exists in the round immediately after a
+    // harvest round. Without this the dispatcher would award bake bonuses in
+    // rounds where the legacy path (and every existing test) awards nothing.
+    //
+    // The gate is a property of that ONE effect, not of the bake event: A030
+    // パン焼き天板 prints 「パンを焼くアクションをするたびに」 (on EVERY Bake Bread
+    // action), so its owner must still be offered the exchange in rounds that
+    // are not harvest-adjacent. The effects gated here are the harvest-adjacent
+    // bake bonuses; everything else is dispatched when it matches the bake.
+    let harvest_adjacent_bake_bonus = round >= 2 && crate::model::HARVEST_ROUNDS.contains(&(round - 1));
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace

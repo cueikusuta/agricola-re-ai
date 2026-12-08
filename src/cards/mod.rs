@@ -851,6 +851,39 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// A030 パン焼き天板 (Baking Sheet): each time the owner performs a real
+    /// Bake Bread action, they MAY exchange exactly `grain_paid` grain for
+    /// `food_gained` food and `points_gained` bonus points (printed: 1 grain
+    /// -> 2 food + 1 point). The exchange is the owner's own decision, so the
+    /// post-work bake chain pauses through `PendingKind::Custom` (context type
+    /// `after_bake_bread_optional_exchange`) and resolves atomically: accept
+    /// pays the grain and grants both rewards, decline settles nothing. When
+    /// the dispatch cannot carry a decision (`pause_permitted == false`, i.e.
+    /// the one-shot `apply` chain, the >=2-triggerable fallback and the
+    /// chosen-order executor) or the owner holds too little grain, the
+    /// exchange is simply declined and the action still succeeds.
+    ///
+    /// `card_points` is never touched: it must stay equal to the sum of the
+    /// printed points of the played cards (`CardSet::validate_card_points`),
+    /// so a mid-game grant lands in `Player::bonus_points`, which final
+    /// scoring counts. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    AfterBakeBreadOptionalExchange {
+        grain_paid: u32,
+        food_gained: u32,
+        points_gained: i32,
+    },
+    /// A033 新しい土地 (Big Country): on play, gain `points_per_round` bonus
+    /// points AND `food_per_round` food for each complete round still to
+    /// play. The remaining-round count is the public engine value
+    /// `15 - round` — the same quantity `OnPlayGainIfRemainingRounds` gates
+    /// on, expressed per round instead of as a table row. Points land in
+    /// `Player::bonus_points` (see `AfterBakeBreadOptionalExchange` for why
+    /// `card_points` is off limits). Appended at the enum tail.
+    OnPlayGainPerRemainingRound {
+        points_per_round: i32,
+        food_per_round: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1032,6 +1065,10 @@ impl CardEffect {
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                "after_bake_bread_optional_exchange"
+            }
+            CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
         }
     }
 }
@@ -1274,6 +1311,25 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// A030 パン焼き天板 (Baking Sheet): playable only with FEWER than
+    /// `number` fields sown with `crop` — the printed prerequisite is
+    /// 「小麦畑がない」 (no grain fields at all), i.e. `number == 1`. This is
+    /// the strict upper bound of [`CardRequirement::MinimumCropFields`], which
+    /// can only ask for a minimum; A030's spec encodes the same predicate as
+    /// `grain_field_count` with `n = 0`. The count matches
+    /// `MinimumCropFields` exactly (a growing crop of `crop`, or a C006 stone
+    /// field) so the two bounds can never disagree. Appended at the enum tail
+    /// so existing variants' serialized representation is unaffected.
+    CropFieldsLess {
+        crop: Crop,
+        number: u8,
+    },
+    /// A033 新しい土地 (Big Country): playable only when the farmyard is
+    /// completely full — every one of the 15 cells carries a room, a field or
+    /// a stable ([`farmyard_all_used`]; the spec's `farmyard_all_used`
+    /// predicate). Appended as the final variant so existing variants'
+    /// serialized representation is unaffected.
+    FarmyardAllUsed,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1507,6 +1563,18 @@ impl CardSet {
                         // offers are actions and report the neutral unit.
                         CardEffect::WorkPhaseEndOfferSow { .. }
                         | CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
+                        // A030 パン焼き天板: the sanity check measures the
+                        // largest single quantity the exchange moves.
+                        CardEffect::AfterBakeBreadOptionalExchange {
+                            grain_paid,
+                            food_gained,
+                            ..
+                        } => (*grain_paid).max(*food_gained),
+                        // A033 新しい土地: the per-round food is the only
+                        // resource-shaped quantity the check can measure.
+                        CardEffect::OnPlayGainPerRemainingRound { food_per_round, .. } => {
+                            *food_per_round
+                        }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
@@ -2137,6 +2205,21 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
+            // A030 パン焼き天板: strict upper bound on the same count
+            // `MinimumCropFields` reports (growing crop of `crop`, or a C006
+            // stone field), so the two bounds can never disagree.
+            CardRequirement::CropFieldsLess { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
+                            || cell.field_stones > 0
+                    })
+                    .count()
+                    < usize::from(*number)
+            }
+            CardRequirement::FarmyardAllUsed => farmyard_all_used(player),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),

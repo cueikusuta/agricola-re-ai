@@ -344,6 +344,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
 | crate::cards::CardEffect::OnPlayExchange { .. }
@@ -431,6 +432,12 @@ impl CardRegistryBuilder {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                // A030 パン焼き天板: the optional bake exchange waits on a real
+                // Bake Bread action (`trigger.baked`); it indexes under Bake so
+                // the same dispatch reaches it.
+                crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                    EventKind::Bake
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
@@ -671,6 +678,19 @@ impl CardRegistryBuilder {
                         // offers are actions and report the neutral unit.
                         | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
                         | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
+                        // A030 パン焼き天板: the largest single quantity the
+                        // optional exchange moves.
+                        crate::cards::CardEffect::AfterBakeBreadOptionalExchange {
+                            grain_paid,
+                            food_gained,
+                            ..
+                        } => (*grain_paid).max(*food_gained),
+                        // A033 新しい土地: the per-round food is the only
+                        // resource-shaped quantity the check can measure.
+                        crate::cards::CardEffect::OnPlayGainPerRemainingRound {
+                            food_per_round,
+                            ..
+                        } => *food_per_round,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()

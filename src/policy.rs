@@ -596,6 +596,11 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
+                                // A033 新しい土地: the per-round scaling gain is
+                                // round-dependent, and cards::play carries no round
+                                // context, so the static projection reports the
+                                // neutral unit like the other on-play gains here.
+                                | CardEffect::OnPlayGainPerRemainingRound { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -695,6 +700,19 @@ fn card_priority(
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
+                                // A030 パン焼き天板: the exchange is optional and nets
+                                // food plus a point per bake; value the printed worth and
+                                // let the (zero) cost of the grain fall away, discounted by
+                                // the same horizon factor as the sibling bake arm.
+                                CardEffect::AfterBakeBreadOptionalExchange {
+                                    grain_paid,
+                                    food_gained,
+                                    points_gained,
+                                } => (card_good_value(Good::Food) * i64::from(*food_gained)
+                                    - card_good_value(Good::Grain) * i64::from(*grain_paid)
+                                    + i64::from(*points_gained) * 6)
+                                    .max(0)
+                                    * horizon,
                                 CardEffect::AfterHarvestGain { good, amount, .. }
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
