@@ -359,6 +359,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
+                                | crate::cards::CardEffect::OnPlayGainIfPlayerCount { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft => {
                                     EventKind::CardPlayed
                                 }
@@ -427,6 +430,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                | crate::cards::CardEffect::AfterOtherRenovationGain { .. }
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -709,7 +713,16 @@ impl CardRegistryBuilder {
                         } => (*gain_amount).max(*pay_amount),
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
-                        } => *amount,
+                        }
+                        | crate::cards::CardEffect::AfterOtherRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { amount }
+                        | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
+                            food_per_space: amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. } => {
+                            *amount
+                        }
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }

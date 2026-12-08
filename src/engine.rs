@@ -323,6 +323,11 @@ fn can_renovate(p: &Player) -> bool {
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
     1u32.saturating_sub(p.renovation_reed_discount)
 }
+/// Reed due on one room construction. The base payment is 2 reed; C014
+/// わら葺き屋根 (Straw-Thatched Roof) discounts this to 0.
+pub(crate) fn room_build_reed_cost(p: &Player) -> u32 {
+    2u32.saturating_sub(p.room_reed_discount)
+}
 fn available_room(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
@@ -404,7 +409,7 @@ pub(crate) fn free_stable_site_candidates(
         .collect()
 }
 fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
+    (p.supply.reed >= room_build_reed_cost(p)
         && p.supply.get(room_material(p)) >= room_build_cost(p)
         && available_room(p))
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
@@ -3162,8 +3167,9 @@ fn build_room(p: &mut Player, i: usize) -> Result<()> {
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
+    let reed_cost = room_build_reed_cost(p);
     p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
     p.farm[i].tile = Tile::Room;
     Ok(())
 }

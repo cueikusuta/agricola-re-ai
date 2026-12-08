@@ -313,6 +313,14 @@ pub struct Player {
     /// stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub renovation_reed_discount: u32,
+    /// C014 わら葺き屋根 (Straw-Thatched Roof): reed saved on each room
+    /// construction payment (printed card: rooms no longer require reed).
+    /// Applied by `PassiveRule::RoomReedDiscount` and consulted by
+    /// `engine::can_build` / `engine::build_room`. `skip_serializing_if` keeps
+    /// the zero state out of JSON so existing saves, observations, state hashes
+    /// and content digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub room_reed_discount: u32,
     pub begging: u32,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -392,6 +400,7 @@ impl Player {
             has_conservator: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
+            room_reed_discount: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
@@ -2405,6 +2414,42 @@ impl Game {
                             &completion,
                         );
                     }
+                    // C144 葦屋根の改装業者: other players' after-renovation
+                    // triggers fire once the actor's After phase completes.
+                    if !(is_paused_step
+                        && resume.phase == crate::card_events::TriggerPhase::Interrupt)
+                    {
+                        crate::card_events::dispatch_after_renovation_other_players(
+                            &self.card_set,
+                            player,
+                            &mut players,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &self.card_use_limits,
+                            &trigger,
+                        )?;
+                    }
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &self.card_set,
+                        player: &mut players[player],
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        well_food_schedule: &mut well_food_schedule,
+                        round,
+                        start_player: player,
+                        used_spaces: &used_spaces,
+                        accumulations: None,
+                        animal_accumulations: None,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &self.card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                    };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
                         if resume.phase == crate::card_events::TriggerPhase::Interrupt {
