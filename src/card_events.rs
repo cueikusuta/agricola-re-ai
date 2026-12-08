@@ -4709,8 +4709,8 @@ fn handle_after_harvest_bake_gain(
     // the round immediately following a harvest round. This is a property of
     // THAT effect, not of the bake event, so the gate lives here rather than in
     // the dispatcher (A030 パン焼き天板 fires on every Bake Bread action).
-    let harvest_adjacent = ctx.round >= 2
-        && crate::model::HARVEST_ROUNDS.contains(&(ctx.round - 1));
+    let harvest_adjacent =
+        ctx.round >= 2 && crate::model::HARVEST_ROUNDS.contains(&(ctx.round - 1));
     if trigger.baked && harvest_adjacent {
         let p = &mut ctx.player;
         let next = p

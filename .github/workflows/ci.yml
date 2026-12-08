@@ -126,7 +126,12 @@ jobs:
         run: |
           set -o pipefail
           out=$(cargo test --locked --test a030_a033_band_a -- --test-threads=1 2>&1 || true)
-          printf '%s\n' "$out" | tail -120 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+          # Only surface the interesting tail: failures, panics, error codes.
+          printf '%s\n' "$out" \
+            | grep -E '^(error|warning: unused)|-->|^test |FAILED|panicked|assert|left|right|failures:|^ *[0-9]+ *\||Compiling agricola|Finished' \
+            | grep -v 'Compiling ' \
+            | tail -80 \
+            | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
             echo "::error title=DIAG::$line"
           done
       - name: Restore Cargo registry index
