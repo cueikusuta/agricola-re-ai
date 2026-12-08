@@ -698,6 +698,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
                 | CardEffect::StartRoundTakeFromAccumulationThreshold { .. } => horizon * 5,
                 CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 16,
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => 17,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                 CardEffect::AfterHarvestGain { good, amount, .. }

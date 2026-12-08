@@ -44,21 +44,53 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "add_animal_to_space_and_gain_per_animal",
+            "space": "cattle_market",
+            "add_amount": 1,
+            "rewards": [
+              {
+                "good": "grain",
+                "amount": 1
+              },
+              {
+                "good": "food",
+                "amount": 1
+              }
+            ],
+            "unrevealed_behavior": "playable_noop",
+            "notes": "Add 1 cattle from general supply to Cattle Market, then gain 1 grain and 1 food per cattle on Cattle Market. Per 2026-12-08 human decision (Option 2), playable as a no-op when Cattle Market is unrevealed."
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "牛市場（CattleMarket）が未公開のラウンド（ラウンド1〜9）に装蹄師（C156）をプレイした場合の挙動（プレイ自体が禁止されるのか、牛配置をスキップして0獲得となるのか、または将来の牛市場に先置きするのか）が公式FAQ/BGA挙動の一次確認待ち"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C156-normal"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-07",
-    "implementation_status": "not_started",
-    "notes": "Compendium v4.1: Immediately add 1 cattle from the general supply to the 'Cattle Market' accumulation space. Afterward, you get 1 grain plus 1 food for each cattle on 'Cattle Market'. 保留理由: ラウンド1〜9の牛市場未公開時のルール処理が一次ソースで未確定のため推測実装せず保留。"
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Verified against Compendium v4.1 and BGA wiki. 2026-12-08 human decision (Option 2): playable in rounds 1-9 while CattleMarket is unrevealed as a no-op (0 cattle added, 0 grain/food). Implemented via OnPlayAddAnimalToSpaceAndGainPerAnimal."
   }
 }

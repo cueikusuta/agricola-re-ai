@@ -2055,6 +2055,53 @@ impl Game {
     /// Resolve the pending decision.
     /// The state_hash_before must match the current game state hash,
     /// otherwise returns Err (prevents replay attacks on suspended games).
+    /// Applies space-goods on-play effects (e.g. C156 Hoof Caregiver) that need
+    /// direct access to `PublicState` (revealed round cards + `animal_accumulations`).
+    /// Per 2026-12-08 rule decision, when `required_round_card` is not yet revealed
+    /// (e.g. CattleMarket in rounds 1-9), playing the card is legal and is a no-op.
+    pub fn apply_on_play_space_goods(&mut self, player: usize, card_id: &str) {
+        let Some(def) = self.card_set.definition(card_id).cloned() else {
+            return;
+        };
+        for effect in &def.effects {
+            if let crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal {
+                space,
+                required_round_card,
+                add_amount,
+                rewards,
+            } = effect
+            {
+                if let Some(rc) = required_round_card {
+                    if !self.public.revealed.contains(rc) {
+                        continue;
+                    }
+                }
+                self.public.place_animal_on_space(*space, *add_amount);
+                let total_animals = self
+                    .public
+                    .animal_accumulations
+                    .get(space)
+                    .copied()
+                    .unwrap_or(0);
+                if total_animals > 0 {
+                    let supply = &mut self.public.players[player].supply;
+                    for &(good, per_animal) in rewards {
+                        let gain = total_animals.saturating_mul(per_animal);
+                        match good {
+                            Good::Wood => supply.wood += gain,
+                            Good::Clay => supply.clay += gain,
+                            Good::Stone => supply.stone += gain,
+                            Good::Reed => supply.reed += gain,
+                            Good::Grain => supply.grain += gain,
+                            Good::Vegetable => supply.vegetable += gain,
+                            Good::Food => supply.food += gain,
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn resolve_pending(&mut self, decision: PendingResolution) -> Result<(), String> {
         // Validate BEFORE touching the stored decision. Taking it first (the
         // previous behaviour) meant any rejected selection destroyed the
@@ -3430,6 +3477,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
+                        self.apply_on_play_space_goods(pid, &card_id);
                         Ok(())
                     }
                     crate::pending::SpaceGoodsPendingAction::LeaveSingleAnimalForBonus {

@@ -807,6 +807,14 @@ pub enum CardEffect {
     /// D098 交渉使節: immediately before the final harvest at the end of round
     /// 14, take all building resources left on the entire game board.
     BeforeFinalHarvestTakeAllBoardBuildingResources,
+    /// On play, if `required_round_card` is None or already revealed, add `add_amount`
+    /// animals from general supply to `space`, then gain `rewards` per animal on `space` (C156).
+    OnPlayAddAnimalToSpaceAndGainPerAnimal {
+        space: Space,
+        required_round_card: Option<crate::model::RoundCard>,
+        add_amount: u32,
+        rewards: Vec<(Good, u32)>,
+    },
     /// B049 天秤 (Scales): each time the owner places an occupation or a
     /// minor improvement AFTER this card, if the counts of improvements in
     /// front (base improvements + played minor-improvement cards) and
@@ -1073,6 +1081,9 @@ impl CardEffect {
             }
             CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => {
                 "before_final_harvest_take_all_board_building_resources"
+            }
+            CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => {
+                "on_play_add_animal_to_space_and_gain_per_animal"
             }
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
@@ -1530,6 +1541,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
                         | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
                         | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 1,
+                        CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { add_amount, .. } => {
+                            *add_amount
+                        }
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

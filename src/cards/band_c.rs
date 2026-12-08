@@ -465,6 +465,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C156 装蹄師 (Hoof Caregiver): 4P+ occupation, 0 VP.
+        // Immediately add 1 cattle from general supply to Cattle Market, then gain
+        // 1 grain and 1 food for each cattle on Cattle Market.
+        // Per 2026-12-08 rule decision: playable in rounds 1-9 while CattleMarket
+        // is unrevealed, resolving as a no-op (0 cattle placed, 0 grain/food).
+        CardDefinition {
+            id: "C156".to_string(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal {
+                space: Space::CattleMarket,
+                required_round_card: Some(crate::model::RoundCard::CattleMarket),
+                add_amount: 1,
+                rewards: vec![(Good::Grain, 1), (Good::Food, 1)],
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        },
     ]
 }
 #[cfg(test)]

@@ -2229,6 +2229,7 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                self.apply_on_play_space_goods(id, card_id);
             }
             Space::DayLaborer => {
                 require_none(detail)?;

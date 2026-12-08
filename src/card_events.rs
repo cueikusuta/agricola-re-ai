@@ -178,7 +178,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
         | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
         | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
-        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => TriggerPhase::After,
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => TriggerPhase::After,
     }
 }
 
@@ -1130,7 +1131,8 @@ fn resolve_phase_scan(
                     all_players.len(),
                 )?,
                 CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
-                | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => {
+                | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => {
                     EffectResult::Resolved
                 }
                 CardEffect::AfterHarvestBakeGain { amount } => {
@@ -1707,7 +1709,8 @@ fn effect_condition_holds(
                 && player.supply.food >= *food_amount
         }
         CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
-        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => false,
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => false,
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
@@ -2442,7 +2445,8 @@ pub fn execute_chosen_triggers(
                 all_players.len(),
             )?,
             CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
-            | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => EffectResult::Resolved,
+            | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+            | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => EffectResult::Resolved,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }

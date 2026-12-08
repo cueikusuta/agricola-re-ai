@@ -434,7 +434,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundTakeFromAccumulationThreshold { .. } => {
                     EventKind::RoundStart
                 }
-                crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => {
+                crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => {
                     EventKind::Harvest
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
@@ -642,7 +643,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
                         | crate::cards::CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
                         | crate::cards::CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
-                        | crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 1,
+                        | crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                        | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

@@ -108,7 +108,7 @@ fn registry_contains_all_18_space_goods_cards() {
     let reg = build_default_registry().expect("default registry builds");
     let expected = [
         "A056", "A082", "A108", "A137", "A164", "B028", "B081", "C036", "C093", "C102", "C114",
-        "C130", "D019", "D068", "D098", "D101", "D138", "E166",
+        "C130", "C156", "D019", "D068", "D098", "D101", "D138", "E166",
     ];
     for id in expected {
         assert!(
@@ -653,4 +653,61 @@ fn e166_roastmaster_moves_food_between_fishing_and_traveling_players_for_cattle(
             .copied(),
         Some(2)
     );
+}
+
+#[test]
+fn c156_hoof_caregiver_unrevealed_noop_and_revealed_gain() {
+    // Case 1 (2026-12-08 human decision Option 2): CattleMarket NOT revealed -> playable, no-op.
+    let mut g = game_with_played_card(4, 0, "A056");
+    let c156_def = all_space_goods_defs()
+        .into_iter()
+        .find(|c| c.id == "C156")
+        .expect("C156 definition");
+    let mut defs = (*g.card_set).definitions.clone();
+    defs.push(c156_def);
+    g.card_set = std::sync::Arc::new(CardSet { definitions: defs });
+    g.cards.hands[0].push("C156".to_owned());
+    g.public.revealed.retain(|r| *r != RoundCard::CattleMarket);
+    g.public.round = g.public.revealed.len() as u8;
+    let food0 = g.public.players[0].supply.food;
+
+    g.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C156".to_owned(),
+        },
+    })
+    .expect("C156 playable when CattleMarket unrevealed");
+    assert!(g.public.players[0].played_cards.iter().any(|c| c == "C156"));
+    assert_eq!(g.public.animal_accumulations.get(&Space::CattleMarket).copied(), None);
+    assert_eq!(g.public.players[0].supply.grain, 0);
+    assert_eq!(g.public.players[0].supply.food, food0);
+
+    // Case 2: CattleMarket revealed with 2 cattle -> adds 1 (total 3), gains 3 grain + 3 food.
+    let mut g2 = game_with_played_card(4, 0, "A056");
+    let c156_def2 = all_space_goods_defs()
+        .into_iter()
+        .find(|c| c.id == "C156")
+        .expect("C156 definition");
+    let mut defs2 = (*g2.card_set).definitions.clone();
+    defs2.push(c156_def2);
+    g2.card_set = std::sync::Arc::new(CardSet { definitions: defs2 });
+    g2.cards.hands[0].push("C156".to_owned());
+    ensure_revealed(&mut g2, RoundCard::CattleMarket);
+    g2.public.animal_accumulations.insert(Space::CattleMarket, 2);
+    let food2 = g2.public.players[0].supply.food;
+
+    g2.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C156".to_owned(),
+        },
+    })
+    .expect("C156 playable when CattleMarket revealed");
+    assert_eq!(
+        g2.public.animal_accumulations.get(&Space::CattleMarket).copied(),
+        Some(3)
+    );
+    assert_eq!(g2.public.players[0].supply.grain, 3);
+    assert_eq!(g2.public.players[0].supply.food, food2 + 3);
 }
