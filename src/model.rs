@@ -343,6 +343,16 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// C108 居候 route (畑上農作物の直接操作・収穫ルール変更 mechanism): when
+    /// true, this player's next harvest is skipped entirely — no field
+    /// yields, no feeding, no breeding — and the flag is consumed by
+    /// `Game::harvest`. The card's own on-play effect sets it once that card
+    /// is implemented; the harvest-side consumption is the shared mechanism.
+    /// `#[serde(default)]` keeps pre-mechanism saves loadable and the field
+    /// stays out of `PlayerHashMaterialV5`, so LOG_VERSION=5 `state_hash`
+    /// values are unchanged (the `vegetable_only_fields` pattern).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harvest_skip_pending: bool,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -389,6 +399,7 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            harvest_skip_pending: false,
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -2592,7 +2603,12 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            // Resume path mirrors the apply-time preview: no per-player
+            // harvest skip is applied here (C108/E058 route through
+            // Game::harvest, not the preview).
+            let no_skips = vec![false; preview.public.players.len()];
+            preview
+                .feed_after_fields(harvest_plans.as_deref().expect("feeding plans"), &no_skips)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {

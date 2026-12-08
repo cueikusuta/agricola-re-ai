@@ -192,6 +192,11 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// End of a work phase, once the round's worker quota is filled and
+    /// BEFORE the harvest. Site for the E023/E026 sow and E087 renovate
+    /// end-of-work-phase offers (t_7b45f356 chapter). Appended at the enum
+    /// tail so existing serialized saves stay byte-identical.
+    WorkPhaseEnd,
 }
 
 impl EventKind {
@@ -205,6 +210,7 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::WorkPhaseEnd,
         ]
     }
 }
@@ -477,6 +483,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // End-of-work-phase trigger chapter (t_7b45f356): E026/E087
+                // fire at the end of the work phase, once per allowed round.
+                crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -689,6 +701,10 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // End-of-work-phase trigger chapter (t_7b45f356):
+                        // offers are actions and report the neutral unit.
+                        | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
