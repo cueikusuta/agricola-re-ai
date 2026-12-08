@@ -85,6 +85,8 @@ fn dispatch(
         &mut pending,
         false,
         previous,
+        None,
+        &[],
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players

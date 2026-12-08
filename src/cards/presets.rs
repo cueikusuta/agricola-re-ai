@@ -1875,6 +1875,7 @@ mod round_and_harvest_card_tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         players[0].supply.food
@@ -1924,6 +1925,7 @@ mod round_and_harvest_card_tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         players[0].supply.food
@@ -1976,6 +1978,7 @@ mod round_and_harvest_card_tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         players[0].supply.food
@@ -2039,6 +2042,7 @@ mod round_and_harvest_card_tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         players[0].supply.grain

@@ -606,6 +606,17 @@ fn card_priority(
     let horizon = i64::from(15u8.saturating_sub(round)).min(5);
     for effect in &card.effects {
         value += match effect {
+            // Issue #595 card-on-counter storage: value is the goods
+            // already counted via the on-play gains above; neutral here.
+            CardEffect::PlaceGoodsOnCard { .. }
+            | CardEffect::PlaceFieldTilesOnCard { .. }
+            | CardEffect::PlaceFencesOnCard { .. }
+            | CardEffect::AddGoodsToCard { .. }
+            | CardEffect::TakeGoodsFromCard { .. }
+            | CardEffect::RestockGoodsOnCard { .. }
+            | CardEffect::PlowFieldTilesFromCard { .. }
+            | CardEffect::GainPerGoodsOnCard { .. }
+            | CardEffect::EntrepreneurRoundStartExchange => 0,
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
@@ -744,6 +755,12 @@ fn card_priority(
                                                                 CardEffect::HarvestFieldOptionalExchange { gain, gain_amount, .. } => {
                                                                                                                                     card_good_value(*gain) * i64::from(*gain_amount) * horizon / 2
                                                                                                                                 }
+
+                                // E091: 1 food buys 1 plowed field each harvest,
+                                // capped at one purchase per field phase.
+                                CardEffect::HarvestFieldPayFoodToPlow => {
+                                    (6 - card_good_value(Good::Food)) * horizon / 2
+                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
@@ -982,6 +999,28 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                // D144/D160/D163/D166/D168: the heuristic sees
+                                // only the card, never the trigger, so it values
+                                // one expected grant per remaining round at half
+                                // weight instead of simulating the condition.
+                                CardEffect::AfterWorkerGainAnySpace { good, amount, .. }
+                                | CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
+                                    good,
+                                    amount,
+                                    ..
+                                } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                                    good,
+                                    amount,
+                                }
+                                | CardEffect::AfterOtherPlayerStoneConstructionGain {
+                                    good,
+                                    amount,
+                                } => card_good_value(*good) * i64::from(*amount) * horizon / 2,
+                                CardEffect::AfterStableBuildGainAnimal { animal, .. }
+                                | CardEffect::AfterStableOrdinalGainAnimal { animal, .. } => {
+                                    card_animal_value(*animal)
+                                }
                                                                 // Issue #574: A054's round-end payment and
                                                                 // dynamic costs are not play-time gains.
                                                                 CardEffect::RoundEndPayOrBegging { .. } => 0,
@@ -1048,35 +1087,44 @@ enum MajorViaMinorScope {
     Any,
     /// D026 大工の敷地: Joinery and Well only.
     JoineryAndWell,
+    /// E091 畑作り: Joinery only.
+    Joinery,
 }
 
 fn allow_major_via_minor_scope(obs: &Observation) -> Option<MajorViaMinorScope> {
     let p = &obs.public.players[obs.player_id];
     let mut any_major = false;
     let mut joinery_and_well_only = false;
+    let mut joinery_only = false;
     for card_id in &p.played_cards {
         let Some(card) = obs.card_definitions.iter().find(|c| c.id == *card_id) else {
             continue;
         };
         for e in &card.effects {
-            if let crate::cards::CardEffect::Passive {
-                rule:
-                    crate::cards::PassiveRule::AllowMajorViaMinor {
-                        joinery_and_well_only: only,
-                    },
-            } = e
-            {
-                if *only {
-                    joinery_and_well_only = true;
-                } else {
-                    any_major = true;
+            match e {
+                crate::cards::CardEffect::Passive {
+                    rule:
+                        crate::cards::PassiveRule::AllowMajorViaMinor {
+                            joinery_and_well_only: only,
+                        },
+                } => {
+                    if *only {
+                        joinery_and_well_only = true;
+                    } else {
+                        any_major = true;
+                    }
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::JoineryViaMinor,
+                } => joinery_only = true,
+                _ => {}
             }
         }
     }
-    match (any_major, joinery_and_well_only) {
-        (true, _) => Some(MajorViaMinorScope::Any),
-        (false, true) => Some(MajorViaMinorScope::JoineryAndWell),
+    match (any_major, joinery_and_well_only, joinery_only) {
+        (true, _, _) => Some(MajorViaMinorScope::Any),
+        (false, true, _) => Some(MajorViaMinorScope::JoineryAndWell),
+        (false, false, true) => Some(MajorViaMinorScope::Joinery),
         _ => None,
     }
 }
@@ -1096,6 +1144,15 @@ fn major_via_minor_buy(obs: &Observation, p: &Player) -> Option<Action> {
             .into_iter()
             .filter(|&i| market.contains(&i) && crate::engine::affordable(p, i))
             .max_by_key(|&i| improvement_buy_value(i))?,
+        // E091 畑作り: the Joinery major, and nothing else.
+        MajorViaMinorScope::Joinery => {
+            let i = Improvement::Joinery;
+            if market.contains(&i) && crate::engine::affordable(p, i) {
+                i
+            } else {
+                return None;
+            }
+        }
     };
     Some(Action {
         space: Space::MeetingPlace,
