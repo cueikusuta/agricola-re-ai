@@ -44,7 +44,7 @@ fn dispatch_after_worker_on(scenario: &mut Scenario, actor: usize, space: Space)
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.delayed_well,
+        &mut game.public.well_food_schedule,
         game.public.round,
         game.public.start_player,
         &game.public.used,
@@ -118,7 +118,7 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
     assert_eq!(ctx.get("rounds").and_then(|v| v.as_u64()), Some(6));
     // Nothing is paid or reserved before the decision resolves.
     assert_eq!(s.good(0, Good::Grain), 1);
-    assert!(s.game.delayed_well.is_empty());
+    assert!(s.game.public.well_food_schedule.is_empty());
     assert!(s.game.public.well_food_schedule.is_empty());
 
     // Confirm: pay 1 grain, reserve rounds 6..=11 (round 5 + 1..=6) in both
@@ -131,7 +131,7 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
     assert_eq!(s.good(0, Good::Grain), 0, "the grain is paid");
     for r in 6..=11u8 {
         assert_eq!(
-            s.game.delayed_well.get(&r),
+            s.game.public.well_food_schedule.get(&r),
             Some(&vec![0]),
             "delayed_well must reserve food for round {r}"
         );
@@ -141,7 +141,11 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
             "public mirror must reserve food for round {r}"
         );
     }
-    assert_eq!(s.game.delayed_well.get(&12), None, "only six rounds");
+    assert_eq!(
+        s.game.public.well_food_schedule.get(&12),
+        None,
+        "only six rounds"
+    );
     assert_eq!(s.game.public.well_food_schedule.get(&12), None);
     s.game.validate().expect("game stays valid after resolve");
 
@@ -150,10 +154,14 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
     // food and clears both maps), while rounds 7..=11 stay reserved.
     s.finish_round();
     assert_eq!(s.game.public.round, 6);
-    assert_eq!(s.game.delayed_well.get(&6), None, "round 6 consumed");
+    assert_eq!(
+        s.game.public.well_food_schedule.get(&6),
+        None,
+        "round 6 consumed"
+    );
     assert_eq!(s.game.public.well_food_schedule.get(&6), None);
     for r in 7..=11u8 {
-        assert_eq!(s.game.delayed_well.get(&r), Some(&vec![0]));
+        assert_eq!(s.game.public.well_food_schedule.get(&r), Some(&vec![0]));
         assert_eq!(s.game.public.well_food_schedule.get(&r), Some(&vec![0]));
     }
 }
@@ -176,7 +184,7 @@ fn b060_declined_pays_and_schedules_nothing() {
     .expect("declined decision must resolve");
     assert_eq!(s.good(0, Good::Grain), 1, "declining keeps the grain");
     assert!(
-        s.game.delayed_well.is_empty(),
+        s.game.public.well_food_schedule.is_empty(),
         "declining reserves no round spaces"
     );
     assert!(
@@ -204,12 +212,12 @@ fn b060_late_use_caps_at_round_fourteen() {
     })
     .expect("confirmed decision must resolve");
     assert_eq!(s.good(0, Good::Grain), 0);
-    let reserved: Vec<u8> = s.game.delayed_well.keys().copied().collect();
+    let reserved: Vec<u8> = s.game.public.well_food_schedule.keys().copied().collect();
     assert_eq!(reserved, vec![13, 14], "only pre-14 rounds are reserved");
     let mirrored: Vec<u8> = s.game.public.well_food_schedule.keys().copied().collect();
     assert_eq!(mirrored, vec![13, 14], "mirror matches the source of truth");
     for r in [13u8, 14] {
-        assert_eq!(s.game.delayed_well.get(&r), Some(&vec![0]));
+        assert_eq!(s.game.public.well_food_schedule.get(&r), Some(&vec![0]));
         assert_eq!(s.game.public.well_food_schedule.get(&r), Some(&vec![0]));
     }
     s.game.validate().expect("game stays valid after late use");
@@ -229,7 +237,7 @@ fn b060_unpayable_owner_gets_no_decision() {
         "an unpayable owner completes without a pause"
     );
     assert!(s.game.pending.is_none());
-    assert!(s.game.delayed_well.is_empty());
+    assert!(s.game.public.well_food_schedule.is_empty());
     assert!(s.game.public.well_food_schedule.is_empty());
 }
 
@@ -245,7 +253,7 @@ fn b060_other_space_and_other_actor_never_trigger() {
     let transition = dispatch_after_worker_on(&mut s, 0, Space::Farmland);
     assert!(matches!(transition, Transition::Completed));
     assert!(s.game.pending.is_none());
-    assert!(s.game.delayed_well.is_empty());
+    assert!(s.game.public.well_food_schedule.is_empty());
 
     // Another player's Fishing use does not fire the owner's B060.
     let mut s = Scenario::new(2);
@@ -256,5 +264,5 @@ fn b060_other_space_and_other_actor_never_trigger() {
     assert!(matches!(transition, Transition::Completed));
     assert!(s.game.pending.is_none());
     assert_eq!(s.good(0, Good::Grain), 1, "owner's grain untouched");
-    assert!(s.game.delayed_well.is_empty());
+    assert!(s.game.public.well_food_schedule.is_empty());
 }
