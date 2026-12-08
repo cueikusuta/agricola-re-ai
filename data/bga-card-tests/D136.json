@@ -5,38 +5,498 @@
     {
       "id": "D136-on-play-9-rounds-remaining-gain-4-wood",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 6,
+        "remaining_rounds": 9,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
       "action": {
         "play": "D136"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "wood_delta": 4,
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Test case for D136: If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most fenced stables gains 2 bonus points."
+      "notes": "Play at round 6 (9 rounds remaining, the >=9 tier): gain 4 wood immediately on play."
     },
     {
       "id": "D136-on-play-3-rounds-remaining-gain-2-wood",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 12,
+        "remaining_rounds": 3,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
       "action": {
         "play": "D136"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "wood_delta": 2,
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Test case for D136: If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most fenced stables gains 2 bonus points."
+      "notes": "Play at round 12 (3 rounds remaining, the >=3 tier): gain 2 wood immediately on play."
     },
     {
       "id": "D136-scoring-most-fenced-stables-bonus",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 3,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 3,
+          "p2": 1,
+          "p3": 0
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p1"
+        ],
+        "shared_tie": false,
+        "owner_bonus_vp": 2,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Single player with the most fenced stables gets the 2 VP bonus; here the D136 owner is the sole winner."
+    },
+    {
+      "id": "D136-on-play-6-rounds-remaining-gain-3-wood",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 9,
+        "remaining_rounds": 6,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
       "action": {
         "play": "D136"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "wood_delta": 3,
+        "optional": false,
+        "decision_owner": "none"
       },
-      "notes": "Test case for D136: If 3/6/9 rounds remaining: immediately gain 2/3/4 wood. At scoring: player with most fenced stables gains 2 bonus points."
+      "notes": "Play at round 9 (6 rounds remaining, the >=6 tier): gain 3 wood immediately on play."
+    },
+    {
+      "id": "D136-on-play-8-rounds-remaining-gain-3-wood",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 7,
+        "remaining_rounds": 8,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
+      "action": {
+        "play": "D136"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": 3,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Threshold boundary: 8 rounds remaining pays the >=6 tier 3 wood (at-least semantics, NOT exact 3/6/9 match)."
+    },
+    {
+      "id": "D136-on-play-2-rounds-remaining-no-wood",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 13,
+        "remaining_rounds": 2,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
+      "action": {
+        "play": "D136"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Play at round 13 (2 rounds remaining): below the >=3 threshold, no wood. No 1-round tier exists (the A135 1-to-1 stage is excluded)."
+    },
+    {
+      "id": "D136-on-play-1-round-remaining-no-wood",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 14,
+        "remaining_rounds": 1,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ]
+      },
+      "action": {
+        "play": "D136"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Play at round 14 (1 round remaining): no wood; pins the absence of a 1-round tier."
+    },
+    {
+      "id": "D136-scoring-tie-most-fenced-stables",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 3,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 2,
+          "p2": 2,
+          "p3": 0
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p1",
+          "p2"
+        ],
+        "shared_tie": true,
+        "owner_bonus_vp": 2,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Two players tied for the most fenced stables: ALL tied players each get +2 (shared prize, lb-answer msg 45039); the score category is recorded per winner."
+    },
+    {
+      "id": "D136-scoring-zero-fenced-stables-all-tied",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 3,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 0,
+          "p2": 0,
+          "p3": 0
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p1",
+          "p2",
+          "p3"
+        ],
+        "shared_tie": true,
+        "owner_bonus_vp": 2,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "All players have 0 fenced stables: everyone is tied for the most, so the shared rule applies literally and EVERY player gets +2 (the max-greater-than-zero reading is rejected)."
+    },
+    {
+      "id": "D136-scoring-owner-not-most-cross-player-bonus",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 3,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 1,
+          "p2": 3,
+          "p3": 0
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p2"
+        ],
+        "shared_tie": false,
+        "owner_bonus_vp": 0,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "The bonus winner need not own D136: p2 has the most fenced stables and gets +2 via the cross_player_card_bonus category while the owner p1 gets 0."
+    },
+    {
+      "id": "D136-scoring-multiplayer-3p",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 3,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 0,
+          "p2": 2,
+          "p3": 1
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p2"
+        ],
+        "shared_tie": false,
+        "owner_bonus_vp": 0,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "3-player game: the sole non-owner winner p2 gets +2; the owner p1 (0 fenced stables) gets 0."
+    },
+    {
+      "id": "D136-scoring-multiplayer-4p",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "end_scoring",
+        "frequency": "end_of_game",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "cross_player",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "player_count": 4,
+        "d136_owner": "p1",
+        "fenced_stables": {
+          "p1": 1,
+          "p2": 1,
+          "p3": 3,
+          "p4": 3
+        },
+        "fenced_stables_definition": "cell.stable == true AND cell.tile == Pasture (score.rs fenced_stables category)",
+        "counted_from": "live_farm_state_at_final_scoring"
+      },
+      "action": {
+        "final_scoring": true
+      },
+      "expected": {
+        "bonus_vp_per_winner": 2,
+        "winners": [
+          "p3",
+          "p4"
+        ],
+        "shared_tie": true,
+        "owner_bonus_vp": 0,
+        "cross_player_card_bonus_category": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "4-player game: p3 and p4 tie for the most and each get +2; the owner p1 gets 0."
+    },
+    {
+      "id": "D136-eligibility-2p-blocked",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "owner",
+        "effect_order": "on_play_wood_then_end_scoring_bonus",
+        "remaining_rounds_definition": "15 - current_round",
+        "current_round": 1,
+        "remaining_rounds": 14,
+        "wood_table_thresholds": [
+          [
+            9,
+            4
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            3,
+            2
+          ]
+        ],
+        "player_count": 2,
+        "guard": "MinimumPlayers(3)"
+      },
+      "action": {
+        "play": "D136"
+      },
+      "expected": {
+        "play_allowed": false,
+        "wood_delta": 0,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "D136 is not eligible in 2-player games (bga eligibility 2:no / 3:yes / 4:yes); Phase 3 implements this as a CardRequirement::MinimumPlayers(3) guard."
     }
   ]
 }
