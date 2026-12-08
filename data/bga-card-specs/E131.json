@@ -79,9 +79,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether 'last person of round' means last person placed by this player or globally",
-      "effects: whether occupation played must be from hand",
-      "effects: exact mechanics of '小劇場' accumulating space"
+      "『そのラウンドの自分の最後の人物』を判定する発火点が無い: 現在の after_worker 系は『使ったスペース』しか渡さず、その配置が当該ラウンドの最終配置かを知らない（`public.workers_placed` と `work_quota` の比較は engine 内で harvest 判定にのみ使われる）",
+      "『食料1を払って職業1枚を出す』を after_worker から起動する語彙が無い: 既存の職業プレイは `StartRoundPlayOccupationIfLessonsUnderused` / `StartRoundPlayCardIfStoneHouse` などラウンド開始時専用で、任意コスト付きの職業プレイを worker 配置後に差し込む variant が存在しない（`OnPlayDrawPlayOrPassOccupation` は自分のプレイ時専用で再利用不可）"
     ],
     "test_case_ids": [
       "E131-normal"
@@ -89,6 +88,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "When placing last person of round on 'Small Theater' accumulating space, may pay 1 food to play 1 occupation. Occupations stay in play area."
+    "notes": "本文は確定済み（BGA wiki ?p=2622 / 英語一覧: そのラウンドの最後の人物を『旅芸人』＝小劇場の累積スペースに置いたとき、食料1で職業1枚を出せる。3人戦では資材市場に読み替える推奨エラッタあり）。なお `Space::TravelingPlayers` は既にモデルに存在し（model.rs、食料1の累積スペース）、A155/E118 が同じスペースを使っているため、スペース側の不足は無い。保留理由は上記2点の機構不足で、いずれもエンジン本体（worker 配置の完了判定と職業プレイの起動経路）の変更を要するためレーンBの範囲外。"
   }
 }

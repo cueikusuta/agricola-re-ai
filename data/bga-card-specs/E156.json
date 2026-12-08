@@ -86,8 +86,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: predicate 'improvement_cost_includes' has no precedent; identifying improvements whose printed cost includes clay (base cost vs alternative cost) needs a defined criterion or list",
-      "effects.0.conditions: after_improvement combined with other_player_only is a new combination (C137 uses any_player; A160 uses other_player_only on after_worker_space)"
+      "『他のプレイヤーが進歩を出した/建てた』を受ける any-player 発火点が無い: `EventKind::ImprovementPlayed` は存在する（registry.rs）が、走査は常に所有者自身の `played_cards` に対して行われ（`dispatch_play` の Phase 4b）、他プレイヤーの進歩プレイを見る経路が無い",
+      "『印刷コストに粘土を含む』の判定基盤が無い: マイナー改善の印刷コストは `CardDefinition::cost` で読めるが、メジャー改善（`Improvement::cost`）とカード経由の建設を同一基準で判定する述語が存在しない"
     ],
     "test_case_ids": [
       "E156-clay-improvement",
@@ -97,6 +97,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Each time another player plays or builds an improvement with a printed clay cost: gain 1 food and 1 clay. Status: needs_resolution due to the new cost-filter predicate and trigger combination. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "本文は確定済み（BGA wiki ?p=2597 / 英語一覧: 他のプレイヤーが印刷コストに粘土を含む進歩を出すか建てるたび、食料1と粘土1）。保留理由は機構不足: 進歩プレイのイベント種別自体はあるが、所有者スコープの走査しかなく（A109 小商人の Phase 4b と同じ経路）、any-player 版のディスパッチと『粘土を含む』コスト述語の両方が新規に要る。どちらも `src/card_events.rs` と語彙の拡張を伴うためレーンBの範囲外。"
   }
 }

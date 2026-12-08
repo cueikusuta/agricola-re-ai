@@ -85,9 +85,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact list of 'non-accumulating' action spaces in rounds 1-9",
-      "effects: whether this applies once per round or per action space use",
-      "effects: whether '日雇い労働者' is the Day Laborer space"
+      "占有スペースへの再入場がエンジンにカード汎用の口が無い: 既存の占有バイパスは A025 乳母車と A026 寝室の2枚専用に `engine.rs` へ直接埋め込まれており（`passive_shared_space_allowed` と `legal_spaces` の `bassinet_target`/`sleeping_target`）、カード側の宣言（PassiveRule 等）で追加できない",
+      "『非累積スペース』『ラウンド1〜9』『日雇い労働者に自分の人物がある』の3条件を組み合わせた判定も、上記バイパスに条件分岐として書き込む必要がある"
     ],
     "test_case_ids": [
       "E129-normal"
@@ -95,6 +94,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "If person on Day Laborer: in rounds 1-9, may use any non-accumulating action space even if occupied. Occupations stay in play area."
+    "notes": "本文は確定済み（BGA wiki ?p=2624 と英語一覧: 日雇い労働者に自分の人物がある間、ラウンド1〜9は非累積アクションスペースが占有されていても使用できる）。保留理由は機構不足: 占有済みスペースへの入場可否は `Game::passive_shared_space_allowed` / `Game::legal_spaces` / `validation.rs` の増分検証が共有する単一判定で、現在は A025/A026 の2パターンだけがハードコードされている。E129 を入れるには『カード由来の占有バイパス』を宣言的に登録できる共通化（PassiveRule 追加 + 上記3経路の分岐一般化）が必要で、これはレーンBの禁止範囲（新規 variant・エンジン本体変更）に当たる。"
   }
 }

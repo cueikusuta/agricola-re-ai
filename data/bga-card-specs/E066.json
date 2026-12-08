@@ -90,10 +90,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'other_player_action' with conditions needs formal definition",
-      "predicate 'action_space_is' and 'is_cumulative_space' need formal definitions",
-      "wiki: '他のプレイヤー（1人プレイの場合はあなた）が「森林」の累積スペースを使用するたびに' - includes solo play",
-      "prerequisite '職業3' = 3 occupations"
+      "効果の受取人が『行為者以外の各所有者』である点が既存語彙に無い: `AfterAnyWorkerGain` は行為者自身も受給し、`AfterAnyWorkerOthersGain` は所有者以外の全員に配る。E066 は『他のプレイヤー（1人プレイでは自分）が森林の累積スペースを使うたび、所有者が小麦1』であり、2人戦では行為者の森林使用で相手が受給、1人戦では自分の使用で自分が受給という反転が要る",
+      "B143 の `AfterAnyWorkerGainByCountIfNotActor` は『行為者以外の所有者が受給』という点だけは合致するが、3人/4人用の追加獲得フィールド（extra_3p_*/extra_4p_*）が必須で、E066 のように追加分ゼロの指定ができない（0 を入れると 3人/4人で 0 個の品物を獲得する効果として登録される）",
+      "1人プレイ（ソロ）は `Config::players` が 2..=4 の制約を受けるため、ソロ専用の受給規則を実行時に表現できない"
     ],
     "test_case_ids": [
       "E066-other-player",
@@ -102,6 +101,6 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "未確定ではなく『機構不足』で保留（BGA wiki ?p=2687 と英語一覧で本文は確定済み: 他のプレイヤー、1人プレイでは自分が、森林の累積スペースを使うたび小麦1）。実装に要る仕組み: (a) 受給対象を『行為者以外のカード所有者』に限定し追加獲得を持たない any-player トリガー（B143 の variant を追加分なしで使えるようにする拡張、または専用 variant）、(b) ソロ（1人）を players 制約の外で扱える実行経路。どちらも `src/cards/mod.rs` の CardEffect 追加と `src/card_events.rs` のall-player ディスパッチャ拡張を伴うため、レーンB（新規 variant 禁止・エンジン本体変更禁止）の範囲外。語彙拡張タスクへ分離する。"
   }
 }
