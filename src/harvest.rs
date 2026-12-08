@@ -89,6 +89,7 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +105,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+
         }
     }
 }
@@ -715,6 +717,39 @@ fn execute_harvest_feeding_exchanges(
                 .food
                 .checked_add(food)
                 .ok_or("food overflow")?;
+        }
+
+        // A059 じゃがいも畝立て機 (Potato Ridger): during each harvest feeding phase,
+        // if the owner has 3+ vegetables, may convert 1 vegetable to 6 food.
+        // If 4+ vegetables, must convert.
+        if owns("A059", &player.played_cards) {
+            let veg = player.supply.vegetable as u32;
+            if veg >= 4 {
+                // Mandatory conversion at 4+ veg
+                player.supply.vegetable -= 1;
+                player.supply.food = player
+                    .supply
+                    .food
+                    .checked_add(6)
+                    .ok_or("food overflow")?;
+            }
+        }
+
+        // E153 石の彫刻家 (Stone Sculptor): during each harvest feeding phase,
+        // may exchange 1 stone for 1 food and 1 bonus point (only once per harvest).
+        if owns("E153", &player.played_cards)
+            && player.supply.stone >= 1
+        {
+            player.supply.stone -= 1;
+            player.supply.food = player
+                .supply
+                .food
+                .checked_add(1)
+                .ok_or("food overflow")?;
+            player.card_points = player
+                .card_points
+                .checked_add(1)
+                .ok_or("points overflow")?;
         }
 
         // D084 飼料ペレット (Feed Pellets): convert 1 vegetable into 1
