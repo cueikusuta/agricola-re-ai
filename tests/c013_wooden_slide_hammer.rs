@@ -59,6 +59,7 @@ fn play_c013(game: &mut Game) {
         C013,
         CardKind::MinorImprovement,
         0,
+        0,
     )
     .unwrap();
     assert_eq!(p.supply.wood, 0, "C013 costs exactly 1 wood");
