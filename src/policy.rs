@@ -868,66 +868,6 @@ fn card_priority(
                                 | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                                 | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 0,
                                 CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 0,
-                                CardEffect::AfterWorkerOptionalBundleExchange {
-                                    cost,
-                                    gain,
-                                    ..
-                                } => {
-                                    let gain_val: i64 = gain
-                                        .iter()
-                                        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                        .sum();
-                                    let cost_val: i64 = cost
-                                        .iter()
-                                        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                        .sum();
-                                    gain_val.saturating_sub(cost_val).max(0) * horizon / 2
-                                }
-                                CardEffect::HarvestStartOptionalFamilyGrowth { .. } => horizon * 3,
-                                CardEffect::OnPlayOptionalBakeBread => {
-                                    card_good_value(Good::Food) * 2
-                                }
-                                CardEffect::HarvestFeedingOptionalBakeBread => {
-                                    card_good_value(Good::Food) * horizon
-                                }
-                                CardEffect::AfterHarvestOptionalExchange {
-                                    cost_good,
-                                    cost_amount,
-                                    gain_good,
-                                    gain_amount,
-                                } => {
-                                    let gain_v =
-                                        card_good_value(*gain_good) * i64::from(*gain_amount);
-                                    let cost_v =
-                                        card_good_value(*cost_good) * i64::from(*cost_amount);
-                                    gain_v.saturating_sub(cost_v).max(0) * horizon / 2
-                                }
-                                CardEffect::AfterWorkerChoiceExchange { options, .. } => {
-                                    let best = options
-                                        .iter()
-                                        .map(|opt| {
-                                            let reward = match opt.gain {
-                                                crate::cards::WorkerChoiceReward::Good {
-                                                    good,
-                                                    amount,
-                                                } => card_good_value(good) * i64::from(amount),
-                                                crate::cards::WorkerChoiceReward::Animal {
-                                                    animal,
-                                                    amount,
-                                                    ..
-                                                } => card_animal_value(animal) * i64::from(amount),
-                                            };
-                                            let paid: i64 = opt
-                                                .cost
-                                                .iter()
-                                                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                                .sum();
-                                            reward.saturating_sub(paid)
-                                        })
-                                        .max()
-                                        .unwrap_or(0);
-                                    best.max(0) * horizon / 2
-                                }
                                 // B114/A157/A049/C067: conditional round-start gains
                                 // (B114 family+rooms, A157 Lessons occupants, A049
                                 // accumulation grew, C067 non-harvest + pasture
