@@ -131,6 +131,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // D071 植え替え (Changeover): minor improvement, no cost, no
+        // prerequisite, printed points 0. Once a harvest's field phase has
+        // yielded, a field left holding exactly ONE good may be replanted:
+        // the owner discards that good and immediately performs the Sow
+        // action on that field only (「その品物を捨てて、すぐにその畑に
+        // だけ『種をまく』アクションができる」). Implemented via the
+        // 畑上農作物の直接操作・収穫ルール変更 mechanism: the decision
+        // travels in FeedingPlan::d071_replant_fields and runs after the
+        // field-phase yields (see harvest.rs). The card passes to the left
+        // neighbour's hand via CardEffect::PostPlayPassLeft (same post_play
+        // convention as D006/D007).
+        card(
+            "D071",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::PostPlayPassLeft],
+        ),
         // D030 職人地区 (Artisan District): cost 1 stone, prerequisites 3
         // occupations, printed points 1; at scoring, 2/5/8 bonus points when
         // the bottom row of the supply board holds 3/4/5+ major improvements
@@ -1353,5 +1370,22 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d071_cost_points_and_mechanism_integration() {
+        let set = set();
+        let card = set.definition("D071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // D071 has no automatic CardEffect — the replant effect is plan-driven
+        // via FeedingPlan::d071_replant_fields (see harvest.rs mechanism tests).
+        // The only effect is the zone move: the card passes to the left
+        // neighbour's hand after play (spec post_play destination).
+        assert_eq!(card.effects, vec![CardEffect::PostPlayPassLeft]);
+        // Absent from the two-player preset (D-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("D071").is_none());
     }
 }
