@@ -51,6 +51,12 @@ fn default_player_count() -> usize {
 fn u32_is_zero(value: &u32) -> bool {
     *value == 0
 }
+
+/// default and must not appear in JSON so pre-E017 saves, observations,
+/// `state_hash` material and content digests stay byte-identical.
+fn u8_is_zero(value: &u8) -> bool {
+    *value == 0
+}
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -348,6 +354,16 @@ pub struct Player {
     /// values are unchanged (the `vegetable_only_fields` pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub harvest_skip_pending: bool,
+    /// E017 地ならし鋤 (Skimmer Plow): goods taken off the starting crop
+    /// stack of every field this player sows (printed drawback: each sown
+    /// field must receive 1 fewer good than normal). Applied by the
+    /// `PassiveRule::SowFieldGoodsReduction` rule when the card is played and
+    /// consulted by `engine::sow`. `#[serde(default)]` keeps pre-E017 saves
+    /// loadable and the field stays out of `PlayerHashMaterialV5`, so
+    /// LOG_VERSION=5 `state_hash` values are unchanged (the
+    /// `harvest_skip_pending` pattern).
+    #[serde(default, skip_serializing_if = "u8_is_zero")]
+    pub sow_field_goods_reduction: u8,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -392,6 +408,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             harvest_skip_pending: false,
+            sow_field_goods_reduction: 0,
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has

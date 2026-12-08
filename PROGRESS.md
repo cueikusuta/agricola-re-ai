@@ -38,8 +38,8 @@
 - アクションスペース関連の効果を持つカード: **171** 枚
 - main で実装済み: **36** 枚
 - 他セッションの未マージPRが触っている（対象外）: **10** 枚
-- 本PRで実装: **4** 枚（A091 / B090 / B091 / E019）
-- 残り（未着手・要判断を含む）: **121** 枚
+- 本PRで実装: **5** 枚（A091 / B090 / B091 / E019 / E017）
+- 残り（未着手・要判断を含む）: **120** 枚
 
 ## 2. 本PRで実装した一群（共通化）
 
@@ -53,6 +53,7 @@ A018 車輪鋤の既存 `AfterWorkerSpacePlowFields` とは別の新variant
 | B090 | 組合の鋤手 | 職業 | 耕作 | なし | 小麦の種がこのラウンドに使用済み |
 | B091 | 鋤手助手 | 職業 | 日雇い | なし | なし |
 | E019 | 牛突き棒 | 小改善（木1・1点・職業3） | 家畜市場 | 食料2 | なし |
+| E017 | 地ならし鋤 | 小改善（木1・職業2） | 畑・耕作 | なし | なし（播種ペナルティあり） |
 
 共通化の要点:
 
@@ -165,7 +166,6 @@ A018 車輪鋤の既存 `AfterWorkerSpacePlowFields` とは別の新variant
 | D150 | 信仰深い配偶者 | occupation | `on_action_use[action_type()&person_is_second_placed_this_round()]->other` |  |
 | D151 | スピンドクター | occupation | `on_action_use[action_space_name(name=small_theater)]->other` |  |
 | E015 | 釘入れかご | minor_improvement | `on_use_wood_accumulation[]->spend_resource:stone:1/grant_action` |  |
-| E017 | 地ならし鋤 | minor_improvement | `after_worker_space[worker_space_used(spaces=farmland,cultivation)]->plow_field:2 ;; before_sow[]->other` |  |
 | E033 | ビーバーの巣 | minor_improvement | `passive[]->other ;; after_worker_space[worker_space_used(spaces=reed_bank)]->gain_points` |  |
 | E038 | 釣竿集め | minor_improvement | `after_worker_space[worker_space_used(space=fishing)]->other ;; end_scoring[]->gain_points` |  |
 | E040 | 蜂の彫像 | minor_improvement | `on_play[]->other ;; after_worker_space[worker_space_used(space=day_laborer)]->other` |  |
@@ -211,7 +211,7 @@ E066 の「他人が使ったときだけ」、E160 の「使った本人が得�
 ### 4-2. 今回の一群の周辺で残した判断
 
 - C020 もぐら鋤: 印刷条件「ラウンド9以降にしか出せない」に対応するプレイ条件語彙が無いため未実装（仕様JSONも `needs_resolution`）。
-- E017 地ならし鋤: 「畑2に置き換え（＝追加1）」に加えて「播種時に各畑へ置く数を1減らす」副作用があり、播種側の変更が必要なため未実装。
+- E017 地ならし鋤: 本PRで実装（後述の「E017 追補」節）。畑2の部分は共通語彙 `AfterWorkerSpaceOptionalPlow { amount: 1 }`、播種ペナルティは新 `PassiveRule::SowFieldGoodsReduction { per_field: 1 }` + `Player::sow_field_goods_reduction` で実装。
 - D019 粉砕鋤: 支払った粘土を採取スペースへ戻す処理（累積への加算）が必要なため未実装。
 - C019 耕運鋤: カード上に畑タイルを4枚置く機構（カード上スタック）が必要なため未実装。
 - B090/B091/A091/E019 はすべて「任意」。空選択で辞退でき、辞退時はコストも発生しない（テストで担保）。
@@ -226,3 +226,12 @@ E066 の「他人が使ったときだけ」、E160 の「使った本人が得�
 - 実装・テスト・仕様JSONの `implementation_status` 更新まで完了。
 - 次の候補: 4-1 の他プレイヤー反応系（受取人語彙の設計から）。
 
+
+## 7. E017 追補（畑2耕し＋播種ペナルティ）
+
+E017 地ならし鋤は上記の未実装リストにあったが、畑側・播種側とも語彙が揃ったため本ブランチで実装した。
+
+- 効果1（畑2）: 「畑」か「耕作」のアクションスペースを使うたび、畑1の代わりに畑2を耕せる。既存の共通語彙 `AfterWorkerSpaceOptionalPlow { spaces: [Farmland, Cultivation], amount: 1, cost: None, requires_occupied_space: None }` で表現（追加1枚＝既定1枚の代替）。A018 の「1ゲーム1回」「ラウンド先頭プレイヤー」制約は掛けない（`effect_condition_holds` の任意plow系条件のみ）。
+- 効果2（播種ペナルティ）: 種まきをするたび、それぞれの畑に品物を1つ少なくまかなう。新語彙 `PassiveRule::SowFieldGoodsReduction { per_field: 1 }` を追加し、`Player::sow_field_goods_reduction: u8`（既定0・ゼロ時JSON省略・`PlayerHashMaterialV5` 外）に適用。`engine::sow` は通常値（穀物3／野菜2）からこの減算を行い、最低1にクランプする。種まきの支払いは従来通り1品物／畑。
+- 適用箇所は3つの排他matchすべて: `cards::apply_on_play_effects`・`card_events::handle_passive`・`card_events::apply_on_play_effects_legacy`。
+- テスト: `tests/e017_skimmer_plow.rs` 11件（登録・形状、畑／耕作の発動と辞退、非先頭プレイヤー発動、繰り返し発動、他スペース無反応、穀物3→2・野菜2→1、Cultivation 播種、通常播種の対照3のまま）。

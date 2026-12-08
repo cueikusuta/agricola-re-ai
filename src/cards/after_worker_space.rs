@@ -2,7 +2,7 @@
 //! Ported from the deleted monolithic `src/cards.rs` into the module
 //! layout main adopted; definitions and helpers are unchanged apart from
 //! the `post_play` field main's `CardDefinition` now requires.
-use super::{CardDefinition, CardEffect, CardKind, CardRequirement};
+use super::{CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule};
 use crate::cards::PostPlayDestination;
 use crate::model::{Good, Space};
 
@@ -90,6 +90,35 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpaceBakeBread {
                     spaces: vec![Space::Farmland, Space::Cultivation],
+                },
+            ],
+        ),
+        // E017 地ならし鋤 (Skimmer Plow)
+        // Cost: 1 wood. Prerequisite: 2+ occupations.
+        // 1. Every use of Farmland/Cultivation may plow 1 EXTRA field, i.e.
+        //    2 fields instead of the default 1 -> the shared
+        //    `AfterWorkerSpaceOptionalPlow` vocabulary (A091/B090/B091/E019),
+        //    where `amount` counts the additional fields.
+        // 2. Every sow by the owner starts each field's crop stack 1 good
+        //    lower (grain 3 -> 2, vegetable 2 -> 1) -> the new
+        //    `PassiveRule::SowFieldGoodsReduction` rule; the 1-good sowing
+        //    payment is unchanged.
+        minor(
+            "E017",
+            vec![(Good::Wood, 1)],
+            0,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                    amount: 1,
+                    cost: None,
+                    requires_occupied_space: None,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SowFieldGoodsReduction { per_field: 1 },
                 },
             ],
         ),

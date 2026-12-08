@@ -3131,6 +3131,12 @@ fn handle_passive(
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         // C014 わら葺き屋根: each room construction pays `n` less reed.
         crate::cards::PassiveRule::RoomReedDiscount(n) => p.room_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow`; the 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_field_goods_reduction =
+                p.sow_field_goods_reduction.saturating_add(*per_field as u8);
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -6563,6 +6569,14 @@ pub mod legacy {
                     crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
+                    }
+                    // E017 地ならし鋤: sown field stacks start lower (the
+                    // same rule `handle_passive` applies on the dispatcher
+                    // path, so both play routes agree).
+                    crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+                        player.sow_field_goods_reduction = player
+                            .sow_field_goods_reduction
+                            .saturating_add(*per_field as u8);
                     }
                 },
                 _ => {}
