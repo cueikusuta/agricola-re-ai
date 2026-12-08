@@ -459,7 +459,7 @@ fn dispatch_game(game: &mut Game, space: Space) -> Transition {
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.delayed_well,
+        &mut game.public.well_food_schedule,
         game.public.round,
         actor,
         &game.public.used,

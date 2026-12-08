@@ -137,8 +137,8 @@ pub enum PendingKind {
         options: Vec<PaymentOption>,
     },
     /// Delayed well relief choice (public information per rules).
-    /// Finding A from PR #265: delayed_well is hidden ledger but well purchases
-    /// are PUBLIC actions. The schedule is mirrored in Observation.
+    /// The well food schedule is public state (Layer-0 aggregation). The schedule
+    /// is mirrored in Observation.
     DelayedWellRelief {
         /// Round when food is granted.
         round: u8,
@@ -187,7 +187,8 @@ pub enum PendingKind {
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
     },
-    /// A018 Wheel Plow: choose which fields to plow.
+    /// A018 Wheel Plow (and the repeated-use plow cards B090/B091/A091/E019):
+    /// choose which fields to plow.
     PlowFields {
         /// Source card ID ("A018" or "C019").
         source_card: String,
@@ -205,6 +206,10 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
