@@ -277,6 +277,28 @@ pub struct Player {
     pub pasture_capacity_bonus: u32,
     #[serde(default)]
     pub free_fence_wood: u32,
+    /// Fence MATERIALS already consumed by card effects as a payment outside
+    /// the standard 15-segment budget (A034 剪定ばさみ: exchange 1 wood + 1
+    /// stock fence for 2 food and 1 point). This is the common fence-payment
+    /// ledger shared by every same-shape effect (E074 トネリコの木 designs its
+    /// card-stored fences as the free, budget-neutral counterpart). Built
+    /// segments and paid materials share one budget:
+    /// `fences.len() + fences_paid <= 15`, enforced by every fence-limit check
+    /// (`Player::fence_budget_used`) and by `validate_player_state`. Omitted
+    /// from serialization while zero so LOG_VERSION=5 `state_hash` values stay
+    /// byte-identical for games that never pay a fence material (same pattern
+    /// as `bonus_points`); once non-zero it is part of
+    /// `PlayerHashMaterialV5`, because the ledger changes which future fence
+    /// builds are legal.
+    #[serde(default, skip_serializing_if = "Player::fences_paid_is_zero")]
+    pub fences_paid: u32,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of []: v5
+    /// values stay identical and legacy saves load with .
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     #[serde(default)]
     pub improvement_wood_discount: u32,
     #[serde(default)]
@@ -367,6 +389,8 @@ impl Player {
             animal_acquisition_bonus_fired: BTreeSet::new(),
             pasture_capacity_bonus: 0,
             free_fence_wood: 0,
+            fences_paid: 0,
+            fence_material_substitution: false,
             improvement_wood_discount: 0,
             wooden_room_cost: None,
             room_material_cost: None,
@@ -391,6 +415,13 @@ impl Player {
     /// identically once the field stays unused.
     fn bonus_points_is_zero(p: &i32) -> bool {
         *p == 0
+    }
+
+    /// serde skip helper for `Player::fences_paid`: a zero total serializes as
+    /// absent, keeping LOG_VERSION=5 `state_hash` stable for games that never
+    /// pay a fence material (the same pattern as `bonus_points`).
+    fn fences_paid_is_zero(paid: &u32) -> bool {
+        *paid == 0
     }
 
     pub fn rooms(&self) -> usize {
@@ -489,6 +520,31 @@ impl Player {
             }
         }
         0
+    }
+
+    /// Total fence budget used: built segments plus unbuilt materials paid
+    /// to card effects (the common `fences_paid` ledger).
+    pub fn fence_budget_used(&self) -> usize {
+        self.fences.len() + self.fences_paid as usize
+    }
+    /// Unbuilt fence materials still inside the 15-segment budget (the
+    /// "ストックの柵" a fence-payment effect may consume).
+    pub fn fence_materials_remaining(&self) -> u32 {
+        15u32.saturating_sub(self.fence_budget_used() as u32)
+    }
+    /// Pay `amount` unbuilt fence materials to a card effect, moving them onto
+    /// the common payment ledger. Shared by the fence-payment effects (A034
+    /// now, the same-shape E074-class designs later) so the budget accounting
+    /// lives in exactly one place.
+    pub fn pay_fence_material(&mut self, amount: u32) -> Result<(), String> {
+        if amount > self.fence_materials_remaining() {
+            return Err(format!(
+                "not enough fence materials in stock (need {amount}, {} left)",
+                self.fence_materials_remaining()
+            ));
+        }
+        self.fences_paid += amount;
+        Ok(())
     }
 }
 
@@ -2932,6 +2988,66 @@ impl Game {
                                 .ok_or("resource overflow")?;
                             player.supply.set(gain_good, next);
                         }
+                    }
+                    Ok(())
+                }
+                // A034 剪定ばさみ (Loppers): after a fence-building action, the
+                // owner MAY exchange 1 wood + 1 unbuilt fence material for
+                // 2 food and 1 bonus point. The fence material is booked on the
+                // shared `fences_paid` ledger (15-segment budget).
+                else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional")
+                    && pending.context.get("action").and_then(|v| v.as_str())
+                        == Some("fence_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let cost_good: Good = payload
+                            .get("cost_good")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .ok_or("after-worker optional decision missing cost_good")?;
+                        let cost_amount = payload
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("after-worker optional decision missing cost_amount")?
+                            as u32;
+                        let cost_fence_amount = payload
+                            .get("cost_fence_amount")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("after-worker optional decision missing cost_fence_amount")?
+                            as u32;
+                        let receive_good: Good = payload
+                            .get("receive_good")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .ok_or("after-worker optional decision missing receive_good")?;
+                        let receive_amount = payload
+                            .get("receive_amount")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("after-worker optional decision missing receive_amount")?
+                            as u32;
+                        let receive_points = payload
+                            .get("receive_points")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("after-worker optional decision missing receive_points")?
+                            as u32;
+
+                        let player = &mut self.public.players[pending.player];
+                        // Pay wood cost
+                        player.supply.pay(cost_good, cost_amount)?;
+                        // Pay fence material from the shared budget
+                        player.pay_fence_material(cost_fence_amount)?;
+                        // Gain food
+                        let next = player
+                            .supply
+                            .get(receive_good)
+                            .checked_add(receive_amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(receive_good, next);
+                        // Gain bonus points
+                        player.bonus_points += receive_points as i32;
                     }
                     Ok(())
                 } else {

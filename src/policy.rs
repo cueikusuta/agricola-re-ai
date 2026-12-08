@@ -631,6 +631,20 @@ fn card_priority(
                                 } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // A034 剪定ばさみ: fence-payment exchange. Value the
+                                // received food + bonus point at one grant per remaining
+                                // fence-building action (the paid fence material has no
+                                // good value in the heuristic; it only lowers the shared
+                                // 15-segment budget).
+                                CardEffect::AfterFenceBuildExchange {
+                                    food_amount,
+                                    points,
+                                    ..
+                                } => {
+                                    card_good_value(Good::Food) * i64::from(*food_amount)
+                                        * horizon
+                                        + i64::from(*points) * horizon
+                                }
                                 // A052: conditional on a standing pig-market accumulation;
                                 // value at the same conditional discount as A140/E111.
                                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { good, amount, .. } => {

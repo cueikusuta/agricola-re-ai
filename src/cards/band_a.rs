@@ -377,6 +377,39 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
+        // 2 occupations (ledger condition column 「職業2」; spec
+        // data/bga-card-specs/A034.json — `play.prerequisites` corrected to
+        // `occupation_count: 2` after the 2026-11-30 human decision, following
+        // the A008 precedent). Effect: after each fence-building action the
+        // owner may exchange 1 wood and 1 stock fence for 2 food and 1 point
+        // (spec trigger `after_fence_build`, `optional: true`,
+        // `frequency: every_use`). The paid "柵" is a fence MATERIAL still in
+        // the unbuilt stock, booked on the shared `Player::fences_paid`
+        // ledger, so one payment lowers the usable 15-segment budget to 14 —
+        // the common fence-payment mechanism E074's card-stored fences are
+        // designed against. Built fences can never be demolished (2016
+        // Lookout), and the engine's `fences` set must exactly match the
+        // pasture borders, so the payment can only ever come from the stock.
+        CardDefinition {
+            use_limit: None,
+            id: "A034".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterFenceBuildExchange {
+                    wood_amount: 1,
+                    fence_amount: 1,
+                    food_amount: 2,
+                    points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).

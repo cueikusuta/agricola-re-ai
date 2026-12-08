@@ -656,6 +656,27 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A034 剪定ばさみ (Loppers): after each action that built at least one
+    /// fence for the owner, the owner MAY exchange `wood_amount` wood and
+    /// `fence_amount` stock fence MATERIALS for `food_amount` food and
+    /// `points` bonus points (spec trigger `after_fence_build`,
+    /// `optional: true`, `frequency: every_use`). Fences are built through
+    /// worker actions, so the engine gates on the pre-action fence snapshot
+    /// the dispatcher carries, exactly like A068's fence-count trigger. The
+    /// `fence_amount` payment is an UNBUILT fence material, not a built
+    /// segment: it moves onto the common payment ledger
+    /// (`Player::fences_paid`), lowering the usable 15-segment budget to 14
+    /// (the A034/E074-class shared fence-payment mechanism; built fences may
+    /// never be demolished). Unpayable costs are indistinguishable from a
+    /// decline, so the exchange is offered only when both payments fit.
+    /// Resolved through the shared after-worker optional decision family
+    /// (`apply_after_worker_optional_decision`).
+    AfterFenceBuildExchange {
+        wood_amount: u32,
+        fence_amount: u32,
+        food_amount: u32,
+        points: u32,
+    },
     /// On-play per-good threshold gain: for each good in `goods`, if the
     /// owner already holds at least `threshold` of it, gain `amount` of
     /// that good. Judged per good against the owner's own supply (not
@@ -1016,6 +1037,7 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
                 "after_worker_gain_if_fences_at_least_round"
             }
+            CardEffect::AfterFenceBuildExchange { .. } => "after_fence_build_exchange",
             CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
                 "start_round_gain_if_accumulation_at_least"
             }
@@ -1511,6 +1533,18 @@ impl CardSet {
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
+                        // A034: fixed printed exchange amounts (wood/fence
+                        // paid, food/points received); the largest is the
+                        // sanity bound.
+                        CardEffect::AfterFenceBuildExchange {
+                            wood_amount,
+                            fence_amount,
+                            food_amount,
+                            points,
+                        } => (*wood_amount)
+                            .max(*fence_amount)
+                            .max(*food_amount)
+                            .max(*points),
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                             amount, ..
                         } => *amount,

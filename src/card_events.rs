@@ -99,6 +99,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
         // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
+        // A034 剪定ばさみ: fence-build exchange — After phase.
+        CardEffect::AfterFenceBuildExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
         // Round start — After phase (happens after round begins)
@@ -921,6 +923,22 @@ fn resolve_phase_scan(
                         trigger_data,
                     )?
                 }
+                // A034 剪定ばさみ: offer the optional fence exchange after a
+                // fence-building action (both payments must fit; an unpayable
+                // cost is indistinguishable from a decline).
+                CardEffect::AfterFenceBuildExchange {
+                    wood_amount,
+                    fence_amount,
+                    food_amount,
+                    points,
+                } => handle_after_fence_build_exchange(
+                    ctx,
+                    *wood_amount,
+                    *fence_amount,
+                    *food_amount,
+                    *points,
+                    trigger_data,
+                )?,
                 // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
                 // >= min -> gain.
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -1670,6 +1688,14 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && a068_fence_count_reaches_round(trigger, player, round)
         }
+        // A034 剪定ばさみ: fence-BUILD trigger via the pre-action snapshot, the
+        // same gate as A068 (Fencing / FarmRedevelopment both build fences
+        // through worker actions). Without a snapshot the built count is
+        // unknowable, so the exchange is not offered (fail closed).
+        CardEffect::AfterFenceBuildExchange { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && a034_fences_built_this_action(trigger, player) > 0
+        }
         // A052 手投げ斧: the accumulation threshold needs the animal-market
         // ledger, which this scan does not carry; the handler judges the count
         // (A140/E111 pattern), so the scan only gates the site and space.
@@ -2118,6 +2144,21 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerGainIfFencesAtLeastRound { good, amount, .. } => {
                 handle_after_worker_gain_if_fences_at_least_round(ctx, good, *amount, trigger_data)?
             }
+            // A034 剪定ばさみ: optional wood + fence-material exchange offered
+            // after a fence-building action (same gate as the phase scan).
+            CardEffect::AfterFenceBuildExchange {
+                wood_amount,
+                fence_amount,
+                food_amount,
+                points,
+            } => handle_after_fence_build_exchange(
+                ctx,
+                *wood_amount,
+                *fence_amount,
+                *food_amount,
+                *points,
+                trigger_data,
+            )?,
             // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
             // >= min -> gain.
             CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -3208,6 +3249,74 @@ fn handle_after_worker_gain_if_fences_at_least_round(
         p.supply.set(*good, next);
     }
     Ok(EffectResult::Resolved)
+}
+
+/// A034 剪定ばさみ: how many fences THIS worker action built, measured as the
+/// fence-set difference against the pre-action snapshot the post-work
+/// dispatcher threads (the same measurement as A068). Unlike A068 there is no
+/// standing-count fallback: without the snapshot the built count is unknowable,
+/// so the exchange must not fire at all (fail closed).
+fn a034_fences_built_this_action(trigger: &PhaseTriggerData, player: &Player) -> usize {
+    trigger
+        .previous_player
+        .as_ref()
+        .map(|previous| player.fences.len().saturating_sub(previous.fences.len()))
+        .unwrap_or(0)
+}
+
+/// A034 剪定ばさみ (Loppers): after an action that built at least one fence
+/// for the owner, the owner MAY exchange `wood_amount` wood and
+/// `fence_amount` stock fence MATERIALS for `food_amount` food and `points`
+/// bonus points. The fence payment is an unbuilt material from the stock (the
+/// common `Player::fences_paid` ledger), never a built segment. The decision
+/// is offered only when BOTH payments fit — enough wood in supply AND enough
+/// unbuilt materials inside the 15-segment budget — because an unpayable cost
+/// and a decline are indistinguishable on the board (B063's precedent; spec
+/// data/bga-card-tests/A034.json A034-declined). The confirmation applies the
+/// shared resolver `apply_after_worker_optional_decision`.
+fn handle_after_fence_build_exchange(
+    ctx: &mut DispatchContext<'_>,
+    wood_amount: u32,
+    fence_amount: u32,
+    food_amount: u32,
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced
+        || a034_fences_built_this_action(trigger, ctx.player) == 0
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(Good::Wood) < wood_amount
+        || ctx.player.fence_materials_remaining() < fence_amount
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: "A034".to_string(),
+        // The parameters ride in the kind payload: the phase scan overwrites
+        // `context` with its resume bookkeeping (C147 keeps its parameters in
+        // the kind for the same reason).
+        payload: serde_json::json!({
+            "type": "after_worker_optional",
+            "card": "A034",
+            "action": "fence_exchange",
+            "cost_good": Good::Wood,
+            "cost_amount": wood_amount,
+            "cost_fence_amount": fence_amount,
+            "receive_good": Good::Food,
+            "receive_amount": food_amount,
+            "receive_points": points,
+        }),
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 /// Derive an explicit [`crate::engine::AnimalPlan`] that accounts for exactly
