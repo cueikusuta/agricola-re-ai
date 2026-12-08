@@ -1096,6 +1096,16 @@ pub enum PassiveRule {
     /// wooden house to a stone house at the normal stone renovation cost,
     /// skipping the clay house stage.
     ConservatorWoodToStone,
+    /// E017 地ならし鋤 (Skimmer Plow): every sow by the owner starts each
+    /// sown field's crop stack `per_field` goods lower than normal (printed
+    /// drawback: "each field you sow must receive 1 fewer good"). Applied to
+    /// `Player::sow_field_goods_reduction` on card play and consulted by
+    /// `engine::sow`; the 1-good sowing payment is unchanged. Appended as the
+    /// final variant so existing variants' serialized representation is
+    /// unaffected.
+    SowFieldGoodsReduction {
+        per_field: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2442,6 +2452,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
+                }
+                // E017 地ならし鋤: sown field stacks start lower (saturating
+                // accumulation so future sow-reduction cards stack additively;
+                // `engine::sow` clamps the result at >= 1).
+                PassiveRule::SowFieldGoodsReduction { per_field } => {
+                    player.sow_field_goods_reduction = player
+                        .sow_field_goods_reduction
+                        .saturating_add(*per_field as u8);
                 }
             },
             CardEffect::OnPlayPlowField {

@@ -2932,6 +2932,12 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
+        // Consulted by `engine::sow`; the 1-good sowing payment is unchanged.
+        crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+            p.sow_field_goods_reduction =
+                p.sow_field_goods_reduction.saturating_add(*per_field as u8);
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -6261,6 +6267,14 @@ pub mod legacy {
                     crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
+                    }
+                    // E017 地ならし鋤: sown field stacks start lower (the
+                    // same rule `handle_passive` applies on the dispatcher
+                    // path, so both play routes agree).
+                    crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
+                        player.sow_field_goods_reduction = player
+                            .sow_field_goods_reduction
+                            .saturating_add(*per_field as u8);
                     }
                 },
                 _ => {}

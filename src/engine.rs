@@ -3106,9 +3106,21 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Vegetable => Good::Vegetable,
         };
         p.supply.pay(good, 1)?;
+        // E017 地ならし鋤 (PassiveRule::SowFieldGoodsReduction): each field
+        // the owner sows must receive 1 fewer good than normal, so the
+        // starting stack drops from 3 (grain) / 2 (vegetable) by the played
+        // reduction. The payment stays 1 per field. Never empty: a sown field
+        // with `remaining == 0` would not count as growing at harvest.
+        let normal_amount: u32 = match a.crop {
+            Crop::Grain => 3,
+            Crop::Vegetable => 2,
+        };
+        let sown_amount = normal_amount
+            .saturating_sub(u32::from(p.sow_field_goods_reduction))
+            .max(1);
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            remaining: sown_amount as u8,
         };
     }
     Ok(())
