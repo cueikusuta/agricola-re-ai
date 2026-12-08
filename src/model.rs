@@ -73,6 +73,16 @@ pub enum Good {
     Vegetable,
 }
 
+impl Good {
+    /// 建築資材 (building resource): wood, clay, reed, stone — the four goods
+    /// the rulebook groups as building materials (e.g. E060 軍手 substitutes
+    /// occupation-cost food with one of these; A053 陶器パイプ counts "7
+    /// building resources" the same way).
+    pub fn is_building_material(self) -> bool {
+        matches!(self, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+    }
+}
+
 /// Decode a `Good` from the `{:?}` (Debug) name card payloads carry, such
 /// as the A118 exchange context written by the dispatcher. Unknown names
 /// are a hard error so a mismatch can never silently drop a payment
@@ -320,6 +330,16 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// C108 居候 route (畑上農作物の直接操作・収穫ルール変更 mechanism): when
+    /// true, this player's next harvest is skipped entirely — no field
+    /// yields, no feeding, no breeding — and the flag is consumed by
+    /// `Game::harvest`. The card's own on-play effect sets it once that card
+    /// is implemented; the harvest-side consumption is the shared mechanism.
+    /// `#[serde(default)]` keeps pre-mechanism saves loadable and the field
+    /// stays out of `PlayerHashMaterialV5`, so LOG_VERSION=5 `state_hash`
+    /// values are unchanged (the `vegetable_only_fields` pattern).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harvest_skip_pending: bool,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -362,6 +382,7 @@ impl Player {
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            harvest_skip_pending: false,
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -519,6 +540,21 @@ impl Improvement {
             Self::Pottery => vec![(Good::Clay, 2), (Good::Stone, 2)],
             Self::Basketry => vec![(Good::Reed, 2), (Good::Stone, 2)],
         }
+    }
+
+    /// Is this major improvement on the BOTTOM row (下段) of the major-
+    /// improvement supply board? The 2016 Revised supply board lays the ten
+    /// cards out in two rows of five: the first row holds the Fireplaces and
+    /// Cooking Hearths (ascending clay cost) plus the Well; the second —
+    /// bottom — row holds the Clay Oven, Stone Oven, Joinery, Pottery and
+    /// Basketmaker's Workshop (Lookout appendix "Major Improvements"; the
+    /// compendium's bottom-row gloss "Clay oven to Basketmaker's Workshop"
+    /// matches). D131 職人技術奨励者 builds on this row definition.
+    pub fn is_bottom_row(self) -> bool {
+        matches!(
+            self,
+            Self::ClayOven | Self::StoneOven | Self::Joinery | Self::Pottery | Self::Basketry
+        )
     }
 
     /// Stable, typed identifier for this improvement (used in A023's typed
@@ -2554,7 +2590,12 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            // Resume path mirrors the apply-time preview: no per-player
+            // harvest skip is applied here (C108/E058 route through
+            // Game::harvest, not the preview).
+            let no_skips = vec![false; preview.public.players.len()];
+            preview
+                .feed_after_fields(harvest_plans.as_deref().expect("feeding plans"), &no_skips)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
