@@ -3737,6 +3737,15 @@ fn handle_passive(
             };
         }
         crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        // D131 職人技術奨励者: continuous rule read live by the engine's
+        // action gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}
+        // C140 包装の達人: continuous rule read live by the engine's
+        // action gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread => {}
+        // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
+        // payment path; nothing to accumulate on play.
+        crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
@@ -8589,6 +8598,15 @@ pub mod legacy {
                         };
                     }
                     crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                    // D131 職人技術奨励者: continuous rule read live by the engine's
+                    // action gates; nothing to accumulate on play.
+                    crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}
+                    // C140 包装の達人: continuous rule read live by the engine's
+                    // action gates; nothing to accumulate on play.
+                    crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread => {}
+                    // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
+                    // payment path; nothing to accumulate on play.
+                    crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }

@@ -72,7 +72,15 @@
     ],
     "test_case_ids": [
       "D131-on-play-gain-stone",
-      "D131-major-improvement-via-minor-action"
+      "D131-buy-joinery-at-meetingplace",
+      "D131-buy-pottery-at-meetingplace",
+      "D131-buy-basketry-at-meetingplace",
+      "D131-buy-clay-oven-at-meetingplace-not-allowed",
+      "D131-buy-stone-oven-at-meetingplace-not-allowed",
+      "D131-buy-fireplace-at-meetingplace-not-allowed",
+      "D131-buy-well-at-meetingplace-not-allowed",
+      "D131-must-afford-cost",
+      "D131-bottom-row-improvement-without-materials-conditional"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

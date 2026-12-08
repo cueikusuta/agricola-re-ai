@@ -91,7 +91,12 @@
     ],
     "test_case_ids": [
       "C140-on-play",
-      "C140-substitution-pending"
+      "C140-bake-bread-at-meetingplace-with-resources",
+      "C140-bake-bread-at-meetingplace-no-grain",
+      "C140-bake-bread-at-meetingplace-no-oven",
+      "C140-bake-bread-at-major-improvement-space",
+      "C140-bake-bread-consumes-action-slot",
+      "C140-round-2-3-4-5-minor-improvement-grant"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

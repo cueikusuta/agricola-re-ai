@@ -98,7 +98,17 @@
     ],
     "test_case_ids": [
       "E060-on-play",
-      "E060-cost-sub"
+      "E060-substitute-2-food-with-1-wood-at-lessons",
+      "E060-substitute-2-food-with-1-clay-at-extralessons",
+      "E060-substitute-2-food-with-1-reed",
+      "E060-substitute-2-food-with-1-stone",
+      "E060-cannot-substitute-3-food",
+      "E060-choose-to-pay-food-normally",
+      "E060-food-1-cannot-substitute",
+      "E060-food-0-no-substitution-needed",
+      "E060-substitution-only-lessons-fee-not-printed-cost",
+      "E060-requires-material-in-supply",
+      "E060-partial-substitution-not-allowed"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
