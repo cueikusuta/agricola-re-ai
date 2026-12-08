@@ -33,10 +33,21 @@ fn c147_game() -> Game {
     let set = CardSet { definitions };
     let proto = Game::with_cards(Config::default(), set.clone()).expect("valid set");
     let mut hands = proto.cards.hands.clone();
-    if let Some(seat) = hands.iter().position(|h| h.iter().any(|c| c == "C147")) {
-        hands[seat].retain(|c| c != "C147");
+    if !hands[0].iter().any(|c| c == "C147") {
+        let replace_idx = hands[0]
+            .iter()
+            .position(|id| {
+                set.definition(id)
+                    .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .expect("seat 0 has an occupation to swap out for C147");
+        let swapped = hands[0].swap_remove(replace_idx);
+        if let Some(seat) = hands.iter().position(|h| h.iter().any(|c| c == "C147")) {
+            hands[seat].retain(|c| c != "C147");
+            hands[seat].push(swapped);
+        }
+        hands[0].push("C147".into());
     }
-    hands[0].push("C147".into());
     // Draft bridge (7+7 per seat, start player fixed at seat 0).
     let mut game = Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0)
         .expect("game");
@@ -288,10 +299,21 @@ fn c147_production_loop_completes_and_places_cattle() {
     let set = CardSet { definitions };
     let proto = Game::with_cards(Config::default(), set.clone()).unwrap();
     let mut hands = proto.cards.hands.clone();
-    if let Some(seat) = hands.iter().position(|h| h.iter().any(|c| c == "C147")) {
-        hands[seat].retain(|c| c != "C147");
+    if !hands[0].iter().any(|c| c == "C147") {
+        let replace_idx = hands[0]
+            .iter()
+            .position(|id| {
+                set.definition(id)
+                    .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .expect("seat 0 has an occupation to swap out for C147");
+        let swapped = hands[0].swap_remove(replace_idx);
+        if let Some(seat) = hands.iter().position(|h| h.iter().any(|c| c == "C147")) {
+            hands[seat].retain(|c| c != "C147");
+            hands[seat].push(swapped);
+        }
+        hands[0].push("C147".into());
     }
-    hands[0].push("C147".into());
     let mut game =
         Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap();
 
@@ -516,6 +538,7 @@ fn probe_game() -> Game {
     let mut definitions = Vec::new();
     definitions.push(crate::cards::CardDefinition {
         use_limit: None,
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
         id: "CHOICE_CARD".into(),
         kind: crate::cards::CardKind::Occupation,
         cost: vec![],
@@ -527,6 +550,7 @@ fn probe_game() -> Game {
     for i in 1..=13 {
         definitions.push(crate::cards::CardDefinition {
             use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             id: format!("OCC_{i}"),
             kind: crate::cards::CardKind::Occupation,
             cost: vec![],
@@ -537,6 +561,7 @@ fn probe_game() -> Game {
     for i in 1..=14 {
         definitions.push(crate::cards::CardDefinition {
             use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
             id: format!("MINOR_{i}"),
             kind: crate::cards::CardKind::MinorImprovement,
             cost: vec![],

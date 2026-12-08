@@ -34,6 +34,10 @@ fn bridged_pasture(enabled: bool) -> Game {
     player.supply.wood = 1;
     game.public.used.clear();
     game.public.workers_placed[id] = 0;
+    // Roll back the A025/A026 occupancy ledger the same way a round start
+    // would clear it, so the placement invariant holds for `validate`.
+    game.public.space_occupants.clear();
+    game.public.space_occupant_owner.clear();
     game.public.active_player = id;
     game.validate().unwrap();
     game

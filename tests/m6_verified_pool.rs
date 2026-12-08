@@ -7,20 +7,34 @@ use agricola_re_ai::{Config, Game};
 #[test]
 fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     let set = verified_basic_card_set(2).unwrap();
-    assert_eq!(set.definitions.len(), 35);
+    // PR #385 added A118/C066; review fix (e) removed A145 (3+ players only).
+    // After merge with main (PR #393 etc.), additional cards are included:
+    // C141, A050, D061, C083, C147, A109, etc.
+    // StartRoundGainIf* wave (B114/A157/A049/C067): B114/A049/C067 join the
+    // preset (41 -> 44); A157 is 4 players only and stays out.
+    // D054 マスの池 joins from main (+1 minor: 44 -> 45).
+    // D026 大工の敷地 / E024 野心 add 2 more minors: 45 + 2 = 47 total.
+    // C013 Wood Slide Hammer (PR #487 merge) adds 1 more minor: 47 -> 48 total.
+    // Renovation follow-up (D081/B016/A037) joins via
+    // verified_round_and_harvest_cards: 48 -> 51 total (minors +3).
+    // PR #472 merge: A025/A026 (minors) + A085/A087 (occupations) join via
+    // verified_passive_cards: 51 -> 55 total (minors +2, occupations +2).
+    // (Union of both sides' intentional pool changes; counts re-measured
+    // on the merge tree below.)
+    assert_eq!(set.definitions.len(), 55);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        16
+        21
     );
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count(),
-        19
+        34
     );
     assert!(verified_basic_card_set(3).is_err());
 }
