@@ -58,6 +58,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: DIAG rustfmt diff
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          out=$(cargo fmt --all -- --check 2>&1 || true)
+          printf '%s\n' "$out" | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            echo "::error title=FMT::$line"
+          done
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
@@ -101,19 +110,6 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
-      # TEMPORARY DIAGNOSTIC (diag branch only, never merged): surface test
-      # failures as check-run annotations because job logs are unreachable.
-      - name: DIAG quick compile + targeted tests
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -o pipefail
-          out=$(cargo test --locked --test a030_a033_band_a 2>&1 || true)
-          echo "----- last 60 lines -----"
-          printf '%s\n' "$out" | tail -60
-          printf '%s\n' "$out" | tail -60 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-            echo "::error title=DIAG::$line"
-          done
       - uses: actions/checkout@v6
       - uses: Swatinem/rust-cache@v2
         with:
@@ -124,6 +120,15 @@ jobs:
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
       # Only the test job saves it; other jobs restore read-only.
+      - name: DIAG targeted tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          out=$(cargo test --locked --test a030_a033_band_a -- --test-threads=1 2>&1 || true)
+          printf '%s\n' "$out" | tail -120 | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            echo "::error title=DIAG::$line"
+          done
       - name: Restore Cargo registry index
         uses: actions/cache@v4
         with:
