@@ -169,6 +169,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // E091 畑作り, harvest half — dormant like the other harvest-field
+        // effects: the purchase is executed plan-driven by
+        // `harvest::FeedingPlan::e091_plow_buys` inside `Game::harvest`, so the
+        // generic phase scan and any pending-creating site stay out of it.
+        CardEffect::HarvestFieldPayFoodToPlow => TriggerPhase::After,
     }
 }
 
@@ -635,6 +640,10 @@ fn resolve_phase_scan(
 
             // Dispatch to handler
             let result = match effect {
+                // E091 畑作り, harvest half: never fires via the generic phase
+                // scan; `harvest::FeedingPlan::e091_plow_buys` executes it
+                // inside Game::harvest (plan-driven, like A118's purchase).
+                CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -1502,6 +1511,9 @@ fn effect_condition_holds(
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
+        // E091's purchase is plan-driven inside Game::harvest; it is indexed
+        // under the field phase but must never fire from the generic scan.
+        CardEffect::HarvestFieldPayFoodToPlow => false,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
             trigger.site == EventKind::Harvest
         }
@@ -1757,6 +1769,9 @@ pub fn execute_chosen_triggers(
 
         // Dispatch to handler
         let result = match effect {
+            // E091 畑作り, harvest half: dormant in every scan path (see
+            // effect_phase); the plan-driven harvest step owns it.
+            CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -2863,7 +2878,11 @@ fn handle_passive(
                 }),
             };
         }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        // D026 / E024 / E091: the via-minor scope is queried from played card
+        // definitions by `engine::major_improvement_allowed_via_minor` and the
+        // policy's MeetingPlace planner, so play time has nothing to set.
+        crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+        | crate::cards::PassiveRule::JoineryViaMinor => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
@@ -6058,7 +6077,8 @@ pub mod legacy {
                             }),
                         };
                     }
-                    crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                    crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                    | crate::cards::PassiveRule::JoineryViaMinor => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }

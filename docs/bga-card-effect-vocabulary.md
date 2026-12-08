@@ -77,7 +77,7 @@
 | `gain_each_with_at_least` | `goods`, `threshold`, `amount`。所持数が閾値以上の品物を各1つ得る |
 | `add_good_to_single_good_fields` | `amount`, `same_type`。品物がちょうど1つの畑へ同種を追加 |
 | `forbid_house_animals` | 家に家畜を収容できなくする継続効果 |
-| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる |
+| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる。Rust 側は `PassiveRule::AllowMajorViaMinor`（D026/E024）と、家具製作所だけに絞った `PassiveRule::JoineryViaMinor`（E091） |
 | `discard_field_grain` | `wood_per_grain`。1つの畑の小麦を捨てて木材に交換 |
 | `take_from_accumulations` | `count`, `distinct_types`。累積スペースから建築資材を取る |
 | `free_outer_edge_fences` | 農場外周の柵を無料にする継続効果 |

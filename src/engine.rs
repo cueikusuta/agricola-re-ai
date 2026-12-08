@@ -3062,11 +3062,12 @@ struct PurchaseArgs<'a> {
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
 }
-/// D026 / E024 passive: may a played card let the owner build `improvement`
-/// with a Minor Improvement (MeetingPlace) action? Queried from played card
-/// definitions only — no persistent Player state.
+/// D026 / E024 / E091 passive: may a played card let the owner build
+/// `improvement` with a Minor Improvement (MeetingPlace) action? Queried from
+/// played card definitions only — no persistent Player state.
 /// D026 (`joinery_and_well_only = true`): Joinery and Well only.
 /// E024 (`joinery_and_well_only = false`): any major improvement.
+/// E091 `JoineryViaMinor`: Joinery only (the same major, without Well).
 fn major_improvement_allowed_via_minor(
     card_set: &crate::cards::CardSet,
     played_cards: &[String],
@@ -3074,22 +3075,23 @@ fn major_improvement_allowed_via_minor(
 ) -> bool {
     played_cards.iter().any(|card_id| {
         card_set.definition(card_id).is_some_and(|card| {
-            card.effects.iter().any(|e| {
-                if let crate::cards::CardEffect::Passive {
+            card.effects.iter().any(|e| match e {
+                crate::cards::CardEffect::Passive {
                     rule:
                         crate::cards::PassiveRule::AllowMajorViaMinor {
                             joinery_and_well_only,
                         },
-                } = e
-                {
+                } => {
                     if *joinery_and_well_only {
                         matches!(improvement, Improvement::Joinery | Improvement::Well)
                     } else {
                         true
                     }
-                } else {
-                    false
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::JoineryViaMinor,
+                } => improvement == Improvement::Joinery,
+                _ => false,
             })
         })
     })

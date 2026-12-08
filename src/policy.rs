@@ -714,6 +714,12 @@ fn card_priority(
                                                                 CardEffect::HarvestFieldOptionalExchange { gain, gain_amount, .. } => {
                                                                                                                                     card_good_value(*gain) * i64::from(*gain_amount) * horizon / 2
                                                                                                                                 }
+
+                                // E091: 1 food buys 1 plowed field each harvest,
+                                // capped at one purchase per field phase.
+                                CardEffect::HarvestFieldPayFoodToPlow => {
+                                    (6 - card_good_value(Good::Food)) * horizon / 2
+                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
@@ -930,35 +936,44 @@ enum MajorViaMinorScope {
     Any,
     /// D026 大工の敷地: Joinery and Well only.
     JoineryAndWell,
+    /// E091 畑作り: Joinery only.
+    Joinery,
 }
 
 fn allow_major_via_minor_scope(obs: &Observation) -> Option<MajorViaMinorScope> {
     let p = &obs.public.players[obs.player_id];
     let mut any_major = false;
     let mut joinery_and_well_only = false;
+    let mut joinery_only = false;
     for card_id in &p.played_cards {
         let Some(card) = obs.card_definitions.iter().find(|c| c.id == *card_id) else {
             continue;
         };
         for e in &card.effects {
-            if let crate::cards::CardEffect::Passive {
-                rule:
-                    crate::cards::PassiveRule::AllowMajorViaMinor {
-                        joinery_and_well_only: only,
-                    },
-            } = e
-            {
-                if *only {
-                    joinery_and_well_only = true;
-                } else {
-                    any_major = true;
+            match e {
+                crate::cards::CardEffect::Passive {
+                    rule:
+                        crate::cards::PassiveRule::AllowMajorViaMinor {
+                            joinery_and_well_only: only,
+                        },
+                } => {
+                    if *only {
+                        joinery_and_well_only = true;
+                    } else {
+                        any_major = true;
+                    }
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::JoineryViaMinor,
+                } => joinery_only = true,
+                _ => {}
             }
         }
     }
-    match (any_major, joinery_and_well_only) {
-        (true, _) => Some(MajorViaMinorScope::Any),
-        (false, true) => Some(MajorViaMinorScope::JoineryAndWell),
+    match (any_major, joinery_and_well_only, joinery_only) {
+        (true, _, _) => Some(MajorViaMinorScope::Any),
+        (false, true, _) => Some(MajorViaMinorScope::JoineryAndWell),
+        (false, false, true) => Some(MajorViaMinorScope::Joinery),
         _ => None,
     }
 }
@@ -978,6 +993,15 @@ fn major_via_minor_buy(obs: &Observation, p: &Player) -> Option<Action> {
             .into_iter()
             .filter(|&i| market.contains(&i) && crate::engine::affordable(p, i))
             .max_by_key(|&i| improvement_buy_value(i))?,
+        // E091 畑作り: the Joinery major, and nothing else.
+        MajorViaMinorScope::Joinery => {
+            let i = Improvement::Joinery;
+            if market.contains(&i) && crate::engine::affordable(p, i) {
+                i
+            } else {
+                return None;
+            }
+        }
     };
     Some(Action {
         space: Space::MeetingPlace,

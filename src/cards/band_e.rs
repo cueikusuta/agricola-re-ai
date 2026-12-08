@@ -1,6 +1,7 @@
 //! E-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -190,6 +191,30 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect (scoring-only card).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E091 畑作り (Plow Builder): occupation, no cost, 0 points.
+        // 大きい進歩の家具製作所を「小さい進歩」アクションでも建設できる。
+        // 収穫の間に家具製作所(またはその改良進歩)を使うとき、食料1を支払って
+        // 畑1を耕せる。 (agricola.cloudfree.jp ?p=2662)
+        //
+        // First half: `PassiveRule::JoineryViaMinor` — the same MeetingPlace
+        // major-improvement purchase D026/E024 already implement, narrowed to
+        // the Joinery major alone. Second half:
+        // `CardEffect::HarvestFieldPayFoodToPlow` — executed plan-driven by
+        // `harvest::FeedingPlan::e091_plow_buys` inside `Game::harvest`.
+        CardDefinition {
+            use_limit: None,
+            id: "E091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::JoineryViaMinor,
+                },
+                CardEffect::HarvestFieldPayFoodToPlow,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
