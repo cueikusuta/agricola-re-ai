@@ -2039,6 +2039,10 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
+                        // PlayMinorChoice on MeetingPlace is a "Minor
+                        // Improvement" action: the improvement-action
+                        // flag must be true so A109 (food 3) and B049
+                        // fire, exactly like plain PlayMinor above.
                         dispatch_play(
                             &self.card_set,
                             id,
@@ -2054,7 +2058,7 @@ impl Game {
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
-                            false,
+                            true, // is_improvement_action
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -2461,7 +2465,10 @@ impl Game {
                         improvement_market: &mut self.public.improvement_market,
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
-                    // Dispatch Replace/Before phases
+                    // PlayMinorChoice on MajorImprovement is a "Minor
+                    // Improvement" action: the improvement-action flag
+                    // must be true so A109 (food 3) and B049 fire,
+                    // exactly like plain PlayMinor above.
                     dispatch_play(
                         &self.card_set,
                         id,
@@ -2477,7 +2484,7 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
-                        false,
+                        true, // is_improvement_action
                     )?;
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(
