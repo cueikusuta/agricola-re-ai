@@ -401,13 +401,13 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut p = Player::new(0, 0);
         p.supply.wood = 3;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.played_cards
             .extend(["occ1".to_string(), "occ2".to_string(), "occ3".to_string()]);
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         // 支払えなければ出せない。
         p.supply.wood = 2;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -517,7 +517,7 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.food = 1;
         let card = set.definition(&card_id).unwrap();
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // One occupation played → can play
         p.played_cards.push("occ1".into());
         set.definitions.extend([CardDefinition {
@@ -530,7 +530,7 @@ mod verified_band_c_tests {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         }]);
         let card = set.definition(&card_id).unwrap();
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -665,7 +665,7 @@ mod verified_band_c_tests {
         // No pastures → cannot play
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // One pasture → can play
         p.pastures.push(Pasture {
             id: 0,
@@ -673,7 +673,7 @@ mod verified_band_c_tests {
             animal: None,
             quantity: 0,
         });
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
 
     #[test]

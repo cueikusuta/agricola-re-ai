@@ -338,7 +338,14 @@ impl DetailPolicy for SimpleDetails {
                         obs.card_definitions.iter().any(|card| {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
-                                && crate::cards::can_play(&card_set, card, p, fee)
+                                && crate::cards::cards_playable(
+                                    &card_set,
+                                    card,
+                                    p,
+                                    fee,
+                                    obs.public.round,
+                                    &obs.public.players,
+                                )
                         })
                     })?
                     .clone();
@@ -490,7 +497,14 @@ impl DetailPolicy for SimpleDetails {
                             obs.card_definitions.iter().any(|card| {
                                 card.id == **id
                                     && card.kind == crate::cards::CardKind::MinorImprovement
-                                    && crate::cards::can_play(&card_set, card, p, 0)
+                                    && crate::cards::cards_playable(
+                                        &card_set,
+                                        card,
+                                        p,
+                                        0,
+                                        obs.public.round,
+                                        &obs.public.players,
+                                    )
                             })
                         })?
                         .clone();
@@ -572,7 +586,7 @@ fn card_priority(
     use crate::cards::CardEffect;
     let mut after = player.clone();
     let mut hand = vec![card.id.clone()];
-    crate::cards::play(set, &mut hand, &mut after, &card.id, card.kind, fee).ok()?;
+    crate::cards::play(set, &mut hand, &mut after, &card.id, card.kind, fee, round).ok()?;
     let mut value = i64::from(after.card_points - player.card_points) * 6;
     for good in [
         Good::Food,
@@ -891,6 +905,24 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                                                // Issue #574: A054's round-end payment and
+                                                                // dynamic costs are not play-time gains.
+                                                                CardEffect::RoundEndPayOrBegging { .. } => 0,
+                                                                CardEffect::DynamicCost(_) => 0,
+                                                                // B033 暖炉: complete rounds left = 14 - round
+                                                                // (2016 glossary: the current round is not
+                                                                // "complete"); bonus points weigh like card points.
+                                                                CardEffect::OnPlayGainPointsPerRoundsLeft {
+                                                                    points_per_round,
+                                                                } => {
+                                                                    i64::from(*points_per_round)
+                                                                        * i64::from(14u8.saturating_sub(round))
+                                                                        * 6
+                                                                }
+                                                                // E155 空想家: the round<=4 bundle needs the round
+                                                                // context the cards::play projection lacks (D007
+                                                                // contract) and is valued at 0 here.
+                                                                CardEffect::OnPlayGainIfRoundAtMost { .. } => 0,
                                                             };
     }
     Some(value)
@@ -909,7 +941,16 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
-            if card.kind != kind || !crate::cards::can_play(&set, card, player, fee) {
+            if card.kind != kind
+                || !crate::cards::cards_playable(
+                    &set,
+                    card,
+                    player,
+                    fee,
+                    obs.public.round,
+                    &obs.public.players,
+                )
+            {
                 return None;
             }
             Some((

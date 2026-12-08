@@ -394,9 +394,9 @@ mod verified_minor_worker_tests {
         let card = set.definition("A078").unwrap();
         let mut p = Player::new(0, 0);
         p.supply.wood = 2;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.played_cards.push("test_occ".into());
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         assert_eq!(card.points, 1);
     }
     #[test]
@@ -433,9 +433,9 @@ mod verified_minor_worker_tests {
         let card = set.definition("B077").unwrap();
         let mut p = Player::new(0, 1);
         p.played_cards.extend(["occ1".into(), "occ2".into()]);
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.played_cards.push("occ3".into());
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         assert_eq!(card.points, 1);
     }
     #[test]
@@ -468,9 +468,9 @@ mod verified_minor_worker_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
         p.supply.reed = 0;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.supply.reed = 1;
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         assert_eq!(card.points, 1);
     }
     #[test]
@@ -501,12 +501,12 @@ mod verified_minor_worker_tests {
         let card = set.definition("A042").unwrap();
         let mut p = Player::new(0, 0);
         p.supply.clay = 1;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         let old = p.clone();
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         assert_eq!(p, old);
         p.supply.clay = 2;
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         assert_eq!(card.points, 1);
     }
     #[test]
@@ -1024,7 +1024,7 @@ mod verified_worker_bonus_tests {
         assert_eq!(card.points, 0);
         let set = CardSet { definitions };
         let player = Player::new(0, 0);
-        assert!(can_play(&set, &card, &player, 0));
+        assert!(can_play(&set, &card, &player, 0, 0));
     }
 
     // B064 水車の輪: AfterWorkerGainIfUsed grain_utilization if fishing used -> food 2
@@ -1068,9 +1068,9 @@ mod verified_worker_bonus_tests {
         assert_eq!(card.points, 1);
         let set = CardSet { definitions };
         let mut player = Player::new(0, 0);
-        assert!(!can_play(&set, &card, &player, 0));
+        assert!(!can_play(&set, &card, &player, 0, 0));
         player.supply.wood = 2;
-        assert!(can_play(&set, &card, &player, 0));
+        assert!(can_play(&set, &card, &player, 0, 0));
     }
 }
 
@@ -2355,7 +2355,7 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
         // Without 2 grain fields, cannot play
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // Add 2 grain fields
         p.farm[1].tile = Tile::Field {
             crop: Some(Crop::Grain),
@@ -2365,7 +2365,7 @@ mod passive_cards_tests {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
     #[test]
     fn a085_homekeeper_sets_flag() {

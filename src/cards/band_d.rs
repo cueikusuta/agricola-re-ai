@@ -716,13 +716,13 @@ mod verified_band_d_tests {
         // Two played occupations (D100/D105) cannot satisfy the 3-occupation
         // prerequisite even though the stone cost is affordable.
         p.played_cards.extend(["D100".into(), "D105".into()]);
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // A third occupation (D109) opens the play.
         p.played_cards.push("D109".into());
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         // Without the stone the cost alone blocks the play.
         p.supply.stone = 0;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
     }
 
     #[test]

@@ -756,7 +756,7 @@ mod verified_band_b_tests {
         for players in [2, 3, 4] {
             let p = Player::new(0, 0);
             assert!(
-                can_play(&set, card, &p, 0),
+                can_play(&set, card, &p, 0, 0),
                 "B122 should be playable at {players} players"
             );
         }
@@ -809,7 +809,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B142 should be playable via can_play"
         );
     }
@@ -860,7 +860,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B144 should be playable via can_play"
         );
     }

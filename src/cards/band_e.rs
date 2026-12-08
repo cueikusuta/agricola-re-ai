@@ -592,17 +592,17 @@ mod verified_band_e_tests {
         p.supply.clay = 2;
         p.supply.stone = 2;
         p.supply.food = 0;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.farm[2].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.farm[3].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
 
         // Harvest start: 4 food each harvest, with or without fields.
         let mut cards = CardState::default();

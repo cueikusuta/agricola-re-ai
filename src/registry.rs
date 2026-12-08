@@ -421,6 +421,16 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
+                // Issue #574: B033/E155 on-play gains fire at play time.
+                crate::cards::CardEffect::OnPlayGainPointsPerRoundsLeft { .. }
+                | crate::cards::CardEffect::OnPlayGainIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
+                // A054's payment is fired by the engine's round transition and
+                // dynamic costs are payment metadata: neither is dispatched
+                // through the event index.
+                crate::cards::CardEffect::RoundEndPayOrBegging { .. }
+                | crate::cards::CardEffect::DynamicCost(_) => continue,
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -700,6 +710,22 @@ impl CardRegistryBuilder {
                         } => 1,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
+                        // Issue #574 variants
+                        crate::cards::CardEffect::OnPlayGainPointsPerRoundsLeft {
+                            points_per_round,
+                        } => *points_per_round,
+                        crate::cards::CardEffect::OnPlayGainIfRoundAtMost {
+                            goods,
+                            animals,
+                            ..
+                        } => goods
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .chain(animals.iter().map(|(_, amount)| *amount))
+                            .max()
+                            .unwrap_or(1),
+                        crate::cards::CardEffect::RoundEndPayOrBegging { amount, .. } => *amount,
+                        crate::cards::CardEffect::DynamicCost(_) => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options

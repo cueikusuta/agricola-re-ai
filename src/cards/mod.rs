@@ -796,6 +796,68 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B033 暖炉 (Mantlepiece): on play, gain `points_per_round` bonus points
+    /// per COMPLETE round left to play. The 2016 Lookout rulebook glossary
+    /// clarifies that the current round is not a "completed" round, so the
+    /// count is `14 - round` (the rounds after the current one; 0 in the
+    /// final round). Points land in `Player::bonus_points`; the printed -3
+    /// points stay in `card_points` through the normal play path. Needs the
+    /// game round, so the legacy `cards::play` projection (no round context)
+    /// never fires it — same contract as D007's `OnPlayGainIfRound`.
+    OnPlayGainPointsPerRoundsLeft {
+        points_per_round: u32,
+    },
+    /// E155 空想家 (Visionary): on play, if the current round is at most
+    /// `max_round`, gain every entry of `goods` and place every entry of
+    /// `animals` (printed: round 4 or before -> 1 stone, 1 vegetable, 2 wild
+    /// boar). Animals are placed through the derived plan (C083 pattern).
+    /// One bundled variant instead of widening `OnPlayGainIfRound` with
+    /// threshold + animal support; needs the game round, so the legacy
+    /// projection never fires it.
+    OnPlayGainIfRoundAtMost {
+        max_round: u8,
+        goods: Vec<(Good, u32)>,
+        animals: Vec<(Animal, u32)>,
+    },
+    /// A054 信用貸し (Credit): at the end of each round that does not end
+    /// with a harvest, pay `amount` of `good` or take one begging marker per
+    /// unit that cannot be paid. Fired by the engine's round transition
+    /// (`next_worker_or_round`, non-harvest rounds only) and resolved
+    /// deterministically — pay while the supply covers the amount, otherwise
+    /// begging — matching the printed "must pay 1 food, or else take a
+    /// begging marker" (no voluntary begging). Never dispatched through the
+    /// phase scans, so the condition scan reports it untriggerable.
+    RoundEndPayOrBegging {
+        good: Good,
+        amount: u32,
+    },
+    /// Dynamic play cost for cards whose printed cost is not a fixed good
+    /// table. Consulted by `card_costs` INSTEAD of the static `cost` table
+    /// (which stays empty on such definitions); every other effect consumer
+    /// treats it as a no-op because the payment happens in the play
+    /// transaction before effects resolve. Appended at the enum tail so
+    /// existing variants' serialized representation is unaffected.
+    DynamicCost(DynamicCost),
+}
+
+/// Printed dynamic play-cost schedules (Issue #574). Appended as a separate
+/// enum so existing `CardEffect` variants keep their serialized bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DynamicCost {
+    /// B036 ガラスビン (Bottles): pay `per` once per family member
+    /// (printed: 1 clay + 1 food per person).
+    PerFamilyMember { per: Vec<(Good, u32)> },
+    /// A020 畝立て鋤 (Double-Turn Plow): pay `base`; from round
+    /// `extra_from_round` (inclusive) also pay `extra` (printed: grain 1
+    /// through round 3, grain 1 + food 1 in rounds 4-5). The play window
+    /// (round 5 at the latest) is the card's separate `RoundAtMost`
+    /// prerequisite.
+    RoundScaled {
+        base: Vec<(Good, u32)>,
+        extra_from_round: u8,
+        extra: Vec<(Good, u32)>,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1031,12 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => {
+                "on_play_gain_points_per_rounds_left"
+            }
+            CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
+            CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
+            CardEffect::DynamicCost(_) => "dynamic_cost",
         }
     }
 }
@@ -1061,6 +1129,26 @@ pub enum PassiveRule {
     /// wooden house to a stone house at the normal stone renovation cost,
     /// skipping the clay house stage.
     ConservatorWoodToStone,
+    /// B033 暖炉 (Mantlepiece) / A010 板張りの小屋 (Wooden Shed): the owner
+    /// may no longer renovate. Consulted by the renovation legality gates
+    /// (`legal_spaces` and the `execute_work` renovation arms) through
+    /// `Game::player_has_passive`.
+    ForbidRenovation,
+    /// D050 対外援助 (Foreign Aid): until game end the owner may not use the
+    /// action spaces revealed in `rounds` (printed: rounds 12-14). The
+    /// space-round binding is the fixed round deck: the card at
+    /// `revealed[i]` belongs to round `i + 1`, so the banned space set only
+    /// exists once those rounds are revealed.
+    ForbidRoundSpaces { rounds: [u8; 3] },
+    /// E155 空想家 (Visionary): through `until_round` (inclusive) the owner
+    /// cannot grow the family; when `unless_all_others_grown` is set, the
+    /// ban lifts as soon as every other player has grown their family
+    /// (family above the starting size of 2). Consulted by the family
+    /// growth legality gates.
+    ForbidFamilyGrowth {
+        until_round: u8,
+        unless_all_others_grown: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1131,6 +1219,7 @@ pub enum HarvestFieldRule {
     WoodAccumThreeOrMore,
 }
 
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CardRequirement {
@@ -1173,6 +1262,27 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// B033 暖炉 (Mantlepiece): the owner lives in one of `houses` (printed:
+    /// clay or stone house).
+    HouseIs(Vec<House>),
+    /// Play window: playable only in round `n` or before (A020 畝立て鋤's
+    /// printed cost schedule ends at round 5; D050 対外援助 prints "play by
+    /// round 11"). Needs the game round, so `can_play` and
+    /// `handle_prerequisite` judge it with their round argument.
+    RoundAtMost(u8),
+    /// C032 張出便所 (Abort Oriel): no player (the owner included) may have
+    /// `n` or more cards in play (played occupations + minor improvements).
+    /// Needs the whole table, so the single-player `can_play` treats it as
+    /// satisfied and the check is enforced by `cards_playable` and
+    /// `handle_prerequisite` (both see every player).
+    MaxCardsInPlayAnyPlayer(u8),
+    /// D037 彫像 (Sculpture): more complete rounds left to play than unused
+    /// farmyard spaces. "Complete rounds left" excludes the current round
+    /// (2016 Lookout glossary: the current round is not a completed round),
+    /// so the count is `14 - round` (0 in the final round — the card is
+    /// unplayable there); unused farmyard spaces reuse the scoring
+    /// definition (empty cells without a stable). Needs the game round.
+    UnplayedRoundsExceedUnusedFarmyardSpaces,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1353,7 +1463,22 @@ impl CardSet {
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
                         CardEffect::OnPlayGain { amount, .. }
-                        | CardEffect::AfterWorkerGain { amount, .. } => *amount,
+                        | CardEffect::AfterWorkerGain { amount, .. }
+                        | CardEffect::OnPlayGainPointsPerRoundsLeft {
+                            points_per_round: amount,
+                        }
+                        | CardEffect::RoundEndPayOrBegging { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayGainIfRoundAtMost {
+                            goods,
+                            animals,
+                            ..
+                        } => goods
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .chain(animals.iter().map(|(_, amount)| *amount))
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::DynamicCost(_) => 1,
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
@@ -1895,9 +2020,35 @@ fn card_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: u8,
 ) -> std::collections::BTreeMap<Good, u32> {
     let mut amounts = std::collections::BTreeMap::<Good, u32>::new();
-    for &(good, amount) in &card.cost {
+    // Issue #574: a `DynamicCost` effect replaces the static `cost` table.
+    // B036 scales with the family size at play time; A020 adds a food
+    // surcharge from round 4. Static-cost cards are unaffected.
+    let dynamic = card.effects.iter().find_map(|effect| match effect {
+        CardEffect::DynamicCost(rule) => Some(rule),
+        _ => None,
+    });
+    let resolved: Vec<(Good, u32)> = match dynamic {
+        Some(DynamicCost::PerFamilyMember { per }) => per
+            .iter()
+            .map(|&(good, amount)| (good, amount.saturating_mul(u32::from(player.family.max(1)))))
+            .collect(),
+        Some(DynamicCost::RoundScaled {
+            base,
+            extra_from_round,
+            extra,
+        }) => {
+            let mut table = base.clone();
+            if round >= *extra_from_round {
+                table.extend_from_slice(extra);
+            }
+            table
+        }
+        None => card.cost.clone(),
+    };
+    for &(good, amount) in &resolved {
         *amounts.entry(good).or_default() += amount;
     }
     if card.kind == CardKind::MinorImprovement {
@@ -1913,10 +2064,51 @@ fn card_costs(
     *amounts.entry(Good::Food).or_default() += extra_food;
     amounts
 }
-pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
-    card_costs(card, player, extra_food)
+pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32, round: u8) -> bool {
+    card_costs(card, player, extra_food, round)
         .iter()
         .all(|(&good, &amount)| player.supply.get(good) >= amount)
+}
+
+/// Round- and table-aware play legality. `can_play` covers everything a lone
+/// `Player` can answer (affordability incl. dynamic costs, player-local
+/// prerequisites); `MaxCardsInPlayAnyPlayer` needs the other players and is
+/// enforced here and in `handle_prerequisite` only. Production play listing
+/// and payment paths must use this function; `can_play` stays for callers
+/// without game context (tests, player-local checks).
+pub fn cards_playable(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    round: u8,
+    all_players: &[Player],
+) -> bool {
+    if !can_play(set, card, player, extra_food, round) {
+        return false;
+    }
+    card.effects.iter().all(|effect| {
+        let CardEffect::Prerequisite { rule } = effect else {
+            return true;
+        };
+        match rule {
+            CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
+                .iter()
+                .all(|p| p.played_cards.len() < usize::from(*max)),
+            _ => true,
+        }
+    })
+}
+
+/// Unused farmyard spaces, per the scoring definition (score.rs): empty
+/// cells without a stable. Rooms, fields, pastures and stables all make a
+/// space used (2016 Lookout appendix).
+fn unused_farmyard_spaces(player: &Player) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
+        .count()
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -1985,8 +2177,14 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
         .count()
 }
 
-pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
-    if !affordable(card, player, extra_food) {
+pub fn can_play(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    round: u8,
+) -> bool {
+    if !affordable(card, player, extra_food, round) {
         return false;
     }
     let occupations = occupation_count(set, player);
@@ -2022,8 +2220,8 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
-            // A068 アスパラガスの贈り物: empty fields are plowed fields with no
-            // crop and no C006 stone (a stone field counts as sown).
+            // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
+            // and no C006 stone (a stone field counts as sown, not empty).
             CardRequirement::MinimumEmptyFields(min) => {
                 player
                     .farm
@@ -2035,6 +2233,17 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
                     .count()
                     >= usize::from(*min)
             }
+            // B033 暖炉: the owner lives in one of the printed house kinds.
+            CardRequirement::HouseIs(houses) => houses.contains(&player.house),
+            // Issue #574 play windows and the D037 comparison need the game
+            // round, which the caller supplies.
+            CardRequirement::RoundAtMost(max_round) => round <= *max_round,
+            CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces => {
+                u32::from(14u8.saturating_sub(round)) > u32::try_from(unused_farmyard_spaces(player)).unwrap_or(u32::MAX)
+            }
+            // Cross-player bound: judged with the full table by
+            // `cards_playable` / `handle_prerequisite`.
+            CardRequirement::MaxCardsInPlayAnyPlayer(_) => true,
         }
     })
 }
@@ -2060,15 +2269,16 @@ pub fn play(
     id: &str,
     kind: CardKind,
     extra_food: u32,
+    round: u8,
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    if !can_play(set, card, player, extra_food) {
+    if !can_play(set, card, player, extra_food, round) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, extra_food) {
+    for (good, amount) in card_costs(card, player, extra_food, round) {
         player.supply.pay(good, amount)?;
     }
     // Apply on-play (Before phase) effects
@@ -2093,15 +2303,16 @@ pub(crate) fn play_validate_pay(
     id: &str,
     kind: CardKind,
     extra_food: u32,
+    round: u8,
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    if !can_play(set, card, player, extra_food) {
+    if !can_play(set, card, player, extra_food, round) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, extra_food) {
+    for (good, amount) in card_costs(card, player, extra_food, round) {
         player.supply.pay(good, amount)?;
     }
     Ok(())
@@ -2347,6 +2558,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // the play dispatcher's handlers (card_events.rs) and intentionally
             // no-op here, exactly like the A-deck's hand-dependent A003.
             CardEffect::Passive { rule } => match rule {
+                // Issue #574 passives are consulted by the engine's legality
+                // gates through played-card scans (player_has_passive), so the
+                // legacy projection applies nothing here.
+                PassiveRule::ForbidRenovation
+                | PassiveRule::ForbidRoundSpaces { .. }
+                | PassiveRule::ForbidFamilyGrowth { .. } => {}
                 PassiveRule::PastureCapacity(n) => player.pasture_capacity_bonus += n,
                 PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                 PassiveRule::ImprovementWoodDiscount(n) => player.improvement_wood_discount += n,
@@ -2422,6 +2639,16 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // B033 / E155: round-dependent on-play gains need the game round,
+            // which this projection does not carry — they are resolved by the
+            // play dispatcher's Before phase only (D007 contract).
+            CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => {}
+            CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
+            // A054: fired by the engine's round transition, never at play time.
+            CardEffect::RoundEndPayOrBegging { .. } => {}
+            // Cost metadata: the payment already happened in the play
+            // transaction; not a resolvable effect.
+            CardEffect::DynamicCost(_) => {}
             _ => {}
         }
     }
@@ -2744,11 +2971,11 @@ mod card_prerequisite_tests {
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
         p.played_cards.push("one".into());
-        assert!(!can_play(&set, &card, &p, 0));
+        assert!(!can_play(&set, &card, &p, 0, 0));
         p.played_cards.push("two".into());
-        assert!(can_play(&set, &card, &p, 0));
+        assert!(can_play(&set, &card, &p, 0, 0));
         let (_, too_many) = prerequisite_card(CardRequirement::MaximumOccupations(1));
-        assert!(!can_play(&set, &too_many, &p, 0));
+        assert!(!can_play(&set, &too_many, &p, 0, 0));
     }
 
     #[test]
@@ -2759,14 +2986,14 @@ mod card_prerequisite_tests {
         let card = set.definition("A038").unwrap();
         let mut p = Player::new(0, 0);
         p.pet = Some(Animal::Sheep);
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.pastures.push(crate::model::Pasture {
             id: 0,
             cells: vec![2, 3, 4],
             animal: Some(Animal::Sheep),
             quantity: 4,
         });
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -2785,12 +3012,12 @@ mod card_prerequisite_tests {
             crop: Some(Crop::Vegetable),
             remaining: 1,
         };
-        assert!(!can_play(&set, &card, &p, 0));
+        assert!(!can_play(&set, &card, &p, 0, 0));
         p.farm[3].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(can_play(&set, &card, &p, 0));
+        assert!(can_play(&set, &card, &p, 0, 0));
     }
 
     #[test]
@@ -2859,14 +3086,14 @@ mod card_prerequisite_tests {
             remaining: 2,
         };
         // 1 枚だけでは足りない
-        assert!(!can_play(&set, &card, &p, 0));
+        assert!(!can_play(&set, &card, &p, 0, 0));
         // 石を置かれた空き畑も栽培中とみなされ、要件を満たす
         p.farm[1].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
         p.farm[1].field_stones = 1;
-        assert!(can_play(&set, &card, &p, 0));
+        assert!(can_play(&set, &card, &p, 0, 0));
     }
 
     #[test]
