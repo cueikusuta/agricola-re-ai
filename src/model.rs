@@ -2929,7 +2929,9 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::PlowFields { valid_sites, .. },
+                PendingKind::PlowFields {
+                    valid_sites, cost, ..
+                },
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
@@ -2939,6 +2941,11 @@ impl Game {
                     return Ok(());
                 }
                 let player = &mut self.public.players[pending.player];
+                // The optional plow cards (B090/B091/A091/E019) carry their
+                // price inside the decision, so it is charged only on accept.
+                if let Some((good, amount)) = cost {
+                    player.supply.pay(*good, *amount)?;
+                }
                 for &idx in site_indices {
                     let site = valid_sites[idx];
                     if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {

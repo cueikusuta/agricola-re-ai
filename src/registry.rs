@@ -192,6 +192,11 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// End of a work phase, once the round's worker quota is filled and
+    /// BEFORE the harvest. Site for the E023/E026 sow and E087 renovate
+    /// end-of-work-phase offers (t_7b45f356 chapter). Appended at the enum
+    /// tail so existing serialized saves stay byte-identical.
+    WorkPhaseEnd,
 }
 
 impl EventKind {
@@ -205,6 +210,7 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::WorkPhaseEnd,
         ]
     }
 }
@@ -344,6 +350,8 @@ impl CardRegistryBuilder {
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
                                 | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayPickAndPlayOccupation { .. }
+                                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
@@ -377,6 +385,7 @@ impl CardRegistryBuilder {
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
@@ -456,6 +465,12 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                     EventKind::WorkerPlaced
+                }
+                // End-of-work-phase trigger chapter (t_7b45f356): E026/E087
+                // fire at the end of the work phase, once per allowed round.
+                crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
@@ -655,6 +670,10 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // End-of-work-phase trigger chapter (t_7b45f356):
+                        // offers are actions and report the neutral unit.
+                        | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
@@ -663,6 +682,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
+                        }
+                        crate::cards::CardEffect::OnPlayPickAndPlayOccupation { sample_size } => {
+                            *sample_size
+                        }
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                            pairs.len().max(1) as u32
                         }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
@@ -719,6 +744,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow {
+                            amount, ..
+                        } => *amount,
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth {
                             food_amount,
                             ..

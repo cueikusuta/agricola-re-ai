@@ -227,6 +227,74 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E019 牛突き棒 (Cattle Prod): cost 1 wood, prerequisite 3 occupations,
+        // printed 1 point; after using Cattle Market may pay 2 food to plow 1
+        // field (spec E019, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "E019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces: vec![Space::CattleMarket],
+                    amount: 1,
+                    cost: Some((Good::Food, 2)),
+                    requires_occupied_space: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E026 日時計 (Sundial): minor improvement, 1 wood; in rounds 7 and
+        // 9, at the end of the work phase, the owner MAY perform a full sow
+        // action (up to 2 plantings + baking) without a worker — harvest
+        // rounds included, the gain lands BEFORE the feeding
+        // (agricola.cloudfree.jp, spec E026.json / builder table).
+        // No player-count prerequisite: the spec carries none and the
+        // ledger eligibility is unknown (kept out of the two-player preset
+        // like the rest of band E).
+        CardDefinition {
+            use_limit: None,
+            id: "E026".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseEndOfferSow {
+                max_plantings: 2,
+                allow_bake: true,
+                round_min: None,
+                round_max: None,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E087 改築名人 (Master Renovator): occupation, no cost; in rounds 7
+        // and 9, at the end of the work phase, the owner MAY renovate
+        // without a worker and pay exactly ONE chosen material unit less
+        // (wood/clay/reed/stone; a stone house has no target and is never
+        // offered) — a mechanism distinct from stone_cost_discount /
+        // renovation_reed_discount / C013
+        // (agricola.cloudfree.jp, spec E087.json).
+        // No player-count prerequisite: the spec carries none and the
+        // ledger eligibility is unknown (kept out of the two-player preset
+        // like the rest of band E).
+        CardDefinition {
+            use_limit: None,
+            id: "E087".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseEndOfferRenovate {
+                round_min: 0,
+                round_max: 0,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -668,4 +736,8 @@ mod verified_band_e_tests {
             assert_eq!(players[0].supply.food, expected);
         }
     }
+
+    // E026/E087 round-gate behavior tests (round 8 false, rounds 7/9 true)
+    // live in `card_events.rs::e026_e087_round_gate_tests`, where the
+    // `effect_condition_holds` gate path is directly reachable.
 }
