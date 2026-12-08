@@ -713,7 +713,7 @@ impl CardRegistryBuilder {
                                                 }
                         | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
                             amount,
-                            ..,
+                            ..
                         } => *amount,
                         // A015/A018/A021/A023/A024 after_worker_space amounts
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {

@@ -1173,7 +1173,9 @@ fn resolve_phase_scan(
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
                 // Dormant: E083 牧人の笛 is executed directly by the engine's
                 // harvest step, not via the phase scan.
-                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => EffectResult::Resolved,
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                    EffectResult::Resolved
+                }
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -2295,7 +2297,9 @@ pub fn execute_chosen_triggers(
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
             // Dormant: E083 牧人の笛 is executed directly by the engine's
             // harvest step, not via the phase scan.
-            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => EffectResult::Resolved,
+            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                EffectResult::Resolved
+            }
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
