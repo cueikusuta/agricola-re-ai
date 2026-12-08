@@ -208,10 +208,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
-                animal: Animal::Sheep,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -743,7 +745,10 @@ mod verified_band_e_tests {
         assert_eq!(card.kind, CardKind::MinorImprovement);
         assert_eq!(card.cost, vec![(Good::Wood, 1)]);
         assert_eq!(card.points, 0);
-        assert_eq!(card.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
         // Like the other band E cards, E083 stays out of the verified
         // two-player preset (it is an experimental-pool card).
         let preset = verified_basic_card_set(2).unwrap();
@@ -785,8 +790,7 @@ mod verified_band_e_tests {
         assert_eq!(players[0].pastures[0].quantity, 2);
         assert_eq!(players[0].pastures[0].animal, Some(Animal::Sheep));
         assert_eq!(
-            players[0].farm[14].stable_animal,
-            None,
+            players[0].farm[14].stable_animal, None,
             "the stable is only a fallback destination"
         );
     }

@@ -56,29 +56,11 @@ jobs:
     needs: changes
     if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
       - uses: actions/checkout@v6
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
-      - name: Post rustfmt diff as PR comment
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cargo fmt --all
-          DIFF=$(git diff | head -c 6000)
-          if [ -n "$DIFF" ]; then
-            gh pr comment ${{ github.event.pull_request.number }} --body "## rustfmt diff
-
-          \`\`\`diff
-          $DIFF
-          \`\`\`"
-          fi
-        continue-on-error: true
 
   lint:
     name: clippy

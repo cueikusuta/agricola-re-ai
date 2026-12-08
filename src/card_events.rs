@@ -5924,7 +5924,9 @@ pub fn apply_breeding_phase_start_grants(
     grants: &[(usize, Animal, u32)],
 ) -> Result<(), String> {
     for &(index, animal, amount) in grants {
-        let player = players.get_mut(index).ok_or("breeding_phase_start: bad index")?;
+        let player = players
+            .get_mut(index)
+            .ok_or("breeding_phase_start: bad index")?;
         for _ in 0..amount {
             place_gained_animal(player, animal);
         }
