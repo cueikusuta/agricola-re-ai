@@ -2,7 +2,7 @@
 
 実装中に公式ルールと設計の不一致・曖昧さを発見したら、ここに典拠・候補・影響範囲・人間の決定を記録。
 
-- 現状：未判断事項なし（公式ルールの照合は未完了）。
+- 現状：未判断事項なし（2026-12-08：M8-2 時点の未判断3件を公式ルールブック・付録および BGA Wiki にて確定済み）。
 
 ## 2026-11-04 公式付録に基づく確認済み修正
 
@@ -53,8 +53,40 @@
 - **確認できた拒否**：重複・非連結・重なり牧場、未接続の2枚目畑、種不足・重複播種、厩の部屋マス設置、牧場の異種混在・頭数不一致、設備の重複使用・炉の能力超過、非炉への即時パン焼き、不正な給餌順序、家畜を増やす再配置。いずれも状態ハッシュ・ログ・使用済みスペースを変えない。
 - **回帰**：非既定詳細を含む操作列が `save_json`/`load_json` と `Game::replay` で同一ハッシュになることを確認（状態を改変しない自然な対戦列で検証）。
 
-### 未判断（公式資料の確認待ち。推測で仕様を変更しない）
+## 2026-12-08 M8-2 未判断3件の公式出典照合・確定
 
-1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
-2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
-3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+M8-2（#109）時点で未判断として残っていた3件を、2016年改訂版 Lookout 公式ルールブック・公式付録および BGA Wiki と照合し確定した（いずれも現行エンジンの挙動と一致するため、本記録では実装変更を行わない）。
+
+1. **同一アクションでの非隣接な複数牧場：不可（確定）**
+   - **判断**：1つの「柵（Build Fences）」アクションで、互いに隣接していない複数の牧場を建てることはできない。最初の牧場は空いた連続マスであれば農場ボード上のどこにでも建てられるが、2つ目以降の牧場は（同一アクション内で建てる場合を含め）既存牧場に辺で直交隣接（共通の柵スペースを挟んで隣接）していなければならない。
+   - **出典・根拠**：
+     - 公式ルールブック（2016年改訂版・英語）p.4「General Overview > What Happens on Your Farmyard Board」：`"Components in the same area of responsibility must be adjacent to one another: rooms to rooms, fields to fields, and pastures to pastures."`
+     - 公式ルールブック p.8「Animal Breeding > Animal Husbandry Options」：`"In a single action, you can fence as many pastures as you can afford. You can build your first pasture anywhere on your farmyard board—as long as the spaces are empty and contiguous. Any pasture you build after that must be adjacent to an existing one. Fences may only be built if they will create a fully enclosed pasture, with fences on all sides."`／同「Details on Fencing」：`"Adjacent pastures share fences that are bordering them."`／同「Details on Building Stables」：`"Rooms, fields, and pastures must be adjacent to other rooms, fields, and pastures, respectively. This rule does not apply to stables."`
+     - 公式付録（2016年改訂版・英語）p.5「5 Terms and Phrases > Farm and Farmyard Board > Adjacent farmyard spaces, connected fence spaces」：`"Farmyard spaces are considered adjacent if they have a common fence space between them, i.e. if they are orthogonally adjacent to the same fence space."`／p.7「6 Action Spaces > Fencing」：`"How to build fences is explained on page 8 of the rule book."`
+     - BGA Wiki（`https://en.doc.boardgamearena.com/Gamehelpagricola`、§3.2 Actions In Phase 1 - Fencing）：柵による完全閉鎖のみを要約し隣接条件の独自例外は記載しておらず、公式ルールと矛盾しない。
+   - **現行実装との整合**：`src/engine.rs` の `build_pastures` が新規牧場に既存牧場（または同一アクション内の他牧場）との辺隣接を要求している仕様は、公式ルールに基づく意図的な制約であり妥当。
+
+2. **部屋数の上限：コンポーネント由来の独立上限なし、基本ルール上は農場ボード全15マスが上限（確定）**
+   - **判断**：部屋タイルの同梱数による意図的な上限は存在しない。基本ルール上、資源と既存部屋に直交隣接する合法な空きマスがある限り何部屋でも増築でき、農場ボードの総マス数（初期の木の部屋2マス＋空きマス13マス＝**最大15室**）が事実上の上限となる。レンガ部屋（1点/室）・石部屋（2点/室）の得点にも上限規定はない（家族数は5人上限だが、部屋数は5室を超えてよい。なお特殊カードが盤面外・追加部屋等を定める場合はカードテキストが優先）。
+   - **出典・根拠**：
+     - 公式ルールブック（2016年改訂版・英語）p.12「Number of Components」：`"The only components that are intentionally limited in number are your five people, four stables, and 15 fences. If any other component that is available to all players runs out, use the goods tiles or improvise."`（p.2「Components > Tiles」の `23 wood room/field tiles`・`16 clay/stone room tiles` は共有タイルであり意図的上限ではない。）
+     - 公式ルールブック p.7「House Building and Family Planning > Adding Rooms > Details on Building a Room」：`"In a single action, you can build as many rooms as you can afford, one after another."`／`"If there is no legal space for a room on your farmyard board, you cannot add any more rooms."`
+     - 公式付録（2016年改訂版・英語）p.5「5 Terms and Phrases > Farm and Farmyard Board > Farmyard spaces in rows and columns」：`"There are 15 spaces on your farmyard board: 2 spaces are wood rooms at the start of the game; the other 13 can be used however you like. These spaces are organized in three rows and five columns, including your initial wood rooms."`
+     - 公式付録 p.6「6 Action Spaces > Farm Expansion: Build Rooms and/or Build Stables」：`"You can build as many rooms and/or stables as you want. ... Each new room must be orthogonally adjacent to an existing one."`
+     - 公式付録 p.12「10 The Scoring in Detail」：`"Clay rooms are worth 1 point each. For instance, if you have 4 clay rooms, you get 4 points."`／`"Stone rooms are worth 2 points each. For instance, if you have 4 stone rooms, you get 8 points."`（直後の家族得点には `"you can score at most 15 points for people, because you can have at most 5 people in play"` と上限が明記されているが、部屋得点には上限なし。）
+     - BGA Wiki（`https://en.doc.boardgamearena.com/Gamehelpagricola`、§3.1 Starting Actions - Farm Expansion / §5 Scoring）：部屋数・部屋得点の上限を制限する記載はなく、公式ルールと一致する。
+   - **現行実装との整合**：`build_room` および `Game::validate` が部屋タイル数の独立上限を持たず農場15マスの空きスペース・隣接制約のみで判定し、部屋数に比例して得点計算している現行仕様は妥当。
+
+3. **調理設備なしの野菜→食料：可能、任意のタイミングで野菜1→食料1（確定）**
+   - **判断**：暖炉（Fireplace）や調理場（Cooking Hearth）などの調理設備を持たない場合でも、手元（supply）にある野菜は任意のタイミング（At any time）で1個あたり1食料に変換できる（畑の上の野菜は不可）。調理設備は家畜の食料化を解禁するとともに野菜の変換効率を1→2／3へ引き上げるものであり、野菜の素の食料化（1→1）に設備は不要。
+   - **出典・根拠**：
+     - 公式ルールブック（2016年改訂版・英語）p.9「Harvest > Feeding Phase」：`"Grain and vegetables in your supply are worth 1 food each."`、イラスト注記：`"You can make millet gruel from grain …"`／`"… and eat your vegetables uncooked."`、同「Details on the Feeding Phase」：`"Crops can provide a lot more food if you have [cooking] and [baking] improvements, which will be addressed in the next section. Animals can only be turned into food via [cooking] improvements. They do not provide food per se."`
+     - 公式ルールブック p.10「Major Improvements > Fireplaces and Cooking Hearths」：`"At any time, you can exchange grain—and vegetables—in your supply for 1 food each (see page 9), but you will get more food out of each grain if you take a “Bake Bread” action: each grain you bake turns into 2 food via a Fireplace and into 3 food via a Cooking Hearth."`
+     - 公式付録（2016年改訂版・英語）p.2「3 Major Improvements > Fireplaces and Cooking Hearths」：`"Having a Fireplace or Cooking Hearth increases the food value of vegetables and allows you to turn animals into food (how much food you get is printed on the card)."`
+     - BGA Wiki（`https://en.doc.boardgamearena.com/Gamehelpagricola`、§3.8 Harvest - FEEDING PHASE）：`"Players may freely perform any free actions or exchanges to meet this cost."`（個別レートの記載は省略だが公式ルールと矛盾なし。BGA フォーラム `https://hu.boardgamearena.com/forum/viewtopic.php?p=160646` でも BGA の Exchange Center に `Grain -> 1 food (at any time)`・`Vegetable -> 1 food (at any time)` が常設されていることを確認。）
+   - **現行実装との整合**：`FreeAction::ConvertCrop` が調理設備なしで野菜1→食料1を許可している現行仕様は妥当。
+
+- **参照 URL**：
+  - Lookout Games 公式ルールブック（2016年改訂版・英語）：https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Lookout Games 公式付録（2016年改訂版・英語）：https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - BGA Wiki（Agricola）：https://en.doc.boardgamearena.com/Gamehelpagricola
