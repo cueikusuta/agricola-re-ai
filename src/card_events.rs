@@ -168,9 +168,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
         // step (breeding_phase_start_grants / apply_breeding_phase_start_grants
         // in card_events.rs), not via the phase scan.
-        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
-            TriggerPhase::After
-        }
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => TriggerPhase::After,
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -1175,9 +1173,7 @@ fn resolve_phase_scan(
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
                 // Dormant: E083 牧人の笛 is executed directly by the engine's
                 // harvest step, not via the phase scan.
-                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
-                    EffectResult::Resolved
-                }
+                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -2299,9 +2295,7 @@ pub fn execute_chosen_triggers(
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
             // Dormant: E083 牧人の笛 is executed directly by the engine's
             // harvest step, not via the phase scan.
-            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
-                EffectResult::Resolved
-            }
+            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -5940,42 +5934,43 @@ pub fn apply_breeding_phase_start_grants(
 /// `breeding::BreedingPlan::simple`'s destination search so a card-granted
 /// animal lands where a birth would.
 fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
-    // 1. A pasture already holding this species with spare capacity.
-    if let Some(id) = player
+    // Compute pasture capacities up front (requires a shared borrow of player)
+    // so the search closures below do not need to capture player.
+    let capacities: Vec<u32> = player
         .pastures
         .iter()
-        .find(|p| p.animal == Some(animal) && p.quantity < player.pasture_capacity(p))
-        .map(|p| p.id)
+        .map(|p| player.pasture_capacity(p))
+        .collect();
+    // 1. A pasture already holding this species with spare capacity.
+    if let Some(i) = player
+        .pastures
+        .iter()
+        .enumerate()
+        .find(|(i, p)| p.animal == Some(animal) && p.quantity < capacities[*i])
+        .map(|(i, _)| i)
     {
-        let pasture = player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == id)
-            .expect("pasture id just found");
-        pasture.quantity += 1;
-        pasture.animal = Some(animal);
+        player.pastures[i].quantity += 1;
+        player.pastures[i].animal = Some(animal);
         return true;
     }
     // 2. An empty pasture with spare capacity.
-    if let Some(id) = player
+    if let Some(i) = player
         .pastures
         .iter()
-        .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
-        .map(|p| p.id)
+        .enumerate()
+        .find(|(i, p)| p.animal.is_none() && p.quantity < capacities[*i])
+        .map(|(i, _)| i)
     {
-        let pasture = player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == id)
-            .expect("pasture id just found");
-        pasture.quantity += 1;
-        pasture.animal = Some(animal);
+        player.pastures[i].quantity += 1;
+        player.pastures[i].animal = Some(animal);
         return true;
     }
     // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
-    if let Some(cell) = player.farm.iter_mut().find(|c| {
-        c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none()
-    }) {
+    if let Some(cell) = player
+        .farm
+        .iter_mut()
+        .find(|c| c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none())
+    {
         cell.stable_animal = Some(animal);
         return true;
     }
