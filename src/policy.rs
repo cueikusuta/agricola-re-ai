@@ -684,6 +684,8 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::GrainFields => 1,
+                        crate::cards::CountKind::VegetableFields => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }
@@ -778,6 +780,10 @@ fn card_priority(
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
                                                                                                                                     10 - i64::from(*food_cost)
                                                                                                                                 }
+                                                                                                                                CardEffect::OnPlayPickAndPlayOccupation { .. } => 12,
+                                                                                                                                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                                                                                                                                    pairs.iter().map(|(_, g)| card_good_value(*g)).sum::<i64>() / 2
+                                                                                                                                }
                                                                                                                                 CardEffect::OnPlayGainByHandOccupationCount { bands, .. } => {
                                                                                                                                     // Gain 1 resource based on hand occupation count.
                                                                                                                                     // Typical mid-game: 3-4 occupations -> stone (value ~2)
@@ -817,6 +823,19 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
+                                }
+                                CardEffect::AfterWorkerSpaceOptionalPlow {
+                                    amount, cost, ..
+                                } => {
+                                    // Optional extra plow; each field is worth ~3 food
+                                    // equivalent, minus the printed price.
+                                    let value = 3 * i64::from(*amount) * horizon / 2;
+                                    match cost {
+                                        Some((good, price)) => {
+                                            value - card_good_value(*good) * i64::from(*price)
+                                        }
+                                        None => value,
+                                    }
                                 }
                                 CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                                     // Family growth (worth ~12) + food

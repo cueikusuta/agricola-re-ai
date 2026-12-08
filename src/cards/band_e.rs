@@ -192,6 +192,28 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             // effect (scoring-only card).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E019 牛突き棒 (Cattle Prod): cost 1 wood, prerequisite 3 occupations,
+        // printed 1 point; after using Cattle Market may pay 2 food to plow 1
+        // field (spec E019, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "E019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces: vec![Space::CattleMarket],
+                    amount: 1,
+                    cost: Some((Good::Food, 2)),
+                    requires_occupied_space: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E077 根掘り鍬 (Mattock): cost 1 wood, 0 points. Each time you get
         // reed and/or stone from an action space, gain 1 additional clay
         // (agricola.cloudfree.jp ?p=2676). All reed/stone-granting action
