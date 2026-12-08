@@ -15,34 +15,31 @@ jobs:
       - uses: actions/checkout@v6
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: clippy
-      - name: clippy tail
+          shared-key: release-test-v3
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'true'
+          cache-on-failure: 'true'
+      - uses: mozilla-actions/sccache-action@v0.0.11
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: exact CI step
         shell: bash
         run: |
           set +e
-          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/clippy.log 2>&1
-          echo "exit=$?" >> /tmp/clippy.log
+          cargo nextest run --release --locked --all-targets > /tmp/n.log 2>&1
+          code=$?
+          echo "exit=$code" >> /tmp/n.log
           {
-            echo "### clippy"
-            grep -E "^(error|warning)" /tmp/clippy.log | head -n 40
+            echo "### exact CI step exit=$code"
+            grep -nE "FAIL|Summary|error(\[|:)|warning:" /tmp/n.log | head -n 40
             echo "--- tail ---"
-            tail -n 50 /tmp/clippy.log
+            tail -n 40 /tmp/n.log
           } > /tmp/out.txt
           head -c 60000 /tmp/out.txt > /tmp/out2.txt
           gh pr comment 869 --body-file /tmp/out2.txt || true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: nextest with the CI flags
-        shell: bash
-        run: |
-          set +e
-          cargo nextest run --release --locked --all-targets --no-fail-fast > /tmp/n.log 2>&1
-          echo "exit=$?" >> /tmp/n.log
-          {
-            echo "### nextest"
-            grep -E "FAIL|Summary|exit=" /tmp/n.log | head -n 20
-          } > /tmp/out.txt
-          head -c 20000 /tmp/out.txt > /tmp/out2.txt
-          gh pr comment 869 --body-file /tmp/out2.txt || true
-        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          CARGO_INCREMENTAL: "0"
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
