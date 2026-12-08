@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms printed English text: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food"
       }
     ]
   },
@@ -38,21 +44,57 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "accumulation_matches_sibling_same_good_count",
+          "params": {
+            "non_empty": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods (evaluated before taking), you can also buy 1 bonus point for 1 food."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる。 - full effect semantics not yet encoded in established vocabulary"
+      "effects.0.conditions.0 (3スペース同数・異種混在の境界条件): 印刷カード本文（Compendium v4.1）は 'one of the two accumulation spaces for the same type of good containing exactly the same number of goods' と記載するが、4人戦に3つ存在する木材累積スペース（Forest/Grove/Copse）が3つとも同数（例: 3/3/3）の場合に発動するか（厳密に2スペースのみか、同数の別スペースが1つ以上あればよいか）、および他カード効果で別種の品物が置かれた累積スペース（例: C130）の扱いについて公式付録・BGA開発者回答の明示典拠が未確認のため人間確認待ち"
     ],
     "test_case_ids": [
       "C154-normal"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる。"
+    "notes": "Printed text confirmed via Compendium v4.1 and encoded with snapshot=before_event. Kept needs_resolution pending human confirmation on 3-way tie across 4P wood accumulation spaces (Forest/Grove/Copse) and mixed-good accumulation spaces."
   }
 }
