@@ -1566,7 +1566,7 @@ impl Game {
         let mut cards = self.cards.clone();
         let mut players = self.public.players.clone();
         let mut improvement_market = self.public.improvement_market.clone();
-        let mut delayed_well = self.delayed_well.clone();
+        let mut well_food_schedule = self.public.well_food_schedule.clone();
         let round = self.public.round;
         let used_spaces = self.public.used.clone();
         let mut event_budget = self.event_budget;
@@ -1582,7 +1582,7 @@ impl Game {
                 player: &mut players[player],
                 cards: &mut cards,
                 improvement_market: &mut improvement_market,
-                delayed_well: &mut delayed_well,
+                well_food_schedule: &mut well_food_schedule,
                 round,
                 start_player: self.public.start_player,
                 accumulations: Some(&self.public.accumulations),
@@ -1664,7 +1664,7 @@ impl Game {
         self.public.players = players;
         self.cards = cards;
         self.public.improvement_market = improvement_market;
-        self.delayed_well = delayed_well;
+        self.public.well_food_schedule = well_food_schedule;
         self.event_budget = event_budget;
         self.public.card_uses = card_uses;
         self.public.card_uses_game = card_uses_game;
