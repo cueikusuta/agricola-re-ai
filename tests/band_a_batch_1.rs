@@ -23,9 +23,9 @@ use agricola_re_ai::cards::{
     CardSet, ScoreBonusRule,
 };
 use agricola_re_ai::model::{Config, Crop, Game, Good, Improvement, Player, Tile};
-use agricola_re_ai::score::{score, score_with_cards};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 use agricola_re_ai::registry::build_default_registry;
+use agricola_re_ai::score::{score, score_with_cards};
 use serde_json::json;
 
 /// A player whose farmyard is completely full, so A033's `farmyard_all_used`
@@ -586,7 +586,9 @@ fn player_with_free_spaces(free: usize) -> Player {
 fn a031_is_printed_with_its_cost_and_shape() {
     let registry = build_default_registry().expect("default registry builds");
     let card_id = registry.card_id("A031").expect("A031 must be registered");
-    let card = registry.get(card_id).expect("registered card is retrievable");
+    let card = registry
+        .get(card_id)
+        .expect("registered card is retrievable");
     assert_eq!(card.external_id, "A031");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Food, 2)]);
@@ -609,11 +611,13 @@ fn a031_scores_the_smaller_of_majors_and_unused_spaces() {
 
     // 2 major improvements against 4 unused spaces -> 2.
     let mut player = player_with_free_spaces(4);
+    player.played_cards.push(card.id.clone());
     player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
     assert_eq!(end_game_bonus(&set, &player), 2);
 
     // 5 major improvements against 1 unused space -> 1.
     let mut player = player_with_free_spaces(1);
+    player.played_cards.push(card.id.clone());
     player.improvements = vec![
         Improvement::Fireplace2,
         Improvement::Fireplace3,
@@ -631,6 +635,7 @@ fn a031_scores_the_smaller_of_majors_and_unused_spaces() {
     // A completely used farmyard -> 0 even with many majors: there is no
     // "unused space" left to score against.
     let mut player = player_with_free_spaces(0);
+    player.played_cards.push(card.id.clone());
     player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
     assert_eq!(end_game_bonus(&set, &player), 0);
 }
@@ -643,6 +648,7 @@ fn a031_a_stable_occupies_a_previously_free_space() {
         definitions: verified_band_a_cards(),
     };
     let mut player = player_with_free_spaces(3);
+    player.played_cards.push("A031".to_owned());
     player.improvements = vec![Improvement::Fireplace2, Improvement::Well];
     assert_eq!(end_game_bonus(&set, &player), 2);
 
