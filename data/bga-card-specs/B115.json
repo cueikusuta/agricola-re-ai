@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "continuous",
       "conditions": [],
       "steps": [
         {
@@ -53,8 +53,8 @@
         }
       ],
       "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
+      "frequency": "continuous",
+      "duration": "persistent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
@@ -76,7 +76,7 @@
       ],
       "optional": false,
       "frequency": "per_sow_action",
-      "duration": "permanent",
+      "duration": "persistent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",

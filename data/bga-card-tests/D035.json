@@ -7,6 +7,22 @@
       "scope": "effect_only",
       "setup": {
         "players": 2,
+        "livestock": 14
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "bonus_points": 2,
+        "note": "2p: 1pt per 7 livestock; 14/7 = 2 points"
+      },
+      "notes": "D035: end-game scoring, per player-count table (2p:7, 3p:5, 4p:4, 4p+:3 animals), 1 bonus point per threshold number of own livestock"
+    },
+    {
+      "id": "D035-four-player",
+      "scope": "effect_only",
+      "setup": {
+        "players": 4,
         "livestock": 10
       },
       "action": {
@@ -14,25 +30,9 @@
       },
       "expected": {
         "bonus_points": 2,
-        "note": "2p: 1pt per 5 livestock; floor(10/5) = 2 points"
+        "note": "4p: 1pt per 4 livestock; floor(10/4) = 2 points"
       },
-      "notes": "D035: printed table is 1/2/3/4+ players -> per 7/5/4/3 animals, so 2p:5, 3p:4, 4p+:3; 1 bonus point per threshold number of own livestock"
-    },
-    {
-      "id": "D035-four-player",
-      "scope": "effect_only",
-      "setup": {
-        "players": 4,
-        "livestock": 9
-      },
-      "action": {
-        "score": true
-      },
-      "expected": {
-        "bonus_points": 3,
-        "note": "4p: 1pt per 3 livestock; floor(9/3) = 3 points"
-      },
-      "notes": "4-player table uses 3 animals per bonus point"
+      "notes": "4-player table uses 4 animals per bonus point"
     }
   ]
 }

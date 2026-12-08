@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,14 +44,14 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 家畜累積スペース使用後に家（自宅）に家畜が0頭である条件（animals_in_house == 0）の判定述語が語彙に未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D164-livestock-space-no-animals"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "解釈確定（Compendium v4.1）: 家畜累積スペースを使用した直後、自分の家に家畜が1頭もいなければ羊1を得る。残課題は家内家畜数判定述語の語彙不足のみ。"
+    "implementation_status": "not_started",
+    "notes": "Trigger on livestock accumulation space use. Condition: no animals in home after. Gain 1 sheep. Home animal check timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

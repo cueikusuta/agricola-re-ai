@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -66,7 +60,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -80,7 +74,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 小劇場使用直後に別の人物を任意アクションスペース（使用済み・同一スペース含む）へ追加配置する操作（place_worker_ignore_occupied）が語彙・エンジンに未定義"
+      "effects[0].conditions: action_space_name predicate needs formalization",
+      "effects[0].steps[0].operation: place_person_on_any_action_space needs formal definition - placing a person on an occupied space, how this interacts with normal placement rules",
+      "effects[0].notes: whether this counts as an additional action or a free placement, whether it can be the same space"
     ],
     "test_case_ids": [
       "D151-small-theater-place-on-occupied",
@@ -91,6 +87,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #119051）: 小劇場使用直後、手元に残る別の人物1人を任意のアクションスペース（すでに人物がいるスペースや小劇場自身も可）に続けて配置できる。残課題は語彙・基盤不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Small Theater, may place another person on any action space (even occupied). Not eligible for 2-3 player games. Effect formalization needs resolution."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -66,7 +60,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -94,7 +88,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
@@ -108,7 +102,10 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの石切り場使用時トリガーでの排他選択（食料1 OR 無料厩建設）が語彙・エンジンに未定義"
+      "effects[0].conditions: action_space_name predicate needs formalization",
+      "effects: whether the two effects are mutually exclusive choices (food OR stable) or both can be taken",
+      "effects[1].steps[0].params: build_stable with cost_wood=0 needs formalization - normally stable costs wood",
+      "effects[0].decision_owner: owner chooses whether to take the benefit"
     ],
     "test_case_ids": [
       "D149-other-player-quarry-choose-food",
@@ -119,6 +116,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーが石切り場（石材累積スペース）を使用したとき、食料1獲得または無料での厩1つ建設のいずれか一方（排他選択）を選べる。残課題は語彙・基盤不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When another player uses Quarry, may choose: gain 1 food OR build 1 stable without wood cost. Not eligible for 2-3 player games. Effect formalization needs resolution."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C161 entry; on play, if >=2/4/5 unplanted field tiles, immediately gain 1/2/3 vegetables (single tier)"
       }
     ]
   },
@@ -44,61 +38,21 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "vegetable",
-            "amount": {
-              "op": "custom",
-              "args": [
-                "threshold_table",
-                "unplanted_field",
-                [
-                  {
-                    "threshold": 2,
-                    "amount": 1
-                  },
-                  {
-                    "threshold": 4,
-                    "amount": 2
-                  },
-                  {
-                    "threshold": 5,
-                    "amount": 3
-                  }
-                ]
-              ]
-            }
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "before_effect",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "On play, gain 1/2/3 vegetables for 2+/4+/5+ unplanted field tiles (single highest tier)."
-    }
-  ],
+  "effects": [],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effect: このカードを出したとき、空の畑タイルが2/4/5枚以上あるなら、すぐに野菜1/2/3を得る。 - full effect semantics not yet encoded in established vocabulary"
+    ],
     "test_case_ids": [
       "C161-normal"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Encoded using established threshold_table and unplanted_field count source per Compendium v4.1. See docs/rule-decisions.md."
+    "notes": "このカードを出したとき、空の畑タイルが2/4/5枚以上あるなら、すぐに野菜1/2/3を得る。"
   }
 }

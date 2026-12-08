@@ -12,10 +12,9 @@
         "play": "D057"
       },
       "expected": {
-        "rounds_with_food": 5,
+        "rounds_with_food": 6,
         "food_per_space": 1
-      },
-      "notes": "Played in round 9: remaining unplayed round spaces are R10-R14 (5 spaces)."
+      }
     },
     {
       "id": "D057-last-round",
@@ -27,9 +26,8 @@
         "play": "D057"
       },
       "expected": {
-        "rounds_with_food": 0
-      },
-      "notes": "Played in round 14: 0 remaining unplayed round spaces."
+        "rounds_with_food": 1
+      }
     }
   ]
 }

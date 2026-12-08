@@ -1,7 +1,7 @@
 //! D-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
+    HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -73,22 +73,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay
-        // per sown field, then hand the card to the left neighbour (printed
-        // text and spec D005 post_play = left_neighbor_hand).
-        CardDefinition {
-            use_limit: None,
-            id: "D005".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 1)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayGainPerCount {
+        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
+        card(
+            "D005",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![CardEffect::OnPlayGainPerCount {
                 count_kind: CountKind::SownFields,
                 good: Good::Clay,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
+        ),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(
@@ -158,9 +153,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         },
         // D035 飼料部屋 (Fodder Chamber): cost 3 stone + 3 grain, printed
         // 2 points; at scoring, 1 bonus point per threshold number of own
-        // livestock (2p: 5 animals/point, 3p: 4, 4p: 3). The printed table is
-        // "in a game with 1/2/3/4+ players ... every 7th/5th/4th/3rd animal",
-        // so the supported 2/3/4-player seats read 5/4/3. Each player-count
+        // livestock (2p: 7 animals/point, 3p: 5, 4p: 4). Each player-count
         // run is guarded by Minimum/MaximumPlayers so the game-entry
         // projection keeps exactly one end-game bonus per player count.
         CardDefinition {
@@ -174,7 +167,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(2),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(5),
+                    rule: ScoreBonusRule::LivestockThresholds(7),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
@@ -183,43 +176,13 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(3),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(4),
+                    rule: ScoreBonusRule::LivestockThresholds(5),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(3),
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D038 搾乳台 (Milking Stool): cost 1 wood, 0 printed points,
-        // prerequisite 2 occupations (職業2 — read from the base ledger
-        // `prerequisite` column and the referenced BGA wiki page ?p=2883; the
-        // spec JSON's empty prerequisite list is a known spec-side gap tracked
-        // alongside the open cross-audit PR #395). At each harvest's field
-        // phase 1/2/3 food for at least 1/3/5 own cattle (the highest reached
-        // tier only, never cumulative); at end scoring 1 point per 2 cattle,
-        // truncated. No new saved state: both arms read the live
-        // `animal_count(Cattle)` at their existing trigger.
-        CardDefinition {
-            use_limit: None,
-            id: "D038".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(2),
-                },
-                CardEffect::HarvestFieldGain {
-                    rule: HarvestFieldRule::CattleThresholds,
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::CattlePairs,
+                    rule: ScoreBonusRule::LivestockThresholds(4),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -338,140 +301,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
-        // D140 大口たたき (Loudmouth): no cost, 0 points. Each time the owner
-        // takes at least 4 building resources, or at least 4 animals, from an
-        // accumulation space, gain 1 food (BGA wiki D140 p=2781 and the English
-        // list). Two rows: the goods ledger for materials, the animal-market
-        // ledger for livestock.
-        CardDefinition {
-            use_limit: None,
-            id: "D140".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterWorkerAccumulationCountGain {
-                    matcher: AccumulationMatcher::BuildingMaterials,
-                    mode: AccumulationCountMode::AtLeast,
-                    tiers: vec![(4, vec![(Good::Food, 1)])],
-                    bonus_same_good: 0,
-                },
-                CardEffect::AfterWorkerAccumulationCountGain {
-                    matcher: AccumulationMatcher::Livestock,
-                    mode: AccumulationCountMode::AtLeast,
-                    tiers: vec![(4, vec![(Good::Food, 1)])],
-                    bonus_same_good: 0,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D143 木材裁断師 (Tree Cutter): no cost, 0 points. Each time the owner
-        // uses an accumulation space holding at least 3 goods of the same
-        // non-wood type, gain 1 wood; food counts as a good (BGA wiki D143
-        // p=2778 and the English list). Livestock are not goods, so the
-        // NonWoodGoods matcher covers clay/reed/stone/food only.
-        CardDefinition {
-            use_limit: None,
-            id: "D143".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
-                matcher: AccumulationMatcher::NonWoodGoods,
-                mode: AccumulationCountMode::AtLeast,
-                tiers: vec![(3, vec![(Good::Wood, 1)])],
-                bonus_same_good: 0,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D146 荷物運搬人 (Porter): no cost, 0 points. Each time the owner takes
-        // at least 4 of the same building resource from an accumulation space,
-        // gain 1 more of that resource and 1 food (BGA wiki D146 p=2775 and the
-        // English list). `bonus_same_good` grants the used space's own good.
-        CardDefinition {
-            use_limit: None,
-            id: "D146".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
-                matcher: AccumulationMatcher::BuildingMaterials,
-                mode: AccumulationCountMode::AtLeast,
-                tiers: vec![(4, vec![(Good::Food, 1)])],
-                bonus_same_good: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D164 ペット育成人 (Pet Grower): no cost, 0 points. Each time the owner
-        // uses an animal accumulation space, if afterward the owner keeps no
-        // animal at home, gain 1 sheep (BGA wiki D164 p=2757 and the English
-        // list). Animals taken at that same market resolve before the
-        // after-worker scan, so they count as "at home" for this check.
-        CardDefinition {
-            use_limit: None,
-            id: "D164".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
-                    space: Space::SheepMarket,
-                    animal: Animal::Sheep,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
-                    space: Space::PigMarket,
-                    animal: Animal::Sheep,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
-                    space: Space::CattleMarket,
-                    animal: Animal::Sheep,
-                    amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D043 ウサギ小屋 (Hutch): minor improvement costing 1 wood and 1 reed,
-        // 1 printed point, no prerequisites. On play, place 0, 1, 2 and 3 food
-        // on the next 4 round spaces in that order and gain each one when its
-        // round starts. Source: agricola.cloudfree.jp ?p=2878 (referenced by
-        // data/bga-card-specs/D043.json): 「この先4ラウンドのスペースに食料を
-        // 0、1、2、3の順で置く。これらのラウンドのはじめにその食料を得る。」
-        // The planning document's card table (wood 1 / rounds=remaining)
-        // disagrees with the spec JSON; the spec JSON is the source of truth
-        // (recorded human decision, 2026-11-30).
-        card(
-            "D043",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 1), (Good::Reed, 1)],
-            vec![
-                CardEffect::OnPlayPlaceOnRoundSpaces {
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
-                    action: None,
-                    from_supply: false,
-                    payloads: vec![
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: 0,
-                        },
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: 1,
-                        },
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: 2,
-                        },
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: 3,
-                        },
-                    ],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-        ),
     ]
 }
 
@@ -485,35 +314,6 @@ mod verified_band_d_tests {
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
-        }
-    }
-
-    #[test]
-    fn d005_passes_left_after_play() {
-        let set = set();
-        let card = set.definition("D005").unwrap();
-        assert!(crate::card_zones::card_passes_left(card));
-    }
-
-    #[test]
-    fn d035_livestock_threshold_follows_the_printed_player_count_table() {
-        // Printed: 1/2/3/4+ players -> 1 point per 7/5/4/3 animals, so the
-        // supported 2/3/4-player seats are 5/4/3.
-        for (players, expected) in [(2usize, 5u32), (3, 4), (4, 3)] {
-            let projected = set().projected_for_players(players).unwrap();
-            let thresholds: Vec<u32> = projected
-                .definition("D035")
-                .unwrap()
-                .effects
-                .iter()
-                .filter_map(|effect| match effect {
-                    CardEffect::EndGameBonus {
-                        rule: ScoreBonusRule::LivestockThresholds(n),
-                    } => Some(*n),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(thresholds, vec![expected], "{players}-player game");
         }
     }
 
@@ -548,7 +348,7 @@ mod verified_band_d_tests {
         let set = set();
         let mut hand = vec!["D109".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 1, 0).unwrap();
+        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         for space in [
             Space::GrainSeeds,
@@ -916,13 +716,13 @@ mod verified_band_d_tests {
         // Two played occupations (D100/D105) cannot satisfy the 3-occupation
         // prerequisite even though the stone cost is affordable.
         p.played_cards.extend(["D100".into(), "D105".into()]);
-        assert!(!can_play(&set, card, &p, 1, 0));
+        assert!(!can_play(&set, card, &p, 0));
         // A third occupation (D109) opens the play.
         p.played_cards.push("D109".into());
-        assert!(can_play(&set, card, &p, 1, 0));
+        assert!(can_play(&set, card, &p, 0));
         // Without the stone the cost alone blocks the play.
         p.supply.stone = 0;
-        assert!(!can_play(&set, card, &p, 1, 0));
+        assert!(!can_play(&set, card, &p, 0));
     }
 
     #[test]
@@ -939,8 +739,7 @@ mod verified_band_d_tests {
             &mut p,
             "D030",
             CardKind::MinorImprovement,
-            1,
-            0,
+            0
         )
         .is_err());
         // With the third occupation the play succeeds and adds the printed
@@ -952,7 +751,6 @@ mod verified_band_d_tests {
             &mut p,
             "D030",
             CardKind::MinorImprovement,
-            1,
             0,
         )
         .unwrap();

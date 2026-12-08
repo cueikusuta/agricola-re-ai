@@ -9,11 +9,11 @@
 //! `card_events` effect path).
 //!
 //! Pinned semantics:
-//! - C005 counts CLAY rooms (`ClayRooms`) and MAJOR improvements only
-//!   (`MajorImprovements`): printed [1 clay per clay room and per major
-//!   improvement]. Played minor-improvement cards do not count and the card
-//!   does not count itself. This supersedes the earlier `Improvements`
-//!   (P2-8) reading; see the 2026-12-06 C/D/E effect audit.
+//! - C005 `count[improvement]` = improvements in front of the player:
+//!   played minor-improvement cards + owned major improvements, the same as
+//!   `cards::improvement_count_in_front` (the A117 木材調達人 precedent).
+//!   The spec notes say "major improvement owned"; this repo's canonical
+//!   `improvement` count covers all improvements in front (see PR body P2-8).
 //! - B007 bottom row = {Joinery, Pottery, Basketry}: the bottom row of the
 //!   major-improvement supply board (3 good-conversion improvements), pinned
 //!   by B007-normal (bottom row 2 -> food_delta 4). Composition is not
@@ -256,16 +256,16 @@ fn c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3() {
                 amount: 1,
             },
             CardEffect::OnPlayGainPerCount {
-                count_kind: agricola_re_ai::cards::CountKind::MajorImprovements,
+                count_kind: agricola_re_ai::cards::CountKind::Improvements,
                 good: Good::Clay,
                 amount: 1,
             },
         ],
-        post_play: PostPlayDestination::LeftNeighborHand,
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.house = House::Clay; // default 2 rooms -> 2 clay rooms
-    player.improvements.push(Improvement::Well); // 1 major improvement
+    player.improvements.push(Improvement::Well); // 1 improvement in front
     apply_on_play_effects(&set, &mut player, "C005").expect("apply C005");
     assert_eq!(
         player.supply.clay, 3,
@@ -274,9 +274,9 @@ fn c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3() {
 }
 
 #[test]
-fn c005_counts_major_improvements_only() {
-    // Printed rule: only major improvements count; played minor-improvement
-    // cards are not majors.
+fn c005_improvement_counts_played_minor_plus_major() {
+    // P2-8 decision: `count[improvement]` = all improvements in front
+    // (played minor + owned major), per `improvement_count_in_front`.
     let set = new_set(vec![
         CardDefinition {
             use_limit: None,
@@ -285,22 +285,22 @@ fn c005_counts_major_improvements_only() {
             cost: vec![(Good::Food, 1)],
             points: 0,
             effects: vec![CardEffect::OnPlayGainPerCount {
-                count_kind: agricola_re_ai::cards::CountKind::MajorImprovements,
+                count_kind: agricola_re_ai::cards::CountKind::Improvements,
                 good: Good::Clay,
                 amount: 1,
             }],
-            post_play: PostPlayDestination::LeftNeighborHand,
+            post_play: PostPlayDestination::PlayedArea,
         },
         minor_def("minor1"),
     ]);
     let mut player = Player::new(0, 0);
     player.house = House::Clay;
     player.improvements.push(Improvement::Well); // 1 major
-    player.played_cards.push("minor1".into()); // 1 minor played (must not count)
+    player.played_cards.push("minor1".into()); // 1 minor played
     apply_on_play_effects(&set, &mut player, "C005").expect("apply C005");
     assert_eq!(
-        player.supply.clay, 1,
-        "1 major only -> clay_delta 1 (played minor excluded)"
+        player.supply.clay, 2,
+        "1 major + 1 minor -> improvement count 2 -> clay_delta 2"
     );
 }
 
@@ -476,12 +476,12 @@ fn b006_prerequisite_unmet_cannot_play() {
     let mut player = Player::new(0, 10);
     // No occupations -> prerequisite unmet -> cannot play
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "0 occupations -> B006 unplayable"
     );
     let mut hand = vec!["B006".to_owned()];
     assert!(
-        play(&set, &mut hand, &mut player, "B006", card.kind, 0, 0).is_err(),
+        play(&set, &mut hand, &mut player, "B006", card.kind, 0).is_err(),
         "play must fail when prerequisite unmet"
     );
     assert_eq!(player.supply.stone, 0, "no gain when unplayable");
@@ -509,7 +509,7 @@ fn b006_prerequisite_met_can_play() {
     let mut player = Player::new(0, 10);
     player.played_cards.push("occ1".into());
     assert!(
-        can_play(&set, card, &player, 1, 0),
+        can_play(&set, card, &player, 0),
         "1 occupation -> B006 playable"
     );
 }
@@ -745,7 +745,7 @@ fn b037_real_definition_pinned() {
     let set = new_set(defs.clone());
     let player = player_with_food(0);
     assert!(
-        can_play(&set, card, &player, 0, 0),
+        can_play(&set, card, &player, 0),
         "food 0 -> B037 playable (prerequisite hold)"
     );
 }
@@ -927,13 +927,10 @@ fn c004_cost_food_1_pinned() {
     let card = real_card(&defs, "C004");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C004 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(
-        can_play(&set, card, &player, 1, 0),
-        "food 1 -> C004 playable"
-    );
+    assert!(can_play(&set, card, &player, 0), "food 1 -> C004 playable");
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "food 0 -> C004 unplayable"
     );
 }
@@ -945,13 +942,10 @@ fn c005_cost_food_1_pinned() {
     let card = real_card(&defs, "C005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(
-        can_play(&set, card, &player, 1, 0),
-        "food 1 -> C005 playable"
-    );
+    assert!(can_play(&set, card, &player, 0), "food 1 -> C005 playable");
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "food 0 -> C005 unplayable"
     );
 }
@@ -963,13 +957,10 @@ fn d005_cost_food_1_pinned() {
     let card = real_card(&defs, "D005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "D005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(
-        can_play(&set, card, &player, 1, 0),
-        "food 1 -> D005 playable"
-    );
+    assert!(can_play(&set, card, &player, 0), "food 1 -> D005 playable");
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "food 0 -> D005 unplayable"
     );
 }
@@ -995,20 +986,20 @@ fn b006_cost_and_prerequisite_pinned() {
     let mut player = player_with_food(2);
     // cost met, prerequisite unmet -> cannot play
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "0 occupations -> B006 unplayable"
     );
     // prerequisite met, cost unmet -> cannot play
     player.played_cards.push("occ1".into());
     player.supply.food = 1;
     assert!(
-        !can_play(&set, card, &player, 1, 0),
+        !can_play(&set, card, &player, 0),
         "food 1 -> B006 unplayable (cost 2)"
     );
     // both met -> playable
     player.supply.food = 2;
     assert!(
-        can_play(&set, card, &player, 1, 0),
+        can_play(&set, card, &player, 0),
         "food 2 + 1 occupation -> B006 playable"
     );
 }
@@ -1021,7 +1012,7 @@ fn b007_cost_zero_pinned() {
     assert_eq!(card.cost, vec![], "B007 cost must be free");
     let player = player_with_food(0);
     assert!(
-        can_play(&set, card, &player, 1, 0),
+        can_play(&set, card, &player, 0),
         "food 0 -> B007 playable (cost 0)"
     );
 }

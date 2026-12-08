@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -64,7 +58,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — カード上への畑タイル2枚保管（card_field_tile_storage）および農地/耕作使用時にカード上の畑タイルを消費して追加耕作する操作が語彙・エンジンに未定義"
+      "effects: \"このカードの上に畑タイル2枚を置く\" - card-as-field-storage needs formalization",
+      "effects: \"農地または耕作を使用するたび、このカードの畑2までを追加で耕してよい\" - extra plowing tied to action-space use needs definition",
+      "effects: whether the 2 extra plows are per-use and whether fields on card are consumed need confirmation"
     ],
     "test_case_ids": [
       "D020-normal",
@@ -73,6 +69,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に畑タイル2枚をこのカード上に置き、農地または耕作を使用するたびにカード上の畑タイルを最大2枚まで消費して追加で耕せる（消費式）。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution."
   }
 }

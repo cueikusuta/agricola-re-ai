@@ -63,7 +63,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "every_occurrence",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -78,7 +78,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "points": {
+            "amount": {
               "op": "custom",
               "args": [
                 "count",

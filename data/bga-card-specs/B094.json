@@ -43,7 +43,7 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "fencing" }
+          "params": { "space_name": "柵の建設" }
         }
       ],
       "steps": [
@@ -65,8 +65,8 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
+      "frequency": "per_use",
+      "duration": "persistent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
