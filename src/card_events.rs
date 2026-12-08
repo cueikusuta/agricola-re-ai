@@ -206,7 +206,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        // End-of-work-phase trigger chapter (t_7b45f356) — After phase of
+        // `EventKind::WorkPhaseEnd`.
+        | CardEffect::WorkPhaseEndOfferSow { .. }
+        | CardEffect::WorkPhaseEndOfferRenovate { .. } => TriggerPhase::After,
         // C084 ライ麦飼料 family — After phase of the round-end site
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
@@ -1515,6 +1519,13 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                // End-of-work-phase trigger chapter (t_7b45f356) - stubbed
+                CardEffect::WorkPhaseEndOfferSow { .. }
+                | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
+                    // TODO: Implement handle_end_of_work_phase_grant_sow/renovate
+                    // These create PendingDecision for sow/renovate offers
+                    EffectResult::Resolved
+                },
                 // C084 ライ麦飼料 family (A084/C084/D167): round-end breed.
                 CardEffect::SpecialBreed {
                     grain,
@@ -2248,6 +2259,23 @@ fn effect_condition_holds(
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
+        }
+        // End-of-work-phase trigger chapter (t_7b45f356): the round gate
+        // (allowed_rounds or round_min/round_max) is enforced here so the
+        // effect is not even considered on other rounds.
+        CardEffect::WorkPhaseEndOfferSow { allowed_rounds, round_min, round_max, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= round_min.unwrap_or(0) && round <= round_max.unwrap_or(14),
+                }
+        }
+        CardEffect::WorkPhaseEndOfferRenovate { allowed_rounds, round_min, round_max, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= *round_min && round <= *round_max,
+                }
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
@@ -3107,6 +3135,10 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            // End-of-work-phase trigger chapter (t_7b45f356): handled by
+            // dispatch_work_phase_end which creates its own PendingDecisions.
+            CardEffect::WorkPhaseEndOfferSow { .. }
+            | CardEffect::WorkPhaseEndOfferRenovate { .. } => EffectResult::Resolved,
             // C084 ライ麦飼料 family (A084/C084/D167): round-end breed.
             CardEffect::SpecialBreed {
                 grain,
@@ -5043,6 +5075,50 @@ pub fn apply_after_worker_optional_decision(
                 .checked_add(receive_amount)
                 .ok_or("resource overflow")?;
             player.supply.set(receive_good, next);
+            Ok(())
+        }
+        ("A034", "fence_exchange") => {
+            // The common fence-payment mechanism: the `fence` this exchange
+            // pays is an UNBUILT fence MATERIAL, booked on the shared ledger
+            // `Player::fences_paid` (15-segment budget shared with built
+            // fences). `bonus_points` (not `card_points`) keeps the printed
+            // points invariant intact, like every other mid-game point grant.
+            let cost_fence_amount = payload
+                .get("cost_fence_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing cost_fence_amount")? as u32;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")? as u32;
+            let receive_points = payload
+                .get("receive_points")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as i32;
+            // Validate BOTH payments before mutating: a failed fence
+            // material payment must not leave the wood half-paid.
+            if player.supply.get(cost_good) < cost_amount
+                || player.fence_materials_remaining() < cost_fence_amount
+            {
+                return Err("after-worker optional decision is not payable".into());
+            }
+            player.supply.pay(cost_good, cost_amount)?;
+            player.pay_fence_material(cost_fence_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let next_points = player
+                .bonus_points
+                .checked_add(receive_points)
+                .ok_or("bonus points overflow")?;
+            player.bonus_points = next_points;
             Ok(())
         }
         _ => Err(format!(

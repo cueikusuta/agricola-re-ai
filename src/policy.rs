@@ -751,7 +751,10 @@ fn card_priority(
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
-                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                // End-of-work-phase trigger chapter (t_7b45f356)
+                                | CardEffect::WorkPhaseEndOfferSow { .. }
+                                | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

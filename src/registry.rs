@@ -562,7 +562,10 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+                // End-of-work-phase trigger chapter (t_7b45f356)
+                | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => {
                     EventKind::WorkPhaseEnd
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
@@ -821,6 +824,10 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // End-of-work-phase trigger chapter (t_7b45f356):
+                        // offers are actions and report the neutral unit.
+                        | crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndOfferRenovate { .. } => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()

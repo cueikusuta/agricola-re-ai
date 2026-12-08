@@ -267,6 +267,14 @@ pub struct Player {
     pub pasture_capacity_bonus: u32,
     #[serde(default)]
     pub free_fence_wood: u32,
+    /// Fence materials paid to card effects (A034 剪定ばさみ, E074-class shared
+    /// fence-payment mechanism). The paid materials share the 15-segment
+    /// budget with built fences: `fences.len() + fences_paid <= 15`. Omitted
+    /// from serialization while zero so LOG_VERSION=5 `state_hash` values
+    /// stay byte-identical for games that never pay a fence material (same
+    /// pattern as `bonus_points`).
+    #[serde(default, skip_serializing_if = "Player::fences_paid_is_zero")]
+    pub fences_paid: u32,
     #[serde(default)]
     pub improvement_wood_discount: u32,
     #[serde(default)]
@@ -453,6 +461,7 @@ impl Player {
             animal_acquisition_bonus_fired: BTreeSet::new(),
             pasture_capacity_bonus: 0,
             free_fence_wood: 0,
+            fences_paid: 0,
             improvement_wood_discount: 0,
             wooden_room_cost: None,
             room_material_cost: None,
@@ -621,6 +630,13 @@ impl Player {
         *p == 0
     }
 
+    /// serde skip helper for `Player::fences_paid`: a zero total serializes as
+    /// absent, so saves written before the shared fence-payment ledger stay
+    /// byte-identical (the `bonus_points` / D032 pattern).
+    fn fences_paid_is_zero(paid: &u32) -> bool {
+        *paid == 0
+    }
+
     pub fn rooms(&self) -> usize {
         self.farm
             .iter()
@@ -657,6 +673,32 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// Total fence budget consumed: built segments plus paid materials.
+    /// The 15-segment cap is shared; every fence payment and every built
+    /// segment counts against it. This is the single source of truth for
+    /// legality checks (A034, E074-class shared fence-payment mechanism).
+    pub fn fence_budget_used(&self) -> usize {
+        self.fences.len() + self.fences_paid as usize
+    }
+    /// Unbuilt fence materials still inside the 15-segment budget (the
+    /// "ストックの柵" a fence-payment effect may consume).
+    pub fn fence_materials_remaining(&self) -> u32 {
+        15u32.saturating_sub(self.fence_budget_used() as u32)
+    }
+    /// Pay `amount` unbuilt fence materials to a card effect, moving them
+    /// onto the common payment ledger. Shared by the fence-payment effects
+    /// (A034 now, the same-shape E074-class designs later) so the budget
+    /// accounting lives in exactly one place.
+    pub fn pay_fence_material(&mut self, amount: u32) -> Result<(), String> {
+        if amount > self.fence_materials_remaining() {
+            return Err(format!(
+                "not enough fence materials in stock (need {amount}, {} left)",
+                self.fence_materials_remaining()
+            ));
+        }
+        self.fences_paid += amount;
+        Ok(())
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
@@ -1158,6 +1200,8 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     card_points: &'a i32,
     pasture_capacity_bonus: &'a u32,
     free_fence_wood: &'a u32,
+    #[serde(skip_serializing_if = "Player::fences_paid_is_zero")]
+    fences_paid: &'a u32,
     improvement_wood_discount: &'a u32,
     wooden_room_cost: &'a Option<u32>,
     room_material_cost: &'a Option<u32>,
@@ -1230,6 +1274,7 @@ impl PublicState {
                     card_points: &p.card_points,
                     pasture_capacity_bonus: &p.pasture_capacity_bonus,
                     free_fence_wood: &p.free_fence_wood,
+                    fences_paid: &p.fences_paid,
                     improvement_wood_discount: &p.improvement_wood_discount,
                     wooden_room_cost: &p.wooden_room_cost,
                     room_material_cost: &p.room_material_cost,
@@ -3826,7 +3871,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fences.len() > 15 {
+    if player.stables_committed() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
     for (round, entries) in &player.round_space_deliveries {

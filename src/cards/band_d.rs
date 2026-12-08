@@ -1072,7 +1072,22 @@ mod verified_band_d_tests {
             definitions.extend(verified_extra_simple_cards());
             definitions.extend(verified_band_c_cards());
             definitions.extend(verified_band_d_cards());
-            definitions.extend(verified_band_e_cards());
+            // Filter band E cards for the current player count so 4-player-only
+            // cards (E026/E087) don't break projection for 3-player tests.
+            let band_e: Vec<_> = verified_band_e_cards()
+                .into_iter()
+                .filter(|c| {
+                    c.effects.iter().all(|e| {
+                        !matches!(
+                            e,
+                            CardEffect::Prerequisite {
+                                rule: CardRequirement::MinimumPlayers(min)
+                            } if usize::from(*min) > players
+                        )
+                    })
+                })
+                .collect();
+            definitions.extend(band_e);
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
