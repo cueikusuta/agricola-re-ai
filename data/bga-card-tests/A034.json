@@ -47,6 +47,133 @@
         "bonus_points_delta": 0,
         "fences_paid": 0
       }
+    },
+    {
+      "id": "A034-without-fence-build",
+      "scope": "effect_only",
+      "setup": {
+        "fences_built": 0,
+        "wood": 1,
+        "food": 0,
+        "bonus_points": 0,
+        "fences_paid": 0
+      },
+      "action": {
+        "fence_build_exchange": {
+          "confirmed": true
+        }
+      },
+      "expected": {
+        "wood_delta": 0,
+        "food_delta": 0,
+        "bonus_points_delta": 0,
+        "fences_paid": 0
+      }
+    },
+    {
+      "id": "A034-budget-exhausted",
+      "scope": "effect_only",
+      "setup": {
+        "fences_built": 4,
+        "wood": 5,
+        "food": 0,
+        "bonus_points": 0,
+        "fences_paid": 11
+      },
+      "action": {
+        "fence_build_exchange": {
+          "confirmed": true
+        }
+      },
+      "expected": {
+        "wood_delta": -4,
+        "food_delta": 0,
+        "bonus_points_delta": 0,
+        "fences_paid": 11,
+        "fence_budget_used": 15,
+        "fence_materials_remaining": 0
+      }
+    },
+    {
+      "id": "A034-paid-materials-gate-next-build",
+      "scope": "effect_only",
+      "setup": {
+        "fences_built": 4,
+        "wood": 5,
+        "food": 0,
+        "bonus_points": 0,
+        "fences_paid": 12
+      },
+      "action": {
+        "fence_build_exchange": {
+          "confirmed": true
+        }
+      },
+      "expected": {
+        "error": "fence limit 15"
+      }
+    },
+    {
+      "id": "A034-requires-two-occupations",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 1,
+        "wood": 1
+      },
+      "action": {
+        "play_minor": {}
+      },
+      "expected": {
+        "error": "prerequisite"
+      }
+    },
+    {
+      "id": "A034-exchange-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "fences_built": 4,
+        "wood": 5,
+        "food": 0,
+        "bonus_points": 0,
+        "fences_paid": 0,
+        "round": 4
+      },
+      "action": {
+        "fence_build_exchange": {
+          "confirmed": true
+        }
+      },
+      "expected": {
+        "wood_delta": -5,
+        "food_delta": 2,
+        "bonus_points_delta": 1,
+        "fences_paid": 1,
+        "fence_budget_used": 5,
+        "fence_materials_remaining": 10
+      }
+    },
+    {
+      "id": "A034-decline",
+      "scope": "effect_only",
+      "setup": {
+        "fences_built": 3,
+        "wood": 1,
+        "food": 0,
+        "bonus_points": 0,
+        "fences_paid": 0,
+        "round": 4
+      },
+      "action": {
+        "fence_build_exchange": {
+          "confirmed": false
+        }
+      },
+      "expected": {
+        "wood_delta": 0,
+        "food_delta": 0,
+        "bonus_points_delta": 0,
+        "fences_paid": 0
+      }
     }
   ]
 }
