@@ -119,7 +119,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "tested",
+    "implementation_status": "not_started",
     "notes": "On the Day Laborer action space you additionally choose 1 sheep or 1 grain, or buy 1 wild boar for 1 food or 1 cattle for 2 food instead."
   }
 }

@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "tested",
+    "implementation_status": "not_started",
     "notes": "When you play this card and at the start of each feeding phase, you can take a \"Bake Bread\" action."
   }
 }

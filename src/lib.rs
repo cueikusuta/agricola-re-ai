@@ -13,6 +13,7 @@ pub mod draft_game;
 pub mod engine;
 pub mod episode_data;
 pub mod evaluation;
+pub mod field_ops;
 pub mod harvest;
 pub mod hints;
 pub mod mcts;

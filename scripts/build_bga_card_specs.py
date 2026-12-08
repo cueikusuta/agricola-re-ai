@@ -181,6 +181,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A020": [cond("round_at_most", max=5)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
@@ -249,6 +250,7 @@ CARDS = {
             effect("on_play", [gain("food", per(count("grain_field"), 1)),
                                gain("grain", per(count("vegetable_field"), 1))])
         ],
+        "implementation_status": "implemented",
         "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left.",
         "tests": [
             case("A007-normal", {"grain_fields": 2, "vegetable_fields": 1}, {"play": "A007"},
@@ -419,6 +421,7 @@ CARDS = {
     },
     "A054": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [gain("food", 5)]),
             effect("round_end",
@@ -742,6 +745,7 @@ CARDS = {
     },
     "B033": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [points(per(remaining_rounds(), 1))]),
             effect("passive", [special("forbid_renovation")],
@@ -1405,17 +1409,53 @@ CARDS = {
     },
     "C075": {
         "post": "played_area",
-        "effects": None,
-        "notes": "Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: a per-round returning-home placement of exactly 1 wood is not represented by any existing spec combination (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger: 'before building a fireplace / cooking hearth / oven' has no trigger; after_improvement carries no built-improvement-kind param",
-            "effects[1].steps: moving up to 4 wood from the card to the supply has no capped partial-move operation",
+        "effects": [
+            effect("round_start",
+                   [{"operation": "other", "target": "card",
+                     "params": {"kind": "stack_goods_on_card", "good": "wood",
+                                "amount_per_use": 1, "source": "general_supply"}}],
+                   freq="every_round", dur="permanent",
+                   notes="Engine timing: applied at the next round start (homecoming-phase equivalent)."),
+            effect("before_improvement_built",
+                   [special("take_goods_from_card", good="wood", take="up_to_4",
+                            to_owner=True)],
+                   cond=[cond("improvement_is_cooking")],
+                   freq="every_use", dur="permanent",
+                   notes="Fires before the cooking improvement (fireplace/hearth/oven) cost is paid."),
         ],
+        "implementation_status": "implemented",
+        "checked_by": "lb-worker",
+        "checked_on": "2026-12-08",
+        "references": [
+            {
+                "url": "https://agricola.cloudfree.jp/cardlist_en/",
+                "language": "en",
+                "checked_on": "2026-12-08",
+                "note": "English list page row used for the card id, name, cost and effect text",
+            },
+            {
+                "url": "https://agricola.cloudfree.jp/cardlist/",
+                "language": "ja",
+                "checked_on": "2026-12-08",
+                "note": "Japanese list page row used to cross-check the printed effect",
+            },
+        ],
+        "notes": "Cost 2 food transcribed from the ledger (base_2016 columns; wiki list row shows the wood column as the round-placement good, not the cost). Homecoming-phase placement is applied at the next round start in the engine (equivalent inter-phase timing). Pre-build move: pre-payment hook before a cooking improvement cost is paid, UpTo(4) wood to stock.",
         "tests": [
-            case("C075-normal", {}, {"play": "C075"},
-                 {"review_status": "needs_resolution"}),
+            case("C075-homecoming-wood",
+                 {"played": ["C075"]}, {"round_start": True}, {"wood_on_card": 1},
+                 "effect_only",
+                 "Each round's homecoming (engine: next round start) places 1 wood on the card."),
+            case("C075-prebuild-wood-move",
+                 {"played": ["C075"], "wood_on_card": 3, "supply_wood": 0},
+                 {"buy_improvement": "Fireplace2"},
+                 {"wood_on_card": 0, "supply_wood": 3}, "effect_only",
+                 "Before building a cooking improvement, up to 4 wood moves from the card to the stock and helps pay."),
+            case("C075-move-cap-4",
+                 {"played": ["C075"], "wood_on_card": 6, "supply_wood": 0},
+                 {"buy_improvement": "ClayOven"},
+                 {"wood_on_card": 2, "supply_wood": 4}, "effect_only",
+                 "At most 4 wood moves per cooking build."),
         ],
     },
     "C076": {
@@ -2232,7 +2272,8 @@ CARDS = {
             effect("after_improvement", [special("place_reed_for_point", max="room_count")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "After building an improvement, may place 1 reed on the card for 1 point; capped at the number of rooms.",
+        "implementation_status": "implemented",
+        "notes": "After building an improvement, may place 1 reed on the card for 1 point; capped at the number of rooms. | Issue #595 engine: Implemented via AddGoodsToCard with point_per_unit_capped_by_rooms on both improvement triggers (minor plays, major builds); each placed reed scores 1 bonus point while parked reeds stay below the current room count.",
         "tests": [
             case("E031-normal", {"rooms": 3, "reeds_placed": 1}, {"play_improvement": "B037"},
                  {"points_delta": 1, "reeds_placed": 2}),
@@ -2349,7 +2390,8 @@ CARDS = {
                                      {"op": "count", "args": ["wood_on_card"]}]})],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th.",
+        "implementation_status": "implemented",
+        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. | Issue #595 engine: Implemented via AddGoodsToCard(WorkerSpaces[fishing], wood up to 2 from owner stock) + ScoreBonusRule::WoodOnCardExceptPositions([1,4,7,10]) in end-game scoring.",
         "tests": [
             case("E038-normal", {"wood": 2}, {"use_space": "fishing"},
                  {"wood_on_card_delta": 2}),
@@ -2695,6 +2737,7 @@ CARDS = {
                                {"improvement": "pottery", "good": "clay"},
                                {"improvement": "basketmakers_workshop", "good": "reed"}])]),
         ],
+        "implementation_status": "implemented",
         "notes": "For each owned Well/Joinery/Pottery/Basketmaker's Workshop, gain 1 stone/wood/clay/reed; pass left.",
         "tests": [
             case("A006-normal", {"owned_majors": ["well", "pottery"]}, {"play": "A006"},
@@ -2752,6 +2795,7 @@ CARDS = {
                    decision="random",
                    notes="random selection; the drawn occupation is played without paying its cost"),
         ],
+        "implementation_status": "implemented",
         "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
         "tests": [
             case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
@@ -3087,16 +3131,19 @@ CARDS = {
     "A020": {
         "post": "played_area",
         "effects": [effect("on_play", [plow(2, max=True)])],
-        "notes": "Immediately plow up to 2 fields.",
+        "notes": "Pay grain 1 through round 3, grain 1 + food 1 in rounds 4-5 (round-scaled dynamic cost), then plow up to 2 fields; the printed cost schedule caps the play window at round 5.",
+        "implementation_status": "implemented",
         "tests": [
             case("A020-normal", {"empty_farmyard": 3}, {"play": "A020", "plow": 2},
                  {"fields_delta": 2}),
             case("A020-boundary", {"empty_farmyard": 1}, {"play": "A020", "plow": 1},
                  {"fields_delta": 1}),
-        ],
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+            case("A020-cost-round3", {"grain": 1, "round": 3}, {"play": "A020"},
+                 {"grain_delta": -1, "food_delta": 0}),
+            case("A020-cost-round4", {"grain": 1, "food": 1, "round": 4}, {"play": "A020"},
+                 {"grain_delta": -1, "food_delta": -1}),
+            case("A020-window-closed", {"round": 6}, {"play": "A020"},
+                 {"playable": False}),
         ],
     },
     "A022": {
@@ -4369,7 +4416,8 @@ CARDS = {
                    optional=True, freq="once_per_game", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card.",
+        "implementation_status": "implemented",
+        "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card. | Issue #595 engine: Implemented via PlaceFieldTilesOnCard(2) + PlowFieldTilesFromCard(WorkerSpaces[farmland], max 1, game_limit 2 via card_uses_game). Auto-plows empty cells deterministically.",
         "tests": [
             case("B019-normal", {"card_fields": 2}, {"use_space": "farmland", "use_card": True},
                  {"fields_delta": 1, "card_fields": 1}),
@@ -4396,21 +4444,25 @@ CARDS = {
     "B021": {
             "post": "played_area",
             "effects": [
-                effect("on_play", [special("place_food_on_card", amount=4)]),
-                effect("after_wood_gain", [gain("food", 1, source="card")],
-                       cond=[cond("resource_at_least", good="wood", n=1)],
-                       freq="every_use", dur="permanent", order=1),
-                effect("after_wood_gain", [action("family_growth", without_room=True)],
+                effect("on_play", [{"operation": "other", "target": "card",
+                                    "params": {"kind": "place_food_on_card", "amount": 4}}]),
+                effect("after_grain_stored",
+                       [gain("food", 1, source="card")],
+                       freq="every_use", dur="permanent",
+                       notes="Corrected from wood to grain (小麦を入庫): fires on GrainStored; each grain storage takes 1 card food to the owner's supply (wiki 寸評: the family grant fires when wheat has been stored 4 times)."),
+                effect("after_grain_stored", [action("family_growth", without_room=True)],
                        cond=[cond("card_food_empty")],
-                       freq="once_per_game", dur="permanent", order=2),
+                       freq="once_per_game", dur="permanent",
+                       notes="Engine policy: granted action applied once the moment the card empties."),
             ],
-            "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room.",
+            "implementation_status": "implemented",
+            "notes": "4 food on the card; each grain storage (小麦1以上を入庫するたび) takes 1 card food to the owner's supply; once the card is empty: Family Growth without room. | Issue #595 engine: TakeGoodsFromCard(GrainStored, take 1, to owner) fired at the harvest field phase (grain delta) and at after-worker dispatch when grain increased. Empty-card grant (family growth without room, once per game) is applied by engine policy the moment the card empties, on both the dispatch and manual-site (harvest) paths.",
             "tests": [
                 case("B021-normal", {"food_on_card": 4, "wood": 0}, {"play": "B021"},
                      {"food_on_card": 4}),
-                case("B021-gain", {"food_on_card": 4, "wood": 1}, {"gain_wood": 1},
+                case("B021-gain", {"food_on_card": 4, "grain": 1}, {"store_grain": 1},
                      {"food_on_card": 3, "food_delta": 1}),
-                case("B021-family", {"food_on_card": 0}, {"gain_wood": 1},
+                case("B021-family", {"food_on_card": 0}, {"store_grain": 1},
                      {"family_growth_granted": True}),
             ],
         },
@@ -4579,8 +4631,8 @@ def build_spec(row: dict) -> dict:
         "status": entry.get("status", "bga_checked"),
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
-        "checked_by": "AI source comparison",
-        "checked_on": CHECKED_ON,
+        "checked_by": entry.get("checked_by", "AI source comparison"),
+        "checked_on": entry.get("checked_on", CHECKED_ON),
         "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
@@ -4602,20 +4654,24 @@ def build_spec(row: dict) -> dict:
                 "3": row["eligible_3"],
                 "4": row["eligible_4"],
             },
-            "references": [
-                {
-                    "url": row["source_url"],
-                    "language": "ja",
-                    "checked_on": CHECKED_ON,
-                    "note": "third-party BGA wiki card page; cost, prerequisite, points and effect",
-                },
-                {
-                    "url": EN_LIST,
-                    "language": "en",
-                    "checked_on": CHECKED_ON,
-                    "note": "English list page row used to cross-check the card id and name",
-                },
-            ] + entry.get("extra_references", []),
+            "references": entry.get(
+                "references",
+                [
+                    {
+                        "url": row["source_url"],
+                        "language": "ja",
+                        "checked_on": CHECKED_ON,
+                        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect",
+                    },
+                    {
+                        "url": EN_LIST,
+                        "language": "en",
+                        "checked_on": CHECKED_ON,
+                        "note": "English list page row used to cross-check the card id and name",
+                    },
+                ]
+                + entry.get("extra_references", []),
+            ),
         },
         "play": play,
         "effects": entry["effects"],
