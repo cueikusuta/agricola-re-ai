@@ -51,7 +51,9 @@
         {
           "predicate": "accumulation_matches_sibling_same_good_count",
           "params": {
-            "non_empty": true
+            "non_empty": true,
+            "match_mode": "at_least_one_other_space",
+            "compare_actual_placed_goods": true
           }
         }
       ],
@@ -78,23 +80,21 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods (evaluated before taking), you can also buy 1 bonus point for 1 food."
+      "notes": "Each time you use an accumulation space that forms a pair with at least one other accumulation space holding the exact same type and count of actually placed goods (evaluated before taking; triggers even on a 3-way tie), you can also buy 1 bonus point for 1 food."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.conditions.0 (3スペース同数・異種混在の境界条件): 印刷カード本文（Compendium v4.1）は 'one of the two accumulation spaces for the same type of good containing exactly the same number of goods' と記載するが、4人戦に3つ存在する木材累積スペース（Forest/Grove/Copse）が3つとも同数（例: 3/3/3）の場合に発動するか（厳密に2スペースのみか、同数の別スペースが1つ以上あればよいか）、および他カード効果で別種の品物が置かれた累積スペース（例: C130）の扱いについて公式付録・BGA開発者回答の明示典拠が未確認のため人間確認待ち"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C154-normal"
     ],
-    "checked_by": "AI source comparison",
+    "checked_by": "AI source comparison + human decision",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Printed text confirmed via Compendium v4.1 and encoded with snapshot=before_event. Kept needs_resolution pending human confirmation on 3-way tie across 4P wood accumulation spaces (Forest/Grove/Copse) and mixed-good accumulation spaces."
+    "notes": "Confirmed per Compendium v4.1 and human ruling (2026-12-08, docs/rule-decisions.md): (1) triggers whenever at least one pair of equal accumulation spaces exists (3-way tie qualifies); (2) comparison uses the actual goods (type and count) currently placed on each accumulation space before taking (snapshot=before_event)."
   }
 }
