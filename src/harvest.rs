@@ -72,6 +72,14 @@ pub struct FeedingPlan {
     /// phase of each harvest the owner may cook 1 vegetable into 5 food.
     #[serde(default)]
     pub c059_cook: bool,
+    /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
+    /// phase of each harvest the owner may turn 1 vegetable into 5 food.
+    #[serde(default)]
+    pub c109_distill: bool,
+    /// C124 石材輸入業者 (Stone Importer): during the breeding phase of the
+    /// 1st..6th harvest the owner may pay 2/2/3/3/4/1 food to buy 2 stone.
+    #[serde(default)]
+    pub c124_buy_stone: bool,
     /// C063 クラフトビール醸造所 (Craft Brewery): during the feeding phase
     /// of each harvest the owner may brew: 1 grain from supply AND 1 grain
     /// taken from a standing grain field (taken by `c063_field_taken` at the
@@ -129,6 +137,8 @@ impl Default for FeedingPlan {
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
+            c109_distill: false,
+            c124_buy_stone: false,
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
@@ -620,9 +630,39 @@ impl Game {
         self.feed_after_fields(feeding, &whole_harvest_skipped)?;
         // Breeding: skipped entirely for a whole-harvest-skipped player
         // (C108) and for an E058 skip (「繁殖フェイズをスキップ」).
+        let harvest_round = self.public.round;
         for (id, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate() {
             if !whole_harvest_skipped[id] && !field_phase_skipped[id] {
                 plan.apply(player)?;
+                // C124 石材輸入業者 (Stone Importer): breeding-phase optional
+                // stone purchase (skipped when whole harvest or breeding phase
+                // is skipped).
+                if self.card_set.enabled() && feeding[id].c124_buy_stone {
+                    let played_ids = player.played_cards.clone();
+                    for cid in &played_ids {
+                        let Some(def) = self.card_set.definition(cid) else {
+                            continue;
+                        };
+                        for effect in &def.effects {
+                            if let CardEffect::HarvestBreedingOptionalExchange {
+                                costs_by_round,
+                                cost_good,
+                                gain_good,
+                                gain_amount,
+                            } = effect
+                            {
+                                if let Some(&(_, cost)) =
+                                    costs_by_round.iter().find(|(r, _)| *r == harvest_round)
+                                {
+                                    if player.supply.get(*cost_good) >= cost {
+                                        player.supply.pay(*cost_good, cost)?;
+                                        player.supply.gain(*gain_good, *gain_amount);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         // A153/B154: breeding births are animal acquisitions too — the spec
@@ -927,6 +967,13 @@ fn execute_harvest_feeding_exchanges(
         // C059 シュナップス蒸留所 (Schnapps Distillery): cook 1 vegetable
         // into 5 food.
         if plan.c059_cook && owns("C059", &player.played_cards) && player.supply.vegetable >= 1 {
+            player.supply.vegetable -= 1;
+            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
+        }
+
+        // C109 シュナップス蒸留者 (Schnapps Distiller): turn 1 vegetable into
+        // 5 food during the feeding phase of each harvest.
+        if plan.c109_distill && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
             player.supply.vegetable -= 1;
             player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
         }

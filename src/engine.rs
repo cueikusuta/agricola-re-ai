@@ -2417,6 +2417,25 @@ impl Game {
                     _ => None,
                 };
                 let paid_fee = if substitution.is_some() { fee - 2 } else { fee };
+                // C127 愛人 (Lover): individual occupation food cost equal to
+                // remaining unplayed rounds (14 - round) must be affordable in
+                // food alongside the space fee (begging cards cannot substitute).
+                let has_c127_cost = self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom
+                        )
+                    })
+                });
+                let c127_individual_food = if has_c127_cost {
+                    14u32.saturating_sub(u32::from(self.public.round))
+                } else {
+                    0
+                };
+                if self.public.players[id].supply.food < paid_fee + c127_individual_food {
+                    return Err("insufficient food for occupation individual cost".into());
+                }
                 crate::cards::play_validate_pay(
                     &self.card_set,
                     &mut self.cards.hands[id],

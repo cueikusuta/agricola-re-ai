@@ -671,6 +671,42 @@ fn card_priority(
                                         .sum();
                                     (owner_value + card_good_value(*others_good) * i64::from(*others_amount)) * horizon / 4
                                 }
+                                CardEffect::AfterWorkerOptionalExchange {
+                                    cost_good,
+                                    cost_amount,
+                                    gain_good,
+                                    gain_amount,
+                                    ..
+                                } => {
+                                    let net = (card_good_value(*gain_good) * i64::from(*gain_amount)
+                                        - card_good_value(*cost_good) * i64::from(*cost_amount))
+                                        .max(0);
+                                    net * horizon / 2
+                                }
+                                CardEffect::HarvestBreedingOptionalExchange {
+                                    gain_good,
+                                    gain_amount,
+                                    ..
+                                } => card_good_value(*gain_good) * i64::from(*gain_amount) * horizon / 4,
+                                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                                    12
+                                }
+                                CardEffect::AfterOtherRenovationOptionalExchange {
+                                    cost_good,
+                                    cost_amount,
+                                    gain_goods,
+                                    gain_points,
+                                } => {
+                                    let gain_val: i64 = gain_goods
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        + i64::from(*gain_points) * 3;
+                                    let net = (gain_val
+                                        - card_good_value(*cost_good) * i64::from(*cost_amount))
+                                        .max(0);
+                                    net * horizon / 3
+                                }
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.

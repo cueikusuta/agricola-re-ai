@@ -95,7 +95,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalBundleGain { .. }
+        | CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => TriggerPhase::Before,
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
         // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
@@ -167,11 +169,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestBreedingOptionalExchange { .. } => TriggerPhase::After,
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
-        CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherRenovationGain { .. }
+        | CardEffect::AfterOtherRenovationOptionalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
         // End-of-work-phase trigger chapter (t_7b45f356) — After phase of
         // `EventKind::WorkPhaseEnd`.
@@ -845,6 +849,27 @@ fn resolve_phase_scan(
                     *others_amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkerOptionalExchange {
+                    space,
+                    mandatory_goods,
+                    cost_good,
+                    cost_amount,
+                    gain_good,
+                    gain_amount,
+                } => handle_after_worker_optional_exchange(
+                    ctx,
+                    card_id,
+                    space,
+                    mandatory_goods,
+                    cost_good,
+                    *cost_amount,
+                    gain_good,
+                    *gain_amount,
+                    trigger_data,
+                )?,
+                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                    handle_on_play_pay_remaining_rounds_food_for_family_growth_without_room(ctx)?
+                }
                 CardEffect::AfterWorkerGainAnimal {
                     space,
                     animal,
@@ -1031,7 +1056,8 @@ fn resolve_phase_scan(
                 }
                 // C144 葦屋根の改装業者: handled across non-actor players in
                 // `dispatch_after_renovation_other_players`.
-                CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+                CardEffect::AfterOtherRenovationGain { .. }
+                | CardEffect::AfterOtherRenovationOptionalExchange { .. } => EffectResult::Resolved,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1202,7 +1228,8 @@ fn resolve_phase_scan(
                 // Dormant: harvest-feeding effects are executed by the engine's
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
-                | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                | CardEffect::HarvestFeedingOptionalExchange { .. }
+                | CardEffect::HarvestBreedingOptionalExchange { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -1481,6 +1508,18 @@ fn effect_condition_holds(
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerOptionalExchange {
+            space,
+            mandatory_goods,
+            cost_good,
+            cost_amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && (!mandatory_goods.is_empty() || player.supply.get(*cost_good) >= *cost_amount)
+        }
+        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => true,
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
@@ -1565,9 +1604,11 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
-        // AfterOtherRenovationGain is handled in dispatch_after_renovation_other_players
-        // across non-actor players; not via the generic phase scan.
-        CardEffect::AfterOtherRenovationGain { .. } => false,
+        // AfterOtherRenovationGain / AfterOtherRenovationOptionalExchange are
+        // handled in dispatch_after_renovation_other_players across non-actor
+        // players; not via the generic phase scan.
+        CardEffect::AfterOtherRenovationGain { .. }
+        | CardEffect::AfterOtherRenovationOptionalExchange { .. } => false,
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
@@ -1752,7 +1793,8 @@ fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestBreedingOptionalExchange { .. } => false,
         // End-of-work-phase trigger chapter (t_7b45f356): the round gate
         // (allowed_rounds or round_min/round_max) is enforced here so the
         // effect is not even considered on other rounds. E026 日時計 and
@@ -2065,6 +2107,27 @@ pub fn execute_chosen_triggers(
                 *others_amount,
                 trigger_data,
             )?,
+            CardEffect::AfterWorkerOptionalExchange {
+                space,
+                mandatory_goods,
+                cost_good,
+                cost_amount,
+                gain_good,
+                gain_amount,
+            } => handle_after_worker_optional_exchange(
+                ctx,
+                card_id,
+                space,
+                mandatory_goods,
+                cost_good,
+                *cost_amount,
+                gain_good,
+                *gain_amount,
+                trigger_data,
+            )?,
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                handle_on_play_pay_remaining_rounds_food_for_family_growth_without_room(ctx)?
+            }
             CardEffect::AfterWorkerGainAnimal {
                 space,
                 animal,
@@ -2249,7 +2312,8 @@ pub fn execute_chosen_triggers(
             }
             // C144 葦屋根の改装業者: handled across non-actor players in
             // dispatch_after_renovation_other_players.
-            CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+            CardEffect::AfterOtherRenovationGain { .. }
+            | CardEffect::AfterOtherRenovationOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -2422,7 +2486,8 @@ pub fn execute_chosen_triggers(
             // Dormant: harvest-feeding effects are executed by the engine's
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
-            | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            | CardEffect::HarvestFeedingOptionalExchange { .. }
+            | CardEffect::HarvestBreedingOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -3255,6 +3320,67 @@ fn handle_after_worker_optional_bundle_gain(
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
     Ok(EffectResult::Pending(decision))
+}
+
+/// C126 発掘者 (Excavator): after using `space`, optionally pay `cost_amount`
+/// of `cost_good` to gain `gain_amount` of `gain_good`. Emits a
+/// `PendingKind::Custom` (`after_worker_optional_exchange`) when affordable.
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    mandatory_goods: &[(Good, u32)],
+    cost_good: &Good,
+    cost_amount: u32,
+    gain_good: &Good,
+    gain_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    for (good, amount) in mandatory_goods {
+        ctx.player.supply.gain(*good, *amount);
+    }
+    if ctx.player.supply.get(*cost_good) < cost_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_exchange",
+        "space": space,
+        "cost_good": cost_good,
+        "cost_amount": cost_amount,
+        "gain_good": gain_good,
+        "gain_amount": gain_amount,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "confirmed": false }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
+/// C127 愛人 (Lover): on play, immediately pay food equal to the number of
+/// complete rounds remaining (`14 - round`) as an individual occupation cost
+/// (begging cards cannot substitute) and take a "Family Growth Even without
+/// Room" action (up to max 5 family members).
+fn handle_on_play_pay_remaining_rounds_food_for_family_growth_without_room(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let rounds_left = 14u32.saturating_sub(u32::from(ctx.round));
+    if ctx.player.supply.food < rounds_left {
+        return Err("insufficient food for C127 individual cost".into());
+    }
+    ctx.player.supply.food -= rounds_left;
+    if ctx.player.family < 5 {
+        ctx.player.family += 1;
+        ctx.player.newborns += 1;
+    }
+    Ok(EffectResult::Resolved)
 }
 
 /// A052 手投げ斧 (Throwing Axe): after the owner uses `space` (Forest /
@@ -6064,17 +6190,20 @@ pub fn dispatch_after_clay_construction(
     )? {
         return Ok(Transition::Paused(p));
     }
-    // C144 葦屋根の改装業者: scan non-actor players for AfterOtherRenovationGain
-    // after the actor's own After phase completes.
-    dispatch_after_renovation_other_players(
+    // C144 葦屋根の改装業者 & C153 原型製作者: scan non-actor players for
+    // other-player renovation triggers after the actor's own After phase completes.
+    if let Transition::Paused(p) = dispatch_after_renovation_other_players(
         card_set,
         player,
         players,
         event_budget,
         card_uses,
         card_use_limits,
+        pending,
         &trigger,
-    )?;
+    )? {
+        return Ok(Transition::Paused(p));
+    }
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables).
     let mut ctx = DispatchContext {
@@ -6115,8 +6244,10 @@ pub fn dispatch_after_clay_construction(
     Ok(Transition::Completed)
 }
 
-/// Dispatch `CardEffect::AfterOtherRenovationGain` (C144 葦屋根の改装業者) to
-/// every player other than `actor` when `actor` has just renovated.
+/// Dispatch other-player renovation triggers (`AfterOtherRenovationGain` for
+/// C144 葦屋根の改装業者 and `AfterOtherRenovationOptionalExchange` for C153
+/// 原型製作者) to every player other than `actor` when `actor` has just renovated.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_after_renovation_other_players(
     card_set: &CardSet,
     actor: usize,
@@ -6124,11 +6255,13 @@ pub(crate) fn dispatch_after_renovation_other_players(
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
     trigger: &PhaseTriggerData,
-) -> Result<(), String> {
+) -> Result<Transition, String> {
     if !renovation_qualifies(&players[actor], trigger) {
-        return Ok(());
+        return Ok(Transition::Completed);
     }
+    // Pass 1: mandatory gains (C144).
     for (card_owner, p) in players.iter_mut().enumerate() {
         if card_owner == actor {
             continue;
@@ -6154,7 +6287,53 @@ pub(crate) fn dispatch_after_renovation_other_players(
             }
         }
     }
-    Ok(())
+    // Pass 2: optional exchanges (C153). Emit a PendingKind::Custom owned by
+    // the non-actor card owner when they can afford the exchange.
+    for (card_owner, p) in players.iter().enumerate() {
+        if card_owner == actor {
+            continue;
+        }
+        for card_id in &p.played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterOtherRenovationOptionalExchange {
+                    cost_good,
+                    cost_amount,
+                    gain_goods,
+                    gain_points,
+                } = effect
+                else {
+                    continue;
+                };
+                if p.supply.get(*cost_good) < *cost_amount {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::ClayConstruction, limit)?;
+                let context = serde_json::json!({
+                    "card": card_id,
+                    "type": "after_other_renovation_optional_exchange",
+                    "phase": "Interrupt",
+                    "owner": card_owner,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                    "gain_goods": gain_goods,
+                    "gain_points": gain_points,
+                });
+                let kind = crate::pending::PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({ "confirmed": false }),
+                };
+                let decision = PendingDecision::new(0, card_owner, kind, String::new(), context);
+                *pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
+        }
+    }
+    Ok(Transition::Completed)
 }
 
 /// Dispatch HarvestField phase during harvest.

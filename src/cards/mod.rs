@@ -735,6 +735,45 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C153 原型製作者 (Pattern Maker): each time another player renovates, the
+    /// card owner may exchange `cost_amount` of `cost_good` for `gain_goods`
+    /// and `gain_points` bonus points. Emits a `PendingKind::Custom` (context
+    /// type `after_other_renovation_optional_exchange`) owned by the card owner
+    /// when they can afford the cost.
+    AfterOtherRenovationOptionalExchange {
+        cost_good: Good,
+        cost_amount: u32,
+        gain_goods: Vec<(Good, u32)>,
+        gain_points: i32,
+    },
+    /// C124 石材輸入業者 (Stone Importer): in the breeding phase of each
+    /// harvest, optionally pay a harvest-round-specific amount of `cost_good`
+    /// (`costs_by_round`: `(round, cost)` pairs) to buy `gain_amount` of
+    /// `gain_good`. Executed in `Game::harvest` during the breeding phase
+    /// (skipped when the whole harvest or breeding phase is skipped).
+    HarvestBreedingOptionalExchange {
+        costs_by_round: Vec<(u8, u32)>,
+        cost_good: Good,
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// C126 発掘者 (Excavator): after the owner uses `space`, optionally pay
+    /// `cost_amount` of `cost_good` to gain `gain_amount` of `gain_good`.
+    /// Emits a `PendingKind::Custom` (context type
+    /// `after_worker_optional_exchange`) when the owner can afford the cost.
+    AfterWorkerOptionalExchange {
+        space: Space,
+        mandatory_goods: Vec<(Good, u32)>,
+        cost_good: Good,
+        cost_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// C127 愛人 (Lover): on play, immediately pay food equal to the number of
+    /// complete rounds remaining (`14 - round`) as an individual occupation
+    /// cost (begging cards cannot substitute) and take a "Family Growth Even
+    /// without Room" action (up to 5 family members).
+    OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom,
     /// C008 植物性肥料 (Plant Fertilizer): on play, each field holding
     /// exactly 1 good immediately receives `amount` more good of the same type.
     OnPlayAddGoodToSingleGoodFields {
@@ -1051,6 +1090,16 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterOtherRenovationGain { .. } => "after_other_renovation_gain",
+            CardEffect::AfterOtherRenovationOptionalExchange { .. } => {
+                "after_other_renovation_optional_exchange"
+            }
+            CardEffect::HarvestBreedingOptionalExchange { .. } => {
+                "harvest_breeding_optional_exchange"
+            }
+            CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                "on_play_pay_remaining_rounds_food_for_family_growth_without_room"
+            }
             CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
                 "on_play_add_good_to_single_good_fields"
             }
@@ -1619,6 +1668,18 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
+                        CardEffect::AfterWorkerOptionalExchange { gain_amount, .. }
+                        | CardEffect::HarvestBreedingOptionalExchange { gain_amount, .. } => {
+                            *gain_amount
+                        }
+                        CardEffect::AfterOtherRenovationOptionalExchange { gain_goods, .. } => {
+                            gain_goods
+                                .iter()
+                                .map(|(_, amount)| *amount)
+                                .sum::<u32>()
+                                .max(1)
+                        }
+                        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => 1,
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayPickAndPlayOccupation { sample_size } => *sample_size,

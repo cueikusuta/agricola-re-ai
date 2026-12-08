@@ -940,7 +940,11 @@ mod verified_band_d_tests {
             definitions.extend(verified_passive_cards());
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
-            definitions.extend(verified_band_c_cards());
+            definitions.extend(
+                verified_band_c_cards()
+                    .into_iter()
+                    .filter(|c| players >= 4 || c.id != "C153"),
+            );
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
         }

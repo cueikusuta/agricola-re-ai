@@ -463,6 +463,86 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 rule: ScoreBonusRule::EmptyFieldsTiered,
             }],
         ),
+        // C109 シュナップス蒸留者 (Schnapps Distiller): occupation, 2/3/4p;
+        // in the feeding phase of each harvest, may convert 1 vegetable into
+        // 5 food.
+        card(
+            "C109",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Vegetable, 1)],
+                    take_field_grain: false,
+                    receive_food: 5,
+                    receive_points: 0,
+                    receive_animal: false,
+                }],
+            }],
+        ),
+        // C124 石材輸入業者 (Stone Importer): occupation, 2/3/4p; in the
+        // breeding phase of the 1st/2nd/3rd/4th/5th/6th harvest (rounds
+        // 4/7/9/11/13/14), may pay 2/2/3/3/4/1 food to buy 2 stone.
+        card(
+            "C124",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestBreedingOptionalExchange {
+                costs_by_round: vec![(4, 2), (7, 2), (9, 3), (11, 3), (13, 4), (14, 1)],
+                cost_good: Good::Food,
+                gain_good: Good::Stone,
+                gain_amount: 2,
+            }],
+        ),
+        // C126 発掘者 (Excavator): occupation, 2/3/4p; each time after using
+        // Day Laborer, gain 1 wood and 1 clay, and optionally buy 1 stone for
+        // 1 food.
+        card(
+            "C126",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerOptionalExchange {
+                space: Space::DayLaborer,
+                mandatory_goods: vec![(Good::Wood, 1), (Good::Clay, 1)],
+                cost_good: Good::Food,
+                cost_amount: 1,
+                gain_good: Good::Stone,
+                gain_amount: 1,
+            }],
+        ),
+        // C127 愛人 (Lover): occupation, 3/4p; on play, immediately pay food
+        // equal to the number of complete rounds left to play (14 - round) and
+        // take a "Family Growth Even without Room" action.
+        card(
+            "C127",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom,
+            ],
+        ),
+        // C153 原型製作者 (Pattern Maker): occupation, 4p; each time another
+        // player renovates, optionally exchange 2 wood for 1 grain, 1 food,
+        // and 1 bonus point.
+        card(
+            "C153",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherRenovationOptionalExchange {
+                    cost_good: Good::Wood,
+                    cost_amount: 2,
+                    gain_goods: vec![(Good::Grain, 1), (Good::Food, 1)],
+                    gain_points: 1,
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]
@@ -1931,5 +2011,444 @@ mod verified_band_c_tests {
         assert!(owner.played_cards.iter().any(|c| c == "C033"));
         let scored = crate::score::score_with_cards(owner, &set);
         assert_eq!(scored.categories.get("card_bonus"), Some(&1));
+    }
+
+    fn occ_scenario_game_result(
+        players: usize,
+        seed: u64,
+        target: &str,
+    ) -> Result<(crate::model::Game, CardSet), String> {
+        use crate::model::{Config, Game};
+
+        let target_def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == target)
+            .expect("target card must exist in verified_band_c_cards");
+        assert_eq!(target_def.kind, CardKind::Occupation);
+        let mut definitions = vec![target_def];
+        let mut hands: Vec<Vec<String>> = (0..players).map(|_| Vec::new()).collect();
+        hands[0].push(target.to_owned());
+
+        let mut filler_idx = 0usize;
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let need_occs = if seat == 0 { 6 } else { 7 };
+            for _ in 0..need_occs {
+                filler_idx += 1;
+                let id = format!("F_OCC_{filler_idx}");
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+            for _ in 0..7 {
+                filler_idx += 1;
+                let id = format!("F_MIN_{filler_idx}");
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+        let set = CardSet { definitions };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed,
+                players,
+                ..Config::default()
+            },
+            set.clone(),
+            hands,
+        )?;
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        Ok((game, set))
+    }
+
+    fn occ_scenario_game(players: usize, seed: u64, target: &str) -> (crate::model::Game, CardSet) {
+        occ_scenario_game_result(players, seed, target).unwrap()
+    }
+
+    #[test]
+    fn c109_schnapps_distiller_harvest_feeding_exchange() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::{Action, Detail};
+        use crate::harvest::FeedingPlan;
+        use crate::model::Space;
+
+        let (mut game, _set) = occ_scenario_game(2, 11, "C109");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C109".into(),
+            },
+        })
+        .unwrap();
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "C109"));
+
+        // Harvest round 4: 2 family members need 4 food. With 1 vegetable and 0 food,
+        // c109_distill converts 1 vegetable -> 5 food, leaving 1 food and 0 begging.
+        game.public.round = 4;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.vegetable = 1;
+        game.public.players[1].supply.food = 4;
+        let plan_use = FeedingPlan {
+            c109_distill: true,
+            ..FeedingPlan::default()
+        };
+        let bp = vec![
+            BreedingPlan::simple(&game.public.players[0]),
+            BreedingPlan::simple(&game.public.players[1]),
+        ];
+        game.harvest(&[plan_use.clone(), FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        assert_eq!(game.public.players[0].supply.food, 1);
+        assert_eq!(game.public.players[0].begging, 0);
+
+        // Declining keeps the vegetable untouched.
+        game.public.players[0].supply.food = 4;
+        game.public.players[0].supply.vegetable = 1;
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[FeedingPlan::default(), FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+        assert_eq!(game.public.players[0].supply.food, 0);
+
+        // With 0 vegetables, setting c109_distill is a safe no-op.
+        game.public.players[0].supply.food = 4;
+        game.public.players[0].supply.vegetable = 0;
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[plan_use, FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].begging, 0);
+    }
+
+    #[test]
+    fn c124_stone_importer_breeding_phase_scaled_purchase() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::{Action, Detail};
+        use crate::harvest::FeedingPlan;
+        use crate::model::Space;
+
+        let (mut game, _set) = occ_scenario_game(2, 12, "C124");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        })
+        .unwrap();
+
+        let bp = vec![
+            BreedingPlan::simple(&game.public.players[0]),
+            BreedingPlan::simple(&game.public.players[1]),
+        ];
+        let buy_plan = FeedingPlan {
+            c124_buy_stone: true,
+            ..FeedingPlan::default()
+        };
+
+        // Check all 6 harvest rounds: (4->2, 7->2, 9->3, 11->3, 13->4, 14->1).
+        for (round, expected_cost) in [(4u8, 2u32), (7, 2), (9, 3), (11, 3), (13, 4), (14, 1)] {
+            game.public.round = round;
+            game.public.players[0].supply.food = 4 + expected_cost + 1;
+            game.public.players[0].supply.stone = 0;
+            game.public.players[1].supply.food = 4;
+            game.harvest(&[buy_plan.clone(), FeedingPlan::default()], &bp)
+                .unwrap();
+            assert_eq!(
+                game.public.players[0].supply.stone, 2,
+                "round {round} should grant 2 stone"
+            );
+            assert_eq!(
+                game.public.players[0].supply.food, 1,
+                "round {round} should charge {expected_cost} food after feeding"
+            );
+        }
+
+        // Insufficient food after feeding: no stone bought, food untouched.
+        game.public.round = 13; // needs 4 food
+        game.public.players[0].supply.food = 4 + 3; // 3 left after feeding
+        game.public.players[0].supply.stone = 0;
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[buy_plan, FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.players[0].supply.food, 3);
+
+        // E058 breeding-phase skip: breeding phase is skipped, so C124 must NOT fire
+        // (canonical printed text: "In the breeding phase...").
+        game.public.round = 4;
+        game.public.players[0].played_cards.push("E058".into());
+        game.public.players[0].supply.food = 4 + 2;
+        game.public.players[0].supply.stone = 0;
+        game.public.players[1].supply.food = 4;
+        let skip_breeding_plan = FeedingPlan {
+            c124_buy_stone: true,
+            e058_skip_field_and_breeding: true,
+            ..FeedingPlan::default()
+        };
+        game.harvest(&[skip_breeding_plan, FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        // 6 + 1 (E058 food) - 4 (feeding) = 3 food remaining.
+        assert_eq!(game.public.players[0].supply.food, 3);
+    }
+
+    #[test]
+    fn c126_excavator_day_laborer_gain_and_optional_stone_buy() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::Space;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let setup = || {
+            let (mut game, _set) = occ_scenario_game(2, 13, "C126");
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "C126".into(),
+                },
+            })
+            .unwrap();
+            // Advance P1's turn on Forest so P0 acts again on DayLaborer.
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game
+        };
+
+        // Case 1: confirm optional 1 food -> 1 stone exchange.
+        let mut game = setup();
+        let food_before = game.public.players[0].supply.food;
+        let wood_before = game.public.players[0].supply.wood;
+        let clay_before = game.public.players[0].supply.clay;
+        let stone_before = game.public.players[0].supply.stone;
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(p) => p,
+            other => panic!("expected C126 pending decision, got {other:?}"),
+        };
+        assert_eq!(pending.player, 0);
+        assert!(matches!(
+            pending.kind,
+            PendingKind::Custom {
+                ref source_card,
+                ..
+            } if source_card == "C126"
+        ));
+        // Mandatory +2 food (Day Laborer), +1 wood, +1 clay already applied.
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 1);
+        assert_eq!(game.public.players[0].supply.clay, clay_before + 1);
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before + 2 - 1);
+        assert_eq!(game.public.players[0].supply.stone, stone_before + 1);
+
+        // Case 2: decline optional stone purchase.
+        let mut game_decline = setup();
+        let food_before = game_decline.public.players[0].supply.food;
+        let stone_before = game_decline.public.players[0].supply.stone;
+        let transition = game_decline
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        let _pending = match transition {
+            Transition::Paused(p) => p,
+            other => panic!("expected C126 pending decision, got {other:?}"),
+        };
+        game_decline
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .unwrap();
+        assert_eq!(game_decline.public.players[0].supply.food, food_before + 2);
+        assert_eq!(game_decline.public.players[0].supply.stone, stone_before);
+    }
+
+    #[test]
+    fn c127_lover_pays_remaining_rounds_food_for_family_growth_without_room() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let play_c127 = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C127".into(),
+            },
+        };
+
+        // 2-player game must reject C127 (MinimumPlayers(3)).
+        assert!(occ_scenario_game_result(2, 14, "C127").is_err());
+
+        // Round 10 -> 14 - 10 = 4 food required. 3 food must be rejected
+        // (no begging card substitution!).
+        let (mut game_low, _) = occ_scenario_game(3, 14, "C127");
+        game_low.public.round = 10;
+        game_low.public.players[0].supply.food = 3;
+        assert!(game_low.apply(play_c127.clone()).is_err());
+        assert_eq!(game_low.public.players[0].family, 2);
+        assert_eq!(game_low.public.players[0].begging, 0);
+
+        // Round 10 with exactly 4 food (first occupation on Lessons = 0 space fee):
+        // pays 4 food and grows family 2 -> 3 without extra room.
+        let (mut game_ok, _) = occ_scenario_game(3, 14, "C127");
+        game_ok.public.round = 10;
+        game_ok.public.players[0].supply.food = 4;
+        game_ok.apply(play_c127.clone()).unwrap();
+        assert_eq!(game_ok.public.players[0].supply.food, 0);
+        assert_eq!(game_ok.public.players[0].family, 3);
+        assert_eq!(game_ok.public.players[0].newborns, 1);
+        assert_eq!(game_ok.public.players[0].rooms(), 2);
+
+        // Round 14 -> 0 complete rounds left -> 0 food cost, grows family 2 -> 3.
+        let (mut game_r14, _) = occ_scenario_game(3, 14, "C127");
+        game_r14.public.round = 14;
+        game_r14.public.players[0].supply.food = 0;
+        game_r14.apply(play_c127.clone()).unwrap();
+        assert_eq!(game_r14.public.players[0].family, 3);
+
+        // Already at max family (5): pays food, family stays capped at 5.
+        let (mut game_cap, _) = occ_scenario_game(3, 14, "C127");
+        game_cap.public.round = 12; // 2 food
+        game_cap.public.players[0].supply.food = 2;
+        game_cap.public.players[0].family = 5;
+        game_cap.apply(play_c127).unwrap();
+        assert_eq!(game_cap.public.players[0].supply.food, 0);
+        assert_eq!(game_cap.public.players[0].family, 5);
+    }
+
+    #[test]
+    fn c153_pattern_maker_other_player_renovation_optional_exchange() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{House, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        // 3-player game must reject C153 (MinimumPlayers(4)).
+        assert!(occ_scenario_game_result(3, 15, "C153").is_err());
+
+        let setup_4p = |p0_wood: u32| {
+            let (mut game, _set) = occ_scenario_game(4, 15, "C153");
+            game.public.revealed.push(RoundCard::HouseRedevelopment);
+            // P0 plays C153 on Lessons.
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "C153".into(),
+                },
+            })
+            .unwrap();
+            game.public.players[0].supply.wood = p0_wood;
+            game.public.players[0].supply.grain = 0;
+            game.public.players[0].supply.food = 0;
+            // Give P1 materials to renovate Wood -> Clay (2 rooms: 2 clay + 1 reed).
+            game.public.players[1].supply.clay = 2;
+            game.public.players[1].supply.reed = 1;
+            game
+        };
+
+        let renovate_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        };
+
+        // Case 1: P1 renovates -> P0 gets PendingKind::Custom and accepts.
+        let mut game = setup_4p(2);
+        let transition = game
+            .apply_with_plans(renovate_action.clone(), None, None, &SimpleHarvestDetails)
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(p) => p,
+            other => panic!("expected C153 pending decision for P0, got {other:?}"),
+        };
+        assert_eq!(pending.player, 0);
+        assert!(matches!(
+            pending.kind,
+            PendingKind::Custom {
+                ref source_card,
+                ..
+            } if source_card == "C153"
+        ));
+        assert_eq!(game.public.players[1].house, House::Clay);
+
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[0].supply.food, 1);
+        assert_eq!(game.public.players[0].card_points, 1);
+
+        // Case 2: P1 renovates -> P0 declines -> P0 unchanged.
+        let mut game_decline = setup_4p(2);
+        let transition = game_decline
+            .apply_with_plans(renovate_action.clone(), None, None, &SimpleHarvestDetails)
+            .unwrap();
+        let _pending = match transition {
+            Transition::Paused(p) => p,
+            other => panic!("expected C153 pending decision for P0, got {other:?}"),
+        };
+        game_decline
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .unwrap();
+        assert_eq!(game_decline.public.players[0].supply.wood, 2);
+        assert_eq!(game_decline.public.players[0].supply.grain, 0);
+        assert_eq!(game_decline.public.players[0].supply.food, 0);
+        assert_eq!(game_decline.public.players[0].card_points, 0);
+
+        // Case 3: P0 has < 2 wood -> P1 renovating does NOT pause.
+        let mut game_no_wood = setup_4p(1);
+        let transition = game_no_wood
+            .apply_with_plans(renovate_action, None, None, &SimpleHarvestDetails)
+            .unwrap();
+        assert!(matches!(transition, Transition::Completed));
+        assert_eq!(game_no_wood.public.players[0].card_points, 0);
     }
 }

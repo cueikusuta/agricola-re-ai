@@ -431,6 +431,7 @@ impl CardRegistryBuilder {
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
                 | crate::cards::CardEffect::AfterOtherRenovationGain { .. }
+                | crate::cards::CardEffect::AfterOtherRenovationOptionalExchange { .. }
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -452,8 +453,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
+                crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                    EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
                     EventKind::WorkerPlaced
@@ -501,7 +506,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestBreedingOptionalExchange { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -678,6 +684,20 @@ impl CardRegistryBuilder {
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
+                        }
+                        crate::cards::CardEffect::AfterWorkerOptionalExchange {
+                            gain_amount, ..
+                        }
+                        | crate::cards::CardEffect::HarvestBreedingOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::AfterOtherRenovationOptionalExchange {
+                            gain_goods,
+                            ..
+                        } => gain_goods.iter().map(|(_, amount)| *amount).sum::<u32>().max(1),
+                        crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                            1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,

@@ -2405,13 +2405,14 @@ impl Game {
                     if !(is_paused_step
                         && resume.phase == crate::card_events::TriggerPhase::Interrupt)
                     {
-                        crate::card_events::dispatch_after_renovation_other_players(
+                        let _ = crate::card_events::dispatch_after_renovation_other_players(
                             &self.card_set,
                             player,
                             &mut players,
                             &mut event_budget,
                             &mut card_uses,
                             &self.card_use_limits,
+                            &mut pending,
                             &trigger,
                         )?;
                     }
@@ -2932,6 +2933,109 @@ impl Game {
                             }
                             p.supply.gain(others_good, others_amount);
                         }
+                    }
+                    Ok(())
+                } else
+                // C126 発掘者 (Excavator): optional exchange after using a
+                // worker space (e.g. pay 1 food -> gain 1 stone).
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let owner = pending
+                            .context
+                            .get("owner")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(pending.player as u64)
+                            as usize;
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let gain_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("gain_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid gain_good in pending context: {e}"))?;
+                        let gain_amount = pending
+                            .context
+                            .get("gain_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let owner_player = &mut self.public.players[owner];
+                        owner_player.supply.pay(cost_good, cost_amount)?;
+                        owner_player.supply.gain(gain_good, gain_amount);
+                    }
+                    Ok(())
+                } else
+                // C153 原型製作者 (Pattern Maker): optional exchange when
+                // another player renovates (e.g. pay 2 wood -> gain 1 grain,
+                // 1 food, and 1 bonus point).
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_other_renovation_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let owner = pending
+                            .context
+                            .get("owner")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(pending.player as u64)
+                            as usize;
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let gain_goods: Vec<(Good, u32)> = serde_json::from_value(
+                            pending
+                                .context
+                                .get("gain_goods")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid gain_goods in pending context: {e}"))?;
+                        let gain_points = pending
+                            .context
+                            .get("gain_points")
+                            .and_then(|v| v.as_i64())
+                            .unwrap_or(0) as i32;
+                        let owner_player = &mut self.public.players[owner];
+                        owner_player.supply.pay(cost_good, cost_amount)?;
+                        for (good, amount) in &gain_goods {
+                            owner_player.supply.gain(*good, *amount);
+                        }
+                        owner_player.card_points = owner_player
+                            .card_points
+                            .checked_add(gain_points)
+                            .ok_or("card points overflow")?;
                     }
                     Ok(())
                 } else
