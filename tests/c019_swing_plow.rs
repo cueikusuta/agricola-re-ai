@@ -368,6 +368,7 @@ fn game_ready_to_play_c019() -> Game {
     game.public.players[owner].supply.wood = 3;
     // The starting farm holds only the two rooms, so every other cell is a
     // legal first field and the Farmland plow has something to offer.
+    game.public.players[owner].farm[6].tile = Tile::Empty;
     game.public.active_player = owner;
     game
 }
@@ -434,8 +435,8 @@ fn c019_plow_is_resolved_by_the_one_shot_apply() {
     assert!(game.pending.is_none(), "no interrupt is left behind");
     assert_eq!(
         fields(&game, 0),
-        before + 2,
-        "the default takes both offered fields (the baseline Farmland plow plus C019's two)"
+        before + 3,
+        "one field from the Farmland action itself plus C019's two offered tiles"
     );
     assert_eq!(
         game.public.players[0].card_field_tiles.get("C019").copied(),

@@ -1122,29 +1122,32 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal the real band-C cards across the seats first (each exactly
-        // once), then top every seat up to seven of each kind from the
-        // generated dummy pool. Dummy ids are taken from the pool instead of
-        // being hard-coded: main keeps adding band-C cards (C083/C147), which
-        // shrinks the pool the top-up in `production_definitions` generates.
+        // Deal the real band-C cards across the seats (each exactly once),
+        // filling seat 0 first so the focus card is always playable from that
+        // seat, then top every seat up to seven of each kind from the generated
+        // dummy pool. Dummy ids are taken from the pool instead of being
+        // hard-coded, and `production_definitions` pads the pool to exactly the
+        // two seats' capacity, so a greedy 7+7 fill consumes every card and
+        // leaves nothing behind: the "each implemented card has exactly one
+        // location" invariant the committed validation enforces.
         let mut minors0: Vec<String> = vec![focus.to_string()];
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        // The pool grows every time a band-C card is implemented, and a full
-        // C-deck does NOT fit a two-seat deal (7 minors each). The fixture only
-        // drives ONE focus card per test, so the remainder beyond the seats'
-        // capacity goes to the undealt pile instead of the hands: that keeps
-        // every implemented card in exactly one zone, which is what the
-        // committed `validate_location_invariant` requires.
-        minors1.extend(minors.by_ref().take(7 - minors1.len()));
-        let undealt_minors: Vec<String> = minors.collect();
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
+        let leftover_minors: Vec<String> = minors.collect();
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs.by_ref().take(7 - occs1.len()));
-        let undealt_occs: Vec<String> = occs.collect();
+        occs1.extend(occs.by_ref().take(7));
+        let leftover_occs: Vec<String> = occs.collect();
+        assert!(
+            leftover_minors.is_empty() && leftover_occs.is_empty(),
+            "the band-C pool no longer fits a two-seat deal: {} minors / {} occupations left over",
+            leftover_minors.len(),
+            leftover_occs.len()
+        );
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
@@ -1187,16 +1190,7 @@ mod verified_band_c_tests {
             14,
             "seat 1 must hold seven minors + seven occupations"
         );
-        // Cards the two-seat deal could not hold stay in the undealt pile.
-        // `from_hands` derives `undealt` as the complement of the hands, so the
-        // leftover is only asserted here: it must not contain the focus card,
-        // and the fixture deal must not silently drop a real band-C card.
-        let leftover: Vec<String> = undealt_minors.into_iter().chain(undealt_occs).collect();
-        assert!(
-            !leftover.iter().any(|id| id == focus),
-            "the focus card must be dealt, never left undealt"
-        );
-        (vec![minors0, minors1], leftover)
+        (vec![minors0, minors1], Vec::new())
     }
 
     #[test]
