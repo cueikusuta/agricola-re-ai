@@ -831,6 +831,19 @@ fn card_priority(
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterWorkerSpaceOptionalPlow {
+                                    amount, cost, ..
+                                } => {
+                                    // Optional extra plow; each field is worth ~3 food
+                                    // equivalent, minus the printed price.
+                                    let value = 3 * i64::from(*amount) * horizon / 2;
+                                    match cost {
+                                        Some((good, price)) => {
+                                            value - card_good_value(*good) * i64::from(*price)
+                                        }
+                                        None => value,
+                                    }
+                                }
                                 CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                                     // Family growth (worth ~12) + food
                                     12 + card_good_value(Good::Food) * i64::from(*food_amount)

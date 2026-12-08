@@ -433,6 +433,23 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A091 焼畑農家 (Slash-and-Burn Farmer): after using a wood accumulation
+        // space (Forest, Copse), may pay 3 food to plow 1 field
+        // (agricola.cloudfree.jp; spec A091, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "A091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Forest, Space::Copse],
+                amount: 1,
+                cost: Some((Good::Food, 3)),
+                requires_occupied_space: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A003 ペーパーナイフ (Paper Knife): minor improvement, 1 wood, 0 points;
         // pick up to 3 random occupations from hand and play 1 free; pass left.
         // agricola.cloudfree.jp ?p=3422
