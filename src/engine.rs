@@ -135,6 +135,26 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// C140 包装の達人 (Packaging Artist): take the Bake Bread action INSTEAD
+    /// of the granted "Minor Improvement" action (MeetingPlace, or the
+    /// MajorImprovement space used with PlayMinor). Action data is the grain
+    /// amount to bake; the space is still consumed. Requires the played
+    /// `PassiveRule::ReplaceMinorActionWithBakeBread` plus an oven and grain
+    /// (`can_bake` semantics via `bake_bread`). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    BakeBreadInsteadOfMinor {
+        bake: u32,
+    },
+    /// E060 軍手 (Working Gloves): play an occupation paying the
+    /// Lessons/ExtraLessons fee, optionally substituting 1 building material
+    /// (wood/clay/reed/stone) for the whole 2-food fee
+    /// (`PassiveRule::OccupationCostFoodSubstitution`, `max_food = 2`).
+    /// `None` pays the fee in food like plain `PlayOccupation`. Appended at
+    /// the enum tail so existing serialized details stay unchanged.
+    PlayOccupationWithCostSubstitution {
+        card_id: String,
+        substitute_material: Option<Good>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -303,6 +323,11 @@ fn can_renovate(p: &Player) -> bool {
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
     1u32.saturating_sub(p.renovation_reed_discount)
 }
+/// Reed due on one room construction. The base payment is 2 reed; C014
+/// わら葺き屋根 (Straw-Thatched Roof) discounts this to 0.
+pub(crate) fn room_build_reed_cost(p: &Player) -> u32 {
+    2u32.saturating_sub(p.room_reed_discount)
+}
 fn available_room(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
@@ -384,7 +409,7 @@ pub(crate) fn free_stable_site_candidates(
         .collect()
 }
 fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
+    (p.supply.reed >= room_build_reed_cost(p)
         && p.supply.get(room_material(p)) >= room_build_cost(p)
         && available_room(p))
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
@@ -492,7 +517,7 @@ impl Game {
                 &mut self.cards,
                 &mut self.public.players,
                 &mut self.public.improvement_market,
-                &mut self.delayed_well,
+                &mut self.public.well_food_schedule,
                 self.public.round,
                 &self.public.used,
                 &mut self.event_budget,
@@ -521,7 +546,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             &self.public.used,
             &mut self.event_budget,
@@ -546,7 +571,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             self.public.start_player,
             &self.public.used,
@@ -629,6 +654,9 @@ impl Game {
         let me = &self.public.players[self.public.active_player];
         let players = self.config.players;
         let mut list = self.available_spaces();
+        // D050 対外援助: the owner may never enter the round-12/13/14 action
+        // spaces once they are revealed.
+        list.retain(|&s| !self.round_space_banned_for(self.public.active_player, s));
         let hand = &self.cards.hands[self.public.active_player];
         let own_cards = hand
             .iter()
@@ -645,7 +673,14 @@ impl Game {
             .count();
         let can_minor = own_cards.iter().any(|c| {
             c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play(&self.card_set, c, me, 0)
+                && crate::cards::cards_playable(
+                    &self.card_set,
+                    c,
+                    me,
+                    0,
+                    self.public.round,
+                    &self.public.players,
+                )
         });
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -710,7 +745,14 @@ impl Game {
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(&self.card_set, c, me, u32::from(occupations > 0))
+                        && crate::cards::cards_playable(
+                            &self.card_set,
+                            c,
+                            me,
+                            u32::from(occupations > 0),
+                            self.public.round,
+                            &self.public.players,
+                        )
                 }),
                 Space::ExtraLessons => {
                     let fee = if players == 3 || occupations >= 2 {
@@ -720,27 +762,44 @@ impl Game {
                     };
                     own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
-                            && crate::cards::can_play(&self.card_set, c, me, fee)
+                            && crate::cards::cards_playable(
+                                &self.card_set,
+                                c,
+                                me,
+                                fee,
+                                self.public.round,
+                                &self.public.players,
+                            )
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
                     me.family < 5
+                        && !self.family_growth_forbidden(self.public.active_player)
                         && me.rooms()
                             + usize::from(me.extra_housing)
                             + usize::from(me.homekeeper_extra_capacity())
                             > me.family as usize
                 }
-                Space::FamilyGrowthNoRoom => me.family < 5,
+                Space::FamilyGrowthNoRoom => {
+                    me.family < 5 && !self.family_growth_forbidden(self.public.active_player)
+                }
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5
                         && me.family < 5
+                        && !self.family_growth_forbidden(self.public.active_player)
                         && me.rooms()
                             + usize::from(me.extra_housing)
                             + usize::from(me.homekeeper_extra_capacity())
                             > me.family as usize
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
-                Space::HouseRedevelopment | Space::FarmRedevelopment => can_renovate(me),
+                Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                    can_renovate(me)
+                        && !self.player_has_passive(
+                            self.public.active_player,
+                            crate::cards::PassiveRule::ForbidRenovation,
+                        )
+                }
                 _ => true,
             }
         });
@@ -809,6 +868,64 @@ impl Game {
                     matches!(
                         e,
                         crate::cards::CardEffect::Passive { rule: r } if *r == rule
+                    )
+                })
+            })
+        })
+    }
+
+    /// D050 対外援助 (Foreign Aid): true when `player` may not use `space`
+    /// because it is the action space of a round in one of the player's
+    /// `ForbidRoundSpaces` bans (printed: rounds 12-14). The space-round
+    /// binding is the fixed round deck: the card at `revealed[i]` belongs to
+    /// round `i + 1`, so a round-12/13/14 space only exists (and is only
+    /// banned) once that round has been revealed.
+    fn round_space_banned_for(&self, player: usize, space: Space) -> bool {
+        let Some(index) = self
+            .public
+            .revealed
+            .iter()
+            .position(|&round_card| Space::from(round_card) == space)
+        else {
+            return false;
+        };
+        let reveal_round = index as u8 + 1;
+        self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::ForbidRoundSpaces { rounds },
+                        } if rounds.contains(&reveal_round)
+                    )
+                })
+            })
+        })
+    }
+
+    /// E155 空想家 (Visionary): true when `player`'s family growth is
+    /// currently forbidden — through `until_round` (inclusive) unless every
+    /// other player has already grown their family (family above the starting
+    /// size of 2; family members never decrease, so "has grown" is exactly
+    /// `family > 2`).
+    fn family_growth_forbidden(&self, player: usize) -> bool {
+        self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule:
+                                crate::cards::PassiveRule::ForbidFamilyGrowth {
+                                    until_round,
+                                    unless_all_others_grown,
+                                },
+                        } if self.public.round <= *until_round
+                            && (!*unless_all_others_grown
+                                || !self.public.players.iter().enumerate().all(|(index, other)| {
+                                    index == player || other.family > 2
+                                }))
                     )
                 })
             })
@@ -994,7 +1111,15 @@ impl Game {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
-                        card.kind == kind && crate::cards::can_play(&self.card_set, card, me, fee)
+                        card.kind == kind
+                            && crate::cards::cards_playable(
+                                &self.card_set,
+                                card,
+                                me,
+                                fee,
+                                self.public.round,
+                                &self.public.players,
+                            )
                     })
                 })
                 .cloned()
@@ -1289,7 +1414,11 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            // Preview: no per-player harvest skip is applied (the skip state
+            // and plan fields route through Game::harvest, not the preview).
+            let no_skips = vec![false; preview.public.players.len()];
+            preview
+                .feed_after_fields(harvest_plans.as_deref().expect("feeding plans"), &no_skips)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -1476,33 +1605,221 @@ impl Game {
         next.execute_work(id, action)?;
         let (transition, _) =
             next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
-        // PR #392 headless contract inside the read-only preview: a decision
-        // with a deterministic, legal default (the A-deck after_worker_space
-        // cards) is resolved with that default on the discarded clone, so the
-        // UI preview stays usable for games that play those cards. A decision
-        // that genuinely needs a player choice keeps the precise error: the
-        // preview never guesses a player's choice. The pending hash is stamped
-        // here because the preview commits nothing — the same stamp
-        // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
+        let mut committed_placement = false;
         while let Transition::Paused(ref pending) = transition {
-            let Some(resolution) = pending.kind.default_resolution() else {
+            if let Some(resolution) = pending.kind.default_resolution() {
+                let hash = next.state_hash();
+                if let Some(pending) = next.pending.as_mut() {
+                    pending.state_hash_before = hash;
+                }
+                transition = next.resolve_pending_and_resume(resolution)?;
+            } else if matches!(
+                pending.kind,
+                crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+            ) {
+                next.consume_bassinet_share(id, action.space);
+                next.commit_worker_placement(id, action.space);
+                committed_placement = true;
+                let pending_owned = next.pending.take().unwrap_or_else(|| (**pending).clone());
+                next.resolve_preview_placement_pause(pending_owned, action)?;
+                break;
+            } else {
                 return Err("preview cannot handle paused decision".into());
-            };
-            let hash = next.state_hash();
-            if let Some(pending) = next.pending.as_mut() {
-                pending.state_hash_before = hash;
             }
-            transition = next.resolve_pending_and_resume(resolution)?;
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
-        next.consume_bassinet_share(id, action.space);
-        next.commit_worker_placement(id, action.space);
+        if !committed_placement {
+            next.consume_bassinet_share(id, action.space);
+            next.commit_worker_placement(id, action.space);
+        }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
-            next.feed_after_fields(plans)?;
+            // Preview path: no per-player harvest skip applied (C108/E058
+            // route through Game::harvest, not this preview).
+            let no_skips = vec![false; next.public.players.len()];
+            next.feed_after_fields(plans, &no_skips)?;
+            // C041 農産店's exchange is printed AFTER the feeding phase, so the
+            // preview the browser shows as "the exact post-feeding state" must
+            // include it; otherwise the UI would hide goods the committed
+            // harvest grants.
+            crate::harvest::execute_after_feeding_exchanges(
+                &mut next.public.players,
+                plans,
+                &next.card_set.definitions,
+            )?;
         }
         Ok(next.public)
+    }
+
+    /// Resolve a paused `ChooseAnimalPlacement` decision inside the cloned
+    /// preview game (static review P1). The web CPU seat's LAST placement
+    /// before a harvest can fire C147 牛の飼育師's ChooseAnimalPlacement
+    /// pause; `preview_harvest` used to refuse that pause, which stopped the
+    /// seat before the harvest approval could even be queued. This mirrors the
+    /// committed production path: the same `auto_animal_plan` derivation the
+    /// AI resolver uses is applied, then the interrupted chain continues from
+    /// the pause position in the same phase the pause occurred in — the exact
+    /// scan order `resume_post_work` uses for the committed resume. The field
+    /// harvest and the optional feeding stage stay with `preview_harvest`
+    /// (the committed path runs them in `resume_post_work`; the preview
+    /// deliberately stages the harvest and stops there).
+    ///
+    /// Any other pending kind keeps the historical precise refusal: the
+    /// preview never guesses at a decision it cannot resolve from public
+    /// state.
+    fn resolve_preview_placement_pause(
+        &mut self,
+        pending: crate::pending::PendingDecision,
+        action: &Action,
+    ) -> Result<()> {
+        let player = pending.player;
+        let plan = match &pending.kind {
+            crate::pending::PendingKind::ChooseAnimalPlacement { animal, amount, .. } => {
+                crate::card_events::auto_animal_plan(&self.public.players[player], *animal, *amount)
+            }
+            _ => return Err("preview cannot handle paused decision".into()),
+        };
+        let total = plan.to_pastures.iter().map(|(_, n)| *n).sum::<u32>()
+            + plan.to_stables.len() as u32
+            + u32::from(plan.pet)
+            + plan.cook
+            + plan.discard;
+        crate::engine::place_animals(&mut self.public.players[player], &plan, total)
+            .map_err(|e| format!("animal placement failed: {e}"))?;
+        // Continue the interrupted chain exactly like the committed resume:
+        // the paused scan continues strictly after the pause position in the
+        // SAME phase, then the other phase of the paused step runs. The pause
+        // position and phase were stamped by the scanner into the decision
+        // context; the read-back defaults preserve the historical shape the
+        // engine assumed before the context carried them (Issue #268).
+        let after = crate::pending::ChainPosition {
+            card_index: pending
+                .context
+                .get("card_index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize,
+            effect_index: pending
+                .context
+                .get("effect_index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize,
+        };
+        let paused_phase = match pending.context.get("phase").and_then(|v| v.as_str()) {
+            Some("After") => crate::card_events::TriggerPhase::After,
+            _ => crate::card_events::TriggerPhase::Interrupt,
+        };
+        let card_set = self.card_set.clone();
+        let mut cards = self.cards.clone();
+        let mut players = self.public.players.clone();
+        let mut improvement_market = self.public.improvement_market.clone();
+        let mut well_food_schedule = self.public.well_food_schedule.clone();
+        let round = self.public.round;
+        let used_spaces = self.public.used.clone();
+        let mut event_budget = self.event_budget;
+        let mut card_uses = self.public.card_uses.clone();
+        let mut card_uses_game = self.public.card_uses_game.clone();
+        let card_use_limits = self.card_use_limits.clone();
+        let mut paused_again = None;
+        let played_cards = players[player].played_cards.clone();
+        let all_players = players.clone();
+        {
+            let mut ctx = crate::card_events::DispatchContext {
+                card_set: &card_set,
+                player: &mut players[player],
+                cards: &mut cards,
+                improvement_market: &mut improvement_market,
+                well_food_schedule: &mut well_food_schedule,
+                round,
+                start_player: self.public.start_player,
+                accumulations: Some(&self.public.accumulations),
+                animal_accumulations: Some(&self.public.animal_accumulations),
+                used_spaces: &used_spaces,
+                event_budget: &mut event_budget,
+                card_uses: &mut card_uses,
+                card_uses_game: &mut card_uses_game,
+                card_use_limits: &card_use_limits,
+                pending: &mut paused_again,
+                actor: player,
+                card_owner: player,
+                beneficiary: player,
+                pause_permitted: false,
+            };
+            let trigger = crate::card_events::PhaseTriggerData {
+                space: Some(action.space),
+                improvement: None,
+                baked: false,
+                previous_player: None,
+                used_spaces: used_spaces.clone(),
+                event_kind: crate::registry::EventKind::WorkerPlaced,
+                c066_take_food_instead: false,
+                revealed_round_cards: self.public.revealed.clone(),
+                site: crate::registry::EventKind::WorkerPlaced,
+                actor_workers_placed: None,
+                house_after: None,
+                rooms_after: None,
+            };
+            match paused_phase {
+                crate::card_events::TriggerPhase::After => {
+                    // The paused phase, strictly after the pause position.
+                    let resumed = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::After,
+                        &trigger,
+                        &played_cards,
+                        Some(after),
+                        &all_players,
+                        false, // the preview cannot stage a second decision
+                    )?;
+                    if let Transition::Paused(p) = resumed {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                    // The other phase of the paused step runs in full.
+                    let interrupt = crate::card_events::resolve_phase(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = interrupt {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                }
+                // Classic #268 pause: the After phase already completed
+                // before the pause, so only the Interrupt scan resumes. The
+                // post-work chain never pauses in Replace/Before/Core, so any
+                // other phase value takes this historical default, exactly
+                // like the engine's own context read-back does.
+                _ => {
+                    let resumed = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &played_cards,
+                        Some(after),
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = resumed {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                }
+            }
+        }
+        // Write back the dispatcher state; the consumed decision is cleared.
+        self.public.players = players;
+        self.cards = cards;
+        self.public.improvement_market = improvement_market;
+        self.public.well_food_schedule = well_food_schedule;
+        self.event_budget = event_budget;
+        self.public.card_uses = card_uses;
+        self.public.card_uses_game = card_uses_game;
+        self.pending = paused_again;
+        Ok(())
     }
 
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -1902,6 +2219,35 @@ impl Game {
                 breeding.ok_or("missing breeding decisions")?,
             )?;
         }
+        // A054 信用貸し (Credit): at the end of each round that does not end
+        // with a harvest, the owner must pay 1 food or take a begging marker
+        // (printed text; no voluntary begging). Deterministic: pay while the
+        // supply covers the amount, otherwise begging. Fires once per
+        // non-harvest round for every owner, including the round the card was
+        // played (it is in front at that round's end). Round 14 ends with a
+        // harvest, so the last payment is round 12's end.
+        if !HARVEST_ROUNDS.contains(&self.public.round) {
+            for player in &mut self.public.players {
+                for card_id in player.played_cards.clone() {
+                    let Some(card) = self.card_set.definition(&card_id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        if let crate::cards::CardEffect::RoundEndPayOrBegging { good, amount } =
+                            effect
+                        {
+                            for _ in 0..*amount {
+                                if player.supply.get(*good) >= 1 {
+                                    player.supply.pay(*good, 1)?;
+                                } else {
+                                    player.begging = player.begging.saturating_add(1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -1912,6 +2258,13 @@ impl Game {
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
+        // D050 対外援助: the owner may not use the round-12/13/14 action
+        // spaces at all (transactional reject; the state is untouched).
+        if self.round_space_banned_for(id, space) {
+            return Err(format!(
+                "action space {space:?} is blocked by Foreign Aid (D050)"
+            ));
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -1963,6 +2316,7 @@ impl Game {
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
                             0,
+                            self.public.round,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -1981,7 +2335,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2038,6 +2392,7 @@ impl Game {
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
                             0,
+                            self.public.round,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -2057,7 +2412,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2112,7 +2467,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -2122,6 +2476,39 @@ impl Game {
                                 mode: PurchaseMode::Auto,
                             },
                         )?;
+                    }
+                    Detail::BakeBreadInsteadOfMinor { bake } => {
+                        // C140 包装の達人 (Packaging Artist): the granted
+                        // "Minor Improvement" action may be replaced by the
+                        // Bake Bread action. The replacement consumes the
+                        // Meeting Place (it is an alternative, not an extra
+                        // action), still grants the start-player marker below,
+                        // and requires the printed bake prerequisites (grain +
+                        // a baking improvement) via `bake_bread`.
+                        let has_c140 = p.played_cards.iter().any(|cid| {
+                            self.card_set.definition(cid).is_some_and(|c| {
+                                c.effects.iter().any(|e| {
+                                    matches!(
+                                        e,
+                                        crate::cards::CardEffect::Passive {
+                                            rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread
+                                        }
+                                    )
+                                })
+                            })
+                        });
+                        if !has_c140 {
+                            return Err(
+                                "Bake Bread instead of Minor Improvement requires C140 (Packaging Artist) played"
+                                    .into(),
+                            );
+                        }
+                        if *bake == 0 {
+                            return Err(
+                                "bake amount required for the Bake Bread alternative".into()
+                            );
+                        }
+                        bake_bread(p, *bake)?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2134,8 +2521,16 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, substitute_material) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, &None),
+                    // E060 軍手: same occupation play, with an optional
+                    // building-material substitution for the fee (see the
+                    // payment hook below).
+                    Detail::PlayOccupationWithCostSubstitution {
+                        card_id,
+                        substitute_material,
+                    } => (card_id, substitute_material),
+                    _ => return Err("occupation selection required".into()),
                 };
                 let count = self.public.players[id]
                     .played_cards
@@ -2153,14 +2548,43 @@ impl Game {
                 } else {
                     1
                 };
+                // E060 軍手 (Working Gloves): the fee — only the
+                // Lessons/ExtraLessons extra food, never the occupation's
+                // printed cost — may be substituted with 1 building material
+                // (wood/clay/reed/stone, `Good::is_building_material`) when it
+                // is exactly 2 food (1 resource covers the whole fee; 0/1/3+
+                // food fees cannot be substituted, and any invalid or
+                // unaffordable substitution request falls back to the normal
+                // food payment). The substitute must be in supply now.
+                let substitution = match substitute_material {
+                    Some(material)
+                        if fee == 2
+                            && material.is_building_material()
+                            && self.player_has_passive(
+                                id,
+                                crate::cards::PassiveRule::OccupationCostFoodSubstitution {
+                                    max_food: 2,
+                                },
+                            )
+                            && self.public.players[id].supply.get(*material) >= 1 =>
+                    {
+                        Some(*material)
+                    }
+                    _ => None,
+                };
+                let paid_fee = if substitution.is_some() { fee - 2 } else { fee };
                 crate::cards::play_validate_pay(
                     &self.card_set,
                     &mut self.cards.hands[id],
                     &mut self.public.players[id],
                     card_id,
                     crate::cards::CardKind::Occupation,
-                    fee,
+                    paid_fee,
+                    self.public.round,
                 )?;
+                if let Some(material) = substitution {
+                    self.public.players[id].supply.pay(material, 1)?;
+                }
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -2178,7 +2602,7 @@ impl Game {
                     &mut self.cards,
                     &mut self.public.players,
                     &mut self.public.improvement_market,
-                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
                     self.public.round,
                     &self.public.used,
                     &mut self.event_budget,
@@ -2249,6 +2673,11 @@ impl Game {
                 if space == Space::ModestFamilyGrowth && self.public.round < 5 {
                     return Err("modest family growth is only available from round 5".into());
                 }
+                // E155 空想家: family growth stays forbidden through round 11
+                // unless every other player has already grown.
+                if self.family_growth_forbidden(id) {
+                    return Err("family growth is forbidden by Visionary (E155)".into());
+                }
                 // Get player reference first for grow check
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
@@ -2268,6 +2697,7 @@ impl Game {
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
+                        self.public.round,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -2286,7 +2716,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2319,6 +2749,10 @@ impl Game {
                 }
             }
             Space::FamilyGrowthNoRoom => {
+                // E155 空想家: same conditional growth ban as the room variants.
+                if self.family_growth_forbidden(id) {
+                    return Err("family growth is forbidden by Visionary (E155)".into());
+                }
                 let p = &mut self.public.players[id];
                 require_none(detail)?;
                 grow(p, false)?;
@@ -2386,6 +2820,7 @@ impl Game {
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
+                        self.public.round,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -2404,7 +2839,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2463,6 +2898,7 @@ impl Game {
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
+                        self.public.round,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -2483,7 +2919,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2516,6 +2952,36 @@ impl Game {
                         .map_err(|e| e.to_string())?;
                     }
                 }
+                Detail::BakeBreadInsteadOfMinor { bake } => {
+                    // C140 包装の達人: the MajorImprovement space used with
+                    // PlayMinor is also a "Minor Improvement" action, so the
+                    // Bake Bread replacement is offered here too. The space is
+                    // consumed by the replacement (no improvement is bought,
+                    // no minor is played).
+                    let p = &mut self.public.players[id];
+                    let has_c140 = p.played_cards.iter().any(|cid| {
+                        self.card_set.definition(cid).is_some_and(|c| {
+                            c.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::Passive {
+                                        rule: crate::cards::PassiveRule::ReplaceMinorActionWithBakeBread
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    if !has_c140 {
+                        return Err(
+                            "Bake Bread instead of Minor Improvement requires C140 (Packaging Artist) played"
+                                .into(),
+                        );
+                    }
+                    if *bake == 0 {
+                        return Err("bake amount required for the Bake Bread alternative".into());
+                    }
+                    bake_bread(p, *bake)?;
+                }
                 Detail::Buy {
                     improvement,
                     instant_bake,
@@ -2524,7 +2990,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2543,7 +3008,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2563,7 +3027,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2585,12 +3048,26 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
+                    let renovation_forbidden = p.played_cards.iter().any(|card_id| {
+                        self.card_set.definition(card_id).is_some_and(|c| {
+                            c.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::Passive {
+                                        rule: crate::cards::PassiveRule::ForbidRenovation,
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    if renovation_forbidden {
+                        return Err("renovation is forbidden by Mantlepiece (B033)".into());
+                    }
                     renovate(p)?;
                     if let Some(i) = bonus_improvement {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *i,
@@ -2619,7 +3096,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -2645,6 +3121,21 @@ impl Game {
                 } => {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
+                    }
+                    let renovation_forbidden = p.played_cards.iter().any(|card_id| {
+                        self.card_set.definition(card_id).is_some_and(|c| {
+                            c.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::Passive {
+                                        rule: crate::cards::PassiveRule::ForbidRenovation,
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    if renovation_forbidden {
+                        return Err("renovation is forbidden by Mantlepiece (B033)".into());
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
@@ -2866,8 +3357,9 @@ fn build_room(p: &mut Player, i: usize) -> Result<()> {
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
+    let reed_cost = room_build_reed_cost(p);
     p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
     p.farm[i].tile = Tile::Room;
     Ok(())
 }
@@ -3068,11 +3560,14 @@ struct PurchaseArgs<'a> {
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
 }
-/// D026 / E024 passive: may a played card let the owner build `improvement`
-/// with a Minor Improvement (MeetingPlace) action? Queried from played card
-/// definitions only — no persistent Player state.
+/// D026 / E024 / D131 passive: may a played card let the owner build
+/// `improvement` with a Minor Improvement (MeetingPlace) action? Queried from
+/// played card definitions only — no persistent Player state.
 /// D026 (`joinery_and_well_only = true`): Joinery and Well only.
 /// E024 (`joinery_and_well_only = false`): any major improvement.
+/// D131 (`AllowMajorViaMinorBottomRow`): any BOTTOM-row major improvement
+/// (`Improvement::is_bottom_row`: ClayOven/StoneOven/Joinery/Pottery/
+/// Basketry); cost, market presence and exchange rules stay unchanged.
 fn major_improvement_allowed_via_minor(
     card_set: &crate::cards::CardSet,
     played_cards: &[String],
@@ -3080,22 +3575,23 @@ fn major_improvement_allowed_via_minor(
 ) -> bool {
     played_cards.iter().any(|card_id| {
         card_set.definition(card_id).is_some_and(|card| {
-            card.effects.iter().any(|e| {
-                if let crate::cards::CardEffect::Passive {
+            card.effects.iter().any(|e| match e {
+                crate::cards::CardEffect::Passive {
                     rule:
                         crate::cards::PassiveRule::AllowMajorViaMinor {
                             joinery_and_well_only,
                         },
-                } = e
-                {
+                } => {
                     if *joinery_and_well_only {
                         matches!(improvement, Improvement::Joinery | Improvement::Well)
                     } else {
                         true
                     }
-                } else {
-                    false
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
+                } => improvement.is_bottom_row(),
+                _ => false,
             })
         })
     })
@@ -3104,7 +3600,6 @@ fn major_improvement_allowed_via_minor(
 fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     item: Improvement,
@@ -3155,7 +3650,6 @@ fn buy_improvement(
     p.improvements.push(item);
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
-            delayed_well.entry(r).or_default().push(p.id);
             well_food_schedule.entry(r).or_default().push(p.id);
         }
     }
@@ -4151,7 +4645,16 @@ mod m6_passive_engine_tests {
             definitions: verified_passive_cards(),
         };
         let mut hand = vec![id.into()];
-        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
+        play(
+            &set,
+            &mut hand,
+            p,
+            id,
+            set.definition(id).unwrap().kind,
+            0,
+            0,
+        )
+        .unwrap();
     }
     #[test]
     fn a012_capacity_with_stable() {
@@ -4240,6 +4743,7 @@ mod m6_extra_passive_engine_tests {
             "B010",
             CardKind::MinorImprovement,
             0,
+            0,
         )
         .unwrap();
         grow(&mut p, true).unwrap();
@@ -4258,6 +4762,7 @@ mod m6_extra_passive_engine_tests {
             &mut p,
             "A143",
             CardKind::Occupation,
+            0,
             0,
         )
         .unwrap();
@@ -4562,6 +5067,7 @@ mod grow_with_minor_regression_tests {
             &mut game.public.players[0],
             "B010",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();

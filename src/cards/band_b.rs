@@ -3,7 +3,7 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
     PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -18,6 +18,54 @@ use crate::model::{Animal, Good, Space};
 /// card below). Because every built-in review entry is fail-closed
 /// `unverified`, no pool gate admits these cards until official eligibility
 /// is recorded, and the experimental pool only ever grants the on-play half.
+/// B033 暖炉 (Mantlepiece): printed -3 points; on play +1 bonus point per
+/// COMPLETE round left to play (2016 Lookout glossary: the current round is
+/// not a "completed" round, so the count is 14 - round); the owner may no
+/// longer renovate (`PassiveRule::ForbidRenovation`, consulted by the
+/// renovation legality gates). Prerequisite: clay or stone house.
+pub fn b033_mantlepiece() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B033".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Stone, 1)],
+        points: -3,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HouseIs(vec![House::Clay, House::Stone]),
+            },
+            CardEffect::OnPlayGainPointsPerRoundsLeft {
+                points_per_round: 1,
+            },
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidRenovation,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// B036 ガラスビン (Bottles): cost (1 clay + 1 food) per family member,
+/// paid at play (`DynamicCost::PerFamilyMember`); 4 printed points; no
+/// other effect. The card image carries no travel arrow, so it stays in
+/// the owner's played area (2016 appendix: only "traveling" cards are
+/// passed left, shown by the arrow next to the illustration).
+pub fn b036_bottles() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B036".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 4,
+        effects: vec![CardEffect::DynamicCost(
+            crate::cards::DynamicCost::PerFamilyMember {
+                per: vec![(Good::Clay, 1), (Good::Food, 1)],
+            },
+        )],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -491,6 +539,41 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B090 組合の鋤手 (Guild Tiller): while Grain Seeds is occupied, each
+        // Cultivation use may additionally plow 1 field (spec B090,
+        // bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Cultivation],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: Some(Space::GrainSeeds),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B091 鋤手助手 (Assistant Tiller): each Day Laborer use may additionally
+        // plow 1 field (spec B091, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::DayLaborer],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        b033_mantlepiece(),
+        b036_bottles(),
     ]
 }
 
@@ -756,7 +839,7 @@ mod verified_band_b_tests {
         for players in [2, 3, 4] {
             let p = Player::new(0, 0);
             assert!(
-                can_play(&set, card, &p, 0),
+                can_play(&set, card, &p, 0, 0),
                 "B122 should be playable at {players} players"
             );
         }
@@ -809,7 +892,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B142 should be playable via can_play"
         );
     }
@@ -860,7 +943,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B144 should be playable via can_play"
         );
     }
@@ -898,6 +981,7 @@ mod verified_band_b_tests {
             "B068",
             CardKind::MinorImprovement,
             0,
+            0,
         )
         .unwrap();
         assert_eq!(p.fields(), 1, "B068 should create 1 field");
@@ -925,6 +1009,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -958,6 +1043,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -995,6 +1081,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -1064,6 +1151,7 @@ mod verified_band_b_tests {
             &mut p,
             "B058",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();

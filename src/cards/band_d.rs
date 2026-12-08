@@ -1,7 +1,7 @@
 //! D-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, FeedingExchangeOption,
-    HarvestFieldRule, ScoreBonusRule,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, ExchangeResource,
+    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -9,6 +9,54 @@ use crate::model::{Animal, Good, Space};
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// D100 p=2821, D105 p=2816, D109 p=2812). Kept out of the A/B two-player
 /// preset, same as [`verified_band_c_cards`].
+/// D037 彫像 (Sculpture): playable only while more COMPLETE rounds are left
+/// to play than the owner has unused farmyard spaces (`14 - round > unused`,
+/// 2016 glossary: the current round is not "complete" — hence unplayable in
+/// the final round). 1 stone, 2 printed points, no effect.
+pub fn d037_sculpture() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D037".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Stone, 1)],
+        points: 2,
+        effects: vec![CardEffect::Prerequisite {
+            rule: CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// D050 対外援助 (Foreign Aid): playable only through round 11 (printed
+/// condition 「ラウンド11以前に出します」); on play gain 6 food; until game
+/// end the owner may not use the action spaces of rounds 12-14
+/// (`PassiveRule::ForbidRoundSpaces`, enforced by the space legality gates).
+/// The card image carries no travel arrow, so it stays in front.
+pub fn d050_foreign_aid() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D050".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::RoundAtMost(11),
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 6,
+            },
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidRoundSpaces {
+                    rounds: [12, 13, 14],
+                },
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -301,6 +349,80 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D006 珪化木 (Petrified Wood): cost 0, printed points 0, prerequisite
+        // 2 occupations (printed card / ledger). On play, immediately exchange
+        // up to 3 wood for 1 stone each, then pass to the left neighbour's hand
+        // via CardEffect::PostPlayPassLeft (same post_play convention as D007).
+        card(
+            "D006",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayExchange {
+                    give: vec![ExchangeResource::Good(Good::Wood)],
+                    receive: vec![ExchangeResource::Good(Good::Stone)],
+                    give_is_cost: false,
+                    optional: true,
+                    cap: Some(3),
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D038 搾乳台 (Milking Stool): cost 1 wood, printed points 0,
+        // prerequisite 2 occupations (printed card / ledger). During each
+        // harvest's field phase, gain 1/2/3 food if you own at least 1/3/5
+        // cattle. At end-game scoring, gain 1 bonus point per 2 cattle.
+        card(
+            "D038",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::AnimalCountThresholds {
+                        animal: Animal::Cattle,
+                        thresholds: [1, 3, 5],
+                        amounts: [1, 2, 3],
+                    },
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::AnimalPerDivisor {
+                        animal: Animal::Cattle,
+                        divisor: 2,
+                    },
+                },
+            ],
+        ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost,
+        // 0 points. On play gain 1 stone. Ongoing: major improvements on the
+        // BOTTOM row of the supply board (ClayOven/StoneOven/Joinery/Pottery/
+        // Basketry, `Improvement::is_bottom_row`) can be built with the
+        // "Minor Improvement" (MeetingPlace) action via
+        // `PassiveRule::AllowMajorViaMinorBottomRow`; cost and market rules
+        // are unchanged (ledger card_text + BGA ?p=2790).
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
+                },
+            ],
+        ),
+        d037_sculpture(),
+        d050_foreign_aid(),
     ]
 }
 
@@ -510,7 +632,7 @@ mod verified_band_d_tests {
         let set = set();
         let mut hand = vec!["D109".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         for space in [
             Space::GrainSeeds,
@@ -878,13 +1000,13 @@ mod verified_band_d_tests {
         // Two played occupations (D100/D105) cannot satisfy the 3-occupation
         // prerequisite even though the stone cost is affordable.
         p.played_cards.extend(["D100".into(), "D105".into()]);
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // A third occupation (D109) opens the play.
         p.played_cards.push("D109".into());
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         // Without the stone the cost alone blocks the play.
         p.supply.stone = 0;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -901,6 +1023,7 @@ mod verified_band_d_tests {
             &mut p,
             "D030",
             CardKind::MinorImprovement,
+            0,
             0
         )
         .is_err());
@@ -913,6 +1036,7 @@ mod verified_band_d_tests {
             &mut p,
             "D030",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();

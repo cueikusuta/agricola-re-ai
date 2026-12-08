@@ -137,8 +137,8 @@ pub enum PendingKind {
         options: Vec<PaymentOption>,
     },
     /// Delayed well relief choice (public information per rules).
-    /// Finding A from PR #265: delayed_well is hidden ledger but well purchases
-    /// are PUBLIC actions. The schedule is mirrored in Observation.
+    /// The well food schedule is public state (Layer-0 aggregation). The schedule
+    /// is mirrored in Observation.
     DelayedWellRelief {
         /// Round when food is granted.
         round: u8,
@@ -187,18 +187,29 @@ pub enum PendingKind {
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
     },
-    /// A018 Wheel Plow: choose which fields to plow.
+    /// A018 Wheel Plow (and the repeated-use plow cards B090/B091/A091/E019):
+    /// choose which fields to plow.
     PlowFields {
-        /// Source card ID (always "A018").
+        /// Source card ID ("A018" or "C019").
         source_card: String,
         /// Valid farm indices where fields can be plowed.
         valid_sites: Vec<usize>,
         /// Number of fields to plow.
         amount: u32,
+        /// C019 耕運鋤 prints "up to 2 more fields", so its offer accepts any
+        /// non-empty choice of at most `amount` fields. A018 plows exactly
+        /// `amount`. Appended at the enum tail with a serde default so saves
+        /// written before C019 keep loading (their A018 decisions are exact).
+        #[serde(default)]
+        up_to: bool,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -453,18 +464,29 @@ impl PendingDecision {
                 PendingKind::PlowFields {
                     valid_sites,
                     amount,
+                    up_to,
                     ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
                 // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // chosen, all offered and without duplicates — except for the
+                // "up to N" printed shape (C019), which accepts fewer.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
-                    return Err("must choose exactly the required number of fields to plow".into());
+                let count_ok = if *up_to {
+                    site_indices.len() <= *amount as usize
+                } else {
+                    site_indices.len() == *amount as usize
+                };
+                if !count_ok {
+                    return Err(if *up_to {
+                        "must choose at most the required number of fields to plow".into()
+                    } else {
+                        "must choose exactly the required number of fields to plow".into()
+                    });
                 }
                 // Check all chosen sites are in valid_sites
                 for &idx in site_indices {
