@@ -126,11 +126,11 @@ jobs:
         run: |
           set -o pipefail
           out=$(cargo test --locked --test a030_a033_band_a -- --test-threads=1 2>&1 || true)
-          # Only surface the interesting tail: failures, panics, error codes.
+          # GitHub allows only ~10 annotations per step, so emit just the
+          # diagnosis: panic site, assertion operands, and the summary.
           printf '%s\n' "$out" \
-            | grep -E '^(error|warning: unused)|-->|^test |FAILED|panicked|assert|left|right|failures:|^ *[0-9]+ *\||Compiling agricola|Finished' \
-            | grep -v 'Compiling ' \
-            | tail -80 \
+            | grep -E 'panicked at|left:|right:|assertion|^error\[|^error:|^failures:|^test result|FAILED' \
+            | tail -10 \
             | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
             echo "::error title=DIAG::$line"
           done
