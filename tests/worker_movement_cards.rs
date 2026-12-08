@@ -857,3 +857,75 @@ fn e010_straw_hat_moves_from_farmland_at_end_of_round_3_or_takes_food() {
     assert_eq!(game.public.round, 4); // Round 3 completed and advanced to round 4!
     game.validate().expect("valid state after E010");
 }
+
+#[test]
+fn c150_parrot_breeder_reuses_right_neighbor_last_space_even_when_skipped() {
+    let mut game = game_with_cards(4, 118);
+    give_played(&mut game, 1, "C150");
+    // Give player 1 three workers (more than right neighbor player 0's two workers).
+    game.public.players[1].family = 3;
+    game.public.work_quota[1] = 3;
+    game.public.players[1].supply.grain = 2;
+
+    // Cycle 1: p0 -> Farmland, p1 -> Forest, p2 -> ClayPit, p3 -> ReedBank
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 2 },
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::ReedBank,
+        detail: Detail::None,
+    })
+    .unwrap();
+
+    // Cycle 2: p0 (2nd & last worker) -> GrainSeeds, p1 -> Fishing, p2 -> ResourceMarket, p3 -> DayLaborer
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::Fishing,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::ResourceMarket,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+
+    // Now p0 has 0 workers left and is skipped; it is p1's 3rd turn!
+    assert_eq!(game.public.active_player, 1);
+    assert_eq!(game.public.workers_placed[0], game.public.work_quota[0]);
+    assert!(
+        game.legal_spaces().contains(&Space::GrainSeeds),
+        "C150 should still allow reusing p0's last-used space (GrainSeeds) even after p0 was skipped"
+    );
+    let grain_before = game.public.players[1].supply.grain;
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .expect("p1 reuses p0's GrainSeeds via C150 after p0 was skipped");
+    // Paid 1 grain, gained 1 grain -> net 0 change
+    assert_eq!(game.public.players[1].supply.grain, grain_before);
+    game.validate()
+        .expect("valid state after C150 skipped-neighbor reuse");
+}

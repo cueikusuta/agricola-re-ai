@@ -913,8 +913,9 @@ impl Game {
     }
 
     /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply to
-    /// use the space the player to your right just used on their turn (excluding
-    /// MeetingPlace and empty accumulation spaces).
+    /// use the space the player to your right last used in this round (including
+    /// when the right neighbor was skipped due to having 0 remaining workers;
+    /// excluding MeetingPlace and empty accumulation spaces).
     pub(crate) fn parrot_breeder_shared_space(&self, player: usize) -> Option<Space> {
         if self.public.players[player].supply.grain < 1 {
             return None;
@@ -927,10 +928,11 @@ impl Game {
         }
         let n = self.public.players.len();
         let right_neighbor = (player + n - 1) % n;
-        let (last_player, last_space) = self.public.last_turn_actor?;
-        if last_player != right_neighbor {
-            return None;
-        }
+        let last_space = self
+            .public
+            .player_placements
+            .get(&right_neighbor)
+            .and_then(|v| v.iter().rev().find_map(|&opt| opt))?;
         if last_space == Space::MeetingPlace
             || !self.public.used.contains(&last_space)
             || self.is_empty_accumulation_space(last_space)

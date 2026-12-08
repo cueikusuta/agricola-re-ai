@@ -84,6 +84,6 @@
     "checked_by": "Compendium v4.1 + BGA forum cross-check",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Agricola RE Compendium v4.1: once per work phase, after completing a person action (after_worker_space), pay 1 sheep and 2 food to return another placed person home (vacating their space; Meeting Place remains unusable a second time)."
+    "notes": "Confirmed via Agricola RE Compendium v4.1: once per work phase, after completing a person action (after_worker_space), pay 1 sheep and 2 food to return another placed person home (printed text explicitly excludes Meeting Place; vacating their space so it can be reused)."
   }
 }

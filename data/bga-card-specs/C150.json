@@ -72,7 +72,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On your turn, pay 1 grain to the general supply to use the same action space that the player to your right just used on their turn. Cannot be used on Meeting Place or an empty accumulation space (Compendium v4.1). No once-per-round cap."
+      "notes": "On your turn, pay 1 grain to the general supply to use the same action space that the player to your right just used on their turn. Cannot be used on Meeting Place or an empty accumulation space (Compendium v4.1). No once-per-round cap. Still usable when the right neighbor was skipped with 0 remaining workers (references the space they last used this round)."
     }
   ],
   "post_play": {
