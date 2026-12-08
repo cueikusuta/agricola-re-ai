@@ -247,6 +247,7 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
     game.public.players[0].supply.set(Good::Grain, 1);
     // `Game::new` seeds the starting food, so assert on the delta.
     let food_before = game.public.players[0].supply.get(Good::Food);
+    let other_food_before = game.public.players[1].supply.get(Good::Food);
     let hash = game.state_hash();
     game.pending = Some(agricola_re_ai::pending::PendingDecision::new(
         0,
@@ -285,7 +286,11 @@ fn a030_accepting_pays_one_grain_for_two_food_and_a_point() {
         game.public.players[0].card_points, 0,
         "card_points must stay equal to the printed-point sum"
     );
-    assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
+    assert_eq!(
+        game.public.players[1].supply.get(Good::Food),
+        other_food_before,
+        "the exchange never touches another player's food"
+    );
 }
 
 /// A030: declining settles nothing at all — no partial exchange.
@@ -440,7 +445,10 @@ fn a033_needs_a_completely_full_farmyard() {
     for cell in &mut player.farm[2..] {
         cell.tile = Tile::Pasture { id: 0 };
     }
-    assert!(!can_play(&set, card, &player, 0), "one free cell is not full");
+    assert!(
+        !can_play(&set, card, &player, 0),
+        "one free cell is not full"
+    );
 
     // A stable alone also counts as "used".
     player.farm[1].stable = true;
