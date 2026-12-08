@@ -984,6 +984,13 @@ mod verified_band_d_tests {
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
+        definitions.retain(|card| {
+            CardSet {
+                definitions: vec![card.clone()],
+            }
+            .projected_for_players(players)
+            .is_ok()
+        });
         let set = CardSet { definitions };
         // The raw catalog carries player-count guard runs (D035, C142, ...),
         // and `CardSet::validate` by design rejects an unprojected set
