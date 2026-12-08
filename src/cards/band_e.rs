@@ -658,9 +658,7 @@ mod verified_band_e_tests {
 
     #[test]
     fn e083_gains_sheep_when_an_unfenced_stable_has_no_animal() {
-        use crate::card_events::{
-            apply_breeding_phase_start_grants, breeding_phase_start_grants,
-        };
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
         use crate::model::Animal;
 
         let set = CardSet {
@@ -757,9 +755,7 @@ mod verified_band_e_tests {
 
     #[test]
     fn e083_gained_sheep_fills_a_pasture_before_an_empty_stable() {
-        use crate::card_events::{
-            apply_breeding_phase_start_grants, breeding_phase_start_grants,
-        };
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
         use crate::model::{Animal, Pasture};
 
         let set = CardSet {
@@ -797,9 +793,7 @@ mod verified_band_e_tests {
 
     #[test]
     fn e083_fires_every_harvest_while_the_condition_holds() {
-        use crate::card_events::{
-            apply_breeding_phase_start_grants, breeding_phase_start_grants,
-        };
+        use crate::card_events::{apply_breeding_phase_start_grants, breeding_phase_start_grants};
         use crate::model::Animal;
 
         let set = CardSet {
