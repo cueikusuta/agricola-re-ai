@@ -3426,6 +3426,7 @@ pub(crate) fn fence_affordable(p: &Player, segments: u32) -> bool {
     }
 }
 
+#[allow(dead_code)]
 fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Result<()> {
     let due = fence_due(p, segments);
     if clay_segments > due {
