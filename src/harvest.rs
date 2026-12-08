@@ -257,6 +257,9 @@ impl Game {
                     std::slice::from_mut(p),
                     crate::cards::CardCounterWhen::GrainStored,
                     1,
+                    // B021's once-per-game empty-card grant shares the
+                    // game-scoped use ledger with the dispatch paths.
+                    &mut self.public.card_uses_game,
                 )?;
             }
             crate::cards::harvest_field_stones(&self.card_set, p)?;

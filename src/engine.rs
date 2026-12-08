@@ -2415,6 +2415,7 @@ impl Game {
                             &mut self.public.players,
                             crate::cards::CardCounterWhen::RoomConstructionAny,
                             rooms.len() as u32,
+                            &mut self.public.card_uses_game,
                         )?;
                     }
                 } else {

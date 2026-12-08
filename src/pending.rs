@@ -981,6 +981,7 @@ mod tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(players[0].supply.food, 5);
@@ -1015,6 +1016,7 @@ mod tests {
             &card_use_limits,
             &mut pending2,
             &[],
+            0,
         )
         .unwrap_err();
         assert!(err.contains("budget exhausted"), "got: {err}");

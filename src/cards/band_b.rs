@@ -44,9 +44,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: PostPlayDestination::PlayedArea,
         },
-        // B021 干し草小屋 (Hayloft Barn): 4 food on the card; stocking grain
-        // adds 1 food; empty card grants family growth without room (engine
-        // policy: applied once, the moment the card empties).
+        // B021 干し草小屋 (Hayloft Barn): 4 food on the card; each grain
+        // storage takes 1 food from the card to the owner's supply (wiki 寸評:
+        // the grant fires the moment wheat has been stored 4 times, so the
+        // stored wheat CONSUMES the card food); empty card grants family
+        // growth without room (engine policy: applied once, the moment the
+        // card empties).
         CardDefinition {
             use_limit: None,
             id: "B021".to_owned(),
@@ -59,12 +62,11 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 4,
                     from_supply: true,
                 },
-                CardEffect::AddGoodsToCard {
+                CardEffect::TakeGoodsFromCard {
                     when: CardCounterWhen::GrainStored,
                     good: Good::Food,
-                    amount: 1,
-                    from_supply: true,
-                    point_per_unit_capped_by_rooms: false,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
                 },
             ],
             post_play: PostPlayDestination::PlayedArea,

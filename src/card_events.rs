@@ -662,13 +662,16 @@ fn resolve_phase_scan(
                 | CardEffect::RestockGoodsOnCard { .. }
                 | CardEffect::PlowFieldTilesFromCard { .. }
                 | CardEffect::GainPerGoodsOnCard { .. }
-                | CardEffect::EntrepreneurRoundStartExchange => handle_card_counter(
-                    ctx,
-                    player,
-                    card_id,
-                    effect,
-                    player + 1 == all_players.len(),
-                )?,
+                | CardEffect::EntrepreneurRoundStartExchange => {
+                    // E056 ローマ土器: "last in this round's turn order"
+                    // follows the round's start player (players are stored in
+                    // sheet order and the start player rotates), so the last
+                    // seat in round order is (start_player + n - 1) % n, not
+                    // the highest sheet.
+                    let owner_is_last_in_round =
+                        (player + 1) % all_players.len() == ctx.start_player;
+                    handle_card_counter(ctx, player, card_id, effect, owner_is_last_in_round)?
+                }
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -2012,6 +2015,27 @@ fn handle_card_counter(
     Ok(EffectResult::Resolved)
 }
 
+/// B021 干し草小屋 printed postcondition, shared by the dispatch-context
+/// path (`apply_card_counter_postconditions`) and the manual-site path
+/// (`fire_card_counter_manual_site`, harvest grain stock): as soon as the
+/// card holds no food, the owner gains the "Family growth even without
+/// space" action. Deterministic policy: applied once per game at the moment
+/// the placed 4 food has been emptied (family +1, no room needed — the
+/// engine's FamilyGrowthNoRoom semantics). The once-per-game flag lives in
+/// `card_uses_game` under `B021:family_grant` so both paths share it.
+fn apply_b021_empty_grant(p: &mut Player, card_uses_game: &mut BTreeMap<String, u32>) {
+    let emptied = p
+        .card_goods_on_card
+        .get("B021")
+        .is_some_and(|m| m.get(&Good::Food).copied().unwrap_or(0) == 0);
+    let grant_key = "B021:family_grant";
+    let used = card_uses_game.get(grant_key).copied().unwrap_or(0);
+    if emptied && used == 0 {
+        p.family += 1;
+        card_uses_game.insert(grant_key.to_string(), 1);
+    }
+}
+
 /// Card-local printed postconditions that have no generic vocabulary entry
 /// (Issue #595): C148's forced exchange at 4 clay, B021's empty-card
 /// family-growth grant, E027's 6-food free major improvement. Keyed by card
@@ -2050,22 +2074,7 @@ fn apply_card_counter_postconditions(
         }
     }
     if card_id == "B021" {
-        // 干し草小屋: as soon as the card holds no food, the owner gains the
-        // "Family growth even without space" action. Deterministic policy:
-        // applied once per game at the moment the placed 4 food has been
-        // emptied (family +1, no room needed - the engine's
-        // FamilyGrowthNoRoom semantics). Once per game.
-        let p = &mut ctx.player;
-        let emptied = p
-            .card_goods_on_card
-            .get(card_id)
-            .is_some_and(|m| m.get(&Good::Food).copied().unwrap_or(0) == 0);
-        let grant_key = "B021:family_grant";
-        let used = ctx.card_uses_game.get(grant_key).copied().unwrap_or(0);
-        if emptied && used == 0 {
-            p.family += 1;
-            ctx.card_uses_game.insert(grant_key.to_string(), 1);
-        }
+        apply_b021_empty_grant(ctx.player, ctx.card_uses_game);
     }
     Ok(())
 }
@@ -2080,6 +2089,7 @@ pub fn fire_card_counter_manual_site(
     players: &mut [Player],
     when: crate::cards::CardCounterWhen,
     scale: u32,
+    card_uses_game: &mut BTreeMap<String, u32>,
 ) -> Result<(), String> {
     for p in players.iter_mut() {
         let played: Vec<String> = p.played_cards.clone();
@@ -2134,6 +2144,12 @@ pub fn fire_card_counter_manual_site(
                     }
                     _ => {}
                 }
+            }
+            // Issue #595 B021 干し草小屋: the once-per-game "family growth
+            // without room" grant must also fire when a manual site (the
+            // harvest grain stock) is what empties the card.
+            if card_id == "B021" {
+                apply_b021_empty_grant(p, card_uses_game);
             }
         }
     }
@@ -2303,13 +2319,18 @@ pub fn execute_chosen_triggers(
             | CardEffect::RestockGoodsOnCard { .. }
             | CardEffect::PlowFieldTilesFromCard { .. }
             | CardEffect::GainPerGoodsOnCard { .. }
-            | CardEffect::EntrepreneurRoundStartExchange => handle_card_counter(
-                ctx,
-                player,
-                &trigger.card_id,
-                effect,
-                player + 1 == all_players.len(),
-            )?,
+            | CardEffect::EntrepreneurRoundStartExchange => {
+                // E056: last in round order follows the rotating start player
+                // (see the resolve_phase_scan arm for the derivation).
+                let owner_is_last_in_round = (player + 1) % all_players.len() == ctx.start_player;
+                handle_card_counter(
+                    ctx,
+                    player,
+                    &trigger.card_id,
+                    effect,
+                    owner_is_last_in_round,
+                )?
+            }
             // B049 天秤: never fires via the generic phase scan;
             // dispatch_play's two after-play scans own it.
             CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -5704,6 +5725,31 @@ pub fn dispatch_play(
                             *amount,
                         )?;
                     }
+                    // Issue #595: D118 唐変木 (Bonehead) — each card played
+                    // from hand takes 1 wood from the card to the owner's
+                    // supply. Occupation plays resolve through this dedicated
+                    // scan (the generic phase scan does not run for plays), so
+                    // the AfterCardPlayedAny arm must be handled here too.
+                    if let CardEffect::TakeGoodsFromCard {
+                        when: crate::cards::CardCounterWhen::AfterCardPlayedAny,
+                        ..
+                    } = effect
+                    {
+                        handle_card_counter_manual(&mut ctx, id, effect)?;
+                    }
+                }
+            }
+            // "自分含む" (including this card itself): the played occupation
+            // is itself a card played from hand, so D118's own take fires
+            // right after its Before-phase on-play effects (the 6 stacked
+            // wood are already on the card at this point).
+            for effect in &new_card.effects {
+                if let CardEffect::TakeGoodsFromCard {
+                    when: crate::cards::CardCounterWhen::AfterCardPlayedAny,
+                    ..
+                } = effect
+                {
+                    handle_card_counter_manual(&mut ctx, new_card_id, effect)?;
                 }
             }
         }
@@ -6135,11 +6181,20 @@ pub fn dispatch_start_round(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
     revealed_round_cards: &[crate::model::RoundCard],
+    start_player: usize,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
-    // Get actor (start player) ID before the loop to avoid borrow checker issues
-    let actor = all_players[0].id;
+    // Get actor (start player) ID before the loop to avoid borrow checker
+    // issues. The players slice is in SHEET order and the start player
+    // rotates (public.start_player), so the round-start dispatcher must be
+    // told the round's start player explicitly (E056's "last in this round's
+    // turn order" resolves against it).
+    assert!(
+        start_player < all_players.len(),
+        "round start player out of range"
+    );
+    let actor = all_players[start_player].id;
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
             card_set,
@@ -7111,6 +7166,7 @@ mod tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
 
@@ -7167,6 +7223,7 @@ mod tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         );
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("budget exhausted"));
@@ -7366,6 +7423,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(legacy[0].supply.food, c.players[0].supply.food);
@@ -7626,6 +7684,7 @@ mod tests {
                 &c.limits,
                 &mut pending,
                 &[],
+                0,
             )
             .unwrap();
             assert_eq!(
@@ -7882,6 +7941,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         );
         // With a single PendingProbe effect, the chain pauses on that effect.
         assert!(
@@ -7948,6 +8008,7 @@ mod tests {
             &c.limits,
             &mut pending_none(),
             &[],
+            0,
         )
         .unwrap_err();
         assert!(err.contains("use limit"), "got: {err}");
@@ -8320,6 +8381,7 @@ mod tests {
             &limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
 
@@ -8351,6 +8413,7 @@ mod tests {
             &limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
 
@@ -9358,6 +9421,7 @@ mod tests {
                 &c.limits,
                 &mut pending,
                 &[],
+                0,
             )
             .unwrap();
             c.players[0].supply.food
@@ -10892,6 +10956,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -11020,6 +11085,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -11055,6 +11121,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -11140,6 +11207,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(
@@ -12101,6 +12169,7 @@ mod tests {
             &c.limits,
             &mut pending,
             &[],
+            0,
         );
         assert!(
             matches!(result1, Ok(Transition::Completed)),

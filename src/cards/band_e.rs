@@ -19,7 +19,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // ===== Issue #595: card-on-counter cards =====
         // E027 貯金箱 (Piggy Bank): at each work phase end (engine timing:
         // next round start) 1 food may be parked on the card from the stock
-        // (engine policy: parks only while 2+ food remain in stock);
+        // (engine policy: parks while at least 1 food remains in stock);
         // discarding 6 builds 1 major improvement free (handler
         // postcondition, market order).
         CardDefinition {

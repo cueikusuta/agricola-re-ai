@@ -429,6 +429,16 @@ impl Player {
                 .count() as u32
             + u32::from(self.pet == Some(kind))
     }
+    /// Animals stored on played cards (`card_animals_on_card`, Issue #595
+    /// C148 泥だらけの入居者): they count toward the printed scoring category
+    /// of their kind but do not live on the farm — no feeding, no breeding,
+    /// no pasture capacity.
+    pub fn card_animal_count(&self, kind: Animal) -> u32 {
+        self.card_animals_on_card
+            .values()
+            .map(|m| m.get(&kind).copied().unwrap_or(0))
+            .sum()
+    }
     /// Remove animals from the player's pastures.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
         let mut remaining = count;
@@ -1659,6 +1669,7 @@ impl Game {
                 &self.card_use_limits,
                 &mut self.pending,
                 &self.public.revealed,
+                self.public.start_player,
             )
             // Before this change the same failure was a panic here; keeping the
             // expect would turn a rules error into a crash, so record it as a
