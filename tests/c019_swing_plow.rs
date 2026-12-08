@@ -434,6 +434,49 @@ fn c019_plow_offer_is_an_interrupt_that_apply_refuses_to_guess() {
     assert!(game.pending.is_none());
 }
 
+/// Run the real after-worker chain over the committed game's own state.
+/// `dispatch_after_worker` is the exact dispatcher `apply` runs; only the
+/// engine-level pause bookkeeping (decision id, `state_hash_before`, PostWork
+/// continuation) is left to the caller, which is why `stamp_and_resolve`
+/// exists below.
+fn dispatch_game(game: &mut Game, space: Space) -> Transition {
+    let actor = game.public.active_player;
+    dispatch_after_worker(
+        &game.card_set,
+        actor,
+        space,
+        &mut game.cards,
+        &mut game.public.players,
+        &mut game.public.improvement_market,
+        &mut game.delayed_well,
+        game.public.round,
+        actor,
+        &game.public.used,
+        &game.public.accumulations,
+        &game.public.animal_accumulations,
+        &mut game.event_budget,
+        &mut game.public.card_uses,
+        &mut game.public.card_uses_game,
+        &game.card_use_limits,
+        &mut game.pending,
+        false,
+    )
+    .expect("after-worker dispatch")
+}
+
+/// The engine's pause-commit stamps `state_hash_before`; a bare dispatcher
+/// leaves it empty, so the test stamps it before resolving. Everything after
+/// that (resolution, PostWork continuation, event log) is the real engine
+/// code path.
+fn stamp_and_resolve(game: &mut Game, resolution: PendingResolution) -> Transition {
+    let hash = game.state_hash();
+    if let Some(pending) = game.pending.as_mut() {
+        pending.state_hash_before = hash;
+    }
+    game.resolve_pending_and_resume(resolution)
+        .expect("resolution must apply")
+}
+
 fn fields(game: &Game, player: usize) -> usize {
     game.public.players[player]
         .farm
