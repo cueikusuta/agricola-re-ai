@@ -51,7 +51,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Trigger on livestock accumulation space use. Condition: no animals in home after. Gain 1 sheep. Home animal check timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }
