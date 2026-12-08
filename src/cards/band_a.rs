@@ -431,6 +431,34 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A084 穀物飼料 (Silage): minor improvement, no cost, prerequisite
+        // 「畑2」 (at least 2 field tiles on the farm), 0 points. In each
+        // returning-home phase of a round WITHOUT a harvest, the owner may pay
+        // exactly 1 grain — from the supply OR from grain standing in the
+        // fields — to breed exactly one animal type (1 offspring). Not a
+        // breeding phase. The engine resolves the printed "may" greedily at
+        // the round-end dispatch (EventKind::RoundEnd gated by
+        // `round_has_no_harvest`): it fires whenever the owner can pay and has
+        // at least one breedable species (>=2 of the species plus room for one
+        // more); species are picked in the fixed order sheep -> boar ->
+        // cattle. Card text (not stored here): data/bga-card-specs/A084.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A084".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldCount(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

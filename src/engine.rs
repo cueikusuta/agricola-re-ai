@@ -1896,6 +1896,15 @@ impl Game {
                 breeding.ok_or("missing breeding decisions")?,
             )?;
         }
+        // A084 穀物飼料 / B053 彫刻学科 / C084 ライ麦飼料 / D064 焼き菓子教室 /
+        // D167 純血種の育成者 family: the round has fully resolved (workers
+        // placed, harvest done). The dispatch fires in every round; each
+        // card's own condition (non-harvest rounds only) gates whether
+        // anything happens. A pause is impossible here, so the result is
+        // intentionally discarded.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -1903,6 +1912,29 @@ impl Game {
         }
         Ok(())
     }
+    /// A084/B053/C084/D064/D167 — dispatch the round-end trigger for every
+    /// player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
+            &mut self.public.players,
+            &mut self.cards,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;

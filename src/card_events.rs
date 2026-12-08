@@ -133,6 +133,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
         CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
+        // A084/B053/C084/D064/D167 — the non-harvest round-end family fires
+        // in the After phase of the round-end site (`EventKind::RoundEnd`);
+        // the condition scan keeps them to harvest-less rounds only.
+        CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        CardEffect::RoundEndOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::RoundEndBakeBread { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
@@ -1005,6 +1011,20 @@ fn resolve_phase_scan(
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
+                // A084 穀物飼料 / C084 ライ麦飼料 / D167 純血種の育成者:
+                // round-end special breeding.
+                CardEffect::SpecialBreed {
+                    grain,
+                    allow_field_grain,
+                } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+                // B053 彫刻学科: round-end optional exchange.
+                CardEffect::RoundEndOptionalExchange { options } => {
+                    handle_round_end_optional_exchange(ctx, options)?
+                }
+                // D064 焼き菓子教室: round-end bake-bread action.
+                CardEffect::RoundEndBakeBread { grain, food } => {
+                    handle_round_end_bake_bread(ctx, *grain, *food)?
+                }
                 CardEffect::HarvestFieldGain { rule, good, amount } => {
                     handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
                 }
@@ -1666,6 +1686,19 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // A084 穀物飼料 / C084 ライ麦飼料 / D167 純血種の育成者 family: the end
+        // of each round WITHOUT a harvest (the complement of HARVEST_ROUNDS:
+        // R1,2,3,5,6,8,10,12) at the round-end site. HARVEST_ROUNDS is read
+        // from the model constant so the engine and this condition can never
+        // drift apart.
+        CardEffect::SpecialBreed { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // B053 彫刻学科 / D064 焼き菓子教室: the same round-end site and the
+        // same harvest-less-round gate as the special-breed family.
+        CardEffect::RoundEndOptionalExchange { .. } | CardEffect::RoundEndBakeBread { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2121,6 +2154,20 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
+            // A084 穀物飼料 / C084 ライ麦飼料 / D167 純血種の育成者:
+            // round-end special breeding.
+            CardEffect::SpecialBreed {
+                grain,
+                allow_field_grain,
+            } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+            // B053 彫刻学科: round-end optional exchange.
+            CardEffect::RoundEndOptionalExchange { options } => {
+                handle_round_end_optional_exchange(ctx, options)?
+            }
+            // D064 焼き菓子教室: round-end bake-bread action.
+            CardEffect::RoundEndBakeBread { grain, food } => {
+                handle_round_end_bake_bread(ctx, *grain, *food)?
+            }
             CardEffect::HarvestFieldGain { rule, good, amount } => {
                 handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
             }
@@ -2433,6 +2480,7 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumFieldCount(n) => p.fields() >= usize::from(*n),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
@@ -5495,6 +5543,83 @@ pub fn dispatch_after_worker_with_previous(
     )
 }
 
+/// A084 穀物飼料 / C084 ライ麦飼料 / D167 純血種の育成者: at the end of a
+/// round WITHOUT a harvest, the owner may pay `grain` grain to breed exactly
+/// one eligible species (1 offspring). This is NOT a breeding phase: nothing
+/// here goes through the harvest breeding-plan machinery and no
+/// breeding-phase trigger can fire from it. The condition scan already gated
+/// the site to `EventKind::RoundEnd` + a non-harvest round; this handler
+/// re-checks both for the chosen-order executor parity, then applies the
+/// shared `breeding::special_breed_one` helper (eligibility = same-species
+/// at least 2 of the species plus room for one more; species picked in sheep -> boar -> cattle
+/// order; grain from the supply, plus field grain only when the card allows
+/// it). A failed payment or no eligible species is a silent no-op — the
+/// round-end dispatcher cannot represent a player decision, so the card's
+/// printed may-option is resolved greedily (breed when able), exactly like
+/// every other round-boundary effect in the engine.
+fn handle_special_breed(
+    ctx: &mut DispatchContext<'_>,
+    grain: u32,
+    allow_field_grain: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    Ok(EffectResult::Resolved)
+}
+
+/// B053 彫刻学科 (Sculpture Course): at the end of a round WITHOUT a harvest,
+/// the owner may execute ONE of the listed exchanges. Resolved greedily — the
+/// first option whose `give_supply` the owner can fully pay, in spec options
+/// order; each executed option pays the goods and grants `receive_food` food.
+/// When no option is payable this is a silent no-op. The round-end dispatcher
+/// cannot represent a player decision, so the printed may-option is resolved
+/// greedily, exactly like the special-breed family.
+fn handle_round_end_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::cards::RoundEndExchangeOption],
+) -> Result<EffectResult, String> {
+    for option in options {
+        if option
+            .give_supply
+            .iter()
+            .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+        {
+            for (good, amount) in &option.give_supply {
+                if *amount > 0 {
+                    ctx.player.supply.pay(*good, *amount)?;
+                }
+            }
+            ctx.player
+                .supply
+                .gain(crate::model::Good::Food, option.receive_food);
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// D064 焼き菓子教室 (Baking Course): at the end of a round WITHOUT a harvest,
+/// the owner may take one bake-bread action at the card's own printed rate
+/// (1 grain -> 2 food, the same conversion Fireplace2 carries; the card does
+/// not read the owner's improvements). Resolved greedily: pay `grain` grain
+/// from the supply and gain `food` food when the owner can pay; otherwise a
+/// silent no-op (no partial payment, no borrowing from fields).
+fn handle_round_end_bake_bread(
+    ctx: &mut DispatchContext<'_>,
+    grain: u32,
+    food: u32,
+) -> Result<EffectResult, String> {
+    if grain == 0 || ctx.player.supply.get(crate::model::Good::Grain) < grain {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player.supply.pay(crate::model::Good::Grain, grain)?;
+    ctx.player.supply.gain(crate::model::Good::Food, food);
+    Ok(EffectResult::Resolved)
+}
+
 /// Dispatch StartRound phase for all players at round start.
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_start_round(
@@ -5574,6 +5699,79 @@ pub fn dispatch_start_round(
         )? {
             return Ok(Transition::Paused(p));
         }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch the round-end trigger (`EventKind::RoundEnd`) for every player
+/// once the round is fully resolved (all workers placed, the harvest resolved
+/// if the round had one) — the (returning-home) boundary A084 穀物飼料 /
+/// B053 彫刻学科 / C084 ライ麦飼料 / D064 焼き菓子教室 / D167 純血種の育成者
+/// trigger on. Fires in every round; each card's own condition
+/// (`round_has_no_harvest`) gates whether it does anything. Matches the
+/// start-round dispatcher: unconditional effects only, never a decision this
+/// dispatcher cannot represent.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+pub fn dispatch_round_end(
+    card_set: &CardSet,
+    players: &mut [Player],
+    cards: &mut crate::cards::CardState,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::RoundEnd,
+        event_kind: EventKind::RoundEnd,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+    };
+    // The context borrows several `players` fields at once (`player` plus the
+    // `all_players` snapshot), so an indexed loop is the only shape the borrow
+    // checker accepts here.
+    #[allow(clippy::needless_range_loop)]
+    for player in 0..players.len() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            start_player: player,
+            used_spaces,
+            accumulations: None,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+        };
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // the round-end chain is not the post-work chain
+        )?;
     }
     Ok(Transition::Completed)
 }

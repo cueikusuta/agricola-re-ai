@@ -6,29 +6,79 @@
       "id": "D167-on-play-wood",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "wood": 0
       },
       "action": {
-        "verify_effect": "D167-on-play-wood"
+        "play": "D167"
       },
       "expected": {
-        "effect_verified": true
-      },
-      "notes": "Test case for D167: D167-on-play-wood"
+        "owner_wood_delta": 1
+      }
     },
     {
       "id": "D167-non-harvest-round-breeding",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "animals": {
+          "sheep": 2,
+          "cattle": 2
+        },
+        "empty_pasture": true,
+        "round_ends_with": "no_harvest"
       },
       "action": {
-        "verify_effect": "D167-non-harvest-round-breeding"
+        "at_round_end": {
+          "breed": true
+        }
       },
       "expected": {
-        "effect_verified": true
+        "animals_bred": 1,
+        "species_count": 1
       },
-      "notes": "Test case for D167: D167-non-harvest-round-breeding"
+      "notes": "Exactly one species gains one offspring; no grain is paid."
+    },
+    {
+      "id": "D167-harvest-round",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "animals": {
+          "sheep": 2
+        },
+        "empty_pasture": true,
+        "round_ends_with": "harvest"
+      },
+      "action": {
+        "at_round_end": {
+          "breed": true
+        }
+      },
+      "expected": {
+        "animals_bred": 0
+      }
+    },
+    {
+      "id": "D167-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "animals": {
+          "sheep": 1
+        },
+        "empty_pasture": true,
+        "round_ends_with": "no_harvest"
+      },
+      "action": {
+        "at_round_end": {
+          "breed": true
+        }
+      },
+      "expected": {
+        "animals_bred": 0
+      },
+      "notes": "Only 1 sheep: the normal breeding condition (2+ of the species) is not met."
     }
   ]
 }

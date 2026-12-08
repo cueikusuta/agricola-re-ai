@@ -192,6 +192,14 @@ pub enum EventKind {
     AfterHarvestComplete,
     /// Improvement played from hand (Major/Minor Improvement action, including renovation-combined)
     ImprovementPlayed,
+    /// A fully resolved round: every worker placed and the harvest (if the
+    /// round had one) done. This is the 「帰宅フェイズ」 boundary the
+    /// non-harvest round-end cards trigger on (A084 穀物飼料 / B053 彫刻学科 /
+    /// C084 ライ麦飼料 / D064 焼き菓子教室 / D167 純血種の育成者). Fires in
+    /// EVERY round; each card's own condition (`round_has_no_harvest`) gates
+    /// whether anything happens. Appended at the enum tail for the same serde
+    /// stability reason as the later EventKind additions.
+    RoundEnd,
 }
 
 impl EventKind {
@@ -205,6 +213,7 @@ impl EventKind {
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
+            EventKind::RoundEnd,
         ]
     }
 }
@@ -456,6 +465,12 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                // A084/B053/C084/D064/D167 — the non-harvest round-end family
+                // fires at the round-end dispatch; each card's own condition
+                // (`round_has_no_harvest`) gates it to harvest-less rounds.
+                crate::cards::CardEffect::SpecialBreed { .. }
+                | crate::cards::CardEffect::RoundEndOptionalExchange { .. }
+                | crate::cards::CardEffect::RoundEndBakeBread { .. } => EventKind::RoundEnd,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -708,6 +723,14 @@ impl CardRegistryBuilder {
                                                         .max()
                                                         .unwrap_or(1)
                                                 }
+                        // The round-end family pays resources instead of
+                        // granting them (SpecialBreed's grain, the exchanges'
+                        // gives), so the check reports the neutral unit;
+                        // D167's D167 pays no grain (grain = 0) and 0 would
+                        // read as "unsupported" without the clamp.
+                        | crate::cards::CardEffect::SpecialBreed { .. }
+                        | crate::cards::CardEffect::RoundEndOptionalExchange { .. }
+                        | crate::cards::CardEffect::RoundEndBakeBread { .. } => 1,
                         // A015/A018/A021/A023/A024 after_worker_space amounts
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount

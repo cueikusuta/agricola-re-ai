@@ -301,6 +301,58 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D064 焼き菓子教室 (Baking Course): minor improvement, no cost,
+        // prerequisite 1 occupation, 0 points. At the end of each round
+        // WITHOUT a harvest, the owner may take one 「パンを焼く」 action. The
+        // granted action uses the card's own printed conversion rate (1 grain
+        // -> 2 food, the same conversion Fireplace2 carries); the card does
+        // not read the owner's baking improvements. Greedy resolution: pay
+        // 1 grain from the supply and gain 2 food when the owner can pay.
+        //
+        // The card's printed text is a recurring per-round trigger (like
+        // B053 彫刻学科), so the definition keeps the card in the played
+        // area: a left-neighbour pass would remove it before the trigger
+        // could ever fire. The spec JSON's post_play transcription was
+        // corrected to played_area in the same commit (review.notes records
+        // the basis).
+        card(
+            "D064",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::RoundEndBakeBread { grain: 1, food: 2 },
+            ],
+        ),
+        // D167 純血種の育成者 (Pure Breeder): occupation, no cost, no
+        // prerequisite, 0 points, 4 players only (ledger 2=no/3=no/4=yes).
+        // On play gain 1 wood; at the end of each round WITHOUT a harvest,
+        // breed exactly ONE species under the normal breeding conditions
+        // (2+ kept AND a pasture/stable/pet slot able to hold the newborn) —
+        // this is NOT a breeding phase, so no breeding-phase trigger fires
+        // and the printed "may" is resolved greedily at the round-end
+        // dispatch (sheep -> boar -> cattle order). The card text lives in
+        // data/bga-card-specs/D167.json.
+        card(
+            "D167",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::SpecialBreed {
+                    grain: 0,
+                    allow_field_grain: false,
+                },
+            ],
+        ),
     ]
 }
 

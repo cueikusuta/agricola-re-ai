@@ -36,31 +36,65 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "note": "職業1"
-        },
-        "negate": false
+          "n": 1
+        }
       }
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_end",
+      "conditions": [
+        {
+          "predicate": "round_has_no_harvest",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "One printed bake-bread action at the card own printed rate: 1 grain -> 2 food. The card does not read the owner baking improvements."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "whether it works in rounds without harvest only",
-      "exact definition of 'round without harvest'"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D064-cost-prereq"
+      "D064-cost-prereq",
+      "D064-normal",
+      "D064-not-triggered",
+      "D064-boundary"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action."
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "At the end of each round without harvest, the owner may take one bake-bread action at the card own rate (1 grain -> 2 food). Resolved from the card page; the recurring per-round trigger keeps the card in the played area (post_play corrected from left_neighbor_hand, same precedent as B053 Sculpture Course and A084 Silage), and the prerequisite is 1 occupation."
   }
 }

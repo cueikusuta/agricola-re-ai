@@ -491,6 +491,35 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B053 彫刻学科 (Sculpture Course): minor improvement, cost 1 grain,
+        // no prerequisite, 0 points. At the end of each round WITHOUT a
+        // harvest, the owner may exchange 1 wood for 2 food OR 1 stone for
+        // 4 food (one of the two, owner's choice). The round-end dispatcher
+        // cannot represent a player decision, so the printed choice is
+        // resolved greedily in spec options order: the wood exchange is listed
+        // first, so it wins whenever 1 wood is payable, and the stone exchange
+        // applies when wood is not. Card text (not stored here):
+        // data/bga-card-specs/B053.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Grain, 1)],
+            points: 0,
+            effects: vec![CardEffect::RoundEndOptionalExchange {
+                options: vec![
+                    crate::cards::RoundEndExchangeOption {
+                        give_supply: vec![(Good::Wood, 1)],
+                        receive_food: 2,
+                    },
+                    crate::cards::RoundEndExchangeOption {
+                        give_supply: vec![(Good::Stone, 1)],
+                        receive_food: 4,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

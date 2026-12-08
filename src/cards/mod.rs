@@ -796,6 +796,58 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A084 穀物飼料 / C084 ライ麦飼料 / D167 純血種の育成者 family: at the end
+    /// of each round WITHOUT a harvest, the owner may pay `grain` grain to
+    /// breed exactly one eligible species (1 offspring). This is NOT a
+    /// breeding phase: nothing here reads or triggers breeding-phase logic,
+    /// and each call breeds at most one species. Eligibility mirrors the
+    /// normal breeding conditions (>=2 animals of the species plus room for
+    /// one more). With `allow_field_grain` (A084 only) the grain may be taken
+    /// from grain standing in the fields; C084 pays from the supply only.
+    /// D167 pays no grain at all (`grain` = 0).
+    ///
+    /// Fired by the round-end dispatcher (`EventKind::RoundEnd`) with the
+    /// `round_has_no_harvest` gate inside the condition scan. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    SpecialBreed {
+        grain: u32,
+        allow_field_grain: bool,
+    },
+    /// B053 彫刻学科 (Sculpture Course): at the end of each round WITHOUT a
+    /// harvest, the owner may execute ONE of the listed exchanges, in spec
+    /// options order. Each option pays `give_supply` goods from the owner's
+    /// supply, then grants `receive_food` food. This is NOT a
+    /// feeding/breeding phase. Resolved greedily — the first fully payable
+    /// option in spec order wins; if none is payable, a silent no-op (the
+    /// round-end dispatcher cannot represent a player decision, exactly like
+    /// the `SpecialBreed` family).
+    /// Appended at the enum tail for the same serde stability reason.
+    RoundEndOptionalExchange {
+        options: Vec<RoundEndExchangeOption>,
+    },
+    /// D064 焼き菓子教室 (Baking Course): at the end of each round WITHOUT a
+    /// harvest, the owner may take one 「パンを焼く」 action at the card's own
+    /// printed rate (1 grain -> 2 food — the same conversion the base
+    /// Fireplace2 carries; the card does not read the owner's improvements).
+    /// Resolved greedily: when the owner holds at least `grain` grain, pay it
+    /// and gain `food` food. Appended at the enum tail for the same serde
+    /// stability reason.
+    RoundEndBakeBread {
+        grain: u32,
+        food: u32,
+    },
+}
+
+/// One option of [`CardEffect::RoundEndOptionalExchange`]: goods paid from
+/// the owner's supply and the food granted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RoundEndExchangeOption {
+    /// Goods paid from the owner's supply (one entry per good).
+    pub give_supply: Vec<(Good, u32)>,
+    /// Food granted after the payment succeeds.
+    pub receive_food: u32,
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -969,6 +1021,9 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::RoundEndOptionalExchange { .. } => "round_end_optional_exchange",
+            CardEffect::RoundEndBakeBread { .. } => "round_end_bake_bread",
         }
     }
 }
@@ -1173,6 +1228,12 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// A084 穀物飼料 (Silage): at least `number` field tiles on the farm (the
+    /// printed prerequisite 「畑2」 counts every field tile, sown or unsown,
+    /// so this is distinct from `MinimumCropFields` (one crop kind) and from
+    /// `ExactFieldCount` (an exact count)). Appended as the final variant so
+    /// existing variants' serialized representation is unaffected.
+    MinimumFieldCount(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1475,6 +1536,24 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // Round-end family: the grain/wood/stone are PAYMENTS,
+                        // not grants, so the check reports the neutral unit;
+                        // D167 pays no grain (grain = 0) and a bare 0 would
+                        // read as "unsupported" without the clamp.
+                        CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        CardEffect::RoundEndOptionalExchange { options } => options
+                            .iter()
+                            .map(|option| {
+                                option
+                                    .give_supply
+                                    .iter()
+                                    .map(|(_, amount)| *amount)
+                                    .sum::<u32>()
+                                    .max(option.receive_food)
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::RoundEndBakeBread { grain, food } => (*grain).max(*food),
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -2018,6 +2097,7 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MinimumFieldCount(n) => player.fields() >= usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,

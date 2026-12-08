@@ -891,6 +891,38 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+                                                                // A084/B053/C084/D064/D167 — the non-harvest round-end family.
+                                                                // SpecialBreed pays grain for one newborn of an eligible
+                                                                // species; value one animal per remaining non-harvest round at
+                                                                // the same optimistic discount as the sibling conditional arms
+                                                                // (an acquisition, so the A153/B154 bonus may follow).
+                                                                CardEffect::SpecialBreed { .. } => card_animal_value(Animal::Sheep) * horizon,
+                                                                // RoundEndOptionalExchange pays listed goods for food; value
+                                                                // the best receivable food at half weight (conditional, like
+                                                                // the harness-feeding sibling arm).
+                                                                CardEffect::RoundEndOptionalExchange { options } => {
+                                                                    let best = options
+                                                                        .iter()
+                                                                        .map(|option| {
+                                                                            let paid: i64 = option
+                                                                                .give_supply
+                                                                                .iter()
+                                                                                .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                                                                                .sum();
+                                                                            card_good_value(Good::Food) * i64::from(option.receive_food) - paid
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    best * horizon / 2
+                                                                }
+                                                                // RoundEndBakeBread converts 1 grain into 2 food once per
+                                                                // non-harvest round; value the food margin at half weight.
+                                                                CardEffect::RoundEndBakeBread { grain, food } => {
+                                                                    (card_good_value(Good::Food) * i64::from(*food)
+                                                                        - card_good_value(Good::Grain) * i64::from(*grain))
+                                                                        * horizon
+                                                                        / 2
+                                                                }
                                                             };
     }
     Some(value)

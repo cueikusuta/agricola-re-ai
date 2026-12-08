@@ -307,3 +307,112 @@ mod animal_relocation_before_birth {
         assert_eq!(restored.before_birth, None);
     }
 }
+
+/// 特別繁殖 (special breeding) shared by the A084 穀物飼料 / C084 ライ麦飼料 /
+/// D167 純血種の育成者 family (spec trigger `returning_home_phase`, condition
+/// `round_has_no_harvest`): the owner may pay `grain` grain to breed exactly
+/// one animal species once per call. This is NOT a breeding phase: nothing
+/// here reads or triggers breeding-phase logic, and at most one species is
+/// selected.
+///
+/// Eligibility mirrors the normal breeding conditions the printed cards refer
+/// to: at least 2 animals of the species AND room for one more newborn
+/// somewhere (same-species pasture with free capacity, an empty pasture with
+/// capacity, a free stable, or a free pet slot). Species are considered in the
+/// fixed engine order sheep -> boar -> cattle; the first eligible one breeds.
+///
+/// `grain` is paid from the supply first. When `allow_field_grain` is set
+/// (A084 穀物飼料: the printed text allows paying with grain standing in the
+/// fields), any shortfall is deducted from grain fields in farm order. C084
+/// ライ麦飼料 and D167 純血種の育成者 do not allow field grain.
+///
+/// Returns the species bred, or `None` when the owner cannot pay or no
+/// species is eligible (nothing is paid in that case).
+pub(crate) fn special_breed_one(
+    player: &mut Player,
+    grain: u32,
+    allow_field_grain: bool,
+) -> Option<Animal> {
+    let field_grain: u32 = player
+        .farm
+        .iter()
+        .map(|cell| match cell.tile {
+            Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining,
+            } => u32::from(remaining),
+            _ => 0,
+        })
+        .sum();
+    let affordable = player.supply.grain + if allow_field_grain { field_grain } else { 0 };
+    if affordable < grain {
+        return None;
+    }
+    let destination_for = |species: Animal| -> Option<BirthDestination> {
+        if player.animal_count(species) < 2 {
+            return None;
+        }
+        if let Some(pasture) = player
+            .pastures
+            .iter()
+            .find(|p| p.animal == Some(species) && p.quantity < player.pasture_capacity(p))
+        {
+            return Some(BirthDestination::Pasture(pasture.id));
+        }
+        if let Some(pasture) = player
+            .pastures
+            .iter()
+            .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
+        {
+            return Some(BirthDestination::Pasture(pasture.id));
+        }
+        if let Some(index) = player.farm.iter().position(|cell| {
+            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+        }) {
+            return Some(BirthDestination::Stable(index));
+        }
+        if player.pet.is_none() {
+            return Some(BirthDestination::Pet);
+        }
+        None
+    };
+    const ORDER: [Animal; 3] = [Animal::Sheep, Animal::Boar, Animal::Cattle];
+    let (species, destination) = ORDER
+        .into_iter()
+        .find_map(|species| destination_for(species).map(|dest| (species, dest)))?;
+    if grain > 0 {
+        let from_supply = player.supply.grain.min(grain);
+        player.supply.grain -= from_supply;
+        let mut remaining = grain - from_supply;
+        for cell in player.farm.iter_mut() {
+            if remaining == 0 {
+                break;
+            }
+            if let Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining: field_remaining,
+            } = &mut cell.tile
+            {
+                let take = (*field_remaining as u32).min(remaining);
+                *field_remaining -= take as u8;
+                if *field_remaining == 0 {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+                remaining -= take;
+            }
+        }
+        debug_assert_eq!(remaining, 0, "field grain was pre-counted");
+    }
+    apply_one(
+        player,
+        &BirthChoice {
+            species,
+            destination,
+        },
+    )
+    .ok()?;
+    Some(species)
+}

@@ -120,7 +120,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost 1 grain. At end of non-harvest rounds, optional exchange: wood→2 food or stone→4 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

@@ -44,7 +44,7 @@
 | operation | params の要点 |
 |---|---|
 | `gain_resource` | `good`, `amount`（式可）, `target`（他者へ渡す場合は `all_other_players`） |
-| `spend_resource` | `good`, `amount`, `otherwise`（払えない場合の代替。例 `begging_marker`） |
+| `spend_resource` | `good`, `amount`, `otherwise`（払えない場合の代替。例 `begging_marker`）, `allow_from_field`（畑に植わっている小麦を支払いに充てる。A084 で使用） |
 | `gain_points` | `points`（式可） |
 | `plow_field` | `amount`, `adjacent`（省略可） |
 | `build_stable` | `amount`, `wood_cost`（0で無料） |
@@ -88,6 +88,7 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `breed_animal` | `animal_types`。通常の繁殖条件（同種2頭以上＋子1頭の収容空き）を満たす種を `animal_types` 種類だけ繁殖させる。繁殖フェイズとしては扱わない（繁殖フェイズ専用トリガーは発火しない）。A084/C084/D167 で使用。|
 
 ## 数量式（`amount` / `points` に入る式木）
 
