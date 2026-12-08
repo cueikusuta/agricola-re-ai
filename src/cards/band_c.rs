@@ -1188,16 +1188,22 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        // Deal the real band-C cards so BOTH seats stay within seven of each
+        // kind (a two-player hand holds seven minors + seven occupations):
+        // seat 0 keeps the focus plus as many other band cards as still leave
+        // seat 1 at most seven, then both seats are topped up to seven from
+        // the generated dummy pools below.
+        let minors_others: Vec<String> = band_minors.into_iter().filter(|id| id != focus).collect();
+        let minors_for_seat0 = minors_others.len().saturating_sub(7).min(6);
+        minors0.extend(minors_others.iter().take(minors_for_seat0).cloned());
+        minors1.extend(minors_others.into_iter().skip(minors_for_seat0));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
         );
-        let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
+        let occs_for_seat0 = band_occs.len().saturating_sub(7).min(6);
+        occs0.extend(band_occs.iter().take(occs_for_seat0).cloned());
+        occs1.extend(band_occs.into_iter().skip(occs_for_seat0));
         assert!(
             occs1.len() <= 7,
             "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
