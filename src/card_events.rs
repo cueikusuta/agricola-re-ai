@@ -181,6 +181,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => TriggerPhase::Before,
+        CardEffect::HarvestBreedingByHarvestExchange { .. }
+        | CardEffect::AfterAnyBakingImprovementGain { .. }
+        | CardEffect::AfterOtherRenovationOptionalExchange { .. } => TriggerPhase::After,
     }
 }
 
@@ -1029,9 +1033,24 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
-                // C144 葦屋根の改装業者: handled across non-actor players in
-                // `dispatch_after_renovation_other_players`.
-                CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+                // C144 葦屋根の改装業者 / C153 原型製作者: handled across non-actor
+                // players in `dispatch_after_renovation_other_players`.
+                CardEffect::AfterOtherRenovationGain { .. }
+                | CardEffect::AfterOtherRenovationOptionalExchange { .. }
+                | CardEffect::HarvestBreedingByHarvestExchange { .. }
+                | CardEffect::AfterAnyBakingImprovementGain { .. } => EffectResult::Resolved,
+                // C127 愛人 (Lover): on play, pay food equal to complete rounds
+                // not yet started (`14 - round`) to grow family without a room.
+                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+                    if ctx.player.family >= 5 {
+                        return Err("family growth not permitted".into());
+                    }
+                    let food_cost = 14u32.saturating_sub(u32::from(ctx.round));
+                    ctx.player.supply.pay(Good::Food, food_cost)?;
+                    ctx.player.family += 1;
+                    ctx.player.newborns += 1;
+                    EffectResult::Resolved
+                }
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1565,9 +1584,15 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
-        // AfterOtherRenovationGain is handled in dispatch_after_renovation_other_players
-        // across non-actor players; not via the generic phase scan.
-        CardEffect::AfterOtherRenovationGain { .. } => false,
+        // Handled in dedicated dispatchers / harvest breeding phase, not the
+        // generic phase scan.
+        CardEffect::AfterOtherRenovationGain { .. }
+        | CardEffect::AfterOtherRenovationOptionalExchange { .. }
+        | CardEffect::HarvestBreedingByHarvestExchange { .. }
+        | CardEffect::AfterAnyBakingImprovementGain { .. } => false,
+        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
@@ -2247,9 +2272,22 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
             }
-            // C144 葦屋根の改装業者: handled across non-actor players in
-            // dispatch_after_renovation_other_players.
-            CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+            // C144 葦屋根の改装業者 / C153 原型製作者 / C124 / C137: handled in
+            // dedicated dispatchers / harvest breeding phase.
+            CardEffect::AfterOtherRenovationGain { .. }
+            | CardEffect::AfterOtherRenovationOptionalExchange { .. }
+            | CardEffect::HarvestBreedingByHarvestExchange { .. }
+            | CardEffect::AfterAnyBakingImprovementGain { .. } => EffectResult::Resolved,
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+                if ctx.player.family >= 5 {
+                    return Err("family growth not permitted".into());
+                }
+                let food_cost = 14u32.saturating_sub(u32::from(ctx.round));
+                ctx.player.supply.pay(Good::Food, food_cost)?;
+                ctx.player.family += 1;
+                ctx.player.newborns += 1;
+                EffectResult::Resolved
+            }
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -5571,6 +5609,23 @@ pub fn dispatch_play(
         }
     }
 
+    // C137 炭焼き: any player (including actor) playing a baking minor
+    // improvement triggers all owners of AfterAnyBakingImprovementGain.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        if new_card.kind == crate::cards::CardKind::MinorImprovement
+            && new_card.is_baking_improvement()
+        {
+            dispatch_after_baking_improvement_any_player(
+                card_set,
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+                EventKind::CardPlayed,
+            )?;
+        }
+    }
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
@@ -6064,8 +6119,8 @@ pub fn dispatch_after_clay_construction(
     )? {
         return Ok(Transition::Paused(p));
     }
-    // C144 葦屋根の改装業者: scan non-actor players for AfterOtherRenovationGain
-    // after the actor's own After phase completes.
+    // C144 葦屋根の改装業者 / C153 原型製作者: scan non-actor players after the
+    // actor's own After phase completes.
     dispatch_after_renovation_other_players(
         card_set,
         player,
@@ -6075,6 +6130,21 @@ pub fn dispatch_after_clay_construction(
         card_use_limits,
         &trigger,
     )?;
+    // C137 炭焼き (Charcoal Burner): when any player (including the owner)
+    // builds a baking major improvement, grant 1 wood and 1 food.
+    if trigger
+        .improvement
+        .is_some_and(crate::model::Improvement::is_baking)
+    {
+        dispatch_after_baking_improvement_any_player(
+            card_set,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            EventKind::ClayConstruction,
+        )?;
+    }
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables).
     let mut ctx = DispatchContext {
@@ -6139,18 +6209,91 @@ pub(crate) fn dispatch_after_renovation_other_players(
                 continue;
             };
             for effect in &card.effects {
-                let CardEffect::AfterOtherRenovationGain { good, amount } = effect else {
+                match effect {
+                    CardEffect::AfterOtherRenovationGain { good, amount } => {
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, &card_id, EventKind::ClayConstruction, limit)?;
+                        let next = p
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*good, next);
+                    }
+                    // C153 原型製作者 (Pattern Maker): optional exchange of 2 wood
+                    // for 1 grain, 1 food, and 1 bonus point when another player
+                    // renovates (AI-executable when affordable).
+                    CardEffect::AfterOtherRenovationOptionalExchange {
+                        give_good,
+                        give_amount,
+                        gain_goods,
+                        bonus_points,
+                    } => {
+                        if p.supply.get(*give_good) >= *give_amount {
+                            consume_budget(event_budget)?;
+                            let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                            check_card_use(
+                                card_uses,
+                                &card_id,
+                                EventKind::ClayConstruction,
+                                limit,
+                            )?;
+                            p.supply.pay(*give_good, *give_amount)?;
+                            for &(g, amt) in gain_goods {
+                                let next = p
+                                    .supply
+                                    .get(g)
+                                    .checked_add(amt)
+                                    .ok_or("resource overflow")?;
+                                p.supply.set(g, next);
+                            }
+                            p.bonus_points = p
+                                .bonus_points
+                                .checked_add(*bonus_points)
+                                .ok_or("bonus points overflow")?;
+                        }
+                    }
+                    _ => continue,
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Dispatch `CardEffect::AfterAnyBakingImprovementGain` (C137 炭焼き) to every
+/// player (including the actor) when any player builds or plays a baking
+/// improvement.
+pub(crate) fn dispatch_after_baking_improvement_any_player(
+    card_set: &CardSet,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    event_kind: EventKind,
+) -> Result<(), String> {
+    for p in players.iter_mut() {
+        let played_cards = p.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterAnyBakingImprovementGain { gains } = effect else {
                     continue;
                 };
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
-                check_card_use(card_uses, &card_id, EventKind::ClayConstruction, limit)?;
-                let next = p
-                    .supply
-                    .get(*good)
-                    .checked_add(*amount)
-                    .ok_or("resource overflow")?;
-                p.supply.set(*good, next);
+                check_card_use(card_uses, &card_id, event_kind, limit)?;
+                for &(good, amount) in gains {
+                    let next = p
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(good, next);
+                }
             }
         }
     }

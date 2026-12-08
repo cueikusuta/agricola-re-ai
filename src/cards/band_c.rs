@@ -463,6 +463,86 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 rule: ScoreBonusRule::EmptyFieldsTiered,
             }],
         ),
+        // C109 シュナップス蒸留者 (Schnapps Distiller): occupation, free,
+        // 0 points, 2/3/4p; during the feeding phase of each harvest, may
+        // convert exactly 1 vegetable into 5 food (BGA / Compendium v4.1).
+        card(
+            "C109",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Vegetable, 1)],
+                    take_field_grain: false,
+                    receive_food: 5,
+                    receive_points: 0,
+                    receive_animal: false,
+                }],
+            }],
+        ),
+        // C124 石材輸入業者 (Stone Importer): occupation, free, 0 points,
+        // 2/3/4p; during the breeding phase of the 1st–6th harvest, may pay
+        // 2/2/3/3/4/1 food to buy exactly 2 stone (BGA / Compendium v4.1).
+        card(
+            "C124",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestBreedingByHarvestExchange {
+                food_costs: [2, 2, 3, 3, 4, 1],
+                gain_good: Good::Stone,
+                gain_amount: 2,
+            }],
+        ),
+        // C127 愛人 (Lover): occupation, free, 0 points, 3/4p; on play,
+        // immediately pay food equal to complete rounds left to play
+        // (`14 - round`) to take a "Family Growth Even without Room" action
+        // (Lookout Appendix / Compendium v4.1).
+        card(
+            "C127",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom,
+            ],
+        ),
+        // C137 炭焼き (Charcoal Burner): occupation, free, 0 points, 3/4p;
+        // each time any player (including you) plays or builds a baking
+        // improvement, gain 1 wood and 1 food (BGA / Compendium v4.1).
+        card(
+            "C137",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyBakingImprovementGain {
+                    gains: vec![(Good::Wood, 1), (Good::Food, 1)],
+                },
+            ],
+        ),
+        // C153 原型製作者 (Pattern Maker): occupation, free, 0 points, 4p;
+        // each time another player renovates, you can exchange exactly 2 wood
+        // for 1 grain, 1 food, and 1 bonus point (BGA / Compendium v4.1).
+        card(
+            "C153",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherRenovationOptionalExchange {
+                    give_good: Good::Wood,
+                    give_amount: 2,
+                    gain_goods: vec![(Good::Grain, 1), (Good::Food, 1)],
+                    bonus_points: 1,
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]

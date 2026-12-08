@@ -878,6 +878,32 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// C124 石材輸入業者 (Stone Importer): during the breeding phase of the
+    /// 1st–6th harvest, optionally pay `food_costs[harvest_idx]` food to buy
+    /// `gain_amount` of `gain_good` (printed: 2/2/3/3/4/1 food for 2 stone).
+    HarvestBreedingByHarvestExchange {
+        food_costs: [u32; 6],
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// C127 愛人 (Lover): on play, immediately pay food equal to the number of
+    /// complete rounds not yet started (`14 - round`) to take a "Family Growth
+    /// Even without Room" action.
+    OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom,
+    /// C137 炭焼き (Charcoal Burner): each time any player (including the
+    /// owner) plays or builds a baking improvement, gain `gains` (1 wood, 1 food).
+    AfterAnyBakingImprovementGain {
+        gains: Vec<(Good, u32)>,
+    },
+    /// C153 原型製作者 (Pattern Maker): each time another player renovates,
+    /// optionally exchange `give_amount` of `give_good` for `gain_goods` and
+    /// `bonus_points`.
+    AfterOtherRenovationOptionalExchange {
+        give_good: Good,
+        give_amount: u32,
+        gain_goods: Vec<(Good, u32)>,
+        bonus_points: i32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1067,6 +1093,16 @@ impl CardEffect {
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
+            CardEffect::HarvestBreedingByHarvestExchange { .. } => {
+                "harvest_breeding_by_harvest_exchange"
+            }
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+                "on_play_pay_remaining_rounds_food_for_family_growth_no_room"
+            }
+            CardEffect::AfterAnyBakingImprovementGain { .. } => "after_any_baking_improvement_gain",
+            CardEffect::AfterOtherRenovationOptionalExchange { .. } => {
+                "after_other_renovation_optional_exchange"
+            }
         }
     }
 }
@@ -1449,6 +1485,15 @@ pub struct CardDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_limit: Option<u32>,
 }
+impl CardDefinition {
+    /// True if this card is a minor improvement with the Bake Bread symbol
+    /// (currently no implemented minor improvement in `main` is a baking
+    /// improvement; future baking minor improvements will return `true` here).
+    pub fn is_baking_improvement(&self) -> bool {
+        let _ = self;
+        false
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardSet {
@@ -1664,6 +1709,19 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::HarvestBreedingByHarvestExchange { gain_amount, .. } => {
+                            *gain_amount
+                        }
+                        CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => 1,
+                        CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                            gains.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
+                        }
+                        CardEffect::AfterOtherRenovationOptionalExchange {
+                            give_amount,
+                            gain_goods,
+                            ..
+                        } => (*give_amount)
+                            .max(gain_goods.iter().map(|(_, amt)| *amt).max().unwrap_or(0)),
                     };
                     amount == 0 || amount > 30
                 })
@@ -2164,6 +2222,43 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
             matches!(cell.tile, Tile::Field { crop: Some(_), .. }) || cell.field_stones > 0
         })
         .count()
+}
+
+/// Extra individual food cost required when playing `card` in `round`
+/// (C127 愛人: food equal to complete rounds left to play, i.e. `14 - round`).
+pub fn on_play_individual_food_cost(card: &CardDefinition, round: u8) -> u32 {
+    if card.effects.iter().any(|e| {
+        matches!(
+            e,
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom
+        )
+    }) {
+        14u32.saturating_sub(u32::from(round))
+    } else {
+        0
+    }
+}
+
+/// Round-aware legality check for playing `card` (covers C127 愛人's
+/// remaining-rounds food cost and family-size < 5 requirement).
+pub fn can_play_in_round(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    round: u8,
+) -> bool {
+    let has_lover = card.effects.iter().any(|e| {
+        matches!(
+            e,
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom
+        )
+    });
+    if has_lover && player.family >= 5 {
+        return false;
+    }
+    let total_extra = extra_food.saturating_add(on_play_individual_food_cost(card, round));
+    can_play(set, card, player, total_extra)
 }
 
 pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_food: u32) -> bool {

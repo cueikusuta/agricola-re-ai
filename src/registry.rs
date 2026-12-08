@@ -431,6 +431,8 @@ impl CardRegistryBuilder {
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
                 | crate::cards::CardEffect::AfterOtherRenovationGain { .. }
+                | crate::cards::CardEffect::AfterOtherRenovationOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterAnyBakingImprovementGain { .. }
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -501,7 +503,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestBreedingByHarvestExchange { .. } => continue,
+                crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+                    EventKind::CardPlayed
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -705,6 +711,10 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::AfterOtherRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::HarvestBreedingByHarvestExchange {
+                            gain_amount: amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { amount }
                         | crate::cards::CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
                             food_per_space: amount,
@@ -761,7 +771,17 @@ impl CardRegistryBuilder {
                             wood_cost, ..
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => 1,
+                        | crate::cards::CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                            gains.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
+                        }
+                        | crate::cards::CardEffect::AfterOtherRenovationOptionalExchange {
+                            give_amount,
+                            gain_goods,
+                            ..
+                        } => (*give_amount)
+                            .max(gain_goods.iter().map(|(_, amt)| *amt).max().unwrap_or(0)),
                                             };
                                             amount == 0 || amount > 30
                 })

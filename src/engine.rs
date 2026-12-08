@@ -533,6 +533,8 @@ impl Game {
         // Clay-construction trigger: `previous` is the pre-action player, so a
         // longer improvements list means this action bought one.
         let bought = if previous.improvements.len() < self.public.players[player].improvements.len()
+            || (previous.improvements != self.public.players[player].improvements
+                && !self.public.players[player].improvements.is_empty())
         {
             self.public.players[player].improvements.last().copied()
         } else {
@@ -729,7 +731,13 @@ impl Game {
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(&self.card_set, c, me, u32::from(occupations > 0))
+                        && crate::cards::can_play_in_round(
+                            &self.card_set,
+                            c,
+                            me,
+                            u32::from(occupations > 0),
+                            self.public.round,
+                        )
                 }),
                 Space::ExtraLessons => {
                     let fee = if players == 3 || occupations >= 2 {
@@ -739,7 +747,13 @@ impl Game {
                     };
                     own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
-                            && crate::cards::can_play(&self.card_set, c, me, fee)
+                            && crate::cards::can_play_in_round(
+                                &self.card_set,
+                                c,
+                                me,
+                                fee,
+                                self.public.round,
+                            )
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
@@ -1013,7 +1027,14 @@ impl Game {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
-                        card.kind == kind && crate::cards::can_play(&self.card_set, card, me, fee)
+                        card.kind == kind
+                            && crate::cards::can_play_in_round(
+                                &self.card_set,
+                                card,
+                                me,
+                                fee,
+                                self.public.round,
+                            )
                     })
                 })
                 .cloned()

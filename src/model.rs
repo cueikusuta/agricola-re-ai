@@ -528,6 +528,19 @@ impl Improvement {
         Self::Pottery,
         Self::Basketry,
     ];
+    /// True for major improvements with the Bake Bread symbol (Fireplaces,
+    /// Cooking Hearths, Clay Oven, Stone Oven). Used by C137 炭焼き.
+    pub fn is_baking(self) -> bool {
+        matches!(
+            self,
+            Self::Fireplace2
+                | Self::Fireplace3
+                | Self::Hearth4
+                | Self::Hearth5
+                | Self::ClayOven
+                | Self::StoneOven
+        )
+    }
     pub fn points(self) -> i32 {
         match self {
             Self::Fireplace2 | Self::Fireplace3 | Self::Hearth4 | Self::Hearth5 => 1,
@@ -2414,6 +2427,19 @@ impl Game {
                             &self.card_use_limits,
                             &trigger,
                         )?;
+                        if trigger
+                            .improvement
+                            .is_some_and(crate::model::Improvement::is_baking)
+                        {
+                            crate::card_events::dispatch_after_baking_improvement_any_player(
+                                &self.card_set,
+                                &mut players,
+                                &mut event_budget,
+                                &mut card_uses,
+                                &self.card_use_limits,
+                                crate::registry::EventKind::ClayConstruction,
+                            )?;
+                        }
                     }
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &self.card_set,

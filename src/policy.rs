@@ -743,7 +743,34 @@ fn card_priority(
                                                                                                                                     good_val * i64::from(*amount) * horizon
                                                                                                                                 }
                                                                                                                                 // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
-                                                                                                                                CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
+                                                                                                                                CardEffect::HarvestBreedingByHarvestExchange {
+                                    gain_good,
+                                    gain_amount,
+                                    ..
+                                } => card_good_value(*gain_good) * i64::from(*gain_amount) * horizon / 4,
+                                CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthNoRoom => {
+                                    // Extra family member without needing a room
+                                    18
+                                }
+                                CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                                    gains
+                                        .iter()
+                                        .map(|(g, amt)| card_good_value(*g) * i64::from(*amt))
+                                        .sum::<i64>()
+                                        * 2
+                                }
+                                CardEffect::AfterOtherRenovationOptionalExchange {
+                                    gain_goods,
+                                    bonus_points,
+                                    ..
+                                } => {
+                                    gain_goods
+                                        .iter()
+                                        .map(|(g, amt)| card_good_value(*g) * i64::from(*amt))
+                                        .sum::<i64>()
+                                        + i64::from(*bonus_points) * 6
+                                }
+                                CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
                                                                                                                                     let max_points = options.iter().map(|o| o.receive_points).max().unwrap_or(0);
                                                                                                                                     let has_animal = options.iter().any(|o| o.receive_animal);
