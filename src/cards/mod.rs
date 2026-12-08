@@ -1694,6 +1694,30 @@ pub enum PassiveRule {
     /// release condition is live state, read by the engine's growth
     /// gates; no marker field is needed.
     BlockedFamilyGrowthUntilRound11,
+    /// D131 職人技術奨励者 (Craftsmanship Promoter): while played, the owner may
+    /// build any major improvement on the BOTTOM row of the supply board
+    /// ([`crate::model::Improvement::is_bottom_row`]) even when taking a
+    /// "Minor Improvement" (MeetingPlace) action. Extends the D026/E024
+    /// [`PassiveRule::AllowMajorViaMinor`] scope with a supply-region limit.
+    /// Read live from played card definitions — no Player state field.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AllowMajorViaMinorBottomRow,
+    /// C140 包装の達人 (Packaging Artist): each time the owner takes a
+    /// "Minor Improvement" action, they may take a "Bake Bread" action
+    /// instead. Read live from played card definitions by the engine's
+    /// action gates (`Detail::BakeBreadInsteadOfMinor`); no Player state.
+    /// Appended at the enum tail for serde stability.
+    ReplaceMinorActionWithBakeBread,
+    /// E060 軍手 (Working Gloves): when paying an occupation cost, up to
+    /// `max_food` food may be substituted with 1 building resource
+    /// (wood/clay/reed/stone, [`crate::model::Good::is_building_material`]).
+    /// Read live from played card definitions by the Lessons/ExtraLessons
+    /// payment path; no Player state. Appended at the enum tail for serde
+    /// stability.
+    OccupationCostFoodSubstitution {
+        max_food: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3233,6 +3257,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::NoRenovation => {}
                 PassiveRule::BlockedRounds12to14 => {}
                 PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                // Live-read passives (engine gates query the played card
+                // definitions directly): no Player state to project.
+                PassiveRule::AllowMajorViaMinorBottomRow => {}
+                PassiveRule::ReplaceMinorActionWithBakeBread => {}
+                PassiveRule::OccupationCostFoodSubstitution { .. } => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,
