@@ -3866,12 +3866,14 @@ CARDS = {
         },
     "A136": {
         "post": "played_area",
+        "checked_on": "2026-12-08",
+        "implementation_status": "implemented",
         "effects": [
-            effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
-            effect("end_scoring", [points(table("all_resource_threshold", {"1": 1, "2": 3, "3": 5}))],
+            effect("on_play", [gain("wood", table("remaining_rounds", {"3": 2, "6": 3, "9": 4}))]),
+            effect("end_scoring", [special("all_player_building_resource_thresholds", target="other", thresholds={"1": 1, "2": 3, "3": 5})],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 1+/2+/3+ of each building resource.",
+        "notes": "Compendium v4.1 / BGA 確認で確定・実装完了。未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）。終了時、建築資材4種をストックに各1+/2+/3+持つ全プレイヤーに1/3/5点。",
         "tests": [
             case("A136-normal", {"remaining_rounds": 9}, {"play": "A136"}, {"wood_delta": 4}),
             case("A136-score", {"wood": 3, "clay": 3, "reed": 3, "stone": 3},
