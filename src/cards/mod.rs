@@ -811,6 +811,17 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A003 ペーパーナイフ (Paper Knife): pick up to `sample_size` occupations
+    /// from the owner's hand and play one without paying its cost (hand-dependent;
+    /// resolved deterministically by the play dispatcher in `card_events.rs`).
+    OnPlayPickAndPlayOccupation {
+        sample_size: u32,
+    },
+    /// A006 納屋 (Storage Barn): for each `(improvement, good)` pair where the
+    /// owner already owns `improvement`, gain 1 of `good`.
+    OnPlayGainPerMatchingImprovement {
+        pairs: Vec<(Improvement, Good)>,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -913,6 +924,10 @@ impl CardEffect {
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
+            }
+            CardEffect::OnPlayPickAndPlayOccupation { .. } => "on_play_pick_and_play_occupation",
+            CardEffect::OnPlayGainPerMatchingImprovement { .. } => {
+                "on_play_gain_per_matching_improvement"
             }
             CardEffect::OnPlayGainByHandOccupationCount { .. } => {
                 "on_play_gain_by_hand_occupation_count"
@@ -1021,6 +1036,10 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Number of sown grain fields (fields with grain remaining >= 1).
+    GrainFields,
+    /// Number of sown vegetable fields (fields with vegetable remaining >= 1).
+    VegetableFields,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -1461,6 +1480,10 @@ impl CardSet {
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        CardEffect::OnPlayPickAndPlayOccupation { sample_size } => *sample_size,
+                        CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                            pairs.len().max(1) as u32
+                        }
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -2197,6 +2220,13 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                     .ok_or("on-play card bonus overflow")?;
                 safe_gain(player, *good, bonus)?;
             }
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                for (imp, good) in pairs {
+                    if player.improvements.contains(imp) {
+                        player.supply.gain(*good, 1);
+                    }
+                }
+            }
             CardEffect::OnPlayGainPerCount {
                 count_kind,
                 good,
@@ -2211,6 +2241,8 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    CountKind::GrainFields => grain_fields_growing(player),
+                    CountKind::VegetableFields => vegetable_fields_growing(player),
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -2959,7 +2991,7 @@ pub fn vegetable_yield(player: &Player) -> u32 {
 /// grain whose crop is still growing (one grain per field). Read pre-harvest
 /// state, before any crops are removed. Supply grain and empty fields are
 /// not counted.
-fn grain_fields_growing(player: &Player) -> u32 {
+pub(crate) fn grain_fields_growing(player: &Player) -> u32 {
     player
         .farm
         .iter()
@@ -2968,6 +3000,22 @@ fn grain_fields_growing(player: &Player) -> u32 {
                 cell.tile,
                 Tile::Field {
                     crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        })
+        .count() as u32
+}
+
+pub(crate) fn vegetable_fields_growing(player: &Player) -> u32 {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Vegetable),
                     remaining: 1..,
                 }
             )

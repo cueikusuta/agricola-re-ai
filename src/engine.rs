@@ -492,7 +492,7 @@ impl Game {
                 &mut self.cards,
                 &mut self.public.players,
                 &mut self.public.improvement_market,
-                &mut self.delayed_well,
+                &mut self.public.well_food_schedule,
                 self.public.round,
                 &self.public.used,
                 &mut self.event_budget,
@@ -521,7 +521,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             &self.public.used,
             &mut self.event_budget,
@@ -546,7 +546,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
-            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
             self.public.round,
             self.public.start_player,
             &self.public.used,
@@ -1470,33 +1470,206 @@ impl Game {
         next.execute_work(id, action)?;
         let (transition, _) =
             next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
-        // PR #392 headless contract inside the read-only preview: a decision
-        // with a deterministic, legal default (the A-deck after_worker_space
-        // cards) is resolved with that default on the discarded clone, so the
-        // UI preview stays usable for games that play those cards. A decision
-        // that genuinely needs a player choice keeps the precise error: the
-        // preview never guesses a player's choice. The pending hash is stamped
-        // here because the preview commits nothing — the same stamp
-        // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
+        let mut committed_placement = false;
         while let Transition::Paused(ref pending) = transition {
-            let Some(resolution) = pending.kind.default_resolution() else {
+            if let Some(resolution) = pending.kind.default_resolution() {
+                let hash = next.state_hash();
+                if let Some(pending) = next.pending.as_mut() {
+                    pending.state_hash_before = hash;
+                }
+                transition = next.resolve_pending_and_resume(resolution)?;
+            } else if matches!(
+                pending.kind,
+                crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+            ) {
+                next.consume_bassinet_share(id, action.space);
+                next.commit_worker_placement(id, action.space);
+                committed_placement = true;
+                let pending_owned = next.pending.take().unwrap_or_else(|| (**pending).clone());
+                next.resolve_preview_placement_pause(pending_owned, action)?;
+                break;
+            } else {
                 return Err("preview cannot handle paused decision".into());
-            };
-            let hash = next.state_hash();
-            if let Some(pending) = next.pending.as_mut() {
-                pending.state_hash_before = hash;
             }
-            transition = next.resolve_pending_and_resume(resolution)?;
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
-        next.consume_bassinet_share(id, action.space);
-        next.commit_worker_placement(id, action.space);
+        if !committed_placement {
+            next.consume_bassinet_share(id, action.space);
+            next.commit_worker_placement(id, action.space);
+        }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;
         }
         Ok(next.public)
+    }
+
+    /// Resolve a paused `ChooseAnimalPlacement` decision inside the cloned
+    /// preview game (static review P1). The web CPU seat's LAST placement
+    /// before a harvest can fire C147 牛の飼育師's ChooseAnimalPlacement
+    /// pause; `preview_harvest` used to refuse that pause, which stopped the
+    /// seat before the harvest approval could even be queued. This mirrors the
+    /// committed production path: the same `auto_animal_plan` derivation the
+    /// AI resolver uses is applied, then the interrupted chain continues from
+    /// the pause position in the same phase the pause occurred in — the exact
+    /// scan order `resume_post_work` uses for the committed resume. The field
+    /// harvest and the optional feeding stage stay with `preview_harvest`
+    /// (the committed path runs them in `resume_post_work`; the preview
+    /// deliberately stages the harvest and stops there).
+    ///
+    /// Any other pending kind keeps the historical precise refusal: the
+    /// preview never guesses at a decision it cannot resolve from public
+    /// state.
+    fn resolve_preview_placement_pause(
+        &mut self,
+        pending: crate::pending::PendingDecision,
+        action: &Action,
+    ) -> Result<()> {
+        let player = pending.player;
+        let plan = match &pending.kind {
+            crate::pending::PendingKind::ChooseAnimalPlacement { animal, amount, .. } => {
+                crate::card_events::auto_animal_plan(&self.public.players[player], *animal, *amount)
+            }
+            _ => return Err("preview cannot handle paused decision".into()),
+        };
+        let total = plan.to_pastures.iter().map(|(_, n)| *n).sum::<u32>()
+            + plan.to_stables.len() as u32
+            + u32::from(plan.pet)
+            + plan.cook
+            + plan.discard;
+        crate::engine::place_animals(&mut self.public.players[player], &plan, total)
+            .map_err(|e| format!("animal placement failed: {e}"))?;
+        // Continue the interrupted chain exactly like the committed resume:
+        // the paused scan continues strictly after the pause position in the
+        // SAME phase, then the other phase of the paused step runs. The pause
+        // position and phase were stamped by the scanner into the decision
+        // context; the read-back defaults preserve the historical shape the
+        // engine assumed before the context carried them (Issue #268).
+        let after = crate::pending::ChainPosition {
+            card_index: pending
+                .context
+                .get("card_index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize,
+            effect_index: pending
+                .context
+                .get("effect_index")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize,
+        };
+        let paused_phase = match pending.context.get("phase").and_then(|v| v.as_str()) {
+            Some("After") => crate::card_events::TriggerPhase::After,
+            _ => crate::card_events::TriggerPhase::Interrupt,
+        };
+        let card_set = self.card_set.clone();
+        let mut cards = self.cards.clone();
+        let mut players = self.public.players.clone();
+        let mut improvement_market = self.public.improvement_market.clone();
+        let mut well_food_schedule = self.public.well_food_schedule.clone();
+        let round = self.public.round;
+        let used_spaces = self.public.used.clone();
+        let mut event_budget = self.event_budget;
+        let mut card_uses = self.public.card_uses.clone();
+        let mut card_uses_game = self.public.card_uses_game.clone();
+        let card_use_limits = self.card_use_limits.clone();
+        let mut paused_again = None;
+        let played_cards = players[player].played_cards.clone();
+        let all_players = players.clone();
+        {
+            let mut ctx = crate::card_events::DispatchContext {
+                card_set: &card_set,
+                player: &mut players[player],
+                cards: &mut cards,
+                improvement_market: &mut improvement_market,
+                well_food_schedule: &mut well_food_schedule,
+                round,
+                start_player: self.public.start_player,
+                accumulations: Some(&self.public.accumulations),
+                animal_accumulations: Some(&self.public.animal_accumulations),
+                used_spaces: &used_spaces,
+                event_budget: &mut event_budget,
+                card_uses: &mut card_uses,
+                card_uses_game: &mut card_uses_game,
+                card_use_limits: &card_use_limits,
+                pending: &mut paused_again,
+                actor: player,
+                card_owner: player,
+                beneficiary: player,
+                pause_permitted: false,
+            };
+            let trigger = crate::card_events::PhaseTriggerData {
+                space: Some(action.space),
+                improvement: None,
+                baked: false,
+                previous_player: None,
+                used_spaces: used_spaces.clone(),
+                event_kind: crate::registry::EventKind::WorkerPlaced,
+                c066_take_food_instead: false,
+                revealed_round_cards: self.public.revealed.clone(),
+                site: crate::registry::EventKind::WorkerPlaced,
+            };
+            match paused_phase {
+                crate::card_events::TriggerPhase::After => {
+                    // The paused phase, strictly after the pause position.
+                    let resumed = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::After,
+                        &trigger,
+                        &played_cards,
+                        Some(after),
+                        &all_players,
+                        false, // the preview cannot stage a second decision
+                    )?;
+                    if let Transition::Paused(p) = resumed {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                    // The other phase of the paused step runs in full.
+                    let interrupt = crate::card_events::resolve_phase(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = interrupt {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                }
+                // Classic #268 pause: the After phase already completed
+                // before the pause, so only the Interrupt scan resumes. The
+                // post-work chain never pauses in Replace/Before/Core, so any
+                // other phase value takes this historical default, exactly
+                // like the engine's own context read-back does.
+                _ => {
+                    let resumed = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &played_cards,
+                        Some(after),
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = resumed {
+                        return Err(format!("preview cannot handle paused decision: {p:?}"));
+                    }
+                }
+            }
+        }
+        // Write back the dispatcher state; the consumed decision is cleared.
+        self.public.players = players;
+        self.cards = cards;
+        self.public.improvement_market = improvement_market;
+        self.public.well_food_schedule = well_food_schedule;
+        self.event_budget = event_budget;
+        self.public.card_uses = card_uses;
+        self.public.card_uses_game = card_uses_game;
+        self.pending = paused_again;
+        Ok(())
     }
 
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -1975,7 +2148,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2051,7 +2224,7 @@ impl Game {
                             &mut self.cards,
                             &mut self.public.players,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2106,7 +2279,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -2172,7 +2344,7 @@ impl Game {
                     &mut self.cards,
                     &mut self.public.players,
                     &mut self.public.improvement_market,
-                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
                     self.public.round,
                     &self.public.used,
                     &mut self.event_budget,
@@ -2280,7 +2452,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2398,7 +2570,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2477,7 +2649,7 @@ impl Game {
                         &mut self.cards,
                         &mut self.public.players,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -2518,7 +2690,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2537,7 +2708,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2557,7 +2727,6 @@ impl Game {
                     buy_improvement(
                         p,
                         &mut self.public.improvement_market,
-                        &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         self.public.round,
                         *improvement,
@@ -2584,7 +2753,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *i,
@@ -2613,7 +2781,6 @@ impl Game {
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
-                            &mut self.delayed_well,
                             &mut self.public.well_food_schedule,
                             self.public.round,
                             *improvement,
@@ -3098,7 +3265,6 @@ fn major_improvement_allowed_via_minor(
 fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     item: Improvement,
@@ -3149,7 +3315,6 @@ fn buy_improvement(
     p.improvements.push(item);
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
-            delayed_well.entry(r).or_default().push(p.id);
             well_food_schedule.entry(r).or_default().push(p.id);
         }
     }

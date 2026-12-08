@@ -968,10 +968,9 @@ pub struct Game {
     /// Private: never expose these to policies.
     pub hidden_round_deck: Vec<RoundCard>,
     pub rng: RngStreams,
-    pub delayed_well: BTreeMap<u8, Vec<usize>>,
-    /// The public mirror of `delayed_well` lives in
-    /// [`PublicState::well_food_schedule`] (Layer-0 aggregation): one single
-    /// canonical copy instead of separate `Game` and `Observation` mirrors.
+    /// The canonical well food schedule lives in [`PublicState::well_food_schedule`]
+    /// (Layer-0 aggregation). The private `delayed_well` field was removed;
+    /// all access goes through the public schedule.
     #[serde(
         default,
         serialize_with = "serialize_arc",
@@ -1225,7 +1224,6 @@ impl Game {
             public,
             hidden_round_deck: deck,
             rng,
-            delayed_well: BTreeMap::new(),
             card_set,
             cards,
             log,
@@ -1275,12 +1273,16 @@ impl Game {
         // decisions are excluded from the hash; their integrity is enforced by
         // PendingDecision::state_hash_before checks in the resume path, and the
         // aggregated fields by `integrity_hash` below.
+        // For v5 compatibility, the 5th tuple field was `delayed_well`; now that
+        // delayed_well is removed and well_food_schedule is the single source of
+        // truth, we include well_food_schedule in the same tuple position to
+        // maintain byte-identical hash values with v5 fixtures.
         let data = serde_json::to_vec(&(
             &self.config,
             &self.public.hash_material_v5(),
             &self.hidden_round_deck,
             &self.rng,
-            &self.delayed_well,
+            &self.public.well_food_schedule,
             &*self.card_set,
             &self.cards,
         ))
@@ -1345,7 +1347,6 @@ impl Game {
             public: self.public.clone(),
             hidden_round_deck: self.hidden_round_deck.clone(),
             rng: self.rng.clone(),
-            delayed_well: self.delayed_well.clone(),
             card_set: self.card_set.clone(),
             cards: self.cards.clone(),
             log: GameLog {
@@ -1382,7 +1383,6 @@ impl Game {
         public: PublicState,
         hidden_round_deck: Vec<RoundCard>,
         rng: RngStreams,
-        delayed_well: BTreeMap<u8, Vec<usize>>,
         card_set: Arc<CardSet>,
         cards: CardState,
         pending: Option<PendingDecision>,
@@ -1398,7 +1398,6 @@ impl Game {
             public,
             hidden_round_deck,
             rng,
-            delayed_well,
             card_set: card_set.clone(),
             cards,
             log: GameLog {
@@ -1513,6 +1512,15 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        // Verify that public Layer-0 aggregated fields match the replayed state.
+        // These fields are excluded from state_hash for LOG_VERSION=5 compatibility,
+        // but must still be consistent with the replayed action history.
+        if replayed.public.well_food_schedule != result.public.well_food_schedule {
+            return Err("saved game well_food_schedule differs from logged action replay".into());
+        }
+        if replayed.public.card_uses != result.public.card_uses {
+            return Err("saved game card_uses differs from logged action replay".into());
+        }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
@@ -1592,19 +1600,17 @@ impl Game {
             }
         }
         // Consume any delayed well for this round and grant the food. The
-        // schedule mirror entry is removed UNCONDITIONALLY: delayed_well is the
-        // source of truth, but a legacy save can carry a well_food_schedule
-        // entry whose delayed_well entry is already gone, and dropping the
-        // grant inside `if let` left such orphan schedule entries behind
-        // forever (P1-4 + PR #341 review P3).
+        // schedule entry is removed UNCONDITIONALLY: well_food_schedule is the
+        // single source of truth, but a legacy save can carry a well_food_schedule
+        // entry for a round that was already consumed, and we must drop it.
         for id in self
-            .delayed_well
+            .public
+            .well_food_schedule
             .remove(&self.public.round)
             .unwrap_or_default()
         {
             self.public.players[id].supply.food += 1;
         }
-        self.public.well_food_schedule.remove(&self.public.round);
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
@@ -1616,7 +1622,7 @@ impl Game {
                 &mut self.public.players,
                 &mut self.cards,
                 &mut self.public.improvement_market,
-                &mut self.delayed_well,
+                &mut self.public.well_food_schedule,
                 self.public.round,
                 &previous_round_used,
                 &self.public.accumulations,
@@ -1839,9 +1845,34 @@ impl Game {
     /// This is the primary way to complete a paused action: the resolution
     /// is applied, then the stored continuation (e.g., finishing a work
     /// action's card-effect chain) is executed.
+    ///
+    /// The resumed completion generates any missing harvest plans with
+    /// [`crate::harvest::SimpleHarvestDetails`] — the historical, replay-path
+    /// behaviour (the plans a replay needs are recorded on the work event).
+    /// Callers that carry their own harvest policy must use
+    /// [`Self::resolve_pending_and_resume_with_policy`], so a caller-specified
+    /// policy is never silently replaced.
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resolve_pending_and_resume_with_policy(
+            resolution,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+    }
+
+    /// [`Self::resolve_pending_and_resume`] with the harvest policy the
+    /// resumed completion uses when it must generate missing feeding/breeding
+    /// plans. The policy object itself is not serializable into the stored
+    /// decision, so this is an in-process extension only: the replay path
+    /// (apply_recorded) keeps the default resolver, and a paused harvest-turn
+    /// work event records the concrete plans it will use, so replay never
+    /// depends on the policy object.
+    pub fn resolve_pending_and_resume_with_policy(
+        &mut self,
+        resolution: PendingResolution,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
@@ -1970,7 +2001,7 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
+                match self.resume_post_work(player, resume, *completion, policy) {
                     Err(err) => {
                         // Restore all state on error
                         *self = state_snapshot;
@@ -1993,11 +2024,18 @@ impl Game {
     }
 
     /// Execute the post-work continuation after a decision resolves.
+    ///
+    /// `policy` generates any missing harvest plans at the resumed harvest
+    /// (when the paused completion carries no explicit ones). The historical
+    /// default is `SimpleHarvestDetails`; `resolve_pending_and_resume_with_policy`
+    /// forwards the caller's policy so a caller-specified policy survives the
+    /// resume instead of being silently replaced.
     fn resume_post_work(
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -2058,7 +2096,7 @@ impl Game {
         let mut cards = next.cards.clone();
         let mut players = next.public.players.clone();
         let mut improvement_market = next.public.improvement_market.clone();
-        let mut delayed_well = next.delayed_well.clone();
+        let mut well_food_schedule = next.public.well_food_schedule.clone();
         let round = next.public.round;
         let used_spaces = next.public.used.clone();
         let mut event_budget = next.event_budget;
@@ -2097,7 +2135,7 @@ impl Game {
                             player: &mut players[player],
                             cards: &mut cards,
                             improvement_market: &mut improvement_market,
-                            delayed_well: &mut delayed_well,
+                            well_food_schedule: &mut well_food_schedule,
                             round,
                             // The real round start player: a first-person-of-round
                             // condition (e.g. A018) must keep its meaning through
@@ -2165,7 +2203,7 @@ impl Game {
                             next.public.players = players;
                             next.cards = cards;
                             next.public.improvement_market = improvement_market;
-                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
@@ -2216,7 +2254,7 @@ impl Game {
                             next.public.players = players;
                             next.cards = cards;
                             next.public.improvement_market = improvement_market;
-                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
@@ -2243,7 +2281,7 @@ impl Game {
                         player: &mut players[player],
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
-                        delayed_well: &mut delayed_well,
+                        well_food_schedule: &mut well_food_schedule,
                         round,
                         start_player: next.public.start_player,
                         accumulations: None,
@@ -2305,7 +2343,7 @@ impl Game {
                         next.public.players = players;
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
-                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
@@ -2360,7 +2398,7 @@ impl Game {
                         player: &mut players[player],
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
-                        delayed_well: &mut delayed_well,
+                        well_food_schedule: &mut well_food_schedule,
                         // A140 ショベル運搬人 reads the OTHER clay accumulation
                         // at resolution time; the paused state already reflects
                         // the core action's take, so the current public map is
@@ -2429,7 +2467,7 @@ impl Game {
                         next.public.players = players;
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
-                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
@@ -2485,14 +2523,14 @@ impl Game {
         next.public.players = players;
         next.cards = cards;
         next.public.improvement_market = improvement_market;
-        next.delayed_well = delayed_well;
+        next.public.well_food_schedule = well_food_schedule;
         next.event_budget = event_budget;
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
 
-        // Feeding/breeding plans from the original action (or generated now)
-        let policy = crate::harvest::SimpleHarvestDetails;
+        // Feeding/breeding plans from the original action (or generated now
+        // through the policy the resolver was given).
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
                 value
@@ -2724,7 +2762,7 @@ impl Game {
                     player: &mut self.public.players[card_owner],
                     cards: &mut self.cards,
                     improvement_market: &mut self.public.improvement_market,
-                    delayed_well: &mut self.delayed_well,
+                    well_food_schedule: &mut self.public.well_food_schedule,
                     round: self.public.round,
                     start_player: self.public.start_player,
                     used_spaces: &self.public.used,
