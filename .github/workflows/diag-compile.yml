@@ -16,16 +16,30 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-test-v3
-      - name: Run the suites and post the failures
+      - name: Clippy
         shell: bash
         run: |
           set +e
-          cargo test --release --locked --all-targets --no-fail-fast 2>&1 \
-            | grep -E "^(test .* FAILED|failures:|---- .* stdout ----|thread .* panicked|assertion|  left:|  right:|error\[)" \
-            | head -n 200 > /tmp/diag.txt
-          echo "### failures" >> /tmp/diag.txt
-          grep -c FAILED /tmp/diag.txt || true
-          head -c 60000 /tmp/diag.txt > /tmp/diag2.txt
-          gh pr comment 869 --body-file /tmp/diag2.txt || true
+          cargo clippy --locked --all-targets --all-features --message-format short 2>&1 \
+            | grep -E "^(src|tests)/" | head -n 60 > /tmp/clippy.txt
+          { echo "### clippy"; cat /tmp/clippy.txt; } > /tmp/out.txt
+          head -c 40000 /tmp/out.txt > /tmp/out2.txt
+          gh pr comment 869 --body-file /tmp/out2.txt || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Test tail
+        shell: bash
+        run: |
+          set +e
+          cargo test --release --locked --all-targets --no-fail-fast > /tmp/test.log 2>&1
+          echo "exit=$?" >> /tmp/test.log
+          {
+            echo "### test log tail"
+            grep -E "FAILED|panicked|failures:|test result|^error" /tmp/test.log | head -n 60
+            echo "--- last 60 lines ---"
+            tail -n 60 /tmp/test.log
+          } > /tmp/out.txt
+          head -c 50000 /tmp/out.txt > /tmp/out2.txt
+          gh pr comment 869 --body-file /tmp/out2.txt || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
