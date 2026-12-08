@@ -1099,7 +1099,7 @@ mod verified_band_c_tests {
     /// Deal a deterministic, valid hand: seat 0 holds the band-C minors and
     /// occupations it needs (with `focus` injected over a dummy), seat 1
     /// holds dummies.
-    fn production_hands(focus: &str) -> Vec<Vec<String>> {
+    fn production_hands(focus: &str) -> (Vec<Vec<String>>, Vec<String>) {
         let definitions = production_definitions();
         let band_minors: Vec<String> = definitions
             .iter()
@@ -1133,18 +1133,18 @@ mod verified_band_c_tests {
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
         minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        // The pool grows every time a band-C card is implemented, and a full
+        // C-deck does NOT fit a two-seat deal (7 minors each). The fixture only
+        // drives ONE focus card per test, so the remainder beyond the seats'
+        // capacity goes to the undealt pile instead of the hands: that keeps
+        // every implemented card in exactly one zone, which is what the
+        // committed `validate_location_invariant` requires.
+        minors1.extend(minors.by_ref().take(7 - minors1.len()));
+        let undealt_minors: Vec<String> = minors.collect();
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs1.extend(occs.by_ref().take(7 - occs1.len()));
+        let undealt_occs: Vec<String> = occs.collect();
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
@@ -1187,7 +1187,16 @@ mod verified_band_c_tests {
             14,
             "seat 1 must hold seven minors + seven occupations"
         );
-        vec![minors0, minors1]
+        // Cards the two-seat deal could not hold stay in the undealt pile.
+        // `from_hands` derives `undealt` as the complement of the hands, so the
+        // leftover is only asserted here: it must not contain the focus card,
+        // and the fixture deal must not silently drop a real band-C card.
+        let leftover: Vec<String> = undealt_minors.into_iter().chain(undealt_occs).collect();
+        assert!(
+            !leftover.iter().any(|id| id == focus),
+            "the focus card must be dealt, never left undealt"
+        );
+        (vec![minors0, minors1], leftover)
     }
 
     #[test]
@@ -1205,7 +1214,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         let p = &mut game.public.players[0];
@@ -1278,7 +1287,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         let p = &mut game.public.players[0];
@@ -1305,7 +1314,7 @@ mod verified_band_c_tests {
         let set = CardSet {
             definitions: production_definitions(),
         };
-        let hands = production_hands("C007");
+        let hands = production_hands("C007").0;
         let mut game = Game::with_cards_and_hands(
             Config {
                 seed: 7, // round 1 reveals the Major Improvement space
@@ -1377,7 +1386,7 @@ mod verified_band_c_tests {
             definitions: production_definitions(),
         };
         // 4 sheep case: per_sheep option (index 1) grants 4 food.
-        let hands = production_hands("C007");
+        let hands = production_hands("C007").0;
         let mut game = Game::with_cards_and_hands(
             Config {
                 seed: 7, // round 1 reveals the Major Improvement space
@@ -1425,7 +1434,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C007"),
+            production_hands("C007").0,
         )
         .unwrap();
         {
@@ -1459,7 +1468,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C007"),
+            production_hands("C007").0,
         )
         .unwrap();
         {
@@ -1500,7 +1509,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         {
@@ -1563,7 +1572,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         game.public.players[0].supply.food = 1;
@@ -1581,7 +1590,7 @@ mod verified_band_c_tests {
             CardSet {
                 definitions: production_definitions(),
             },
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         game.public.players[0].supply.wood = 1; // wrong good

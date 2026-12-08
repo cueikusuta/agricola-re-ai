@@ -165,7 +165,7 @@ fn c041_post_feeding_exchange_grants_one_vegetable() {
     g.apply_with_harvest_policy(place_day_laborer(), &policy)
         .expect("C041 harvest applies");
     let p = &g.public.players[0];
-    assert_eq!(p.supply.food, 6, "10 + 2 - 4 - 1");
+    assert_eq!(p.supply.food, 7, "10 + 2 - 4 - 1");
     assert_eq!(p.supply.vegetable, 1);
     assert_eq!(p.supply.wood, 0);
 }
@@ -375,9 +375,16 @@ fn c049_and_c041_plans_round_trip_through_json() {
     let back: FeedingPlan = serde_json::from_value(json).expect("deserialize plan");
     assert_eq!(back.c049_buys, 2);
     assert_eq!(back.c041_receive, Some(vec![Good::Wood, Good::Clay]));
-    // A pre-C041/C049 client payload stays loadable and means "decline".
-    let legacy: FeedingPlan =
-        serde_json::from_value(serde_json::json!({})).expect("legacy payload");
+    // A pre-C041/C049 client payload stays loadable and means "decline": the
+    // two new fields are serde-defaulted, so the older keys are enough.
+    let legacy: FeedingPlan = serde_json::from_value(serde_json::json!({
+        "priorities": [
+            "stored_food", "joinery", "pottery", "basketry",
+            "vegetables", "grain", "sheep", "boar", "cattle"
+        ],
+        "preserve_pairs_first": true
+    }))
+    .expect("legacy payload");
     assert_eq!(legacy.c049_buys, 0);
     assert_eq!(legacy.c041_receive, None);
 }

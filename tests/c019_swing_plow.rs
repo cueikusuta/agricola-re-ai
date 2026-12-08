@@ -404,11 +404,13 @@ fn c019_stacks_its_tiles_when_played_through_the_engine() {
         .expect("the committed state still validates");
 }
 
-/// The after-worker half through `Game::apply`: with no deterministic default
-/// the one-shot API refuses to guess, and the refusal must leave the game
-/// byte-for-byte unchanged (the transactional contract).
+/// The after-worker half through the REAL one-shot `Game::apply`: the optional
+/// plow has a deterministic default (take the offered fields, like A018), so
+/// `apply` must resolve it inside the same transaction and finish the action
+/// instead of stranding an interrupt. The default must also charge the card
+/// tiles: two fields plowed means two tiles gone.
 #[test]
-fn c019_plow_offer_is_an_interrupt_that_apply_refuses_to_guess() {
+fn c019_plow_is_resolved_by_the_one_shot_apply() {
     let mut game = game_ready_to_play_c019();
     game.apply(Action {
         space: Space::MeetingPlace,
@@ -417,21 +419,29 @@ fn c019_plow_offer_is_an_interrupt_that_apply_refuses_to_guess() {
         },
     })
     .expect("C019 plays");
-    // The MeetingPlace action consumed one worker; the owner still has one.
-    game.public.active_player = 0;
-    let before = game.state_hash();
-    let err = game
-        .apply(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: 6 },
-        })
-        .expect_err("an optional plow has no deterministic default");
-    assert!(
-        err.contains("pending decision") || err.contains("interrupt"),
-        "unexpected error: {err}"
+    assert_eq!(
+        game.public.players[0].card_field_tiles.get("C019").copied(),
+        Some(4),
+        "the play stacked the printed tiles"
     );
-    assert_eq!(game.state_hash(), before, "the refusal commits nothing");
-    assert!(game.pending.is_none());
+    let before = fields(&game, 0);
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 6 },
+    })
+    .expect("the optional plow must resolve with its deterministic default");
+    assert!(game.pending.is_none(), "no interrupt is left behind");
+    assert_eq!(
+        fields(&game, 0),
+        before + 2,
+        "the default takes both offered fields (the baseline Farmland plow plus C019's two)"
+    );
+    assert_eq!(
+        game.public.players[0].card_field_tiles.get("C019").copied(),
+        Some(2),
+        "two plowed fields consume exactly two card tiles"
+    );
 }
 
 /// Run the real after-worker chain over the committed game's own state.
