@@ -138,6 +138,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
@@ -856,6 +857,21 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                     handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
                 }
+                // B090/B091/A091/E019: optional extra plow on repeated use
+                CardEffect::AfterWorkerSpaceOptionalPlow {
+                    spaces,
+                    amount,
+                    cost,
+                    requires_occupied_space,
+                } => handle_after_worker_space_optional_plow(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *amount,
+                    *cost,
+                    *requires_occupied_space,
+                    trigger_data,
+                )?,
                 // A021 家族向け住宅
                 CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                     handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -1600,6 +1616,20 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // B090/B091/A091/E019: every use of one of `spaces`, optionally paying
+        // `cost` to plow. A player who cannot pay simply has no trigger.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            cost,
+            requires_occupied_space,
+            ..
+        } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && requires_occupied_space
+                    .is_none_or(|required| trigger.used_spaces.contains(&required))
+                && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
+        }
         // A021 家族向け住宅: after Build Rooms while rooms > people
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
@@ -1980,6 +2010,21 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
                 handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
             }
+            // B090/B091/A091/E019: optional extra plow on repeated use
+            CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces,
+                amount,
+                cost,
+                requires_occupied_space,
+            } => handle_after_worker_space_optional_plow(
+                ctx,
+                card_id,
+                spaces,
+                *amount,
+                *cost,
+                *requires_occupied_space,
+                trigger_data,
+            )?,
             // A021 家族向け住宅
             CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
                 handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -3619,24 +3664,7 @@ fn handle_after_worker_space_plow_fields(
         return Ok(EffectResult::Resolved);
     }
 
-    // Find all valid plow locations (empty tiles adjacent to existing fields, or any empty if no fields)
-    let mut valid_sites = Vec::new();
-    let has_fields = ctx
-        .player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(ctx.player.farm[i].tile, crate::model::Tile::Empty)
-            && !ctx.player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(ctx.player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
+    let valid_sites = plowable_sites(ctx.player);
     // The spec plows exactly `amount` fields, so a farm without that many
     // legal sites leaves nothing to decide: no pending is created (and the
     // headless default can never be asked for an impossible choice).
@@ -3649,21 +3677,119 @@ fn handle_after_worker_space_plow_fields(
     // increment is part of the committed pause hash and survives save/replay.
     *ctx.card_uses_game.entry("A018".to_string()).or_insert(0) += 1;
 
+    Ok(queue_plow_fields_decision(
+        ctx,
+        "A018",
+        valid_sites,
+        amount,
+        space,
+        true,
+        None,
+    ))
+}
+
+/// Farm sites where a field can legally be plowed right now: empty, no
+/// stable, and (once the farm has at least one field) adjacent to an existing
+/// field. Shared by the A018 and repeated-use plow handlers so both offer the
+/// same candidate list.
+fn plowable_sites(player: &crate::model::Player) -> Vec<usize> {
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    let mut sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            sites.push(i);
+        }
+    }
+    sites
+}
+
+/// Offer the typed "which fields to plow" decision. The optional card cost
+/// travels inside the decision so it is charged only when the player accepts;
+/// an empty resolution declines the effect and pays nothing.
+fn queue_plow_fields_decision(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    valid_sites: Vec<usize>,
+    amount: u32,
+    space: Space,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+) -> EffectResult {
     let kind = crate::pending::PendingKind::PlowFields {
-        source_card: "A018".to_string(),
+        source_card: card_id.to_string(),
         valid_sites,
         amount,
         trigger_space: space,
-        once_per_game: true,
+        once_per_game,
+        cost,
     };
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
+        serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
     );
-    Ok(EffectResult::Pending(decision))
+    EffectResult::Pending(decision)
+}
+
+/// B090/B091/A091/E019: every time the owner uses one of `spaces`, optionally
+/// pay `cost` and plow `amount` extra fields. The payment is deferred into the
+/// plow decision (see `queue_plow_fields_decision`), so declining costs
+/// nothing. `requires_occupied_space` mirrors B090's "while Grain Seeds is
+/// occupied" wording; the trigger itself is the current worker placement.
+#[allow(clippy::too_many_arguments)]
+fn handle_after_worker_space_optional_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    amount: u32,
+    cost: Option<(Good, u32)>,
+    requires_occupied_space: Option<Space>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if requires_occupied_space.is_some_and(|required| !trigger.used_spaces.contains(&required)) {
+        return Ok(EffectResult::Resolved);
+    }
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    // The effect is optional, so a player who cannot pay simply does not fire
+    // it instead of being asked for a payment they cannot make.
+    if cost.is_some_and(|(good, price)| ctx.player.supply.get(good) < price) {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites = plowable_sites(ctx.player);
+    if valid_sites.len() < amount as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    Ok(queue_plow_fields_decision(
+        ctx,
+        card_id,
+        valid_sites,
+        amount,
+        space,
+        false,
+        cost,
+    ))
 }
 
 /// A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,

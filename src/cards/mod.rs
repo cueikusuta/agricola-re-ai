@@ -356,6 +356,21 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         amount: u32,
     },
+    /// B090 組合の鋤手 / B091 鋤手助手 / A091 焼畑農家 / E019 牛突き棒: each
+    /// time the owner uses one of `spaces`, they may pay `cost` (when present)
+    /// to plow `amount` additional fields. Unlike `AfterWorkerSpacePlowFields`
+    /// (A018, once per game and first person of the round only), this variant
+    /// fires on every use and has no start-player gate. The optional payment is
+    /// charged only when the player accepts the plow decision, and
+    /// `requires_occupied_space` gates the effect on another space being
+    /// occupied this round (B090: Grain Seeds). The field choice itself goes
+    /// through `PendingKind::PlowFields`, the same typed decision A018 uses.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        requires_occupied_space: Option<Space>,
+    },
     /// A021 家族向け住宅 (Family Friendly Home): after the owner uses Build Rooms
     /// while rooms exceed people, also Family Growth and gain 1 food.
     AfterWorkerSpaceFamilyGrowth {
@@ -900,6 +915,7 @@ impl CardEffect {
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. } => "after_worker_space_optional_plow",
             CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => "after_worker_space_family_growth",
             CardEffect::AfterWorkerSpaceImprovementAction { .. } => {
                 "after_worker_space_improvement_action"
@@ -1399,6 +1415,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
