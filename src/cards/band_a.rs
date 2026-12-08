@@ -11,6 +11,66 @@ use crate::model::{Animal, Good, Space};
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
 /// A101 p=3324, A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools.
+/// A020 畝立て鋤 (Double-Turn Plow): playable only through round 5 (the
+/// printed cost schedule covers rounds 1-5; BGA wiki condition column
+/// 「ラウンド3(5)かその前に出す」), paying grain 1 through round 3 and
+/// grain 1 + food 1 in rounds 4-5 (`DynamicCost::RoundScaled`), then
+/// plowing up to 2 fields. `adjacent: true` — a plowed field touches the
+/// existing farm layout (no printed exception, unlike C017).
+pub fn a020_double_turn_plow() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "A020".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::DynamicCost(crate::cards::DynamicCost::RoundScaled {
+                base: vec![(Good::Grain, 1)],
+                extra_from_round: 4,
+                extra: vec![(Good::Food, 1)],
+            }),
+            CardEffect::Prerequisite {
+                rule: CardRequirement::RoundAtMost(5),
+            },
+            CardEffect::OnPlayPlowField {
+                fields: 2,
+                adjacent: true,
+                vegetable_only: false,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// A054 信用貸し (Credit): gain 5 food on play; at the end of each round
+/// that does not end with a harvest, pay 1 food or take a begging marker
+/// (`RoundEndPayOrBegging`, deterministic pay-else-begging). Printed
+/// prerequisite: at most 3 occupations played.
+pub fn a054_credit() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "A054".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MaximumOccupations(3),
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 5,
+            },
+            CardEffect::RoundEndPayOrBegging {
+                good: Good::Food,
+                amount: 1,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -136,6 +196,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A155 奇術師 (Conjurer): after worker placed on traveling_players,
         // gain 1 wood and 1 grain. Only available at 4 players.
+        a020_double_turn_plow(),
+        a054_credit(),
         CardDefinition {
             use_limit: None,
             id: "A155".to_owned(),
@@ -639,6 +701,7 @@ mod verified_band_a_tests {
             "A117",
             CardKind::Occupation,
             0,
+            0,
         )
         .unwrap();
         // 進歩2つにつき木2。
@@ -711,7 +774,7 @@ mod verified_band_a_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "A155 should be playable via can_play"
         );
     }
@@ -742,6 +805,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1, // reed cost
+            0,
         );
         assert!(result.is_err(), "Should fail with 0 occupations");
 
@@ -757,6 +821,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
+            0,
         );
         assert!(result.is_err(), "Should fail with 1 occupation");
 
@@ -774,6 +839,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
+            0,
         );
         assert!(
             result.is_err(),
@@ -795,6 +861,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
+            0,
         )
         .unwrap();
         // Fixed 1 grain + 1 vegetable regardless of improvement count
@@ -817,6 +884,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
+            0,
         )
         .unwrap();
         // Still fixed 1 grain + 1 vegetable
@@ -838,6 +906,7 @@ mod verified_band_a_tests {
             &mut p,
             "A002",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -875,6 +944,7 @@ mod verified_band_a_tests {
             &mut p,
             "A002",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -921,6 +991,7 @@ mod verified_band_a_tests {
             &mut p,
             "A002",
             CardKind::MinorImprovement,
+            0,
             0,
         );
         assert!(

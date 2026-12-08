@@ -14,6 +14,24 @@ use crate::model::{Animal, Crop, Good, Space};
 /// the built-in A/B two-player pack (E/D/C-prefixed cards are filtered or never
 /// added), so adding band cards here must not change its pool size, its
 /// distribution digest, or any recorded replay hash.
+/// C032 張出便所 (Abort Oriel): unplayable while ANY player (the owner
+/// included) has 5 or more cards in play (`MaxCardsInPlayAnyPlayer(5)`,
+/// enforced by `cards_playable` / `handle_prerequisite`). 3 printed points,
+/// no effect.
+pub fn c032_abort_oriel() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "C032".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Clay, 2)],
+        points: 3,
+        effects: vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MaxCardsInPlayAnyPlayer(5),
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -518,6 +536,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 food_per_stable: 5,
             }],
         ),
+        c032_abort_oriel(),
     ]
 }
 #[cfg(test)]
@@ -573,13 +592,13 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut p = Player::new(0, 0);
         p.supply.wood = 3;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         p.played_cards
             .extend(["occ1".to_string(), "occ2".to_string(), "occ3".to_string()]);
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
         // 支払えなければ出せない。
         p.supply.wood = 2;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -609,7 +628,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C106".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C106", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C106", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.food, 3);
         assert_eq!(p.played_cards, vec!["C106"]);
     }
@@ -643,7 +662,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C111".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C111", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C111", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.played_cards, vec!["C111"]);
     }
 
@@ -656,7 +675,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C116".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C116", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C116", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.played_cards, vec!["C116"]);
     }
@@ -689,7 +708,7 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.food = 1;
         let card = set.definition(&card_id).unwrap();
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // One occupation played → can play
         p.played_cards.push("occ1".into());
         set.definitions.extend([CardDefinition {
@@ -702,7 +721,7 @@ mod verified_band_c_tests {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         }]);
         let card = set.definition(&card_id).unwrap();
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -741,6 +760,7 @@ mod verified_band_c_tests {
             &mut p,
             &card_id,
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -788,6 +808,7 @@ mod verified_band_c_tests {
             &mut p,
             &card_id,
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -837,7 +858,7 @@ mod verified_band_c_tests {
         // No pastures → cannot play
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 0, 0));
         // One pasture → can play
         p.pastures.push(Pasture {
             id: 0,
@@ -845,7 +866,7 @@ mod verified_band_c_tests {
             animal: None,
             quantity: 0,
         });
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 0, 0));
     }
 
     #[test]
@@ -872,6 +893,7 @@ mod verified_band_c_tests {
             &mut p,
             "C007",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -935,6 +957,7 @@ mod verified_band_c_tests {
             "C007",
             CardKind::MinorImprovement,
             0,
+            0,
         )
         .unwrap();
         // per_sheep: 1 food per sheep × 4 sheep = 4 food
@@ -990,6 +1013,7 @@ mod verified_band_c_tests {
             &mut p,
             "C007",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -1066,6 +1090,7 @@ mod verified_band_c_tests {
             "C017",
             CardKind::MinorImprovement,
             0,
+            0,
         );
         assert!(result.is_err(), "C017 should fail with <3 fields");
     }
@@ -1094,6 +1119,7 @@ mod verified_band_c_tests {
             &mut p,
             "C017",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -1151,6 +1177,7 @@ mod verified_band_c_tests {
             &mut p,
             "C017",
             CardKind::MinorImprovement,
+            0,
             0,
         );
         assert!(result.is_err(), "C017 should fail with >3 fields");

@@ -113,7 +113,7 @@ fn c019_costs_three_wood_and_requires_three_occupations() {
     two.played_cards.push("O1".into());
     two.played_cards.push("O2".into());
     assert!(
-        !can_play(&set, card, &two, 0),
+        !can_play(&set, card, &two, 0, 1),
         "C019 must not be playable with 2 occupations"
     );
 
@@ -121,12 +121,12 @@ fn c019_costs_three_wood_and_requires_three_occupations() {
     let mut poor = player_ready_to_play();
     poor.supply.wood = 2;
     assert!(
-        !can_play(&set, card, &poor, 0),
+        !can_play(&set, card, &poor, 0, 1),
         "C019 must not be playable with 2 wood"
     );
 
     let mut ready = player_ready_to_play();
-    assert!(can_play(&set, card, &ready, 0));
+    assert!(can_play(&set, card, &ready, 0, 1));
     let mut hand = vec!["C019".to_string()];
     play(
         &set,
@@ -135,6 +135,7 @@ fn c019_costs_three_wood_and_requires_three_occupations() {
         "C019",
         CardKind::MinorImprovement,
         0,
+        1,
     )
     .expect("C019 plays");
     assert_eq!(ready.supply.wood, 0, "the 3 wood cost is paid");

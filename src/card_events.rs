@@ -68,6 +68,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
+        // Issue #574: B033/E155 on-play gains are instantaneous play-time
+        // effects (Before phase); A054's round-end payment is fired by the
+        // engine's round transition and dynamic costs are payment metadata —
+        // both map here only to keep the match total, their condition scan
+        // never routes them.
+        CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::RoundEndPayOrBegging { .. } => TriggerPhase::Before,
+        CardEffect::DynamicCost(_) => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
         // phase. Placement is derived from the board via auto_plow_fields and
         // never needs a player decision at play time.
@@ -677,6 +686,20 @@ fn resolve_phase_scan(
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
+                // Issue #574 handlers (Before phase, play dispatcher only).
+                CardEffect::OnPlayGainPointsPerRoundsLeft { points_per_round } => {
+                    handle_on_play_gain_points_per_rounds_left(ctx, *points_per_round)?
+                }
+                CardEffect::OnPlayGainIfRoundAtMost {
+                    max_round,
+                    goods,
+                    animals,
+                } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+                // A054's payment fires from the engine's round transition and
+                // dynamic costs are payment metadata: neither reaches a phase
+                // scan (effect_condition_holds routes neither).
+                CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
+                CardEffect::DynamicCost(_) => EffectResult::Resolved,
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -691,7 +714,7 @@ fn resolve_phase_scan(
                     handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
                 }
                 CardEffect::Prerequisite { rule } => {
-                    handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
+                    handle_prerequisite(ctx, player, card_id, rule, trigger_data, all_players)?
                 }
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
@@ -1676,6 +1699,16 @@ fn effect_condition_holds(
         // C041 農産店's post-feeding exchange is plan-driven by the harvest
         // step only; never triggerable through the phase scan.
         CardEffect::AfterFeedingOptionalExchange { .. } => false,
+        // Issue #574: B033/E155 on-play gains trigger on card play; the round
+        // bound is judged here so only the in-window rows resolve.
+        CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        // A054's payment fires from the engine's round transition; dynamic
+        // costs are payment metadata. Neither is ever phase-dispatched.
+        CardEffect::RoundEndPayOrBegging { .. } => false,
+        CardEffect::DynamicCost(_) => false,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
@@ -1921,6 +1954,19 @@ pub fn execute_chosen_triggers(
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
+            // Issue #574 handlers (Before phase, play dispatcher only).
+            CardEffect::OnPlayGainPointsPerRoundsLeft { points_per_round } => {
+                handle_on_play_gain_points_per_rounds_left(ctx, *points_per_round)?
+            }
+            CardEffect::OnPlayGainIfRoundAtMost {
+                max_round,
+                goods,
+                animals,
+            } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+            // Fired from the engine's round transition / payment path, never
+            // dispatched here (see effect_condition_holds).
+            CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
+            CardEffect::DynamicCost(_) => EffectResult::Resolved,
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -1934,9 +1980,14 @@ pub fn execute_chosen_triggers(
             CardEffect::PendingProbe { options } => {
                 handle_pending_probe(ctx, player, &trigger.card_id, options.clone(), trigger_data)?
             }
-            CardEffect::Prerequisite { rule } => {
-                handle_prerequisite(ctx, player, &trigger.card_id, rule, trigger_data)?
-            }
+            CardEffect::Prerequisite { rule } => handle_prerequisite(
+                ctx,
+                player,
+                &trigger.card_id,
+                rule,
+                trigger_data,
+                all_players,
+            )?,
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
@@ -2611,6 +2662,7 @@ fn handle_prerequisite(
     card_id: &str,
     rule: &crate::cards::CardRequirement,
     _trigger: &PhaseTriggerData,
+    all_players: &[Player],
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
@@ -2679,6 +2731,25 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        // B033 暖炉: the owner lives in one of the printed house kinds.
+        crate::cards::CardRequirement::HouseIs(houses) => houses.contains(&p.house),
+        // Issue #574 play windows and the D037 comparison need the game
+        // round, which DispatchContext carries.
+        crate::cards::CardRequirement::RoundAtMost(max_round) => ctx.round <= *max_round,
+        crate::cards::CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces => {
+            let unused = p
+                .farm
+                .iter()
+                .filter(|cell| matches!(cell.tile, crate::model::Tile::Empty) && !cell.stable)
+                .count();
+            u32::from(14u8.saturating_sub(ctx.round)) > u32::try_from(unused).unwrap_or(u32::MAX)
+        }
+        // C032 張出便所: no player (owner included) may have reached the
+        // bound; judged against the whole table threaded through
+        // resolve_phase (all_players).
+        crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
+            .iter()
+            .all(|other| other.played_cards.len() + other.improvements.len() < usize::from(*max)),
     };
 
     if !ok {
@@ -3043,6 +3114,60 @@ fn handle_on_play_gain_if_remaining_rounds(
     Ok(EffectResult::Resolved)
 }
 
+/// B033 暖炉 (Mantlepiece): gain `points_per_round` bonus points per complete
+/// round left to play. The 2016 Lookout glossary states the current round is
+/// not a "completed" round, so the count is `14 - round` (0 in the final
+/// round). Bonus points go to `Player::bonus_points`; the printed -3 points
+/// stay in `card_points` through the normal play path.
+fn handle_on_play_gain_points_per_rounds_left(
+    ctx: &mut DispatchContext<'_>,
+    points_per_round: u32,
+) -> Result<EffectResult, String> {
+    let rounds_left = 14u8.saturating_sub(ctx.round);
+    let total = points_per_round
+        .checked_mul(u32::from(rounds_left))
+        .ok_or("bonus points overflow")?;
+    if total > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .bonus_points
+            .checked_add(i32::try_from(total).unwrap_or(i32::MAX))
+            .ok_or("bonus points overflow")?;
+        p.bonus_points = next;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E155 空想家 (Visionary): the condition scan only routes this row while
+/// `round <= max_round`, so the whole printed bundle (1 stone + 1 vegetable +
+/// 2 wild boar) applies. Animals are placed through the derived plan (C083
+/// vocabulary).
+fn handle_on_play_gain_if_round_at_most(
+    ctx: &mut DispatchContext<'_>,
+    _max_round: u8,
+    goods: &[(Good, u32)],
+    animals: &[(Animal, u32)],
+) -> Result<EffectResult, String> {
+    {
+        let p = &mut ctx.player;
+        for (good, amount) in goods {
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    for (animal, amount) in animals {
+        let plan = auto_animal_plan(ctx.player, *animal, *amount);
+        crate::engine::place_animals(ctx.player, &plan, *amount)
+            .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// B071 収穫小屋 (Harvest House): on play, when the number of completed
 /// harvests equals the number of occupations the owner has played, gain
 /// `amount` of `good`. The completed-harvest count is derived from
@@ -3136,6 +3261,11 @@ fn handle_passive(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     match rule {
+        // Issue #574 passives are consulted by the engine's legality gates
+        // through played-card scans; nothing is stored on the player.
+        crate::cards::PassiveRule::ForbidRenovation
+        | crate::cards::PassiveRule::ForbidRoundSpaces { .. }
+        | crate::cards::PassiveRule::ForbidFamilyGrowth { .. } => {}
         crate::cards::PassiveRule::PastureCapacity(n) => p.pasture_capacity_bonus += n,
         crate::cards::PassiveRule::FenceWoodDiscount(n) => p.free_fence_wood += n,
         crate::cards::PassiveRule::ImprovementWoodDiscount(n) => p.improvement_wood_discount += n,
@@ -6672,6 +6802,11 @@ pub mod legacy {
                     player.supply.set(*good, next);
                 }
                 CardEffect::Passive { rule } => match rule {
+                    // Issue #574 passives are consulted by the engine's legality
+                    // gates through played-card scans; nothing to apply here.
+                    crate::cards::PassiveRule::ForbidRenovation
+                    | crate::cards::PassiveRule::ForbidRoundSpaces { .. }
+                    | crate::cards::PassiveRule::ForbidFamilyGrowth { .. } => {}
                     crate::cards::PassiveRule::PastureCapacity(n) => {
                         player.pasture_capacity_bonus += n
                     }
@@ -7846,6 +7981,7 @@ mod tests {
             "M1",
             CardKind::MinorImprovement,
             0,
+            0,
         )
         .unwrap();
 
@@ -7873,6 +8009,7 @@ mod tests {
                 &mut ctx.players[0],
                 "M1",
                 CardKind::MinorImprovement,
+                0,
                 0,
             )
             .unwrap();
@@ -10156,6 +10293,7 @@ mod tests {
             "A117",
             CardKind::Occupation,
             0,
+            0,
         )
         .unwrap();
         let legacy_wood = legacy.supply.wood;
@@ -10184,6 +10322,7 @@ mod tests {
                 &mut ctx.players[0],
                 "A117",
                 CardKind::Occupation,
+                0,
                 0,
             )
             .unwrap();
@@ -10285,7 +10424,7 @@ mod tests {
             {
                 let mut p = fresh_player();
                 let mut hand = vec![id.to_string()];
-                crate::cards::play(&set, &mut hand, &mut p, id, kind, 0)
+                crate::cards::play(&set, &mut hand, &mut p, id, kind, 0, 0)
                     .unwrap_or_else(|e| panic!("path1 {id}: {e}"));
                 assert!(expect(&p), "path1 flag not set for {id}");
             }
@@ -10317,6 +10456,7 @@ mod tests {
                         &mut ctx.players[0],
                         id,
                         kind,
+                        0,
                         0,
                     )
                     .unwrap_or_else(|e| panic!("path2 validate {id}: {e}"));
@@ -12991,6 +13131,7 @@ mod a052_throwing_axe_tests {
                 card_id,
                 kind,
                 fee,
+                0,
             )?;
             crate::card_zones::play_from_hand(&mut ctx, 0, card_id)?;
             dispatch_play(
@@ -13027,6 +13168,7 @@ mod a052_throwing_axe_tests {
             &mut legacy,
             "A002",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();

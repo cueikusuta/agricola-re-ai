@@ -181,6 +181,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A020": [cond("round_at_most", max=5)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
@@ -420,6 +421,7 @@ CARDS = {
     },
     "A054": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [gain("food", 5)]),
             effect("round_end",
@@ -743,6 +745,7 @@ CARDS = {
     },
     "B033": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [points(per(remaining_rounds(), 1))]),
             effect("passive", [special("forbid_renovation")],
@@ -3089,16 +3092,19 @@ CARDS = {
     "A020": {
         "post": "played_area",
         "effects": [effect("on_play", [plow(2, max=True)])],
-        "notes": "Immediately plow up to 2 fields.",
+        "notes": "Pay grain 1 through round 3, grain 1 + food 1 in rounds 4-5 (round-scaled dynamic cost), then plow up to 2 fields; the printed cost schedule caps the play window at round 5.",
+        "implementation_status": "implemented",
         "tests": [
             case("A020-normal", {"empty_farmyard": 3}, {"play": "A020", "plow": 2},
                  {"fields_delta": 2}),
             case("A020-boundary", {"empty_farmyard": 1}, {"play": "A020", "plow": 1},
                  {"fields_delta": 1}),
-        ],
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+            case("A020-cost-round3", {"grain": 1, "round": 3}, {"play": "A020"},
+                 {"grain_delta": -1, "food_delta": 0}),
+            case("A020-cost-round4", {"grain": 1, "food": 1, "round": 4}, {"play": "A020"},
+                 {"grain_delta": -1, "food_delta": -1}),
+            case("A020-window-closed", {"round": 6}, {"play": "A020"},
+                 {"playable": False}),
         ],
     },
     "A022": {
