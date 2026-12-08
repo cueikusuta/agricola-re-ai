@@ -383,6 +383,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Unsure;
     }
+    if post.public.card_stacks != pre.public.card_stacks {
+        return Verdict::Unsure;
+    }
     // 12. post.cards: mid-round checks.
     //     - hands.len() must equal player count (full validator rejects otherwise).
     if post.cards.hands.len() != n {
@@ -768,6 +771,23 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    // 11c. `card_stacks`: free actions (A102/B083/D114/D124) may legally
+    //      mutate only the actor's own card stacks; any change to another
+    //      player's stack is a definite violation, while actor stack changes
+    //      downgrade to Unsure so the full validator arbitrates them.
+    if post.public.card_stacks != pre.public.card_stacks {
+        for (k, v) in &post.public.card_stacks {
+            if k.player != actor && pre.public.card_stacks.get(k) != Some(v) {
+                return Verdict::Fail("non-actor card_stacks changed in free action".into());
+            }
+        }
+        for (k, v) in &pre.public.card_stacks {
+            if k.player != actor && post.public.card_stacks.get(k) != Some(v) {
+                return Verdict::Fail("non-actor card_stacks changed in free action".into());
+            }
+        }
+        return Verdict::Unsure;
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {

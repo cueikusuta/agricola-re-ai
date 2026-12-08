@@ -57,7 +57,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRemainingRounds { .. }
+        | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -700,6 +710,16 @@ fn resolve_phase_scan(
                     good,
                     *amount,
                 )?,
+                CardEffect::CardStackLoad { .. }
+                | CardEffect::CardStackLoadMultiset { .. }
+                | CardEffect::AfterWorkerPopCardStack { .. }
+                | CardEffect::AfterWorkerTakeFromCardStack { .. }
+                | CardEffect::HarvestFieldPopCardStack
+                | CardEffect::CardStackFreeTakeTop { .. }
+                | CardEffect::CardStackFreeBuyMultiset { .. }
+                | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+                | CardEffect::CardStackGrantOnAchievement { .. }
+                | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
                 CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                     handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
                 }
@@ -1563,6 +1583,20 @@ fn effect_condition_holds(
         CardEffect::OnPlayBuildStable { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
+        // Card-stack effects are dispatched by dedicated `card_stacks` hooks
+        // (load_card_stacks_on_play / dispatch_after_worker_card_stacks /
+        // dispatch_harvest_field_card_stacks / FreeAction), never by the
+        // generic phase scan.
+        CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => false,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
@@ -1818,6 +1852,16 @@ pub fn execute_chosen_triggers(
                 good,
                 *amount,
             )?,
+            CardEffect::CardStackLoad { .. }
+            | CardEffect::CardStackLoadMultiset { .. }
+            | CardEffect::AfterWorkerPopCardStack { .. }
+            | CardEffect::AfterWorkerTakeFromCardStack { .. }
+            | CardEffect::HarvestFieldPopCardStack
+            | CardEffect::CardStackFreeTakeTop { .. }
+            | CardEffect::CardStackFreeBuyMultiset { .. }
+            | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+            | CardEffect::CardStackGrantOnAchievement { .. }
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
             }
@@ -2448,6 +2492,9 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
+        }
     };
 
     if !ok {
@@ -5830,6 +5877,314 @@ pub fn dispatch_after_harvest_complete(
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+/// Grant `amount` of a [`crate::card_stack::CardStackToken`] to `player`.
+pub(crate) fn grant_card_stack_token(
+    card_set: &CardSet,
+    player: &mut Player,
+    token: &crate::card_stack::CardStackToken,
+    amount: u32,
+) -> Result<(), String> {
+    if amount == 0 {
+        return Ok(());
+    }
+    match token {
+        crate::card_stack::CardStackToken::Good(good) => {
+            player.supply.gain(*good, amount);
+            Ok(())
+        }
+        crate::card_stack::CardStackToken::Animal(animal) => {
+            let plan = auto_animal_plan(player, *animal, amount);
+            crate::engine::place_animals(player, &plan, amount)
+                .map_err(|e| format!("card_stack animal placement failed: {e}"))?;
+            award_animal_acquisition_bonuses(card_set, player)?;
+            Ok(())
+        }
+        crate::card_stack::CardStackToken::Marker => Ok(()),
+    }
+}
+
+/// Initialize per-card LIFO stacks or token multisets in `card_stacks` when
+/// `card_id` is played by `player`.
+pub fn load_card_stacks_on_play(
+    card_set: &CardSet,
+    player: usize,
+    card_id: &str,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<(), String> {
+    let Some(def) = card_set.definition(card_id) else {
+        return Ok(());
+    };
+    let key = crate::card_stack::CardStackKey::new(player, card_id);
+    for effect in &def.effects {
+        match effect {
+            CardEffect::CardStackLoad { tokens } => {
+                if !tokens.is_empty() {
+                    let stack = crate::card_stack::CardStack::new_stack(tokens.clone());
+                    card_stacks.insert(key.clone(), stack);
+                }
+            }
+            CardEffect::CardStackLoadMultiset { tokens } => {
+                let mut stack =
+                    crate::card_stack::CardStack::new(crate::card_stack::CardStackMode::Multiset);
+                for (tok, count) in tokens {
+                    if *count > 0 {
+                        stack.add(tok.clone(), *count)?;
+                    }
+                }
+                if !stack.is_empty() {
+                    card_stacks.insert(key.clone(), stack);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Dispatch worker-completion card-stack effects (owner space triggers,
+/// cross-player achievement triggers like A144, and cross-player bulk-take
+/// triggers like C081).
+pub fn dispatch_after_worker_card_stacks(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    previous_actor: &Player,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<(), String> {
+    // 1. Actor's own space-triggered card stacks (E040, D156).
+    let actor_cards = players[actor].played_cards.clone();
+    for card_id in &actor_cards {
+        let Some(def) = card_set.definition(card_id) else {
+            continue;
+        };
+        let key = crate::card_stack::CardStackKey::new(actor, card_id);
+        for effect in &def.effects {
+            match effect {
+                CardEffect::AfterWorkerPopCardStack { space: target } if *target == space => {
+                    let popped = if let Some(stack) = card_stacks.get_mut(&key) {
+                        stack.pop().ok()
+                    } else {
+                        None
+                    };
+                    if let Some(tok) = popped {
+                        if card_stacks.get(&key).is_some_and(|s| s.is_empty()) {
+                            card_stacks.remove(&key);
+                        }
+                        grant_card_stack_token(card_set, &mut players[actor], &tok, 1)?;
+                    }
+                }
+                CardEffect::AfterWorkerTakeFromCardStack {
+                    space: target,
+                    tokens,
+                } if *target == space => {
+                    let mut granted: Vec<(crate::card_stack::CardStackToken, u32)> = Vec::new();
+                    if let Some(stack) = card_stacks.get_mut(&key) {
+                        for (tok, want) in tokens {
+                            let avail = stack.count(tok);
+                            let take = avail.min(*want);
+                            if take > 0 {
+                                stack.remove(tok, take)?;
+                                granted.push((tok.clone(), take));
+                            }
+                        }
+                    }
+                    if card_stacks.get(&key).is_some_and(|s| s.is_empty()) {
+                        card_stacks.remove(&key);
+                    }
+                    for (tok, amt) in granted {
+                        grant_card_stack_token(card_set, &mut players[actor], &tok, amt)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // 2. Cross-player achievement triggers (A144): non-retroactive threshold
+    //    crossing (`before < threshold && now >= threshold`) by `actor`.
+    let before_pastures = previous_actor.pastures.len() as u32;
+    let now_pastures = players[actor].pastures.len() as u32;
+    let before_fields = previous_actor.fields() as u32;
+    let now_fields = players[actor].fields() as u32;
+
+    let player_count = players.len();
+    for owner in 0..player_count {
+        let owner_cards = players[owner].played_cards.clone();
+        for card_id in &owner_cards {
+            let Some(def) = card_set.definition(card_id) else {
+                continue;
+            };
+            let key = crate::card_stack::CardStackKey::new(owner, card_id);
+            for effect in &def.effects {
+                if let CardEffect::CardStackGrantOnAchievement { grants } = effect {
+                    let mut to_grant: Vec<(crate::card_stack::CardStackToken, u32)> = Vec::new();
+                    if let Some(stack) = card_stacks.get_mut(&key) {
+                        for g in grants {
+                            let crossed = match g.kind {
+                                crate::cards::CardAchievementKind::Pastures => {
+                                    before_pastures < g.threshold && now_pastures >= g.threshold
+                                }
+                                crate::cards::CardAchievementKind::FieldTiles => {
+                                    before_fields < g.threshold && now_fields >= g.threshold
+                                }
+                            };
+                            if crossed && stack.count(&g.token) >= g.amount {
+                                stack.remove(&g.token, g.amount)?;
+                                to_grant.push((g.token.clone(), g.amount));
+                            }
+                        }
+                    }
+                    if card_stacks.get(&key).is_some_and(|s| s.is_empty()) {
+                        card_stacks.remove(&key);
+                    }
+                    for (tok, amt) in to_grant {
+                        grant_card_stack_token(card_set, &mut players[actor], &tok, amt)?;
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Cross-player bulk-take triggers (C081): if `actor` gained at least
+    //    `threshold` of `good` during this worker action, each owner with
+    //    `AfterAnyTakeGainFromCardStack` takes 1 of that good from their card.
+    //    Snapshot deltas before granting so owner==actor gains don't cascade.
+    let deltas = [
+        (
+            Good::Wood,
+            players[actor]
+                .supply
+                .wood
+                .saturating_sub(previous_actor.supply.wood),
+        ),
+        (
+            Good::Clay,
+            players[actor]
+                .supply
+                .clay
+                .saturating_sub(previous_actor.supply.clay),
+        ),
+        (
+            Good::Reed,
+            players[actor]
+                .supply
+                .reed
+                .saturating_sub(previous_actor.supply.reed),
+        ),
+        (
+            Good::Stone,
+            players[actor]
+                .supply
+                .stone
+                .saturating_sub(previous_actor.supply.stone),
+        ),
+        (
+            Good::Grain,
+            players[actor]
+                .supply
+                .grain
+                .saturating_sub(previous_actor.supply.grain),
+        ),
+        (
+            Good::Vegetable,
+            players[actor]
+                .supply
+                .vegetable
+                .saturating_sub(previous_actor.supply.vegetable),
+        ),
+        (
+            Good::Food,
+            players[actor]
+                .supply
+                .food
+                .saturating_sub(previous_actor.supply.food),
+        ),
+    ];
+    for (owner, owner_player) in players.iter_mut().enumerate() {
+        let owner_cards = owner_player.played_cards.clone();
+        for card_id in &owner_cards {
+            let Some(def) = card_set.definition(card_id) else {
+                continue;
+            };
+            let key = crate::card_stack::CardStackKey::new(owner, card_id);
+            for effect in &def.effects {
+                if let CardEffect::AfterAnyTakeGainFromCardStack { thresholds } = effect {
+                    let mut to_grant: Vec<Good> = Vec::new();
+                    if let Some(stack) = card_stacks.get_mut(&key) {
+                        for (good, threshold) in thresholds {
+                            let gained = deltas
+                                .iter()
+                                .find(|(g, _)| g == good)
+                                .map(|(_, d)| *d)
+                                .unwrap_or(0);
+                            let tok = crate::card_stack::CardStackToken::Good(*good);
+                            if gained >= *threshold && stack.count(&tok) >= 1 {
+                                stack.remove(&tok, 1)?;
+                                to_grant.push(*good);
+                            }
+                        }
+                    }
+                    if card_stacks.get(&key).is_some_and(|s| s.is_empty()) {
+                        card_stacks.remove(&key);
+                    }
+                    for good in to_grant {
+                        owner_player.supply.gain(good, 1);
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Dispatch harvest field-phase card-stack pops (D126): for each field tile
+/// harvested by `player`, pop 1 top token from any `HarvestFieldPopCardStack`
+/// card owned by `player`.
+pub fn dispatch_harvest_field_card_stacks(
+    card_set: &CardSet,
+    player: usize,
+    harvested_fields: u32,
+    players: &mut [Player],
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<(), String> {
+    if harvested_fields == 0 {
+        return Ok(());
+    }
+    let owner_cards = players[player].played_cards.clone();
+    for card_id in &owner_cards {
+        let Some(def) = card_set.definition(card_id) else {
+            continue;
+        };
+        let has_effect = def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::HarvestFieldPopCardStack));
+        if !has_effect {
+            continue;
+        }
+        let key = crate::card_stack::CardStackKey::new(player, card_id);
+        let mut popped = Vec::new();
+        if let Some(stack) = card_stacks.get_mut(&key) {
+            for _ in 0..harvested_fields {
+                if stack.is_empty() {
+                    break;
+                }
+                popped.push(stack.pop()?);
+            }
+        }
+        if card_stacks.get(&key).is_some_and(|s| s.is_empty()) {
+            card_stacks.remove(&key);
+        }
+        for tok in popped {
+            grant_card_stack_token(card_set, &mut players[player], &tok, 1)?;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn dispatch_after_harvest_bake(
     card_set: &CardSet,
     player: usize,

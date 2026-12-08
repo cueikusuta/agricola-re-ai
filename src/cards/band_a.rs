@@ -431,6 +431,72 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A102 小売人 (Grocer): pile 8 goods bottom-to-top on this card; at any
+        // time pay 1 food to take the top good (Compendium v4.1 / BGA wiki ?p=3323).
+        CardDefinition {
+            use_limit: None,
+            id: "A102".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::CardStackLoad {
+                    tokens: vec![
+                        crate::card_stack::CardStackToken::Good(Good::Vegetable),
+                        crate::card_stack::CardStackToken::Good(Good::Reed),
+                        crate::card_stack::CardStackToken::Good(Good::Clay),
+                        crate::card_stack::CardStackToken::Good(Good::Vegetable),
+                        crate::card_stack::CardStackToken::Good(Good::Stone),
+                        crate::card_stack::CardStackToken::Good(Good::Reed),
+                        crate::card_stack::CardStackToken::Good(Good::Grain),
+                        crate::card_stack::CardStackToken::Good(Good::Wood),
+                    ],
+                },
+                CardEffect::CardStackFreeTakeTop {
+                    cost_good: Good::Food,
+                    cost_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A144 係争物取り扱い人 (Sequestrator, 3+ players): place 3 reed and 4 clay
+        // on this card; the next player to reach 3 pastures / 5 field tiles
+        // (non-retroactively) gets the 3 reed / 4 clay (Compendium v4.1 / ?p=3281).
+        CardDefinition {
+            use_limit: None,
+            id: "A144".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        (crate::card_stack::CardStackToken::Good(Good::Reed), 3),
+                        (crate::card_stack::CardStackToken::Good(Good::Clay), 4),
+                    ],
+                },
+                CardEffect::CardStackGrantOnAchievement {
+                    grants: vec![
+                        crate::cards::CardStackAchievementGrant {
+                            kind: crate::cards::CardAchievementKind::Pastures,
+                            threshold: 3,
+                            token: crate::card_stack::CardStackToken::Good(Good::Reed),
+                            amount: 3,
+                        },
+                        crate::cards::CardStackAchievementGrant {
+                            kind: crate::cards::CardAchievementKind::FieldTiles,
+                            threshold: 5,
+                            token: crate::card_stack::CardStackToken::Good(Good::Clay),
+                            amount: 4,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

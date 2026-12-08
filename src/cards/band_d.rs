@@ -301,6 +301,116 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D114 種商人 (Seed Trader): place 2 grain and 2 vegetables on this card;
+        // at any time buy 1 grain for 2 food or 1 vegetable for 3 food
+        // (Compendium v4.1 / BGA wiki ?p=2807).
+        CardDefinition {
+            use_limit: None,
+            id: "D114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        (crate::card_stack::CardStackToken::Good(Good::Grain), 2),
+                        (crate::card_stack::CardStackToken::Good(Good::Vegetable), 2),
+                    ],
+                },
+                CardEffect::CardStackFreeBuyMultiset {
+                    prices: vec![
+                        (
+                            crate::card_stack::CardStackToken::Good(Good::Grain),
+                            Good::Food,
+                            2,
+                        ),
+                        (
+                            crate::card_stack::CardStackToken::Good(Good::Vegetable),
+                            Good::Food,
+                            3,
+                        ),
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D124 密使 (Emissary): at any time place 1 unique supply good (including
+        // food) on this card to gain 1 stone (Compendium v4.1 / BGA wiki ?p=2797).
+        CardDefinition {
+            use_limit: None,
+            id: "D124".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::CardStackFreeDepositUniqueForGain {
+                allowed_goods: vec![
+                    Good::Wood,
+                    Good::Clay,
+                    Good::Reed,
+                    Good::Stone,
+                    Good::Grain,
+                    Good::Vegetable,
+                    Good::Food,
+                ],
+                gain_good: Good::Stone,
+                gain_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D126 畑の耕作者 (Field Cultivator): pile 1 wood, 1 clay, 1 reed, 1 stone,
+        // 1 reed, 1 clay, 1 wood on this card; each time you harvest a field tile,
+        // take the top good (Compendium v4.1 / BGA wiki ?p=2795).
+        CardDefinition {
+            use_limit: None,
+            id: "D126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::CardStackLoad {
+                    tokens: vec![
+                        crate::card_stack::CardStackToken::Good(Good::Wood),
+                        crate::card_stack::CardStackToken::Good(Good::Clay),
+                        crate::card_stack::CardStackToken::Good(Good::Reed),
+                        crate::card_stack::CardStackToken::Good(Good::Stone),
+                        crate::card_stack::CardStackToken::Good(Good::Reed),
+                        crate::card_stack::CardStackToken::Good(Good::Clay),
+                        crate::card_stack::CardStackToken::Good(Good::Wood),
+                    ],
+                },
+                CardEffect::HarvestFieldPopCardStack,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D156 小売業者 (Retail Dealer, 4+ players): place 3 grain and 3 food on
+        // this card; each time you use Resource Market, take 1 grain and 1 food
+        // from this card (Compendium v4.1 / BGA wiki ?p=2765).
+        CardDefinition {
+            use_limit: None,
+            id: "D156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        (crate::card_stack::CardStackToken::Good(Good::Grain), 3),
+                        (crate::card_stack::CardStackToken::Good(Good::Food), 3),
+                    ],
+                },
+                CardEffect::AfterWorkerTakeFromCardStack {
+                    space: Space::ResourceMarket,
+                    tokens: vec![
+                        (crate::card_stack::CardStackToken::Good(Good::Grain), 1),
+                        (crate::card_stack::CardStackToken::Good(Good::Food), 1),
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

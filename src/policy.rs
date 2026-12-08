@@ -596,6 +596,16 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
+                                | CardEffect::CardStackLoad { .. }
+                                | CardEffect::CardStackLoadMultiset { .. }
+                                | CardEffect::AfterWorkerPopCardStack { .. }
+                                | CardEffect::AfterWorkerTakeFromCardStack { .. }
+                                | CardEffect::HarvestFieldPopCardStack
+                                | CardEffect::CardStackFreeTakeTop { .. }
+                                | CardEffect::CardStackFreeBuyMultiset { .. }
+                                | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+                                | CardEffect::CardStackGrantOnAchievement { .. }
+                                | CardEffect::AfterAnyTakeGainFromCardStack { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the

@@ -40,23 +40,50 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "card_stack_load",
+            "goods": [
+              "wood",
+              "clay",
+              "reed",
+              "stone",
+              "reed",
+              "clay",
+              "wood"
+            ]
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "harvest_field_phase",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "On play: stack 7 goods (wood, brick, reed, stone, reed, brick, wood) on this card. Each harvest from field tiles: take top good from stack."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "kind": "harvest_field_pop_card_stack"
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none"
     }
   ],
@@ -65,20 +92,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: stateful stack of 7 specific goods with ordered consumption needs persistent card-state formalization",
-      "effects: triggers only on field-tile harvest (not card-based harvest) needs precise harvest-source predicate",
-      "effects: multi-harvest from single field (e.g., via Scythe) yields only 1 good per harvest action needs clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D126-on-play-stack-goods",
       "D126-harvest-field-take-good",
       "D126-harvest-order"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation. On play, stack 7 goods in order: wood, brick, reed, stone, reed, brick, wood. Each harvest from a field tile takes the top good. Card-based harvests don't trigger. Multi-harvest from one field yields 1 good per harvest action. Status: needs_resolution due to stateful stack and harvest-source predicate."
+    "notes": "On play, stack 7 goods (wood, clay, reed, stone, reed, clay, wood) bottom-to-top. Each field tile harvested in the harvest field phase pops the top good from this card. Confirmed against Compendium v4.1 and BGA wiki (?p=2795)."
   }
 }
