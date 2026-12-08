@@ -2821,6 +2821,7 @@ CARDS = {
             },
             "C018": {
                 "post": "played_area",
+                "implementation_status": "implemented",
                 "effects": [
                     effect("passive",
                            [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1)],

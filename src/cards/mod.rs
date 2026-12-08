@@ -822,6 +822,29 @@ pub enum CardEffect {
     OnPlayGainPerMatchingImprovement {
         pairs: Vec<(Improvement, Good)>,
     },
+    /// C018 回転鋤 (Roll-Over Plow): the printed "any time" free action — with
+    /// at least `requires_cultivated_fields` cultivated fields, discard the
+    /// whole crop stack of one field and plow `plow_amount` field space(s).
+    /// The 'anytime' trigger is not in the vocabulary (the spec keeps
+    /// review.status = needs_resolution and the C018-timing-pending contract
+    /// blocks automatic execution until the free-action API is specified), so
+    /// the generic phase scan never fires this variant:
+    /// `effect_condition_holds` reports `false` and the phase-resolution
+    /// handler arm is a no-op. The executable route is the explicit,
+    /// condition-checked handler `crate::card_events::apply_field_clear_and_plow`,
+    /// built on the t_27ddfef5 mechanism primitive `field_ops::clear_field`
+    /// plus the engine's ordinary plow vocabulary. The definition remains so
+    /// the registry / draft catalog still describe the printed card, and it is
+    /// appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    FieldClearAndPlow {
+        /// Cultivated fields required before the effect may be used (C018: 3).
+        requires_cultivated_fields: u8,
+        /// Fields whose whole crop stack is discarded (C018: 1).
+        fields_to_clear: u8,
+        /// Field spaces plowed after the discard (C018: 1).
+        plow_amount: u32,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1000,6 +1023,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::FieldClearAndPlow { .. } => "field_clear_and_plow",
         }
     }
 }
@@ -1523,6 +1547,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // C018 回転鋤: the plow count bounds the effect's
+                        // resource-shaped parameter; the discard itself is a
+                        // field-stack removal, not a granted good.
+                        CardEffect::FieldClearAndPlow { plow_amount, .. } => *plow_amount,
                     };
                     amount == 0 || amount > 30
                 })

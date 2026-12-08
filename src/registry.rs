@@ -485,7 +485,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                // C018 回転鋤: the "any time" trigger has no event site, so
+                // the card is never a static event candidate; the effect is
+                // executed by the explicit free-action route only.
+                | crate::cards::CardEffect::FieldClearAndPlow { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -710,6 +714,12 @@ impl CardRegistryBuilder {
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        // C018 回転鋤: the plow count is the effect's
+                        // resource-shaped parameter (the discard removes a
+                        // field stack instead of granting a good).
+                        crate::cards::CardEffect::FieldClearAndPlow { plow_amount, .. } => {
+                            *plow_amount
+                        }
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()

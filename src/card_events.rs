@@ -172,6 +172,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // C018 回転鋤: the printed "any time" trigger has no event site, so
+        // the variant is classified After (dormant — see
+        // effect_condition_holds) and only the explicit handler route
+        // executes the printed effect.
+        CardEffect::FieldClearAndPlow { .. } => TriggerPhase::After,
     }
 }
 
@@ -1191,6 +1196,10 @@ fn resolve_phase_scan(
                 // harvest step (harvest.rs), not via the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                // C018 回転鋤: dormant in the scan (effect_condition_holds
+                // reports false), so this arm is unreachable; the explicit
+                // handler `apply_field_clear_and_plow` owns the effect.
+                CardEffect::FieldClearAndPlow { .. } => EffectResult::Resolved,
                 CardEffect::EndGameBonus { .. } => {
                     // Scoring is handled separately in evaluation; no runtime effect.
                     EffectResult::Resolved
@@ -1706,6 +1715,13 @@ fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // C018 回転鋤: the "any time" free-action trigger is not in the
+        // vocabulary (hand boundary, consecutive execution, cancellation and
+        // replay hash are undefined), so the generic scan never fires the
+        // effect — the C018-timing-pending contract keeps automatic
+        // execution blocked. The printed effect lives in the explicit
+        // handler `apply_field_clear_and_plow`.
+        CardEffect::FieldClearAndPlow { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2344,6 +2360,9 @@ pub fn execute_chosen_triggers(
             // harvest step (harvest.rs), not via the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            // C018 回転鋤: dormant (see effect_condition_holds); unreachable
+            // from the chosen-order executor.
+            CardEffect::FieldClearAndPlow { .. } => EffectResult::Resolved,
             CardEffect::EndGameBonus { .. } => {
                 // Scoring is handled separately in evaluation; no runtime effect.
                 EffectResult::Resolved
@@ -3247,6 +3266,85 @@ fn handle_on_play_plow_field(
     // Budget is consumed by the caller; the placement itself is recorded by
     // the board mutation. Returning Resolved keeps the play chain atomic.
     Ok(EffectResult::Resolved)
+}
+
+/// Number of the owner's cultivated fields: a field counts while a crop
+/// stands on it, and a C006 石取り作業 stone field counts as cultivated
+/// until the stones are harvested (the same convention as
+/// [`crate::cards::CardRequirement::MinimumCropFields`]).
+pub fn cultivated_field_count(player: &Player) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(cell.tile, Tile::Field { crop: Some(_), .. }) || cell.field_stones > 0
+        })
+        .count()
+}
+
+/// Place one plowed field tile on `cell` with the ordinary Farmland
+/// adjacency rule: the cell must be an empty, stable-free farmyard space and
+/// — once the player has any field — must touch an existing field. This is
+/// the same vocabulary the engine's `Plow` detail uses.
+fn plow_field_space(player: &mut Player, cell: usize) -> Result<(), String> {
+    if cell >= crate::model::FARM_CELLS
+        || !matches!(player.farm[cell].tile, Tile::Empty)
+        || player.farm[cell].stable
+    {
+        return Err("field needs an empty farmyard space".into());
+    }
+    if player.fields() > 0
+        && !crate::model::neighbors(cell)
+            .iter()
+            .any(|&j| matches!(player.farm[j].tile, Tile::Field { .. }))
+    {
+        return Err("field must touch an existing field".into());
+    }
+    player.farm[cell].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    Ok(())
+}
+
+/// C018 回転鋤 (Roll-Over Plow): the printed "any time" free action — with at
+/// least `requires_cultivated_fields` cultivated fields, discard the whole
+/// crop stack of one field and plow one field space. Returns
+/// `(goods discarded, fields plowed)`.
+///
+/// The discard is the t_27ddfef5 mechanism primitive
+/// [`crate::field_ops::clear_field`]: the goods leave the farm (the engine
+/// keeps no common stock) and never enter the supply, and field stones are
+/// untouched. The plow obeys the Farmland adjacency rule; explicit cells for
+/// the first plow, derived cells (farm order) when the definition asks for
+/// more than one.
+///
+/// The 'anytime' free-action trigger is not in the vocabulary (fail-closed:
+/// the spec keeps review.status = needs_resolution and the
+/// C018-timing-pending contract blocks automatic execution), so no event
+/// site fires this: the caller is the future free-action API, which must
+/// define the hand boundary, consecutive execution, cancellation and replay
+/// hash first. Ownership of the printed card is checked by the caller
+/// (`Player::played_cards`), exactly like the other card handlers.
+pub fn apply_field_clear_and_plow(
+    player: &mut Player,
+    clear_cell: usize,
+    plow_cell: usize,
+    requires_cultivated_fields: u8,
+    plow_amount: u32,
+) -> Result<(u32, u32), String> {
+    if cultivated_field_count(player) < usize::from(requires_cultivated_fields) {
+        return Err("roll-over plow requires the printed cultivated fields".into());
+    }
+    // Discard the whole standing stack of the chosen field.
+    let discarded = crate::field_ops::clear_field(player, clear_cell)?;
+    // Plow the requested field space(s).
+    plow_field_space(player, plow_cell)?;
+    let mut plowed = 1u32;
+    if plow_amount > 1 {
+        plowed += crate::engine::auto_plow_fields(player, plow_amount - 1, true, false)?;
+    }
+    Ok((discarded, plowed))
 }
 
 /// A001 雨除け (Shelter) / C002 厩 (Stable) / E001 簡易納屋 (Pole Barns):

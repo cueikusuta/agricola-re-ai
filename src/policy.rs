@@ -861,6 +861,13 @@ fn card_priority(
                                                                 CardEffect::OnPlayPlowField { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
+                                                                // C018 回転鋤: the plowed field is worth one field's crop
+                                                                // potential; the discarded stack is a board-state
+                                                                // conversion this heuristic cannot value, so only the
+                                                                // plow half counts (same discount as OnPlayPlowField).
+                                                                CardEffect::FieldClearAndPlow { plow_amount, .. } => {
+                                                                    card_good_value(Good::Food) * i64::from(*plow_amount) * horizon / 2
+                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
