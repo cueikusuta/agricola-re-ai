@@ -1822,16 +1822,17 @@ mod band_c_day_laborer_and_harvest_e2e_tests {
         let Transition::Paused(pending) = tr else {
             panic!("expected pause for C082");
         };
-        assert!(matches!(
-            pending.kind,
-            PendingKind::Custom { ref source_card, .. } if source_card == "C082"
-        ));
+        let PendingKind::Custom { source_card, .. } = &pending.kind else {
+            panic!("expected Custom pending kind for C082");
+        };
+        assert_eq!(source_card, "C082");
         assert_eq!(game.public.players[0].supply.food, 2);
 
         // Missing `confirmed` boolean is rejected without clearing pending.
-        assert!(game
-            .resolve_pending_and_resume(PendingResolution::Custom { payload: json!({}) })
-            .is_err());
+        let bad = PendingResolution::Custom {
+            payload: json!({ "invalid": true }),
+        };
+        assert!(game.resolve_pending_and_resume(bad).is_err());
         assert!(game.pending.is_some());
 
         let done = game

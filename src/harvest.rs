@@ -297,10 +297,11 @@ impl Game {
             if !plan.c092_grow_family {
                 continue;
             }
-            let food_cost =
-                find_pre_harvest_family_growth_cost(&self.card_set, &self.public.players[id])
-                    .ok_or("c092 family growth requires the printed card")?;
-            let mut candidate = self.public.players[id].clone();
+            let player = &self.public.players[id];
+            let Some(food_cost) = pre_harvest_growth_cost(&self.card_set, player) else {
+                return Err("c092 family growth requires the printed card".into());
+            };
+            let mut candidate = player.clone();
             candidate
                 .supply
                 .pay(Good::Food, food_cost)
@@ -366,9 +367,10 @@ impl Game {
             if !plan.c113_buy_vegetable {
                 continue;
             }
-            let exchange =
-                find_after_harvest_optional_exchange(&self.card_set, &self.public.players[id])
-                    .ok_or("c113 vegetable buy requires the printed card")?;
+            let player = &self.public.players[id];
+            let Some(exchange) = after_harvest_exchange(&self.card_set, player) else {
+                return Err("c113 vegetable buy requires the printed card".into());
+            };
             let (cost_good, cost_amount, gain_good, gain_amount) = exchange;
             let p = &mut self.public.players[id];
             if p.supply.get(cost_good) < cost_amount {
@@ -525,10 +527,7 @@ impl Game {
         Ok(())
     }
 }
-fn find_pre_harvest_family_growth_cost(
-    set: &crate::cards::CardSet,
-    player: &Player,
-) -> Option<u32> {
+fn pre_harvest_growth_cost(set: &crate::cards::CardSet, player: &Player) -> Option<u32> {
     if !set.enabled() {
         return None;
     }
@@ -545,7 +544,7 @@ fn find_pre_harvest_family_growth_cost(
     None
 }
 
-fn find_after_harvest_optional_exchange(
+fn after_harvest_exchange(
     set: &crate::cards::CardSet,
     player: &Player,
 ) -> Option<(Good, u32, Good, u32)> {

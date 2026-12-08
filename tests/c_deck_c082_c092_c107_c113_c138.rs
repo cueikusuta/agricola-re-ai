@@ -7,6 +7,7 @@
 //! - C138 家畜餌やり (Animal Feeder): occupation, 0 VP, 3/4p only.
 
 use agricola_re_ai::card_events::dispatch_after_worker;
+use agricola_re_ai::card_pool::Eligibility;
 use agricola_re_ai::cards::{
     card_set_for_game, verified_band_c_day_laborer_and_harvest_cards, verified_basic_card_set,
     CardKind, CardSet,
@@ -18,7 +19,7 @@ use agricola_re_ai::model::{
     Tile,
 };
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
-use agricola_re_ai::registry::{build_default_registry, CardPool, Eligibility};
+use agricola_re_ai::registry::{build_default_registry, CardPool};
 use agricola_re_ai::score::score;
 use agricola_re_ai::validation::check_replay;
 use serde_json::json;
@@ -321,10 +322,10 @@ fn c082_insufficient_food_does_not_pause_and_cost_enforced() {
     let Transition::Paused(pending) = tr_ok else {
         panic!("expected pause for C082 with 2 food");
     };
-    assert!(matches!(
-        pending.kind,
-        PendingKind::Custom { ref source_card, .. } if source_card == "C082"
-    ));
+    let PendingKind::Custom { source_card, .. } = &pending.kind else {
+        panic!("expected Custom pending kind for C082");
+    };
+    assert_eq!(source_card, "C082");
     let hash = game.state_hash();
     game.pending.as_mut().unwrap().state_hash_before = hash;
     game.resolve_pending(PendingResolution::Custom {
@@ -552,10 +553,9 @@ fn c092_final_harvest_round_14_scores_extra_family_member() {
     .expect("round 14 grow");
     assert!(game.public.finished);
     assert_eq!(game.public.players[0].family, 3);
-    assert_eq!(
-        score(&game.public.players[0]).total,
-        score(&declined.public.players[0]).total + 3
-    );
+    let grown_score = score(&game.public.players[0]).total;
+    let declined_score = score(&declined.public.players[0]).total;
+    assert_eq!(grown_score, declined_score + 3);
     game.validate().expect("valid finished state");
 }
 

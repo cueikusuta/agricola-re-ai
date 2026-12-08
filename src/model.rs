@@ -3070,12 +3070,12 @@ impl Game {
         pending: &PendingDecision,
         payload: &serde_json::Value,
     ) -> Result<(), String> {
+        use crate::engine::AnimalPlan;
         let option_raw = payload
             .get("option")
             .and_then(|v| v.as_u64())
             .ok_or("missing or invalid 'option' index in resolution payload")?;
-        let option_idx =
-            usize::try_from(option_raw).map_err(|_| "choice option index out of range")?;
+        let option_idx = usize::try_from(option_raw).map_err(|_| "option index out of range")?;
         let owner = pending
             .context
             .get("owner")
@@ -3118,11 +3118,10 @@ impl Game {
                 amount,
                 requires_capacity,
             } => {
-                let plan: crate::engine::AnimalPlan = match payload.get("animal_plan") {
+                let plan: AnimalPlan = match payload.get("animal_plan") {
                     Some(val) if !val.is_null() => {
-                        let parsed: crate::engine::AnimalPlan =
-                            serde_json::from_value(val.clone())
-                                .map_err(|e| format!("invalid animal_plan: {e}"))?;
+                        let parsed: AnimalPlan = serde_json::from_value(val.clone())
+                            .map_err(|e| format!("invalid animal_plan: {e}"))?;
                         if parsed.animal != animal {
                             return Err("animal_plan species mismatch".into());
                         }
