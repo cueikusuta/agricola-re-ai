@@ -1,7 +1,8 @@
 //! C-deck band card definitions.
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
-    FeedingExchangeOption, HarvestFieldRule,
+    FeedingExchangeOption, HarvestFieldRule, PostPlayDestination, WorkerChoiceOption,
+    WorkerChoiceReward,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -346,6 +347,143 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+    ]
+}
+
+/// Additional C-deck Day Laborer and harvest cards kept in a separate chapter
+/// builder so existing tests tied to `verified_band_c_cards()` and the pinned
+/// two-player preset `verified_basic_card_set(2)` remain untouched:
+/// - C082 よろず屋 (Hardware Store, minor improvement, wood 1 + clay 1, 1 VP)
+/// - C092 秋の母 (Autumn Mother, occupation, 0 VP)
+/// - C107 パン職人 (Baker, occupation, 0 VP)
+/// - C113 冬場の管理人 (Winter Caretaker, occupation, 0 VP)
+/// - C138 家畜餌やり (Animal Feeder, 3+ player occupation, 0 VP)
+pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
+    let c092_growth = CardEffect::HarvestStartOptionalFamilyGrowth { food_cost: 3 };
+    vec![
+        // C082 よろず屋 (Hardware Store): cost 1 wood + 1 clay, 1 VP; after each
+        // own use of Day Laborer, optionally pay 2 food total for 1 wood,
+        // 1 clay, 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "C082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerOptionalBundleExchange {
+                space: Space::DayLaborer,
+                cost: vec![(Good::Food, 2)],
+                gain: vec![
+                    (Good::Wood, 1),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                ],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C092 秋の母 (Autumn Mother): occupation, 0 VP; immediately before each
+        // harvest (including harvest 1), if an empty room is available,
+        // optionally pay 3 food to take a Family Growth action (newborn fed
+        // 1 food in that same harvest).
+        CardDefinition {
+            use_limit: None,
+            id: "C092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![c092_growth],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C107 パン職人 (Baker): occupation, 0 VP; optionally take a Bake Bread
+        // action when played and at the start of each harvest's feeding phase.
+        CardDefinition {
+            use_limit: None,
+            id: "C107".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayOptionalBakeBread,
+                CardEffect::HarvestFeedingOptionalBakeBread,
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C113 冬場の管理人 (Winter Caretaker): occupation, 0 VP; immediately
+        // gain 1 grain on play, and at the end of each harvest optionally pay
+        // 2 food to buy 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "C113".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterHarvestOptionalExchange {
+                    cost_good: Good::Food,
+                    cost_amount: 2,
+                    gain_good: Good::Vegetable,
+                    gain_amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // C138 家畜餌やり (Animal Feeder): 3+ player occupation, 0 VP; on each
+        // own use of Day Laborer, choose 1 sheep or 1 grain, or instead pay
+        // 1 food for 1 wild boar or 2 food for 1 cattle.
+        CardDefinition {
+            use_limit: None,
+            id: "C138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerChoiceExchange {
+                    space: Space::DayLaborer,
+                    options: vec![
+                        WorkerChoiceOption {
+                            cost: vec![],
+                            gain: WorkerChoiceReward::Animal {
+                                animal: Animal::Sheep,
+                                amount: 1,
+                                requires_capacity: false,
+                            },
+                        },
+                        WorkerChoiceOption {
+                            cost: vec![],
+                            gain: WorkerChoiceReward::Good {
+                                good: Good::Grain,
+                                amount: 1,
+                            },
+                        },
+                        WorkerChoiceOption {
+                            cost: vec![(Good::Food, 1)],
+                            gain: WorkerChoiceReward::Animal {
+                                animal: Animal::Boar,
+                                amount: 1,
+                                requires_capacity: true,
+                            },
+                        },
+                        WorkerChoiceOption {
+                            cost: vec![(Good::Food, 2)],
+                            gain: WorkerChoiceReward::Animal {
+                                animal: Animal::Cattle,
+                                amount: 1,
+                                requires_capacity: true,
+                            },
+                        },
+                    ],
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -1534,5 +1672,430 @@ mod verified_band_c_tests {
             },
         };
         assert!(game.apply(action).is_err());
+    }
+}
+
+#[cfg(test)]
+mod band_c_day_laborer_and_harvest_e2e_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::harvest::SimpleHarvestDetails;
+    use crate::model::{
+        pasture_border, Animal, Config, Game, Good, Improvement, Pasture, Space, Tile,
+    };
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    use crate::validation::check_replay;
+    use serde_json::json;
+
+    fn hands_with_seat0(
+        players: usize,
+        occ_seed: &[&str],
+        minor_seed: &[&str],
+    ) -> Vec<Vec<String>> {
+        let set = card_set_for_game(players, true);
+        let mut occ_pool: Vec<String> = Vec::new();
+        for &s in occ_seed {
+            occ_pool.push(s.to_owned());
+        }
+        let mut minor_pool: Vec<String> = Vec::new();
+        for &s in minor_seed {
+            minor_pool.push(s.to_owned());
+        }
+        for c in &set.definitions {
+            let id = c.id.as_str();
+            if c.kind == CardKind::Occupation && !occ_seed.contains(&id) {
+                occ_pool.push(c.id.clone());
+            } else if c.kind == CardKind::MinorImprovement && !minor_seed.contains(&id) {
+                minor_pool.push(c.id.clone());
+            }
+        }
+
+        let mut hands = vec![Vec::new(); players];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(occ_pool[seat * 7..(seat + 1) * 7].iter().cloned());
+            hand.extend(minor_pool[seat * 7..(seat + 1) * 7].iter().cloned());
+        }
+        hands
+    }
+
+    fn game_with_seed(players: usize, occ_seed: &[&str], minor_seed: &[&str]) -> Game {
+        let set = card_set_for_game(players, true);
+        let hands = hands_with_seat0(players, occ_seed, minor_seed);
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("seeded game builds")
+    }
+
+    fn play_c082(game: &mut Game) {
+        game.public.players[0].supply.wood = 1;
+        game.public.players[0].supply.clay = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("play C082");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 1 filler turn");
+    }
+
+    fn play_c138(game: &mut Game) {
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C138".into(),
+            },
+        })
+        .expect("play C138");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 1 filler turn");
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("seat 2 filler turn");
+    }
+
+    fn add_pasture(game: &mut Game, seat: usize, id: u8, cells: &[usize]) {
+        let p = &mut game.public.players[seat];
+        for &c in cells {
+            p.farm[c].tile = Tile::Pasture { id };
+        }
+        p.fences.extend(pasture_border(cells));
+        p.pastures.push(Pasture {
+            id,
+            cells: cells.to_vec(),
+            animal: None,
+            quantity: 0,
+        });
+    }
+
+    fn grant_improvement(game: &mut Game, seat: usize, imp: Improvement) {
+        game.public.improvement_market.retain(|&x| x != imp);
+        game.public.players[seat].improvements.push(imp);
+    }
+
+    #[test]
+    fn c082_day_laborer_confirm_spends_day_laborer_food_and_replays() {
+        let mut game = game_with_seed(2, &[], &["C082"]);
+        play_c082(&mut game);
+        // Seat 0 enters Day Laborer with 0 food; Day Laborer yields +2 food,
+        // so C082 triggers immediately afterward and may spend that 2 food.
+        game.public.players[0].supply.food = 0;
+        let pre_snapshot = game.clone();
+        // One-shot `apply` refuses to guess the owner's custom choice.
+        assert!(game
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .is_err());
+        assert_eq!(game.state_hash(), pre_snapshot.state_hash());
+
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("DayLaborer pauses for C082");
+        let Transition::Paused(pending) = tr else {
+            panic!("expected pause for C082");
+        };
+        let PendingKind::Custom { source_card, .. } = &pending.kind else {
+            panic!("expected Custom pending kind for C082");
+        };
+        assert_eq!(source_card, "C082");
+        assert_eq!(game.public.players[0].supply.food, 2);
+
+        // Missing `confirmed` boolean is rejected without clearing pending.
+        let bad = PendingResolution::Custom {
+            payload: json!({ "invalid": true }),
+        };
+        assert!(game.resolve_pending_and_resume(bad).is_err());
+        assert!(game.pending.is_some());
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "confirmed": true }),
+            })
+            .expect("confirm C082");
+        assert_eq!(done, Transition::Completed);
+        let s = &game.public.players[0].supply;
+        assert_eq!(s.food, 0);
+        assert_eq!(s.wood, 1);
+        assert_eq!(s.clay, 1);
+        assert_eq!(s.reed, 1);
+        assert_eq!(s.stone, 1);
+        assert_eq!(game.public.players[0].card_points, 1);
+        game.validate().expect("valid state after C082 confirm");
+    }
+
+    #[test]
+    fn c082_day_laborer_confirm_and_decline_replay_from_turn_zero() {
+        for confirmed in [true, false] {
+            let mut game = game_with_seed(2, &[], &["C082"]);
+            // Round 1: seat 0 earns wood (Forest) and clay (ClayPit) legally.
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::ClayPit,
+                Space::ReedBank,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .expect("round 1 filler");
+            }
+            // Round 2: seat 0 plays C082 (cost 1 wood, 1 clay), then uses DayLaborer.
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C082".into(),
+                },
+            })
+            .expect("play C082");
+            game.apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .expect("seat 1 turn");
+            let wood_before = game.public.players[0].supply.wood;
+            let clay_before = game.public.players[0].supply.clay;
+            let food_before = game.public.players[0].supply.food;
+
+            let tr = game
+                .apply_with_plans(
+                    Action {
+                        space: Space::DayLaborer,
+                        detail: Detail::None,
+                    },
+                    None,
+                    None,
+                    &SimpleHarvestDetails,
+                )
+                .expect("DayLaborer pauses for C082");
+            assert!(matches!(tr, Transition::Paused(_)));
+
+            let done = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({ "confirmed": confirmed }),
+                })
+                .expect("resolve C082");
+            assert_eq!(done, Transition::Completed);
+            let s = &game.public.players[0].supply;
+            if confirmed {
+                assert_eq!(s.food, food_before);
+                assert_eq!(s.wood, wood_before + 1);
+                assert_eq!(s.clay, clay_before + 1);
+                assert_eq!(s.reed, 1);
+                assert_eq!(s.stone, 1);
+            } else {
+                assert_eq!(s.food, food_before + 2);
+                assert_eq!(s.wood, wood_before);
+                assert_eq!(s.clay, clay_before);
+                assert_eq!(s.reed, 0);
+                assert_eq!(s.stone, 0);
+            }
+            check_replay(&game).expect("replay and save/load match for C082");
+        }
+    }
+
+    #[test]
+    fn c082_non_owner_and_other_space_do_not_pause() {
+        let mut game = game_with_seed(2, &[], &["C082"]);
+        game.public.players[0].supply.wood = 1;
+        game.public.players[0].supply.clay = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("play C082");
+        // Seat 1 (non-owner) uses Day Laborer -> must not pause or trigger C082.
+        let tr1 = game
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("non-owner DayLaborer completes");
+        assert_eq!(tr1, Transition::Completed);
+        // Seat 0 uses Forest (not Day Laborer) -> must not pause.
+        let tr0 = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("owner Forest completes");
+        assert_eq!(tr0, Transition::Completed);
+    }
+
+    #[test]
+    fn c138_day_laborer_all_four_choices_and_capacity_enforcement() {
+        // Option 0: 1 sheep (auto-placed into pet slot when empty).
+        let mut g_sheep = game_with_seed(3, &["C138"], &[]);
+        play_c138(&mut g_sheep);
+        g_sheep.public.players[0].supply.food = 0;
+        let tr = g_sheep
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C138 pauses");
+        assert!(matches!(tr, Transition::Paused(_)));
+        let done = g_sheep
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 0 }),
+            })
+            .expect("choose sheep");
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(g_sheep.public.players[0].animal_count(Animal::Sheep), 1);
+        assert_eq!(g_sheep.public.players[0].supply.food, 2);
+
+        // Option 1: 1 grain (rejects extraneous animal_plan, preserves pending).
+        let mut g_grain = game_with_seed(3, &["C138"], &[]);
+        g_grain.record_events = true;
+        play_c138(&mut g_grain);
+        g_grain
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C138 pauses");
+        let bad_plan = AnimalPlan::discard_all(Animal::Sheep, 1);
+        assert!(g_grain
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 1, "animal_plan": bad_plan }),
+            })
+            .is_err());
+        assert!(g_grain.pending.is_some());
+        g_grain
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 1 }),
+            })
+            .expect("choose grain");
+        assert_eq!(g_grain.public.players[0].supply.grain, 1);
+        check_replay(&g_grain).expect("replay matches for C138 grain");
+
+        // Option 2: buy 1 wild boar for 1 food (using Day Laborer's 2 food).
+        let mut g_boar = game_with_seed(3, &["C138"], &[]);
+        play_c138(&mut g_boar);
+        add_pasture(&mut g_boar, 0, 1, &[3]);
+        g_boar.public.players[0].supply.food = 0;
+        g_boar
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C138 pauses");
+        let boar_plan = AnimalPlan {
+            animal: Animal::Boar,
+            to_pastures: vec![(1, 1)],
+            to_stables: vec![],
+            pet: false,
+            cook: 0,
+            discard: 0,
+        };
+        g_boar
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 2, "animal_plan": boar_plan }),
+            })
+            .expect("buy boar");
+        assert_eq!(g_boar.public.players[0].animal_count(Animal::Boar), 1);
+        assert_eq!(g_boar.public.players[0].supply.food, 1);
+
+        // Option 3: buy 1 cattle for 2 food (spending all of Day Laborer's 2 food).
+        // With pet slot occupied and no pasture/cooking, purchase is rejected
+        // atomically without consuming food or clearing pending.
+        let mut g_cattle = game_with_seed(3, &["C138"], &[]);
+        play_c138(&mut g_cattle);
+        g_cattle.public.players[0].pet = Some(Animal::Sheep);
+        g_cattle.public.players[0].supply.food = 0;
+        g_cattle
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C138 pauses");
+        assert!(g_cattle
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 3 }),
+            })
+            .is_err());
+        assert_eq!(g_cattle.public.players[0].supply.food, 2);
+        assert!(g_cattle.pending.is_some());
+        // With a Hearth4, owner can still buy cattle and cook it immediately.
+        grant_improvement(&mut g_cattle, 0, Improvement::Hearth4);
+        let refreshed_hash = g_cattle.state_hash();
+        g_cattle.pending.as_mut().unwrap().state_hash_before = refreshed_hash;
+        let cook_plan = AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: false,
+            cook: 1,
+            discard: 0,
+        };
+        g_cattle
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({ "option": 3, "animal_plan": cook_plan }),
+            })
+            .expect("buy and immediately cook cattle");
+        assert_eq!(g_cattle.public.players[0].animal_count(Animal::Cattle), 0);
+        // 2 (Day Laborer) - 2 (buy cattle) + 4 (Hearth4 cook cattle) = 4 food.
+        assert_eq!(g_cattle.public.players[0].supply.food, 4);
+        assert_eq!(g_cattle.public.players[0].supply.get(Good::Grain), 0);
+        g_cattle.validate().expect("valid state after C138 cook");
     }
 }

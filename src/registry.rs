@@ -478,11 +478,21 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
                     EventKind::RoundStart
                 }
+                crate::cards::CardEffect::AfterWorkerOptionalBundleExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerChoiceExchange { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayOptionalBakeBread => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
+                    EventKind::AfterHarvestComplete
+                }
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+                | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -720,7 +730,25 @@ impl CardRegistryBuilder {
                             wood_cost, ..
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalBakeBread
+                        | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBundleExchange {
+                            cost,
+                            gain,
+                            ..
+                        } => crate::cards::bundle_exchange_max_amount(cost, gain),
+                        crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth {
+                            food_cost,
+                        } => *food_cost,
+                        crate::cards::CardEffect::AfterHarvestOptionalExchange {
+                            cost_amount,
+                            gain_amount,
+                            ..
+                        } => crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount),
+                        crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                            crate::cards::choice_exchange_max_amount(options)
+                        }
                                             };
                                             amount == 0 || amount > 30
                 })
@@ -1079,6 +1107,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         crate::cards::verified_round_start_cards(),
         crate::cards::verified_band_c_cards(),
+        crate::cards::verified_band_c_day_laborer_and_harvest_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
