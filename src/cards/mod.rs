@@ -877,13 +877,20 @@ pub struct FeedingExchangeOption {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerChoiceReward {
+    /// Gain a resource from the supply.
     Good {
+        /// Good added to the owner's supply.
         good: Good,
+        /// Units gained.
         amount: u32,
     },
+    /// Gain or purchase livestock placed via `place_animals`.
     Animal {
+        /// Livestock species acquired.
         animal: Animal,
+        /// Number of animals acquired.
         amount: u32,
+        /// Reject overflow discards when `true`.
         requires_capacity: bool,
     },
 }

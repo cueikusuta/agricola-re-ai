@@ -366,8 +366,9 @@ fn c092_grows_before_first_harvest_and_feeds_newborn_same_harvest() {
         detail: Detail::None,
     };
     // Harvest preview matches committed newborn feeding requirement.
+    let preview_plans = [plan.clone(), FeedingPlan::default()];
     let preview = game
-        .preview_harvest(&last_action, Some(&[plan.clone(), FeedingPlan::default()]))
+        .preview_harvest(&last_action, Some(&preview_plans))
         .expect("preview with C092");
     assert_eq!(preview.players[0].family, 3);
     assert_eq!(preview.players[0].newborns, 1);
@@ -955,6 +956,9 @@ fn c138_dispatch_guards_not_triggered_and_acquisition_bonus() {
     .expect("buy 5th boar");
     assert_eq!(game.public.players[0].supply.food, 0);
     assert_eq!(game.public.players[0].animal_count(Animal::Boar), 5);
-    assert_eq!(game.public.players[0].bonus_points, 3);
+    assert_eq!(game.public.players[0].animal_acquisition_bonus_points, 3);
+    assert!(game.public.players[0]
+        .animal_acquisition_bonus_fired
+        .contains("A153"));
     game.validate().expect("valid state after A153 bonus");
 }

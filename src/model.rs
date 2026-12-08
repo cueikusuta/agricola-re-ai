@@ -3070,6 +3070,7 @@ impl Game {
         pending: &PendingDecision,
         payload: &serde_json::Value,
     ) -> Result<(), String> {
+        use crate::cards::WorkerChoiceReward;
         use crate::engine::AnimalPlan;
         let option_raw = payload
             .get("option")
@@ -3102,7 +3103,7 @@ impl Game {
             candidate.supply.pay(*good, *amount)?;
         }
         match chosen.gain {
-            crate::cards::WorkerChoiceReward::Good { good, amount } => {
+            WorkerChoiceReward::Good { good, amount } => {
                 if payload.get("animal_plan").is_some_and(|v| !v.is_null()) {
                     return Err("animal_plan is not allowed for a good option".into());
                 }
@@ -3113,15 +3114,15 @@ impl Game {
                     .ok_or("resource overflow")?;
                 candidate.supply.set(good, next);
             }
-            crate::cards::WorkerChoiceReward::Animal {
+            WorkerChoiceReward::Animal {
                 animal,
                 amount,
                 requires_capacity,
             } => {
                 let plan: AnimalPlan = match payload.get("animal_plan") {
                     Some(val) if !val.is_null() => {
-                        let parsed: AnimalPlan = serde_json::from_value(val.clone())
-                            .map_err(|e| format!("invalid animal_plan: {e}"))?;
+                        let raw = serde_json::from_value::<AnimalPlan>(val.clone());
+                        let parsed = raw.map_err(|e| format!("invalid animal_plan: {e}"))?;
                         if parsed.animal != animal {
                             return Err("animal_plan species mismatch".into());
                         }

@@ -359,6 +359,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 /// - C113 冬場の管理人 (Winter Caretaker, occupation, 0 VP)
 /// - C138 家畜餌やり (Animal Feeder, 3+ player occupation, 0 VP)
 pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
+    let c092_growth = CardEffect::HarvestStartOptionalFamilyGrowth { food_cost: 3 };
     vec![
         // C082 よろず屋 (Hardware Store): cost 1 wood + 1 clay, 1 VP; after each
         // own use of Day Laborer, optionally pay 2 food total for 1 wood,
@@ -391,7 +392,7 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestStartOptionalFamilyGrowth { food_cost: 3 }],
+            effects: vec![c092_growth],
             post_play: PostPlayDestination::PlayedArea,
         },
         // C107 パン職人 (Baker): occupation, 0 VP; optionally take a Bake Bread
