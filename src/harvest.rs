@@ -834,17 +834,13 @@ pub(crate) fn execute_after_feeding_exchanges(
         let Some(card) = card_definitions.iter().find(|c| c.id == "C041") else {
             continue;
         };
-        let Some(effect) = card
-            .effects
-            .iter()
-            .find_map(|effect| match effect {
-                CardEffect::AfterFeedingOptionalExchange {
-                    give,
-                    receive_options,
-                } => Some((give, receive_options)),
-                _ => None,
-            })
-        else {
+        let Some(effect) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::AfterFeedingOptionalExchange {
+                give,
+                receive_options,
+            } => Some((give, receive_options)),
+            _ => None,
+        }) else {
             continue;
         };
         let (give, receive_options) = effect;
@@ -1647,7 +1643,10 @@ mod harvest_feeding_tests {
     fn c041_rejects_a_receive_set_the_card_does_not_print() {
         // Two identical goods are "not two different resources", and a fourth
         // resource is not on any printed option: both resolve to nothing.
-        for receive in [vec![Good::Wood, Good::Wood], vec![Good::Wood, Good::Clay, Good::Reed]] {
+        for receive in [
+            vec![Good::Wood, Good::Wood],
+            vec![Good::Wood, Good::Clay, Good::Reed],
+        ] {
             let plan = FeedingPlan {
                 c041_receive: Some(receive),
                 ..Default::default()
@@ -1737,7 +1736,10 @@ mod harvest_feeding_tests {
         let mut players = [player];
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &players[0];
-        assert_eq!(p.supply.grain, 3, "only one qualifying stable, one exchange");
+        assert_eq!(
+            p.supply.grain, 3,
+            "only one qualifying stable, one exchange"
+        );
         assert_eq!(p.supply.food, 5);
     }
 

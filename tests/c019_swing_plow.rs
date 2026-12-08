@@ -128,8 +128,15 @@ fn c019_costs_three_wood_and_requires_three_occupations() {
     let mut ready = player_ready_to_play();
     assert!(can_play(&set, card, &ready, 0));
     let mut hand = vec!["C019".to_string()];
-    play(&set, &mut hand, &mut ready, "C019", CardKind::MinorImprovement, 0)
-        .expect("C019 plays");
+    play(
+        &set,
+        &mut hand,
+        &mut ready,
+        "C019",
+        CardKind::MinorImprovement,
+        0,
+    )
+    .expect("C019 plays");
     assert_eq!(ready.supply.wood, 0, "the 3 wood cost is paid");
     assert_eq!(
         ready.card_field_tiles.get("C019").copied(),
@@ -207,7 +214,9 @@ fn dispatch_players(
 fn plow_sites(pending: &agricola_re_ai::pending::PendingDecision) -> (Vec<usize>, u32) {
     match &pending.kind {
         PendingKind::PlowFields {
-            valid_sites, amount, ..
+            valid_sites,
+            amount,
+            ..
         } => (valid_sites.clone(), *amount),
         other => panic!("expected PlowFields, got {other:?}"),
     }
@@ -317,7 +326,8 @@ fn game_with_c019(tiles: u32) -> Game {
         crop: None,
         remaining: 0,
     };
-    game.validate().expect("the plow fixture is a legal position");
+    game.validate()
+        .expect("the plow fixture is a legal position");
     game
 }
 
@@ -390,7 +400,8 @@ fn c019_stacks_its_tiles_when_played_through_the_engine() {
         Some(4),
         "the Before phase stacks the 4 printed field tiles"
     );
-    game.validate().expect("the committed state still validates");
+    game.validate()
+        .expect("the committed state still validates");
 }
 
 /// The after-worker half through `Game::apply`: with no deterministic default
@@ -452,7 +463,11 @@ fn c019_resolving_two_plows_consumes_two_card_tiles() {
     );
     assert_eq!(transition, Transition::Completed);
     assert!(game.pending.is_none());
-    assert_eq!(fields(&game, 0), before + 2, "exactly two fields are plowed");
+    assert_eq!(
+        fields(&game, 0),
+        before + 2,
+        "exactly two fields are plowed"
+    );
     for site in [sites[0], sites[1]] {
         assert!(
             matches!(game.public.players[0].farm[site].tile, Tile::Field { .. }),

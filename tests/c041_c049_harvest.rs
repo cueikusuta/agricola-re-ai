@@ -227,12 +227,7 @@ fn c041_post_feeding_exchange_shows_up_in_the_preview() {
     // Committed harvest from the same position.
     let mut committed = g.clone();
     committed
-        .apply_with_harvest_policy(
-            place_day_laborer(),
-            &FixedFeeding {
-                plan: plan.clone(),
-            },
-        )
+        .apply_with_harvest_policy(place_day_laborer(), &FixedFeeding { plan: plan.clone() })
         .expect("the same choices commit");
     assert_eq!(
         preview.players[0].supply.wood, committed.public.players[0].supply.wood,
@@ -243,8 +238,7 @@ fn c041_post_feeding_exchange_shows_up_in_the_preview() {
         "preview and commit agree on the received stone"
     );
     assert_eq!(
-        preview.players[0].supply.food,
-        committed.public.players[0].supply.food,
+        preview.players[0].supply.food, committed.public.players[0].supply.food,
         "preview and commit agree on the food paid"
     );
     assert_eq!(preview.players[0].supply.wood, 1, "the exchange really ran");
@@ -382,8 +376,8 @@ fn c049_and_c041_plans_round_trip_through_json() {
     assert_eq!(back.c049_buys, 2);
     assert_eq!(back.c041_receive, Some(vec![Good::Wood, Good::Clay]));
     // A pre-C041/C049 client payload stays loadable and means "decline".
-    let legacy: FeedingPlan = serde_json::from_value(serde_json::json!({}))
-        .expect("legacy payload");
+    let legacy: FeedingPlan =
+        serde_json::from_value(serde_json::json!({})).expect("legacy payload");
     assert_eq!(legacy.c049_buys, 0);
     assert_eq!(legacy.c041_receive, None);
 }

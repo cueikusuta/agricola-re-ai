@@ -1559,8 +1559,7 @@ impl CardSet {
                         }
                         // C049: food received per empty unfenced stable.
                         CardEffect::HarvestFeedingGrainPerEmptyStable {
-                            food_per_stable,
-                            ..
+                            food_per_stable, ..
                         } => *food_per_stable,
                         // C041: the widest printed receive set bounds the
                         // amount this non-food exchange can grant at once.
