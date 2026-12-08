@@ -481,6 +481,61 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 rule: ScoreBonusRule::EmptyFieldsTiered,
             }],
         ),
+        // C019 耕運鋤 (Swing Plow): minor improvement, 3 wood, 0 points,
+        // prerequisite 3 occupations played (agricola.cloudfree.jp ?p=3070).
+        // On play 4 field tiles are stacked ON the card; each Farmland use may
+        // plow up to 2 of them onto the farm (optional, one card tile consumed
+        // per plowed field).
+        card(
+            "C019",
+            minor,
+            vec![(Good::Wood, 3)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::CardFieldTiles { tiles: 4 },
+                CardEffect::AfterWorkerPlowCardTiles {
+                    spaces: vec![Space::Farmland],
+                    max_per_use: 2,
+                },
+            ],
+        ),
+        // C041 農産店 (Farm Store): minor improvement, 2 wood + 2 clay, 0
+        // points, no prerequisite (agricola.cloudfree.jp ?p=3048). After each
+        // harvest's feeding phase the owner may pay 1 food for two DIFFERENT
+        // resources (any printed pair of wood/clay/reed/stone) or for 1
+        // vegetable. Optional, once per harvest.
+        card(
+            "C041",
+            minor,
+            vec![(Good::Wood, 2), (Good::Clay, 2)],
+            vec![CardEffect::AfterFeedingOptionalExchange {
+                give: vec![(Good::Food, 1)],
+                receive_options: vec![
+                    vec![Good::Wood, Good::Clay],
+                    vec![Good::Wood, Good::Reed],
+                    vec![Good::Wood, Good::Stone],
+                    vec![Good::Clay, Good::Reed],
+                    vec![Good::Clay, Good::Stone],
+                    vec![Good::Reed, Good::Stone],
+                    vec![Good::Vegetable],
+                ],
+            }],
+        ),
+        // C049 ビール屋台 (Beer Stall): minor improvement, 1 wood, 0 points, no
+        // prerequisite (agricola.cloudfree.jp ?p=3040). During each harvest's
+        // feeding phase the owner may exchange 1 grain for 5 food once per
+        // empty stable that is NOT enclosed by fences. Optional.
+        card(
+            "C049",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::HarvestFeedingGrainPerEmptyStable {
+                grain: 1,
+                food_per_stable: 5,
+            }],
+        ),
         c032_abort_oriel(),
     ]
 }
@@ -1153,6 +1208,9 @@ mod verified_band_c_tests {
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count();
+        // 7 minors per seat; the fixture plays up to two seats' worth of the
+        // verified pool, so pad to 14 (saturating: a larger verified pool needs
+        // no padding at all).
         for i in 0..(14usize.saturating_sub(minors)) {
             definitions.push(CardDefinition {
                 use_limit: None,
@@ -1185,7 +1243,7 @@ mod verified_band_c_tests {
     /// Deal a deterministic, valid hand: seat 0 holds the band-C minors and
     /// occupations it needs (with `focus` injected over a dummy), seat 1
     /// holds dummies.
-    fn production_hands(focus: &str) -> Vec<Vec<String>> {
+    fn production_hands(focus: &str) -> (Vec<Vec<String>>, Vec<String>) {
         let definitions = production_definitions();
         let band_minors: Vec<String> = definitions
             .iter()
@@ -1208,11 +1266,14 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal the real band-C cards across the seats first (each exactly
-        // once), then top every seat up to seven of each kind from the
-        // generated dummy pool. Dummy ids are taken from the pool instead of
-        // being hard-coded: main keeps adding band-C cards (C083/C147), which
-        // shrinks the pool the top-up in `production_definitions` generates.
+        // Deal the real band-C cards across the seats (each exactly once),
+        // filling seat 0 first so the focus card is always playable from that
+        // seat, then top every seat up to seven of each kind from the generated
+        // dummy pool. Dummy ids are taken from the pool instead of being
+        // hard-coded, and `production_definitions` pads the pool to exactly the
+        // two seats' capacity, so a greedy 7+7 fill consumes every card and
+        // leaves nothing behind: the "each implemented card has exactly one
+        // location" invariant the committed validation enforces.
         let mut minors0: Vec<String> = vec![focus.to_string()];
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
@@ -1269,7 +1330,7 @@ mod verified_band_c_tests {
             14,
             "seat 1 must hold seven minors + seven occupations"
         );
-        vec![minors0, minors1]
+        (vec![minors0, minors1], Vec::new())
     }
 
     #[test]
@@ -1287,7 +1348,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         let p = &mut game.public.players[0];
@@ -1360,7 +1421,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         let p = &mut game.public.players[0];
@@ -1387,7 +1448,7 @@ mod verified_band_c_tests {
         let set = CardSet {
             definitions: production_definitions(),
         };
-        let hands = production_hands("C007");
+        let hands = production_hands("C007").0;
         let mut game = Game::with_cards_and_hands(
             Config {
                 seed: 7, // round 1 reveals the Major Improvement space
@@ -1459,7 +1520,7 @@ mod verified_band_c_tests {
             definitions: production_definitions(),
         };
         // 4 sheep case: per_sheep option (index 1) grants 4 food.
-        let hands = production_hands("C007");
+        let hands = production_hands("C007").0;
         let mut game = Game::with_cards_and_hands(
             Config {
                 seed: 7, // round 1 reveals the Major Improvement space
@@ -1507,7 +1568,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C007"),
+            production_hands("C007").0,
         )
         .unwrap();
         {
@@ -1541,7 +1602,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C007"),
+            production_hands("C007").0,
         )
         .unwrap();
         {
@@ -1582,7 +1643,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         {
@@ -1645,7 +1706,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set,
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         game.public.players[0].supply.food = 1;
@@ -1663,7 +1724,7 @@ mod verified_band_c_tests {
             CardSet {
                 definitions: production_definitions(),
             },
-            production_hands("C006"),
+            production_hands("C006").0,
         )
         .unwrap();
         game.public.players[0].supply.wood = 1; // wrong good
@@ -1814,7 +1875,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set.clone(),
-            production_hands("C031"),
+            production_hands("C031").0,
         )
         .unwrap();
         game_low.public.players[0].supply.wood = 1;
@@ -1826,7 +1887,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set.clone(),
-            production_hands("C031"),
+            production_hands("C031").0,
         )
         .unwrap();
         game.public.players[0].supply.wood = 2;
@@ -1927,7 +1988,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set.clone(),
-            production_hands("C033"),
+            production_hands("C033").0,
         )
         .unwrap();
         game_low.public.players[0].supply.food = 2;
@@ -1939,7 +2000,7 @@ mod verified_band_c_tests {
                 ..Config::default()
             },
             set.clone(),
-            production_hands("C033"),
+            production_hands("C033").0,
         )
         .unwrap();
         game.public.players[0].supply.food = 3;

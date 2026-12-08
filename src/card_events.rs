@@ -176,7 +176,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        // C049 is plan-driven by the harvest step (harvest.rs); the scan stays
+        // dormant for it as well, and so is C041's post-feeding exchange.
+        | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
+        | CardEffect::AfterFeedingOptionalExchange { .. } => TriggerPhase::After,
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -190,6 +194,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
+        // C019 耕運鋤: the stacking is an on-play (Before) step; the plow is an
+        // after-worker trigger, so the printed card carries one effect of each
+        // half (the OnPlayPlowField / AfterWorkerSpacePlowFields split).
+        CardEffect::CardFieldTiles { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPlowCardTiles { .. } => TriggerPhase::After,
     }
 }
 
@@ -656,6 +665,24 @@ fn resolve_phase_scan(
 
             // Dispatch to handler
             let result = match effect {
+                // C019 耕運鋤, on-play half: stack the printed tiles on the card.
+                CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
+                    handle_card_field_tiles(ctx, card_id, *tiles)?
+                }
+                // C019 耕運鋤, after-worker half: the optional plow is only
+                // offered in the After scan; the other phase (and a farm with
+                // no offer) falls through to the dormant tail arm below, which
+                // keeps the match exhaustive without an unreachable duplicate.
+                CardEffect::AfterWorkerPlowCardTiles {
+                    spaces,
+                    max_per_use,
+                } if phase == TriggerPhase::After => handle_after_worker_plow_card_tiles(
+                    ctx,
+                    card_id,
+                    spaces,
+                    *max_per_use,
+                    trigger_data,
+                )?,
                 // Never fires via the generic phase scan (see
                 // effect_condition_holds); dispatch_play's after-play scan owns it.
                 CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -1275,6 +1302,13 @@ fn resolve_phase_scan(
                     // These create PendingDecision for sow/renovate offers
                     EffectResult::Resolved
                 }
+                // C019 耕運鋤: whichever half is not the current phase.
+                CardEffect::CardFieldTiles { .. }
+                | CardEffect::AfterWorkerPlowCardTiles { .. }
+                // C049's plan-driven feeding exchange and C041's post-feeding
+                // exchange stay dormant in the scan.
+                | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
+                | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1656,6 +1690,15 @@ fn effect_condition_holds(
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
+        // C019 耕運鋤: the stacking arm always resolves at play time; the plow
+        // arm always reports triggerable and lets the handler decide (a farm
+        // without a legal plow site, or a card with no tiles left, resolves to
+        // nothing instead of creating an impossible decision).
+        CardEffect::CardFieldTiles { .. } => true,
+        CardEffect::AfterWorkerPlowCardTiles { .. } => true,
+        // C041 農産店's post-feeding exchange is plan-driven by the harvest
+        // step only; never triggerable through the phase scan.
+        CardEffect::AfterFeedingOptionalExchange { .. } => false,
         // Issue #574: B033/E155 on-play gains trigger on card play; the round
         // bound is judged here so only the in-window rows resolve.
         CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => trigger.site == EventKind::CardPlayed,
@@ -1784,8 +1827,10 @@ fn effect_condition_holds(
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
+        // C049 ビール屋台 belongs to the same plan-driven family.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => false,
         // End-of-work-phase trigger chapter (t_7b45f356): the round gate
         // (allowed_rounds or round_min/round_max) is enforced here so the
         // effect is not even considered on other rounds. E026 日時計 and
@@ -2517,6 +2562,26 @@ pub fn execute_chosen_triggers(
             // dispatch_work_phase_end which creates its own PendingDecisions.
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => EffectResult::Resolved,
+            // C019 耕運鋤: the same two halves as the generic scan, so the
+            // >=2-triggerable chosen-order executor (and its resume) behaves
+            // identically to the single-trigger path.
+            CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
+                handle_card_field_tiles(ctx, &trigger.card_id, *tiles)?
+            }
+            CardEffect::AfterWorkerPlowCardTiles {
+                spaces,
+                max_per_use,
+            } if phase == TriggerPhase::After => handle_after_worker_plow_card_tiles(
+                ctx,
+                &trigger.card_id,
+                spaces,
+                *max_per_use,
+                trigger_data,
+            )?,
+            CardEffect::CardFieldTiles { .. }
+            | CardEffect::AfterWorkerPlowCardTiles { .. }
+            | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
+            | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -4057,6 +4122,7 @@ fn queue_plow_fields_decision(
         source_card: card_id.to_string(),
         valid_sites,
         amount,
+        up_to: false,
         trigger_space: space,
         once_per_game,
         cost,
@@ -4119,6 +4185,113 @@ fn handle_after_worker_space_optional_plow(
         false,
         cost,
     ))
+}
+
+/// C019 耕運鋤 (Swing Plow), on-play half: stack the printed field tiles on the
+/// card. Idempotent per card id: a card is played once, and a re-application
+/// (e.g. a resumed Before phase) must not duplicate the printed tiles, so the
+/// ledger records the stack count of the card rather than accumulating it.
+fn handle_card_field_tiles(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    tiles: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    p.card_field_tiles.insert(card_id.to_string(), tiles);
+    Ok(EffectResult::Resolved)
+}
+
+/// C019 耕運鋤 (Swing Plow), after-worker half: each use of one of `spaces`
+/// (printed: Farmland) may plow up to `min(tiles left on the card,
+/// max_per_use)` of the tiles stacked on the card. The choice is the existing
+/// optional `PendingKind::PlowFields` decision (declining leaves the card tiles
+/// untouched); the resolution consumes one card tile per field actually
+/// plowed. When the card holds no tiles or the farm has no legal plow site,
+/// nothing is offered — the use resolves normally.
+fn handle_after_worker_plow_card_tiles(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    max_per_use: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Only the card's OWNER spends its tiles.
+    if ctx.card_owner != ctx.actor {
+        return Ok(EffectResult::Resolved);
+    }
+    let tiles_left = ctx
+        .player
+        .card_field_tiles
+        .get(card_id)
+        .copied()
+        .unwrap_or(0);
+    let amount = tiles_left.min(max_per_use);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+
+    // Same legal-site rule as the farmland plow: an empty, stable-free cell
+    // that touches an existing field (any empty cell while the farm still has
+    // no field at all).
+    let has_fields = ctx
+        .player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    let mut valid_sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(ctx.player.farm[i].tile, crate::model::Tile::Empty)
+            && !ctx.player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(ctx.player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
+    // Fewer legal cells than the card could pay for: plow what fits instead of
+    // offering an impossible decision. `amount` is the exact plow count the
+    // `PlowFields` resolution demands, so it is always satisfiable.
+    let amount = amount.min(valid_sites.len() as u32);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::PlowFields {
+        source_card: card_id.to_string(),
+        valid_sites,
+        amount,
+        // C019 prints "up to 2 more fields": a smaller choice is legal.
+        up_to: true,
+        trigger_space: space,
+        // Not a once-per-game effect: C019 offers the plow on every Farmland
+        // use while tiles remain on the card.
+        once_per_game: false,
+        cost: None,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "amount": amount,
+            "tiles_left": tiles_left,
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 /// A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,

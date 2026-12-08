@@ -1633,6 +1633,15 @@ impl Game {
             // route through Game::harvest, not this preview).
             let no_skips = vec![false; next.public.players.len()];
             next.feed_after_fields(plans, &no_skips)?;
+            // C041 農産店's exchange is printed AFTER the feeding phase, so the
+            // preview the browser shows as "the exact post-feeding state" must
+            // include it; otherwise the UI would hide goods the committed
+            // harvest grants.
+            crate::harvest::execute_after_feeding_exchanges(
+                &mut next.public.players,
+                plans,
+                &next.card_set.definitions,
+            )?;
         }
         Ok(next.public)
     }

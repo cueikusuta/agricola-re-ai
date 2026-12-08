@@ -507,11 +507,21 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
                     EventKind::RoundStart
                 }
+                // C019 耕運鋤: the stacking half is a Before (CardPlayed) step
+                // and the plow half is an after-worker trigger.
+                crate::cards::CardEffect::CardFieldTiles { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWorkerPlowCardTiles { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                // C041's post-feeding exchange and C049's feeding exchange are
+                // plan-driven by the harvest step, not phase-scan triggers.
+                | crate::cards::CardEffect::AfterFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -788,6 +798,28 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // C019 耕運鋤: the stacked tile count is a non-`Good`
+                        // ledger; the per-use plow bound is what may move at
+                        // once, and the stacking half is bounded by its tiles.
+                        crate::cards::CardEffect::CardFieldTiles { tiles } => *tiles,
+                        crate::cards::CardEffect::AfterWorkerPlowCardTiles {
+                            max_per_use,
+                            ..
+                        } => *max_per_use,
+                        // C049 ビール屋台: food received per qualifying stable.
+                        crate::cards::CardEffect::HarvestFeedingGrainPerEmptyStable {
+                            food_per_stable,
+                            ..
+                        } => *food_per_stable,
+                        // C041 農産店: the widest printed receive set.
+                        crate::cards::CardEffect::AfterFeedingOptionalExchange {
+                            receive_options,
+                            ..
+                        } => receive_options
+                            .iter()
+                            .map(|option| option.len() as u32)
+                            .max()
+                            .unwrap_or(1),
                                             };
                                             amount == 0 || amount > 30
                 })
