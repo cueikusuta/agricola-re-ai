@@ -2937,8 +2937,9 @@ fn handle_on_play_gain_per_remaining_round(
     round: u8,
 ) -> Result<EffectResult, String> {
     let remaining = u32::from(15u8.saturating_sub(round));
+    let remaining_points = i32::try_from(remaining).map_err(|_| "remaining rounds overflow")?;
     let points = points_per_round
-        .checked_mul(i32::try_from(remaining).map_err(|_| "remaining rounds overflow")?)
+        .checked_mul(remaining_points)
         .ok_or("on-play bonus point overflow")?;
     let food = food_per_round
         .checked_mul(remaining)
@@ -4741,7 +4742,10 @@ fn handle_after_bake_bread_optional_exchange(
     points_gained: i32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if !trigger.baked || ctx.player.supply.get(Good::Grain) < grain_paid || !ctx.pause_permitted {
+    if !trigger.baked || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(Good::Grain) < grain_paid {
         return Ok(EffectResult::Resolved);
     }
     let context = serde_json::json!({
@@ -6285,12 +6289,28 @@ pub fn dispatch_after_harvest_bake(
     // 「収穫の後のパン焼き」bonus only exists in the round immediately after a
     // harvest round. Without this the dispatcher would award bake bonuses in
     // rounds where the legacy path (and every existing test) awards nothing.
+    // The gate belongs to that ONE effect (it is re-checked in
+    // handle_after_harvest_bake_gain), not to the bake event itself.
     //
-    // The gate is a property of that ONE effect, not of the bake event: A030
-    // パン焼き天板 prints 「パンを焼くアクションをするたびに」 (on EVERY Bake Bread
-    // action), so its owner must still be offered the exchange in rounds that
-    // are not harvest-adjacent. The effects gated here are the harvest-adjacent
-    // bake bonuses; everything else is dispatched when it matches the bake.
+    // A030 パン焼き天板 prints 「パンを焼くアクションをするたびに」 (on EVERY Bake
+    // Bread action), so an owner of a bake-exchange card must still be reached
+    // outside harvest-adjacent rounds. The early return therefore only applies
+    // when NO player at the table owns such a card — i.e. in every game whose
+    // card pool predates A030 the dispatch is byte-for-byte the old one.
+    if round < 2 || !crate::model::HARVEST_ROUNDS.contains(&(round - 1)) {
+        let any_bake_exchange = players.iter().any(|p| {
+            p.played_cards.iter().any(|id| {
+                card_set.definition(id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(effect, CardEffect::AfterBakeBreadOptionalExchange { .. })
+                    })
+                })
+            })
+        });
+        if !any_bake_exchange {
+            return Ok(Transition::Completed);
+        }
+    }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace

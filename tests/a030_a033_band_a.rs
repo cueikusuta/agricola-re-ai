@@ -86,7 +86,9 @@ fn dispatch_bake(
 fn a030_and_a033_are_registered_with_the_printed_shape() {
     let registry = build_default_registry().expect("default registry builds");
     for id in ["A030", "A033"] {
-        let card_id = registry.card_id(id).unwrap_or_else(|| panic!("{id} must be registered"));
+        let card_id = registry
+            .card_id(id)
+            .unwrap_or_else(|| panic!("{id} must be registered"));
         let card = registry.get(card_id).expect("registered card is retrievable");
         assert_eq!(card.external_id, id);
         assert_eq!(card.kind, CardKind::MinorImprovement);
@@ -436,7 +438,8 @@ fn a033_needs_a_completely_full_farmyard() {
 fn a033_grants_one_point_and_two_food_per_remaining_round() {
     let set = target_set();
     let card = set.definition("A033").expect("A033 definition");
-    for (round, expected_points, expected_food) in [(10u8, 5, 10), (13, 2, 4), (1, 14, 28)] {
+    let cases = [(10u8, 5, 10), (13, 2, 4), (1, 14, 28)];
+    for (round, expected_points, expected_food) in cases {
         let mut cards = Default::default();
         let mut players = vec![full_farmyard_player(), Player::new(1, 0)];
         players[0].played_cards.push("A033".to_owned());
@@ -463,7 +466,7 @@ fn a033_grants_one_point_and_two_food_per_remaining_round() {
             &mut pending,
             true,
         )
-        .unwrap_or_else(|error| panic!("dispatch_play A033 at round {round}: {error}"));
+        .unwrap_or_else(|error| panic!("A033 at round {round}: {error}"));
         assert!(pending.is_none(), "A033 never raises a decision");
         assert_eq!(
             players[0].bonus_points, expected_points,
