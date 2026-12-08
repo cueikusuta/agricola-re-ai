@@ -109,4 +109,4 @@
     "implementation_status": "implemented",
     "notes": "Gain 2 food; after Farmland or Cultivation get an additional Bake Bread action. Implemented (PR): OnPlayGain(food 2) + after_worker_space on farmland/cultivation -> BakeBread pending."
   }
-}
+}

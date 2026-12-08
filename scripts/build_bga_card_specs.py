@@ -4037,7 +4037,7 @@ CARDS = {
     "A149": {
         "post": "played_area",
         "implementation_status": "implemented",
-        "effects": [{"trigger": "after_worker_space", "conditions": [{"predicate": "worker_space_used", "params": {"space": "traveling_players"}}], "steps": [{"operation": "grant_action", "target": "owner", "params": {"action": "build_rooms", "reed_discount_per_room": 1}}], "optional": false, "frequency": "every_use", "duration": "permanent", "snapshot": "after_event", "order": 0, "decision_owner": "none", "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room."}],
+        "effects": [{"trigger": "after_worker_space", "conditions": [{"predicate": "worker_space_used", "params": {"space": "traveling_players"}}], "steps": [{"operation": "grant_action", "target": "owner", "params": {"action": "build_rooms", "reed_discount_per_room": 1}}], "optional": False, "frequency": "every_use", "duration": "permanent", "snapshot": "after_event", "order": 0, "decision_owner": "none", "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room."}],
         "notes": "Each Farmland use also grants a Cultivation action limited to 1 field. Implemented (PR): 小劇場 binds to the engine's traveling_players space (A155 奇術師 precedent); grants a BuildRoomsAction with reed_discount_per_room=1.",
         "tests": [
             case("A149-normal", {"grain": 1}, {"use_space": "farmland"},

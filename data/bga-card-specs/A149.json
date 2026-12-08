@@ -82,4 +82,4 @@
     "implementation_status": "implemented",
     "notes": "Each Farmland use also grants a Cultivation action limited to 1 field. Implemented (PR): 小劇場 binds to the engine's traveling_players space (A155 奇術師 precedent); grants a BuildRoomsAction with reed_discount_per_room=1."
   }
-}
+}

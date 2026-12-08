@@ -93,4 +93,4 @@
     "implementation_status": "implemented",
     "notes": "After Lessons: pay 2 food to play 1 additional occupation. Implemented (PR): after_worker_space on lessons/extra_lessons grants a PlayOccupationAction pending (flat 2 food)."
   }
-}
+}
