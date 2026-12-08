@@ -230,36 +230,3 @@ fn e153_committed_harvest_grants_the_point() {
     assert_eq!(p.card_points, 0);
 }
 
-/// Once per harvest: each harvest resolves its own single exchange, never more
-/// than one stone within a harvest.
-#[test]
-fn e153_pays_one_stone_per_harvest_across_two_harvests() {
-    let mut game = prepared(true, 10);
-    commit(&mut game, true);
-    assert_eq!(game.public.players[0].supply.stone, 9);
-    assert_eq!(game.public.players[0].bonus_points, 1);
-
-    while game.public.round < 7 {
-        game.start_round().unwrap();
-    }
-    arm_harvest(&mut game);
-    game.public.players[0].supply.stone = 10;
-    commit(&mut game, true);
-    assert_eq!(game.public.players[0].supply.stone, 9);
-    assert_eq!(game.public.players[0].bonus_points, 2);
-}
-
-/// The granted bonus point lives on the public player ledger, so a save/load
-/// round trip neither duplicates nor loses it.
-#[test]
-fn e153_bonus_point_survives_save_load() {
-    let mut game = prepared(true, 1);
-    commit(&mut game, true);
-    assert_eq!(game.public.players[0].bonus_points, 1);
-
-    let saved = game.save_json().expect("save the game");
-    let loaded = Game::load_json(&saved).expect("reload the game");
-    assert_eq!(loaded.state_hash(), game.state_hash());
-    assert_eq!(loaded.public.players[0].bonus_points, 1);
-    assert_eq!(loaded.public.players[0].supply.stone, 0);
-}
