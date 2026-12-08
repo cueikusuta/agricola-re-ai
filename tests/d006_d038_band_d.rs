@@ -149,16 +149,19 @@ fn d006_requires_two_occupations() {
     let card = set.definition("D006").unwrap();
     let mut p = Player::new(0, 0);
     assert!(
-        !can_play(&set, card, &p, 0),
+        !can_play(&set, card, &p, 0, 1),
         "0 occupations cannot play D006"
     );
     p.played_cards.push("D100".into());
     assert!(
-        !can_play(&set, card, &p, 0),
+        !can_play(&set, card, &p, 0, 1),
         "1 occupation cannot play D006"
     );
     p.played_cards.push("D105".into());
-    assert!(can_play(&set, card, &p, 0), "2 occupations can play D006");
+    assert!(
+        can_play(&set, card, &p, 0, 1),
+        "2 occupations can play D006"
+    );
 }
 
 #[test]
@@ -263,14 +266,20 @@ fn d038_requires_two_occupations_and_one_wood() {
     let mut p = Player::new(0, 0);
     p.supply.wood = 1;
     p.played_cards.push("D100".into());
-    assert!(!can_play(&set, card, &p, 0), "1 occupation is insufficient");
+    assert!(
+        !can_play(&set, card, &p, 0, 1),
+        "1 occupation is insufficient"
+    );
     p.played_cards.push("D105".into());
     assert!(
-        can_play(&set, card, &p, 0),
+        can_play(&set, card, &p, 0, 1),
         "2 occupations + 1 wood satisfies D038"
     );
     p.supply.wood = 0;
-    assert!(!can_play(&set, card, &p, 0), "0 wood cannot pay D038 cost");
+    assert!(
+        !can_play(&set, card, &p, 0, 1),
+        "0 wood cannot pay D038 cost"
+    );
 }
 
 #[test]

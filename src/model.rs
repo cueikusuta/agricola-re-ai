@@ -371,6 +371,19 @@ pub struct Player {
     /// values are unchanged (the `vegetable_only_fields` pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub harvest_skip_pending: bool,
+    /// C019 耕運鋤 (Swing Plow): field tiles stacked ON a card (card id ->
+    /// remaining tiles). These tiles are neither farm fields nor `Good`s, so
+    /// they cannot live in `card_accumulations` (which is `Good`-keyed and
+    /// validated as a resource ledger by `validation` rule 11b). Each Farmland
+    /// use may plow up to two of them onto the farm, consuming one entry per
+    /// plowed field.
+    /// `skip_serializing_if` keeps every pre-C019 save byte-identical (the
+    /// PR #327 pattern used by `vegetable_only_fields`). Like that field this
+    /// ledger is deliberately OUTSIDE `PlayerHashMaterialV5`, so pre-C019
+    /// `state_hash` values stay pinned to the v5 fixtures even though a C019
+    /// game's remaining tiles are part of the real state.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_field_tiles: BTreeMap<String, u32>,
 }
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
@@ -419,6 +432,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             harvest_skip_pending: false,
+            card_field_tiles: BTreeMap::new(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -3054,7 +3068,10 @@ impl Game {
             }
             (
                 PendingKind::PlowFields {
-                    valid_sites, cost, ..
+                    valid_sites,
+                    source_card,
+                    cost,
+                    ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
@@ -3082,6 +3099,14 @@ impl Game {
                         crop: None,
                         remaining: 0,
                     };
+                }
+                // C019 耕運鋤: every plowed field is paid for by one of the
+                // field tiles stacked on the card, so the card's stack shrinks
+                // by exactly the number of fields actually placed. A018 (the
+                // other producer of this decision) never stacks tiles, so its
+                // ledger entry is absent and this is a no-op for it.
+                if let Some(left) = player.card_field_tiles.get_mut(source_card.as_str()) {
+                    *left = left.saturating_sub(site_indices.len() as u32);
                 }
                 Ok(())
             }
