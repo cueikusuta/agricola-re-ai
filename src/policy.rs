@@ -732,6 +732,7 @@ fn card_priority(
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
+                                | CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
@@ -750,9 +751,13 @@ fn card_priority(
                                 | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
                                 | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
-                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
-                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => 0,
+                                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                                // A114/A161/C052: value handled by other means or zero in heuristic
+                                                | CardEffect::AfterWorkerGainSeasonalWorker { .. }
+                                                | CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. }
+                                                | CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

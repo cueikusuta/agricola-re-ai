@@ -1191,6 +1191,52 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A114 季節労働者 (Seasonal Worker): after the owner uses a Day Laborer
+    /// space, gain `grain_amount` of grain OR from round 6+ optionally grain or
+    /// `vegetable_amount` of vegetable. The owner chooses which good to take.
+    /// Fires every use of the Day Laborer space. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    AfterWorkerGainSeasonalWorker {
+        grain_amount: u32,
+        vegetable_amount: u32,
+    },
+    /// A161 菜園の世話人 (Patch Caretaker): after the owner uses an accumulation
+    /// space for a good type, if the owner has already used another accumulation
+    /// space of the same good type this work phase, gain 1 vegetable. The
+    /// condition is judged in the handler using the dispatch's accumulation-
+    /// usage snapshot. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceGainIfOtherAccumulationUsed {
+        space: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// C052 猟師の帽子 (Huntsman's Hat): after the owner uses the pig market,
+    /// for each new wild boar gained from that action, gain 1 food. The boar
+    /// count is provided in the trigger payload. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical.
+    AfterWorkerGainFoodPerWildBoarGained {
+        space: Space,
+        good: Good,
+        amount_per_boar: u32,
+    },
+    /// D110 養魚家 (Fish Farmer): after the owner uses a building accumulation
+    /// space (Reed Bank / Clay Pit / Forest), if the Fishing accumulation has
+    /// food, gain 2 food. The threshold depends on the space used: Reed Bank
+    /// needs 1+, Clay Pit needs 2+, Forest needs 3+ food in Fishing. The
+    /// thresholds are expressed as a table in the variant. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast {
+        /// The space used (reed_bank / clay_pit / forest).
+        space: Space,
+        /// Minimum food in Fishing accumulation for this space (1 / 2 / 3).
+        min_fishing_food: u32,
+        /// Food granted per use.
+        amount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1532,6 +1578,17 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
                 "on_play_gain_animal_if_round_at_most"
+            }
+            // A114 季節労働者 / A161 菜園の世話人 / C052 猟師の帽子 / D110 養魚家
+            CardEffect::AfterWorkerGainSeasonalWorker { .. } => "after_worker_gain_seasonal_worker",
+            CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. } => {
+                "after_worker_space_gain_if_other_accumulation_used"
+            }
+            CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. } => {
+                "after_worker_gain_food_per_wild_boar_gained"
+            }
+            CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. } => {
+                "after_worker_space_gain_food_if_fishing_accumulation_at_least"
             }
         }
     }
@@ -2219,6 +2276,26 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
                         CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // A114 季節労働者: grain_amount or vegetable_amount
+                        CardEffect::AfterWorkerGainSeasonalWorker {
+                            grain_amount,
+                            vegetable_amount,
+                            ..
+                        } => (*grain_amount).max(*vegetable_amount),
+                        // A161 菜園の世話人: amount (vegetable)
+                        CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed {
+                            amount, ..
+                        } => *amount,
+                        // C052 猟師の帽子: amount_per_boar (food per boar)
+                        CardEffect::AfterWorkerGainFoodPerWildBoarGained {
+                            amount_per_boar,
+                            ..
+                        } => *amount_per_boar,
+                        // D110 養魚家: amount (food)
+                        CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast {
+                            amount,
+                            ..
+                        } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()

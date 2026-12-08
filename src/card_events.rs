@@ -223,6 +223,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
+        // A114 季節労働者 / A161 菜園の世話人 / C052 猟師の帽子 / D110 養魚家
+        CardEffect::AfterWorkerGainSeasonalWorker { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. } => {
+            TriggerPhase::After
+        }
     }
 }
 
@@ -1163,6 +1170,26 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                // A114 季節労働者: Day Laborer use -> grain or vegetable (round 6+)
+                CardEffect::AfterWorkerGainSeasonalWorker { .. } => {
+                    // Stub: handler not yet implemented
+                    EffectResult::Resolved
+                }
+                // A161 菜園の世話人: accumulation space use -> vegetable if same good type already taken this work phase
+                CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. } => {
+                    // Stub: handler not yet implemented (needs per-player accumulation usage tracking)
+                    EffectResult::Resolved
+                }
+                // C052 猟師の帽子: PigMarket use -> food per wild boar gained
+                CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. } => {
+                    // Stub: handler not yet implemented (needs new_wild_boar_gained payload)
+                    EffectResult::Resolved
+                }
+                // D110 養魚家: building accumulation space -> food if Fishing accumulation meets threshold
+                CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. } => {
+                    // Stub: handler not yet implemented
+                    EffectResult::Resolved
+                }
                 CardEffect::AfterAnimalAcquisitionBonusPoints {
                     animal,
                     threshold,
@@ -1966,6 +1993,22 @@ fn effect_condition_holds(
         | CardEffect::AfterWorkerGainPerBakingImprovement { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // A114 季節労働者: Day Laborer space use
+        CardEffect::AfterWorkerGainSeasonalWorker { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::DayLaborer)
+        }
+        // A161 菜園の世話人: accumulation space use (specific space checked in handler)
+        CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C052 猟師の帽子: PigMarket use (requires cooking improvement, checked in handler)
+        CardEffect::AfterWorkerGainFoodPerWildBoarGained { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // D110 養魚家: ReedBank/ClayPit/Forest use (Fishing accumulation checked in handler)
+        CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterSowGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)
@@ -2755,6 +2798,26 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            // A114 季節労働者: Day Laborer use -> grain or vegetable (round 6+)
+            CardEffect::AfterWorkerGainSeasonalWorker { .. } => {
+                // Stub: handler not yet implemented
+                EffectResult::Resolved
+            }
+            // A161 菜園の世話人: accumulation space use -> vegetable if same good type already taken this work phase
+            CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. } => {
+                // Stub: handler not yet implemented (needs per-player accumulation usage tracking)
+                EffectResult::Resolved
+            }
+            // C052 猟師の帽子: PigMarket use -> food per wild boar gained
+            CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. } => {
+                // Stub: handler not yet implemented (needs new_wild_boar_gained payload)
+                EffectResult::Resolved
+            }
+            // D110 養魚家: building accumulation space -> food if Fishing accumulation meets threshold
+            CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. } => {
+                // Stub: handler not yet implemented
+                EffectResult::Resolved
+            }
             CardEffect::StartRoundGain {
                 good,
                 amount,

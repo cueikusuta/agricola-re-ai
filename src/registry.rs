@@ -377,7 +377,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                // t_128d1f02 follow-up batch (A114/A161/C052/D110)
+                | crate::cards::CardEffect::AfterWorkerGainSeasonalWorker { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerGainFoodPerWildBoarGained { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::OnPlayGain { .. }
@@ -922,6 +927,14 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
                         | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // A114 季節労働者: grain_amount or vegetable_amount
+                        crate::cards::CardEffect::AfterWorkerGainSeasonalWorker { grain_amount, vegetable_amount, .. } => (*grain_amount).max(*vegetable_amount),
+                        // A161 菜園の世話人: amount (vegetable)
+                        crate::cards::CardEffect::AfterWorkerSpaceGainIfOtherAccumulationUsed { amount, .. } => *amount,
+                        // C052 猟師の帽子: amount_per_boar (food per boar)
+                        crate::cards::CardEffect::AfterWorkerGainFoodPerWildBoarGained { amount_per_boar, .. } => *amount_per_boar,
+                        // D110 養魚家: amount (food)
+                        crate::cards::CardEffect::AfterWorkerSpaceGainFoodIfFishingAccumulationAtLeast { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })
