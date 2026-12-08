@@ -77,7 +77,7 @@
 | `gain_each_with_at_least` | `goods`, `threshold`, `amount`。所持数が閾値以上の品物を各1つ得る |
 | `add_good_to_single_good_fields` | `amount`, `same_type`。品物がちょうど1つの畑へ同種を追加 |
 | `forbid_house_animals` | 家に家畜を収容できなくする継続効果 |
-| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる |
+| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる。Rust 側は `PassiveRule::AllowMajorViaMinor`（D026/E024）と、家具製作所だけに絞った `PassiveRule::JoineryViaMinor`（E091） |
 | `discard_field_grain` | `wood_per_grain`。1つの畑の小麦を捨てて木材に交換 |
 | `take_from_accumulations` | `count`, `distinct_types`。累積スペースから建築資材を取る |
 | `free_outer_edge_fences` | 農場外周の柵を無料にする継続効果 |
@@ -88,6 +88,8 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `forbid_round_spaces` | `rounds`。指定ラウンドのアクションスペースをゲーム終了まで使用禁止にする継続効果。スペースはそのラウンドのカードが公開されて初めて存在するため、公開後に出てくる（D050 で使用）|
+| `forbid_family_growth` | `until_round`, `unless`。`until_round` を含むラウンドまで所有者の家族の増員を禁止する継続効果。`unless: all_other_players_grew_family` で、他のプレイヤー全員が既に増員済みなら禁止が解ける（E155 で使用）|
 
 ## 数量式（`amount` / `points` に入る式木）
 
@@ -165,6 +167,9 @@
 | `lessons_used_by_fewer_players` | — | 「授業」スペースを使ったプレイヤー数が他のスペースより少ない |
 | `has_stone_house` | — | 所有者が石の家に住んでいる |
 | `goods_on_upcoming_round_spaces` | — | 開始前のラウンドスペースのいずれかに所有者が受け取る品物がある |
+| `round_at_most` | `max` | 現在ラウンドが `max` 以下。「ラウンドN以前に出す」形式のプレイ窗口（A020/D050 で使用） |
+| `max_cards_in_play_any_player` | `max_cards` | いずれかのプレイヤー（所有者を含む）の前に出しているカード（プレイ済みの職業・小進歩＋購入済みメジャー改良。`improvement_count_in_front` と同じ数え方）が `max_cards` 枚以下であること。`max_cards`+1 枚に達したプレイヤーがいると出せない（C032 で使用） |
+| `unplayed_rounds_exceed_unused_farmyard_spaces` | — | 完了していない残りラウンド数（14-現在ラウンド）が未使用の農場スペース数より多い。同数では出せず、最終ラウンドにも出せない（D037 で使用） |
 
 ## 発動頻度・持続・状態参照
 
@@ -333,3 +338,46 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 （その配置がラウンド定員を満たす、E131・エンジン計算）、`require_lessons_occupied`
 （授業スペースがそのラウンドに使用済み、C131）、`max_food_gain`（直前のスペース使用で得た
 資材量の上限、A095）。
+## 2026-12-08追補：D帯 3+/4+人専用カード6枚（D133/D144/D155/D160/D163/D166/D168）と未実装2枚（D129/D165）
+
+本節はカード仕様JSONと Rust 実装の対応を記録する。**本節の存在は「未実装2枚が実装済み」を意味しない**。
+
+### 新しい `CardEffect` バリアント
+| variant | フィールド | 意味・参照時点 |
+|---|---|---|
+| `AfterWorkerGainAnySpace` | `spaces: Vec<Space>, good, amount` | 所有者が `spaces` のいずれかを使用するたび `amount` を得る。1 効果で複数スペースを列挙できる（`AfterWorkerGain` は 1 スペース固定）。D144。 |
+| `AfterWorkerGainIfSpaceRevealedInRound` | `revealed_in_round: u8, good, amount` | 所有者が「`revealed_in_round` ラウンド目に公開されたラウンドカードのアクションスペース」を使用するたび `amount` を得る。`PublicState::revealed[n-1]` を読む（公開情報のみ）。ラウンド番号ではなくスペース名指しなので、後のラウンドで再利用しても発火する。D144。 |
+| `AfterOtherPlayerFirstPersonFamilyGrowthGain` | `good, amount` | **他プレイヤー**がそのラウンド最初の人物で子を産むアクションを行ったとき、カード所有者が `amount` を得る。any-player スキャンが解決し、`workers_placed[actor] == 0` を配置コミット前に読む。D160。 |
+| `AfterOtherPlayerStoneConstructionGain` | `good, amount` | **他プレイヤー**が石の家へ改築するか石の部屋を建てたとき、所有者が `amount` を得る（影響アクション毎に1回、部屋数比例ではない）。行動前 `Player` スナップショットと現在値の差で判定。D163。 |
+| `AfterStableBuildGainAnimal` | `min_stables_built: u32, animal` | 1 アクションで厩を `min_stables_built` 棟以上建てたとき `animal` 1 を得る。行動前スナップショットとの `occupied_stables()` 差分で判定。D166（2棟→牛）。 |
+| `AfterStableOrdinalGainAnimal` | `stable_ordinal: u32, animal` | 自分の `stable_ordinal` 棟目の厩を建てたとき `animal` 1 を得る。1 アクションで複数棟建てれば跨いだ順位すべてが発火（同時建設の累積）、カードプレイ前の厩は遡及しない。D168（2/3/4棟目→牛/猪/羊）。 |
+
+### 新しい `PhaseTriggerData` 実行時フィールド（いずれも `#[serde(skip)]`）
+| field | 意味 |
+|---|---|
+| `actor_workers_placed: Option<u8>` | 配置コミット前の当該プレイヤーのラウンド内配置順（`0` = そのラウンド最初の人物）。D160 が読む。 |
+| `house_after: Option<House>` | 行動完了後の家の材質。D163 が読む。 |
+| `rooms_after: Option<u32>` | 行動完了後の部屋数。D163 が読む。 |
+| `revealed_round_cards: Vec<RoundCard>` | 公開済みラウンドカード列（`PublicState::revealed` のコピー）。D144 が読む。 |
+
+これらは実行時のみの情報で、シリアライズされないため既存セーブ・コンテンツハッシュは不変。供給できない呼び出し経路（ラウンド開始・収穫・旧API）では `None` / 空のままとし、**推測せずに不発**にする。
+
+### 新しい `FeedingPlan` フィールド
+| field | 意味 |
+|---|---|
+| `d155_wood: bool` | 収穫の食料供給フェイズで木材1→食料1+小麦1 の交換を行う（D155 黒檀細工職人）。 |
+| `d133_brew: bool` | 収穫の食料供給フェイズで木材1+小麦1→ボーナス1点+食料2 の交換を行う（D133 ビール露店経営者）。点は `Player::bonus_points` に入れる（`card_points` は印刷点のみ）。 |
+
+どちらも `#[serde(default)]` のため、これらフィールドを持たない過去の記録プランは「辞退」として復号される。食料供給フェイズは全カード交換が計画駆動（A062/C055/C059/C063/D062/D084 と同じ形）なので、新しいトリガーは追加していない。
+
+### レジストリ/カタログ配置
+- 3+/4+人専用の6枚は `verified_band_d_high_count_cards(players)` で供給し、**3人未満では空**を返す。`MinimumPlayers(4)` だけを持つカードは 2–3人で効果が空に投影され `CardSet::projected_for_players` に死カードとして拒否されるため、`verified_multiplayer_passive_cards` と同じ「人数ゲート付きビルダー」方式にした。2人プリセット・既存コンテンツハッシュは不変。
+- `CardRegistry` の `effect_kind` 索引と `amount` 検査、`policy::card_priority` の全網羅マッチにも6バリアントを配線済み。
+
+### 未実装（`needs_resolution` のまま）
+| カード | 確認済みの印刷文 | 不足している機構 |
+|---|---|---|
+| D129 材木の名手 | 収穫のたび木材5以上なら、木材を5枚になるまで捨て、通常コストを支払って「厩の建設」か「木の部屋の建設」を行える（任意）。 | 収穫フェーズに所有者決定の窓が無く（`start_round` は持ち越し pending を拒否）、`HarvestFeedingOptionalExchange` は休眠のままでは完全な「アクション」を再開できない。加えて Build Stable / Build Wood Room の選択と通常コスト支払いを再開する `PendingKind`、および「N枚まで捨てる」プリミティブが未定義。 |
+| D165 猪追い | 家畜の累積スペースを使用するたび、そのスペースの左右いずれか（JA wiki は上下）に隣接するアクションスペースを占有していれば猪1を追加で得る。 | 盤面座標が存在しない。`Space` は行/列を持たない列挙で、`src/`・`data/` にレイアウト表も無いため「左右隣接」を決定できない。所有者の占有判定側は `PublicState::space_occupant_owner` で既に可能。 |
+
+両カードとも仕様 JSON は `review.status=needs_resolution` を維持し、`unresolved_fields` に不足機構を列挙している（推測実装は行っていない）。

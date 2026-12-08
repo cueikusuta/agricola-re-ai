@@ -196,6 +196,8 @@ fn b015_wood_space_grants_single_pasture_with_free_fence() {
         &mut e.pending,
         false,
         Some(previous),
+        None,
+        &[],
         false,
     )
     .expect("dispatch must succeed");
@@ -379,6 +381,8 @@ fn c091_non_first_person_does_not_trigger() {
         &mut e.pending,
         false,
         None,
+        None,
+        &[],
         false,
     )
     .expect("dispatch must succeed");
@@ -566,6 +570,8 @@ fn e131_last_person_only() {
         &mut e.pending,
         false,
         None,
+        None,
+        &[],
         true,
     )
     .expect("dispatch must succeed");
