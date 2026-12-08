@@ -186,6 +186,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        // E091 畑作り, harvest half — dormant like the other harvest-field
+        // effects: the purchase is executed plan-driven by
+        // `harvest::FeedingPlan::e091_plow_buys` inside `Game::harvest`, so the
+        // generic phase scan and any pending-creating site stay out of it.
+        CardEffect::HarvestFieldPayFoodToPlow => TriggerPhase::After,
         // D144/D166/D168 — owner-only after-worker gains.
         CardEffect::AfterWorkerGainAnySpace { .. }
         | CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. }
@@ -690,6 +695,10 @@ fn resolve_phase_scan(
 
             // Dispatch to handler
             let result = match effect {
+                // E091 畑作り, harvest half: never fires via the generic phase
+                // scan; `harvest::FeedingPlan::e091_plow_buys` executes it
+                // inside Game::harvest (plan-driven, like A118's purchase).
+                CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
                 // C019 耕運鋤, on-play half: stack the printed tiles on the card.
                 CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
                     handle_card_field_tiles(ctx, card_id, *tiles)?
@@ -1748,6 +1757,9 @@ fn effect_condition_holds(
         CardEffect::EntrepreneurRoundStartExchange => trigger.site == EventKind::RoundStart,
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
+        // E091's purchase is plan-driven inside Game::harvest; it is indexed
+        // under the field phase but must never fire from the generic scan.
+        CardEffect::HarvestFieldPayFoodToPlow => false,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
             trigger.site == EventKind::Harvest
         }
@@ -2504,6 +2516,9 @@ pub fn handle_card_counter_manual(
         event_kind: EventKind::CardPlayed,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: None,
+        rooms_after: None,
     };
     let _ = &trigger;
     handle_card_counter(ctx, 0, card_id, effect, false)?;
@@ -2586,6 +2601,9 @@ pub fn execute_chosen_triggers(
 
         // Dispatch to handler
         let result = match effect {
+            // E091 畑作り, harvest half: dormant in every scan path (see
+            // effect_phase); the plan-driven harvest step owns it.
+            CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -4004,7 +4022,11 @@ fn handle_passive(
                 }),
             };
         }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        // D026 / E024 / E091: the via-minor scope is queried from played card
+        // definitions by `engine::major_improvement_allowed_via_minor` and the
+        // policy's MeetingPlace planner, so play time has nothing to set.
+        crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+        | crate::cards::PassiveRule::JoineryViaMinor => {}
         // D131 職人技術奨励者: continuous rule read live by the engine's
         // action gates; nothing to accumulate on play.
         crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}
@@ -7859,7 +7881,8 @@ pub mod legacy {
                             }),
                         };
                     }
-                    crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                    crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                    | crate::cards::PassiveRule::JoineryViaMinor => {}
                     // D131 職人技術奨励者: continuous rule read live by the engine's
                     // action gates; nothing to accumulate on play.
                     crate::cards::PassiveRule::AllowMajorViaMinorBottomRow => {}

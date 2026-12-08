@@ -3586,11 +3586,12 @@ struct PurchaseArgs<'a> {
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
 }
-/// D026 / E024 / D131 passive: may a played card let the owner build
+/// D026 / E024 / D131 / E091 passive: may a played card let the owner build
 /// `improvement` with a Minor Improvement (MeetingPlace) action? Queried from
 /// played card definitions only — no persistent Player state.
 /// D026 (`joinery_and_well_only = true`): Joinery and Well only.
 /// E024 (`joinery_and_well_only = false`): any major improvement.
+/// E091 `JoineryViaMinor`: Joinery only (the same major, without Well).
 /// D131 (`AllowMajorViaMinorBottomRow`): any BOTTOM-row major improvement
 /// (`Improvement::is_bottom_row`: ClayOven/StoneOven/Joinery/Pottery/
 /// Basketry); cost, market presence and exchange rules stay unchanged.
@@ -3614,6 +3615,9 @@ fn major_improvement_allowed_via_minor(
                         true
                     }
                 }
+                crate::cards::CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::JoineryViaMinor,
+                } => improvement == Improvement::Joinery,
                 crate::cards::CardEffect::Passive {
                     rule: crate::cards::PassiveRule::AllowMajorViaMinorBottomRow,
                 } => improvement.is_bottom_row(),

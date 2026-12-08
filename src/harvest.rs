@@ -89,6 +89,14 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// E091 畑作り (Plow Builder): how many times to run the printed
+    /// "pay 1 food, plow 1 field" exchange during the harvest field phase.
+    /// The printed text allows one purchase per harvest (「収穫の間に…食料1を
+    /// 支払って畑1を耕せる」), so validation caps it at 1. Executed plan-driven
+    /// by the same step that runs A118's purchase; the dispatcher scan stays
+    /// dormant. Default 0.
+    #[serde(default)]
+    pub e091_plow_buys: u32,
     /// D155 黒檀細工職人 (Ebonist): during the feeding phase of each harvest
     /// the owner may turn exactly 1 wood into 1 food + 1 grain
     /// (agricola.cloudfree.jp ?p=2766). `false` declines; the card allows at
@@ -159,6 +167,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            e091_plow_buys: 0,
             d155_wood: false,
             d133_brew: false,
             e058_skip_field_and_breeding: false,
@@ -191,6 +200,9 @@ impl FeedingPlan {
         }
         if self.a118_wood_buys > A118_MAX_WOOD_BUYS {
             return Err("a118 wood buys exceed the printed cap of 2".into());
+        }
+        if self.e091_plow_buys > E091_MAX_PLOW_BUYS {
+            return Err("e091 plow buys exceed the printed cap of 1".into());
         }
         if self.a062_grain > 3 {
             return Err("a062 grain exchange must be 0..=3".into());
@@ -250,6 +262,9 @@ fn validate_field_cell_list(cells: &[usize], what: &str) -> Result<()> {
 /// A118 樹木庭師 printed exchange cap: 「追加で木材2まで」.
 pub const A118_MAX_WOOD_BUYS: u32 = 2;
 
+/// E091 畑作り printed cap: one 「食料1を支払って畑1を耕せる」 purchase per
+/// harvest field phase.
+pub const E091_MAX_PLOW_BUYS: u32 = 1;
 /// Per-player modifications applied to ONE field phase, derived by
 /// [`Game::harvest`] from the player's plan and state (and by card handlers
 /// that run a one-off field yield). Runtime-only: derived per harvest, never
@@ -358,8 +373,22 @@ pub trait HarvestDetailPolicy {
 }
 pub struct SimpleHarvestDetails;
 impl HarvestDetailPolicy for SimpleHarvestDetails {
-    fn plan_feeding(&self, _: &Observation) -> FeedingPlan {
-        FeedingPlan::default()
+    /// Default plan: no optional exchanges, except E091 畑作り — its printed
+    /// purchase (1 food -> 1 plowed field) is unconditional value whenever the
+    /// owner has the food to spare after feeding. The purchase is only planned
+    /// when the food stock covers the meal plus the purchase, so the default
+    /// policy never starves to plow a field.
+    fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+        let mut plan = FeedingPlan::default();
+        let p = &obs.public.players[obs.player_id];
+        let owns_e091 = p.played_cards.iter().any(|c| c == "E091");
+        if owns_e091 && p.improvements.contains(&Improvement::Joinery) {
+            let owed = u32::from(p.family - p.newborns) * 2 + u32::from(p.newborns);
+            if p.supply.food > owed {
+                plan.e091_plow_buys = 1;
+            }
+        }
+        plan
     }
 }
 
@@ -666,6 +695,29 @@ impl Game {
                 }
                 p.supply.food -= 1;
                 p.supply.gain(Good::Wood, 1);
+            }
+        }
+        // E091 畑作り: plan-driven optional purchase, one food for one plowed
+        // field per harvest field phase. Runs after the fields yielded (the
+        // printed trigger is "using Joinery during the harvest", i.e. owning
+        // the crafting workshop) and before feeding, so a bought field can
+        // never be mistaken for a harvested one. The owner must hold the
+        // Joinery major and the food; the count is validated (<= 1).
+        for (id, plan) in feeding.iter().enumerate() {
+            for _ in 0..plan.e091_plow_buys {
+                let p = &mut self.public.players[id];
+                let owns_e091 = p.played_cards.iter().any(|c| c == "E091");
+                if !owns_e091 {
+                    return Err("e091 plow buys require the printed card".into());
+                }
+                if !p.improvements.contains(&Improvement::Joinery) {
+                    return Err("e091 plow buys require the Joinery improvement".into());
+                }
+                if p.supply.food < 1 {
+                    return Err("e091 plow buys exceed the available food".into());
+                }
+                p.supply.food -= 1;
+                crate::engine::auto_plow_fields(p, 1, true, false)?;
             }
         }
         // Feeding-phase exchanges: automatic gains (D012) and the owner-chosen

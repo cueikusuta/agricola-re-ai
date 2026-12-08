@@ -912,6 +912,16 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E091 畑作り (Plow Builder), second half: during the field phase of
+    /// each harvest, if the owner owns the Joinery (家具製作所) — the printed
+    /// "またはその改良進歩" upgrade is the same crafting workshop — the owner
+    /// may pay 1 food to plow 1 field. Executed plan-driven by
+    /// [`crate::harvest::FeedingPlan::e091_plow_buys`] (capped at 1 by
+    /// validation) inside `Game::harvest`, the same shape A118 樹木庭師 uses
+    /// for its field-phase purchase. The variant itself is a marker: the
+    /// generic condition scan stays dormant so the one-shot harvest
+    /// transaction never raises an unresolvable pending.
+    HarvestFieldPayFoodToPlow,
     /// D144 水辺の労働者 (Water Worker): after the owner uses any of `spaces`,
     /// gain `amount` of `good` from the general supply. Unlike
     /// [`CardEffect::AfterWorkerGain`] this is one effect covering several
@@ -1398,6 +1408,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::HarvestFieldPayFoodToPlow => "harvest_field_pay_food_to_plow",
             CardEffect::AfterWorkerGainAnySpace { .. } => "after_worker_gain_any_space",
             CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. } => {
                 "after_worker_gain_if_space_revealed_in_round"
@@ -1496,6 +1507,14 @@ pub enum PassiveRule {
     AllowMajorViaMinor {
         joinery_and_well_only: bool,
     },
+    /// E091 畑作り (Plow Builder), first half: the owner may build the Joinery
+    /// major improvement (家具製作所) with a Minor Improvement action. This is
+    /// the D026/E024 `AllowMajorViaMinor` purchase restricted to Joinery alone
+    /// (no Well), so it is its own variant instead of widening the serialized
+    /// shape of `AllowMajorViaMinor` — existing saves and content hashes keep
+    /// their exact bytes. Queried from played card definitions only; no new
+    /// persistent Player state.
+    JoineryViaMinor,
     /// C013 木製スライドハンマー (Wood Slide Hammer): first renovation from
     /// a wooden house with at least `min_wooden_rooms` rooms may go directly
     /// to stone paying `discount` less stone. Separate from `StoneDiscount`.
@@ -1965,6 +1984,7 @@ impl CardSet {
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
+                        | CardEffect::HarvestFieldPayFoodToPlow
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
@@ -3123,7 +3143,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::AllowMajorViaMinor { .. } => {}
+                PassiveRule::AllowMajorViaMinor { .. } | PassiveRule::JoineryViaMinor => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

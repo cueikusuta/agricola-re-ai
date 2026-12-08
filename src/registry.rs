@@ -431,6 +431,9 @@ impl CardRegistryBuilder {
                     ..
                 } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestFieldGain { .. } => EventKind::Harvest,
+                // E091: executed plan-driven inside Game::harvest, indexed
+                // under the same field-phase event as its siblings.
+                crate::cards::CardEffect::HarvestFieldPayFoodToPlow => EventKind::Harvest,
                 crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
                     EventKind::Harvest
                 }
@@ -640,6 +643,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::HarvestFieldPayFoodToPlow
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         // Animal-only rewards carry no good amount to bound.
                         | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
