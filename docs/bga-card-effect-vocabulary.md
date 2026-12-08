@@ -168,7 +168,7 @@
 | `has_stone_house` | — | 所有者が石の家に住んでいる |
 | `goods_on_upcoming_round_spaces` | — | 開始前のラウンドスペースのいずれかに所有者が受け取る品物がある |
 | `round_at_most` | `max` | 現在ラウンドが `max` 以下。「ラウンドN以前に出す」形式のプレイ窗口（A020/D050 で使用） |
-| `max_cards_in_play_any_player` | `max_cards` | いずれかのプレイヤー（所有者を含む）の前に出しているカードが `max_cards` 枚以下であること。`max_cards`+1 枚に達したプレイヤーがいると出せない（C032 で使用） |
+| `max_cards_in_play_any_player` | `max_cards` | いずれかのプレイヤー（所有者を含む）の前に出しているカード（プレイ済みの職業・小進歩＋購入済みメジャー改良。`improvement_count_in_front` と同じ数え方）が `max_cards` 枚以下であること。`max_cards`+1 枚に達したプレイヤーがいると出せない（C032 で使用） |
 | `unplayed_rounds_exceed_unused_farmyard_spaces` | — | 完了していない残りラウンド数（14-現在ラウンド）が未使用の農場スペース数より多い。同数では出せず、最終ラウンドにも出せない（D037 で使用） |
 
 ## 発動頻度・持続・状態参照

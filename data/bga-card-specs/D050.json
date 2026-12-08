@@ -93,7 +93,8 @@
   }
  ],
  "post_play": {
-  "destination": "left_neighbor_hand"
+  "destination": "played_area",
+  "notes": "Stays in front of the owner: the card image has no travel arrow (unlike travel cards such as B002)."
  },
  "review": {
   "status": "bga_checked",

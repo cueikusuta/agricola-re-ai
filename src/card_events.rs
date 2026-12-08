@@ -2579,7 +2579,7 @@ fn handle_prerequisite(
         // resolve_phase (all_players).
         crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
             .iter()
-            .all(|other| other.played_cards.len() < usize::from(*max)),
+            .all(|other| other.played_cards.len() + other.improvements.len() < usize::from(*max)),
     };
 
     if !ok {

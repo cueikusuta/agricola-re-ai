@@ -17,7 +17,9 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::SimpleHarvestDetails;
-use agricola_re_ai::model::{Animal, Config, Game, House, Player, RoundCard, Space, Tile};
+use agricola_re_ai::model::{
+    Animal, Config, Game, House, Improvement, Player, RoundCard, Space, Tile,
+};
 use agricola_re_ai::registry::build_default_registry;
 use std::collections::BTreeSet;
 
@@ -547,6 +549,84 @@ fn c032_plays_under_the_limit_and_scores_three_points() {
     let p = &game.public.players[0];
     assert_eq!(p.supply.clay, 0);
     assert_eq!(p.card_points, 3);
+}
+
+/// The printed count is "cards in front of you": purchased major improvements
+/// (`Player::improvements`) count on top of played occupations and minors,
+/// exactly like the established `improvement_count_in_front` convention.
+#[test]
+fn c032_counts_purchased_major_improvements_toward_the_bound() {
+    let set = set_with(&["C032"]);
+    let card = set.definition("C032").unwrap();
+    let player_with = |played: usize, majors: usize| {
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.played_cards = (0..played).map(|i| format!("filler{i}")).collect();
+        for improvement in [Improvement::Well, Improvement::Joinery]
+            .into_iter()
+            .take(majors)
+        {
+            p.improvements.push(improvement);
+        }
+        p
+    };
+    // 2 occupations + 2 minors + 2 majors = 6 cards in front: closed.
+    let six = player_with(4, 2);
+    assert!(!cards_playable(
+        &set,
+        card,
+        &six,
+        0,
+        3,
+        &[six.clone(), player_with(0, 0)]
+    ));
+    // The same 4 played cards plus exactly one major = 5 in front: still closed.
+    let five = player_with(4, 1);
+    assert!(!cards_playable(
+        &set,
+        card,
+        &five,
+        0,
+        3,
+        &[five.clone(), player_with(0, 0)]
+    ));
+    // Without the major the same layout keeps the card open.
+    let four = player_with(4, 0);
+    assert!(cards_playable(
+        &set,
+        card,
+        &four,
+        0,
+        3,
+        &[four.clone(), player_with(0, 0)]
+    ));
+}
+
+/// Engine path: one purchased major on the other side tips the table over the
+/// bound, the play is rejected without payment, and the same play succeeds
+/// once the major is gone (nothing else changed).
+#[test]
+fn c032_engine_rejects_when_majors_push_the_table_over_five() {
+    let mut game = fixture(&["C032"], None, 1);
+    game.public.players[0].supply.clay = 2;
+    give_seat1_played_minors(&mut game, 4);
+    game.public.players[1].improvements.push(Improvement::Well);
+    let err = game.apply(play_minor("C032")).unwrap_err();
+    assert!(
+        err.contains("MaxCardsInPlayAnyPlayer"),
+        "unexpected error: {err}"
+    );
+    assert!(
+        game.cards.hands[0].iter().any(|id| id == "C032"),
+        "still in hand"
+    );
+    assert_eq!(game.public.players[0].supply.clay, 2, "nothing was paid");
+    // The single major was the difference: with it popped C032 plays.
+    game.public.players[1].improvements.pop();
+    game.apply(play_minor("C032"))
+        .expect("4 played cards without the major stay open");
+    assert_eq!(game.public.players[0].supply.clay, 0);
+    assert_eq!(game.public.players[0].card_points, 3);
 }
 
 // ---------------------------------------------------------------------------

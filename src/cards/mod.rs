@@ -1307,7 +1307,8 @@ pub enum CardRequirement {
     /// `handle_prerequisite` judge it with their round argument.
     RoundAtMost(u8),
     /// C032 張出便所 (Abort Oriel): no player (the owner included) may have
-    /// `n` or more cards in play (played occupations + minor improvements).
+    /// `n` or more cards in front (played occupations + minor improvements +
+    /// purchased major improvements; same count as `improvement_count_in_front`).
     /// Needs the whole table, so the single-player `can_play` treats it as
     /// satisfied and the check is enforced by `cards_playable` and
     /// `handle_prerequisite` (both see every player).
@@ -2135,7 +2136,7 @@ pub fn cards_playable(
         match rule {
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
                 .iter()
-                .all(|p| p.played_cards.len() < usize::from(*max)),
+                .all(|p| p.played_cards.len() + p.improvements.len() < usize::from(*max)),
             _ => true,
         }
     })
