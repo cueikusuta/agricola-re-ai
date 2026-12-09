@@ -41,8 +41,9 @@ fn c018_set() -> CardSet {
         .into_iter()
         // C142 てき屋's MinimumPlayers(3) prerequisite has no active effect at
         // two players, so its definition cannot be projected into a 2p set
-        // (same convention as the band_c.rs production fixture).
-        .filter(|c| c.id != "C142")
+        // (same convention as the band_c.rs production fixture). C144 蓋屋根の改変業者
+        // (main's 3+ player occupation) is filtered the same way.
+        .filter(|c| c.id != "C142" && c.id != "C144")
         .collect();
     definitions.push(dummy("M9X0", CardKind::MinorImprovement));
     definitions.push(dummy("M9X1", CardKind::MinorImprovement));

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "card_id": "C091",
+  "cases": [
+    {
+      "id": "C091-first-person-pays-1-food",
+      "scope": "effect_only",
+      "setup": {
+        "owner": "C091 in play",
+        "actor": "start player",
+        "food": 5
+      },
+      "action": {
+        "use_space": "farmland"
+      },
+      "expected": {
+        "plow_decision_food_cost": 1
+      },
+      "notes": "engine: AfterWorkerSpacePlowFields{food_cost=1,first_person_only}"
+    },
+    {
+      "id": "C091-non-first-person-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "owner": "C091 in play",
+        "actor": "not the start player"
+      },
+      "action": {
+        "use_space": "farmland"
+      },
+      "expected": {
+        "no_decision": true
+      },
+      "notes": "first-person gate"
+    }
+  ]
+}
