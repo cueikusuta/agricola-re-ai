@@ -119,7 +119,12 @@ fn four_player_game(seed: u64) -> Scenario {
 fn grain_utilization_seed() -> u64 {
     (1..=400u64)
         .find(|seed| {
-            four_player_game(*seed).game.public.revealed.first().copied()
+            four_player_game(*seed)
+                .game
+                .public
+                .revealed
+                .first()
+                .copied()
                 == Some(RoundCard::GrainUtilization)
         })
         .expect("a seed that reveals Grain Utilization in round 1")

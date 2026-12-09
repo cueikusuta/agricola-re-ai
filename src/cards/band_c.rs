@@ -855,7 +855,9 @@ mod verified_band_c_tests {
             definitions: vec![only_c160],
         };
         // Four seats: the guard and the gain both survive projection.
-        let four = set.projected_for_players(4).expect("projects at four seats");
+        let four = set
+            .projected_for_players(4)
+            .expect("projects at four seats");
         let card = four.definition("C160").expect("C160 kept");
         assert_eq!(card.effects.len(), 2);
         assert!(matches!(
