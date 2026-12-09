@@ -5,7 +5,7 @@
 ## arena/43dbd7e2-agricola-re-ai — 実装済みカード10枚のRustシナリオテスト追加（2026-12-09）
 
 - **目的**: 実装済みカードのうち Rust のシナリオテストが無いものから最大10枚を選び、実エンジン（`Game::apply` / `start_round` / 収穫 / `score_with_cards`）を通すテストを追加する。カード実装は変更しない。
-- **対象10枚**: A008 修繕屋 / A012 牧羊場 / A038 石切り場 / A078 漁師 / A125 陶工 / B013 大工 / B061 ビール醸造水 / C076 森の恵み / D020 開拓者 / E051 漁具。いずれも `tests/` と `src/` のコメントから一切参照が無いことを確認して選定（他セッションの開いている PR #914 / #931 の対象カードとは重ならない）。
+- **対象10枚**: A008 食材かご / A012 水飲み場 / A038 羊の毛布 / A078 カヌー / A125 聖職者 / B013 家具職人小屋 / B061 三圃式農業 / C076 木材荷車 / D020 折り返し鋤 / E051 鯨油。エンジン経路を通すシナリオを追加する（PR #914 / #931 の対象カードとは重ならない）。
 - **成果物**: `tests/card_scenarios/preset_mix_scenarios.rs`（新規、`fn <カードID>_<ケース名>()` 命名）、`tests/card_scenarios/harness.rs` にテスト専用ヘルパ4つ（`set_stable_animal` / `set_goods_on_card` / `goods_on_card` / `player_pastures_set_quantity_for_test`）、`tests/card_scenarios.rs` に mod 宣言。
 - **境界条件**: 各カードについて成立ケースと同じ形の不成立ケース（ちょうど／1つ超過／1つ不足、対象外スペース、他プレイヤー、カード未プレイ）を対で置く。B061 は給餌の影響を避けるため絶対値ではなく「カードあり／なし」の食料差で検証する。
 - **現在地**: テスト追加と検証が完了し、PR #941 を作成（**マージ禁止**）。Actions は rustfmt / clippy / cargo test / Pipeline gates / Python unittest / CI required すべて pass（run 48279240903 / 48279238031 / 48279238011）。
