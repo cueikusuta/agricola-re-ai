@@ -235,6 +235,7 @@ CARDS = {
     "A002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
+        "implementation_status": "implemented",
         "notes": "Plow 1 field, then pass the card to the left neighbour's hand.",
         "tests": [
             case("A002-normal", {"fields": 2}, {"play": "A002"},
