@@ -145,7 +145,9 @@ fn play(game: &mut Game, player: usize, card_id: &str) {
     for seat in &mut game.public.players {
         seat.played_cards.retain(|id| id != card_id);
     }
-    game.public.players[player].played_cards.push(card_id.to_owned());
+    game.public.players[player]
+        .played_cards
+        .push(card_id.to_owned());
     game.cards
         .validate_in_game(game.card_set.as_ref(), &game.public.players)
         .expect("the played-card move must keep the running invariants");
