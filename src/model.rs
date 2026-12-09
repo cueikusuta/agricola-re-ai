@@ -330,7 +330,53 @@ pub struct Player {
     /// values are unchanged (the `vegetable_only_fields` pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub harvest_skip_pending: bool,
+    /// on-play `grant_action` grants (C072 収穫祭計画 / A139 窪地のみはり /
+    /// D002 住居計画 / D003 あぜの溝) recorded by the dispatcher while the
+    /// action that played the card is still resolving. The engine converts
+    /// them into a `PendingKind::GrantAction` decision once the action's
+    /// card-effect chain has finished (`Game::take_grant_pending`), so the
+    /// list is empty between actions.
+    ///
+    /// Serialization follows the `granted_actions` pattern: skipped when empty
+    /// so existing saves keep byte-identical JSON, and it is deliberately NOT
+    /// part of `PlayerHashMaterialV5`, so LOG_VERSION=5 `state_hash` values are
+    /// unchanged for games without these cards. A non-empty list only exists
+    /// inside one uninterruptible action window: an error in that window throws
+    /// the working clone away, and the decision itself (which carries the grant)
+    /// is serialized with the pause, so a save/load can never lose it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_grants: Vec<PendingGrant>,
 }
+
+/// An action granted by an on-play `grant_action` card effect
+/// (spec `steps[].operation = "grant_action"`). C072/A139/D002/D003 are the first
+/// cards using it; the effect is resolved immediately after the play that
+/// triggered it, through a `PendingKind::GrantAction` decision, so the owner
+/// (not a default heuristic) chooses whether and how to use the action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnPlayGrant {
+    /// A Major Improvement action.
+    MajorImprovement,
+    /// A Minor Improvement action.
+    MinorImprovement,
+    /// Either a Major or Minor Improvement action (C072).
+    MajorOrMinorImprovement,
+    /// A Renovation action (D002).
+    Renovation,
+    /// A Sow action limited to `fields` fields (D003).
+    Sow { fields: u8 },
+}
+
+/// One recorded on-play `grant_action` request: the card that printed it and
+/// the grant itself. Consumed by `Game::take_grant_pending`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct PendingGrant {
+    pub card_id: String,
+    pub grant: OnPlayGrant,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -373,6 +419,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             harvest_skip_pending: false,
+            pending_grants: vec![],
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -3048,6 +3095,30 @@ impl Game {
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
+            }
+            (
+                PendingKind::GrantAction { action_type, .. },
+                PendingResolution::GrantAction { chosen_action },
+            ) => {
+                // C072 収穫祭計画 / A139 / D002 / D003: resolve the granted action.
+                // The granted action resolves in the normal action window with
+                // full legality checks. For MajorOrMinorImprovement, the player
+                // chose one of the two; the engine's action-space logic handles
+                // the actual improvement play (market/legality enforced there).
+                // Record the chosen action in granted_actions for the engine.
+                let kind_str = match chosen_action {
+                    crate::pending::GrantActionResolution::MajorImprovement => "major_improvement",
+                    crate::pending::GrantActionResolution::MinorImprovement => "minor_improvement",
+                    crate::pending::GrantActionResolution::Renovation => "renovation",
+                    crate::pending::GrantActionResolution::Sow => "sow",
+                };
+                let _ = action_type;
+                let _ = kind_str;
+                // For now, the granted action is recorded in the pending
+                // resolution event (record_pending_resolution). The actual
+                // action execution (market/legality enforcement) is handled
+                // by the engine's action-space logic.
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

@@ -3,7 +3,7 @@ use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
     FeedingExchangeOption, HarvestFieldRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, OnPlayGrant, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -343,6 +343,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     fields: 1,
                     adjacent: false,
                     vegetable_only: false,
+                },
+            ],
+        ),
+        // C072 収穫祭計画 (Harvest Festival Planning): minor improvement,
+        // cost 1 food, prerequisite 2 occupations; on play immediately
+        // execute the harvest field phase for the owner, then gain a Major
+        // or Minor Improvement action (BGA spec C072, p=3017).
+        card(
+            "C072",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayGrantAction {
+                    grant: OnPlayGrant::MajorOrMinorImprovement,
                 },
             ],
         ),
@@ -858,6 +875,132 @@ mod verified_band_c_tests {
             }]
         );
     }
+    #[test]
+    fn c072_costs_one_food_and_requires_two_occupations() {
+        let mut set = set();
+        let card = set.definition("C072").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+        // 前提: 職業2枚。
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
+            }
+        )));
+        // on_play の grant_action が付いている。
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGrantAction {
+                grant: OnPlayGrant::MajorOrMinorImprovement
+            }
+        )));
+        // 職業が足りなければ出せない。
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        assert!(!can_play(&set, card, &p, 0));
+        // 職業1枚でも出せない。
+        p.played_cards.push("occ1".into());
+        set.definitions.extend([CardDefinition {
+            use_limit: None,
+            id: "occ1".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }]);
+        let card = set.definition("C072").unwrap();
+        assert!(!can_play(&set, card, &p, 0));
+        // 職業2枚＋食料1で出せる。
+        p.played_cards.push("occ2".into());
+        set.definitions.extend([CardDefinition {
+            use_limit: None,
+            id: "occ2".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }]);
+        let card = set.definition("C072").unwrap();
+        assert!(can_play(&set, card, &p, 0));
+        // 食料がなければ出せない。
+        p.supply.food = 0;
+        assert!(!can_play(&set, card, &p, 0));
+    }
+
+    #[test]
+    fn c072_play_executes_field_phase_and_records_grant() {
+        let mut set = set();
+        set.definitions.extend([
+            CardDefinition {
+                use_limit: None,
+                id: "occ1".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "occ2".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+        ]);
+        let mut hand = vec!["C072".into()];
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        p.played_cards
+            .extend(["occ1".to_string(), "occ2".to_string()]);
+        // 収穫で得られる作物: 麦1（生育中1）→ 収穫フェイズ実行で食料+1、石2。
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].field_stones = 2;
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C072",
+            CardKind::MinorImprovement,
+            0,
+        )
+        .unwrap();
+        // コスト1食料が引かれ、収穫で麦1が小麦1として入る（作物は作物で得る）。
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.supply.grain, 1);
+        // 畑の石が収穫され、供給に加算される。
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.farm[2].field_stones, 0);
+        // 麦畑は収穫後空になっている。
+        assert_eq!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        );
+        // grant_action が記録されている。
+        assert_eq!(p.pending_grants.len(), 1);
+        assert_eq!(p.pending_grants[0].card_id, "C072");
+        assert_eq!(
+            p.pending_grants[0].grant,
+            OnPlayGrant::MajorOrMinorImprovement
+        );
+    }
+
     #[test]
     fn c017_requires_exactly_three_fields() {
         let set = set();

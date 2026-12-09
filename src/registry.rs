@@ -498,6 +498,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003)
+                // fires at card play time.
+                crate::cards::CardEffect::OnPlayGrantAction { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -749,6 +752,10 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // On-play grant_action grants an action, not a
+                        // resource amount; the sanity check reports the
+                        // neutral unit like the other non-resource effects.
+                        crate::cards::CardEffect::OnPlayGrantAction { .. } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })

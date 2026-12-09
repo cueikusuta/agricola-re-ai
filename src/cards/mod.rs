@@ -2,7 +2,8 @@
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
-    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player, Space, Tile,
+    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, OnPlayGrant, Player,
+    Space, Tile,
 };
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -851,6 +852,14 @@ pub enum CardEffect {
         round_max: u8,
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// On-play `grant_action` effect (C072 収穫祭計画 / A139 窪地のみはり /
+    /// D002 住居計画 / D003 あぜの溝): the owner receives an extra action
+    /// (Major Improvement, Minor Improvement, Renovation, or Sow). The
+    /// granted action is recorded and resolved after the play's card-effect
+    /// chain finishes via `PendingKind::GrantAction`.
+    OnPlayGrantAction {
+        grant: OnPlayGrant,
+    },
 }
 
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
@@ -1029,6 +1038,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
+            CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -1577,6 +1587,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // On-play grant_action grants an action, not a
+                        // resource amount; the sanity check reports the
+                        // neutral unit like the other non-resource effects.
+                        CardEffect::OnPlayGrantAction { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -2524,6 +2538,23 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            CardEffect::OnPlayGrantAction { grant } => {
+                // C072 収穫祭計画 / A139 窪地のみはり / D002 住居計画 / D003 あぜの溝:
+                // on play, immediately execute the harvest field phase for the owner
+                // (crop yields + card effects + C006 stone collection), then grant
+                // the specified action (recorded for resolution after the play's
+                // effect chain finishes).
+                crate::harvest::yield_fields_now(
+                    player,
+                    &crate::harvest::FieldYieldMods::default(),
+                )?;
+                crate::cards::harvest_field_rewards(set, player)?;
+                let _ = crate::cards::harvest_field_stones(set, player);
+                player.pending_grants.push(crate::model::PendingGrant {
+                    card_id: id.to_string(),
+                    grant: *grant,
+                });
             }
             _ => {}
         }
