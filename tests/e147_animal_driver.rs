@@ -44,8 +44,8 @@ fn dispatch(fenced_stables: usize, unfenced_stables: usize) -> Player {
 
     // These stables are deliberately outside a pasture and must not affect
     // E147's printed fenced-stable count.
-    for cell in 8..(8 + unfenced_stables) {
-        player.farm[cell].stable = true;
+    for cell in player.farm.iter_mut().skip(8).take(unfenced_stables) {
+        cell.stable = true;
     }
 
     let mut players = vec![player, Player::new(1, 0)];

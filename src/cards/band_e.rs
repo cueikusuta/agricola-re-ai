@@ -259,11 +259,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::HarvestStartGainAnimalByFencedStables {
-                tiers: vec![
-                    (1, Animal::Sheep),
-                    (2, Animal::Boar),
-                    (3, Animal::Cattle),
-                ],
+                tiers: vec![(1, Animal::Sheep), (2, Animal::Boar), (3, Animal::Cattle)],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
