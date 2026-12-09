@@ -20,25 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3242",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-09",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-09",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "wood",
-        "amount": 1
-      }
-    ],
+    "cost": [ { "good": "wood", "amount": 1 } ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
@@ -51,10 +46,7 @@
         {
           "operation": "discount_cost",
           "target": "owner",
-          "params": {
-            "cost_type": "wooden_room",
-            "amount": 2
-          }
+          "params": { "cost_type": "wooden_room", "amount": 2 }
         }
       ],
       "optional": false,
@@ -63,43 +55,41 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Wooden room cost reduced by 2 wood (persistent)"
+      "notes": "Current origin/main implements a persistent two-wood wooden-room discount. The checked third-party BGA page does not mention it, but absence from that secondary page does not establish that the printed card lacks it; retained as disputed pending primary-source or independent corroboration."
     },
     {
-      "trigger": "on_use_wood_accumulation",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [{ "predicate": "worker_space_used", "params": { "space": "wood_accumulation" } }],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "After using a wood accumulation space, may build exactly 1 pasture using only the wood gained from that space."
+            "kind": "fence_pasture_using_only_just_gained_wood",
+            "description": "Immediately after using a wood accumulation space, may build exactly one pasture using only the wood gained from that space; if built, one fence section is free."
           }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "After using wood accumulation space, can build 1 pasture with that wood only"
+      "notes": "The third-party BGA page describes the optional pasture immediately after the wood accumulation action, using only wood gained there, exactly one pasture, and one free fence section. Its commentary says that when more wood than usual has accumulated, a correspondingly larger fence can be built, and cautions that a fence cannot split an existing pasture (a new enclosure is needed). This is secondary commentary, not a formal layout ruling. The effect path exists on origin/main, but only offers a one-cell pasture; code review also identified a possible off-by-one in the paid-fence wood cap, so size and edge behavior are not verified."
     }
   ],
-  "post_play": {
-    "destination": "played_area",
-    "notes": "Stays in play area with persistent effects"
-  },
+  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
-    "status": "partial",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "B015-wooden-room-discount",
-      "B015-pasture-from-wood"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0]: the checked third-party BGA page describes the optional pasture effect but does not mention the wooden-room discount that origin/main implements; the secondary source does not establish whether the printed card lacks the discount, so primary-source or independent corroboration is needed",
+      "The pasture effect path exists on origin/main, but it only offers a single-cell pasture candidate and its wood-limit resolution may allow one extra paid fence segment: the pending maximum adds the free-fence count, then the resolver subtracts the free fence before comparing. The card page's commentary indicates larger pastures can be built when more wood has accumulated and that fences cannot split an existing pasture, although it does not provide a formal geometry/cost rule; origin/main only offers a one-cell pasture. The added boundary contract captures an expected wood-limit behavior but has not been executed as a Rust test; pasture size, layout, and this edge case need focused regression/rule review."
     ],
+    "test_case_ids": ["B015-pasture-from-wood", "B015-pasture-cannot-use-old-wood"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost: 1 wood. 0 points. Strong ban status. Effects: (1) Wooden room cost -2 wood persistent. (2) After using wood accumulation space, may build 1 pasture using only that wood. Second effect needs formalization. Implemented (PR): trigger formalized as after_worker_space on forest/copse/grove; granted single-cell pasture build with 1 free fence segment and a 'gained wood only' cap (charged segments <= wood paid out by the space use, measured against the engine pre-action snapshot). Printed wooden-room discount modeled as Passive WoodenRoomCost."
+    "checked_on": "2026-12-09",
+    "implementation_status": "in_progress",
+    "notes": "Cost: 1 wood. 0 points. Strong ban status. Origin/main has an optional post-wood-space one-cell pasture path with a one-fence discount. The third-party page's commentary says larger pastures are possible when more wood has accumulated and forbids splitting an existing pasture, but leaves exact layout rules informal; main's one-cell limit is a recorded source/implementation discrepancy. Its wood cap may also be off by one. Origin/main also grants a persistent two-wood wooden-room discount, retained above as a disputed effect because it is not mentioned by the checked secondary BGA page. Keep these questions unresolved: the implementation and checked source record differ, but the page alone is not primary evidence that the printed card lacks the discount."
   }
-}
+}
