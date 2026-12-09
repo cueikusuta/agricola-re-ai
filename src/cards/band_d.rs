@@ -520,6 +520,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         d037_sculpture(),
         d050_foreign_aid(),
+        // D002 住居計画 (Dwelling Plan): minor improvement, cost 1 food, 0 VP.
+        // Immediately take a Renovation action (BGA spec D002, p=2919).
+        card(
+            "D002",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![CardEffect::OnPlayGrantAction {
+                grant: crate::model::OnPlayGrant::Renovation,
+            }],
+        ),
+        // D003 あぜの溝 (Furrows): minor improvement, cost 0, 0 VP.
+        // Immediately sow in 1 field (BGA spec D003, p=2918).
+        card(
+            "D003",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::OnPlayGrantAction {
+                grant: crate::model::OnPlayGrant::Sow { fields: 1 },
+            }],
+        ),
     ]
 }
 

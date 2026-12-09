@@ -412,14 +412,39 @@ pub struct Player {
 pub enum OnPlayGrant {
     /// A Major Improvement action.
     MajorImprovement,
+    /// A Major Improvement action restricted to Fireplace2 or Fireplace3 (A139).
+    MajorImprovementFireplaceOnly,
     /// A Minor Improvement action.
     MinorImprovement,
     /// Either a Major or Minor Improvement action (C072).
     MajorOrMinorImprovement,
     /// A Renovation action (D002).
     Renovation,
-    /// A Sow action limited to `fields` fields (D003).
+    /// A Sow action (`fields == 0` = unlimited empty fields, e.g. C151; `fields > 0` = capped, e.g. D003).
     Sow { fields: u8 },
+    /// A Family Growth action (`requires_room = true` requires an empty room, e.g. C024, B092).
+    FamilyGrowth { requires_room: bool },
+}
+
+impl OnPlayGrant {
+    /// Convert this card-effect grant into the pending-decision action type.
+    pub fn into_grant_action_type(self) -> crate::pending::GrantActionType {
+        match self {
+            Self::MajorImprovement => crate::pending::GrantActionType::MajorImprovement,
+            Self::MajorImprovementFireplaceOnly => {
+                crate::pending::GrantActionType::MajorImprovementFireplaceOnly
+            }
+            Self::MinorImprovement => crate::pending::GrantActionType::MinorImprovement,
+            Self::MajorOrMinorImprovement => {
+                crate::pending::GrantActionType::MajorOrMinorImprovement
+            }
+            Self::Renovation => crate::pending::GrantActionType::Renovation,
+            Self::Sow { fields } => crate::pending::GrantActionType::Sow { fields },
+            Self::FamilyGrowth { requires_room } => {
+                crate::pending::GrantActionType::FamilyGrowth { requires_room }
+            }
+        }
+    }
 }
 
 /// One recorded on-play `grant_action` request: the card that printed it and
@@ -2002,6 +2027,49 @@ impl Game {
     /// Callers that carry their own harvest policy must use
     /// [`Self::resolve_pending_and_resume_with_policy`], so a caller-specified
     /// policy is never silently replaced.
+    /// Pop the next queued `grant_action` grant (checking `active_player` first,
+    /// then remaining players in turn order) and convert it into a
+    /// `PendingDecision` with `PendingKind::GrantAction`.
+    ///
+    /// Called at the end of `apply_post_work_card_effects` and at the end of
+    /// `resume_post_work` so every granted action travels through the standard
+    /// pause/resume pipeline (with stamped decision ID, state hash, and replay
+    /// logging).
+    pub(crate) fn take_grant_pending(
+        &mut self,
+        active_player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        let n = self.public.players.len();
+        for offset in 0..n {
+            let owner = (active_player + offset) % n;
+            if !self.public.players[owner].pending_grants.is_empty() {
+                let grant = self.public.players[owner].pending_grants.remove(0);
+                let action_type = grant.grant.into_grant_action_type();
+                let kind = crate::pending::PendingKind::GrantAction {
+                    source_card: grant.card_id.clone(),
+                    action_type,
+                };
+                // Resume strictly after the actor's already-completed AfterWorker
+                // card scan so the post-work chain does not re-fire earlier cards.
+                let card_index = self.public.players[active_player].played_cards.len();
+                let context = serde_json::json!({
+                    "grant_action": true,
+                    "source_card": grant.card_id,
+                    "card_index": card_index,
+                    "effect_index": 0,
+                });
+                return Some(crate::pending::PendingDecision::new(
+                    0, // Stamped by commit_pause_decision / commit_second_pause
+                    owner,
+                    kind,
+                    String::new(),
+                    context,
+                ));
+            }
+        }
+        None
+    }
+
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
@@ -2728,6 +2796,18 @@ impl Game {
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
 
+        // Drain any remaining queued `grant_action` grants (e.g. multiple cards
+        // firing in the same turn) via the standard second-pause continuation.
+        if let Some(grant_decision) = next.take_grant_pending(player) {
+            return self.commit_second_pause(
+                next,
+                &grant_decision,
+                player,
+                crate::pending::ChainStep::AfterWorker,
+                &completion,
+            );
+        }
+
         // Feeding/breeding plans from the original action (or generated now
         // through the policy the resolver was given).
         let harvest_plans = if will_harvest {
@@ -3373,25 +3453,130 @@ impl Game {
                 PendingKind::GrantAction { action_type, .. },
                 PendingResolution::GrantAction { chosen_action },
             ) => {
-                // C072 収穫祭計画 / A139 / D002 / D003: resolve the granted action.
-                // The granted action resolves in the normal action window with
-                // full legality checks. For MajorOrMinorImprovement, the player
-                // chose one of the two; the engine's action-space logic handles
-                // the actual improvement play (market/legality enforced there).
-                // Record the chosen action in granted_actions for the engine.
-                let kind_str = match chosen_action {
-                    crate::pending::GrantActionResolution::MajorImprovement => "major_improvement",
-                    crate::pending::GrantActionResolution::MinorImprovement => "minor_improvement",
-                    crate::pending::GrantActionResolution::Renovation => "renovation",
-                    crate::pending::GrantActionResolution::Sow => "sow",
-                };
-                let _ = action_type;
-                let _ = kind_str;
-                // For now, the granted action is recorded in the pending
-                // resolution event (record_pending_resolution). The actual
-                // action execution (market/legality enforcement) is handled
-                // by the engine's action-space logic.
-                Ok(())
+                // Unified `grant_action` foundation (C072 / A139 / B092 / C024 /
+                // C151 / D002 / D003): execute the granted action with full
+                // legality and resource checks (or decline cleanly).
+                match (action_type, chosen_action) {
+                    (_, crate::pending::GrantActionResolution::Decline) => Ok(()),
+                    (
+                        crate::pending::GrantActionType::Renovation,
+                        crate::pending::GrantActionResolution::Renovation,
+                    ) => {
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::renovate_for_effect(player)
+                            .map_err(|e| format!("granted renovation failed: {e}"))
+                    }
+                    (
+                        crate::pending::GrantActionType::Sow { fields },
+                        crate::pending::GrantActionResolution::Sow { plantings },
+                    ) => {
+                        if plantings.is_empty() {
+                            return Ok(());
+                        }
+                        if *fields > 0 && plantings.len() > *fields as usize {
+                            return Err("granted sow exceeds field limit".into());
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::sow(player, plantings)
+                            .map_err(|e| format!("granted sow failed: {e}"))
+                    }
+                    (
+                        crate::pending::GrantActionType::FamilyGrowth { requires_room },
+                        crate::pending::GrantActionResolution::FamilyGrowth,
+                    ) => {
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::grow(player, *requires_room)
+                            .map_err(|e| format!("granted family growth failed: {e}"))
+                    }
+                    (
+                        crate::pending::GrantActionType::MajorImprovement
+                        | crate::pending::GrantActionType::MajorImprovementFireplaceOnly
+                        | crate::pending::GrantActionType::MajorOrMinorImprovement,
+                        crate::pending::GrantActionResolution::MajorImprovement { improvement },
+                    ) => {
+                        let Some(imp) = improvement else {
+                            return Ok(());
+                        };
+                        if matches!(
+                            action_type,
+                            crate::pending::GrantActionType::MajorImprovementFireplaceOnly
+                        ) && !matches!(imp, Improvement::Fireplace2 | Improvement::Fireplace3)
+                        {
+                            return Err(
+                                "granted major improvement is restricted to a fireplace".into()
+                            );
+                        }
+                        let market_idx = self
+                            .public
+                            .improvement_market
+                            .iter()
+                            .position(|m| m == imp)
+                            .ok_or_else(|| {
+                                "chosen major improvement is not available in market".to_string()
+                            })?;
+                        let player = &mut self.public.players[pending.player];
+                        let mut paid = player.supply.clone();
+                        for (good, amount) in imp.cost() {
+                            paid.pay(good, amount).map_err(|e| {
+                                format!("granted major improvement cost failed: {e}")
+                            })?;
+                        }
+                        player.supply = paid;
+                        let bought = self.public.improvement_market.remove(market_idx);
+                        player.improvements.push(bought);
+                        if bought == Improvement::Well {
+                            let r = self.public.round;
+                            for future in (r + 1)..=(r + 5).min(14) {
+                                self.public
+                                    .well_food_schedule
+                                    .entry(future)
+                                    .or_default()
+                                    .push(pending.player);
+                            }
+                        }
+                        Ok(())
+                    }
+                    (
+                        crate::pending::GrantActionType::MinorImprovement
+                        | crate::pending::GrantActionType::MajorOrMinorImprovement,
+                        crate::pending::GrantActionResolution::MinorImprovement { card_id },
+                    ) => {
+                        let Some(card_id) = card_id else {
+                            return Ok(());
+                        };
+                        {
+                            let player = &mut self.public.players[pending.player];
+                            crate::cards::play_validate_pay(
+                                &self.card_set,
+                                &mut self.cards.hands[pending.player],
+                                player,
+                                card_id,
+                                crate::cards::CardKind::MinorImprovement,
+                                0,
+                                self.public.round,
+                            )
+                            .map_err(|e| format!("granted minor play failed: {e}"))?;
+                        }
+                        let points = self
+                            .card_set
+                            .definition(card_id)
+                            .map(|card| card.points)
+                            .unwrap_or(0);
+                        {
+                            let mut ctx = crate::card_zones::CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                                .map_err(|e| format!("granted minor move failed: {e}"))?;
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        crate::cards::update_card_points_on_play(player, points)?;
+                        Ok(())
+                    }
+                    _ => Err("chosen grant action does not match granted action type".into()),
+                }
             }
             // ===== Issue #580 granted sub-actions =====
             (PendingKind::SowAction { .. }, PendingResolution::SowAction { plantings }) => {

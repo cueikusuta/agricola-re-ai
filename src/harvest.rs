@@ -599,6 +599,54 @@ impl Game {
             crate::engine::grow(&mut candidate, true)?;
             self.public.players[id] = candidate;
         }
+        // Harvest-start one-shot `grant_action` effects (e.g. C024 小麦畑のベッド):
+        // fire at the first harvest after playing the card, consume the one-shot
+        // marker regardless of whether the condition (e.g. free room) was met so
+        // later harvests do not re-trigger, and apply the granted action.
+        if self.card_set.enabled() {
+            let num_players = self.public.players.len();
+            for id in 0..num_players {
+                let played = self.public.players[id].played_cards.clone();
+                for cid in played {
+                    let grants: Vec<crate::model::OnPlayGrant> = self
+                        .card_set
+                        .definition(&cid)
+                        .map(|def| {
+                            def.effects
+                                .iter()
+                                .filter_map(|e| match e {
+                                    CardEffect::HarvestStartOnceGrantAction { grant } => {
+                                        Some(*grant)
+                                    }
+                                    _ => None,
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if grants.is_empty() {
+                        continue;
+                    }
+                    let use_key = format!("harvest_once:{id}:{cid}");
+                    if self
+                        .public
+                        .card_uses_game
+                        .get(&use_key)
+                        .copied()
+                        .unwrap_or(0)
+                        > 0
+                    {
+                        continue;
+                    }
+                    self.public.card_uses_game.insert(use_key, 1);
+                    for grant in grants {
+                        if let crate::model::OnPlayGrant::FamilyGrowth { requires_room } = grant {
+                            let _ =
+                                crate::engine::grow(&mut self.public.players[id], requires_room);
+                        }
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
