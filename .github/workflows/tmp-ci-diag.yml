@@ -1,0 +1,38 @@
+name: Temp CI Diag
+on:
+  push:
+    branches:
+      - arena/e93c8048-agricola-re-ai
+    paths-ignore:
+      - ci-diag.txt
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: clippy
+      - name: Run fmt, clippy, test
+        shell: bash
+        run: |
+          {
+            echo "=== FMT ==="
+            cargo fmt --all -- --check || true
+            echo "=== CLIPPY ==="
+            cargo clippy --locked --all-targets --all-features -- -D warnings || true
+            echo "=== TEST E138 ==="
+            cargo test --locked --test card_scenarios e138 || true
+            echo "=== ALL TESTS ==="
+            cargo test --locked --all-targets -- --quiet || true
+          } > ci-diag.txt 2>&1
+      - name: Push diag
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f ci-diag.txt
+          git commit -m "debug: capture ci-diag-2" || exit 0
+          git push origin "HEAD:${GITHUB_REF_NAME}"
