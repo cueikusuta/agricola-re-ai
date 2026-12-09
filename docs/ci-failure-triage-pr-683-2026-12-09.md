@@ -4,7 +4,7 @@
 
 オープンPR [#683](https://github.com/cueikusuta/agricola-re-ai/pull/683) の失敗チェックを確認した。既存の調査 [Issue #921](https://github.com/cueikusuta/agricola-re-ai/issues/921) で扱われていなかった対象である。
 
-現時点で失敗しているのは Rust のテスト検証（`cargo test`）であり、PRの基点コミットでは同じ検証が成功している。したがって、失敗の所在は **PR差分側（またはPR差分との組み合わせ）** と分類する。失敗ログ本文が取得できなかったため、どのテストまたはコンパイル工程が失敗したかは未確定。ソースコードやテストの修正は行っていない。
+現時点で失敗しているのは Rust のテスト検証（`cargo test`）であり、PRの基点コミットでは同じ検証が成功している。したがって、失敗の所在は **PR差分側（またはPR差分との組み合わせ）** と分類する。追調査で失敗ログを取得し、D025 の台帳と Rust の種別が一致しないことを確認した。ソースコードやテストの修正は行っていない。
 
 詳細なGitHub Issue: [#927](https://github.com/cueikusuta/agricola-re-ai/issues/927)
 
@@ -34,9 +34,11 @@ CI は継続的インテグレーション（変更ごとに自動実行され�
 
 基点コミット `ec0820d` では、Rust CI の `cargo test`、`clippy`、`rustfmt`、性能検証が成功している。head `4d9f31d` では `cargo test` のみ失敗し、ほかのRustチェックは成功している。これを根拠に、`main` にすでに存在した失敗ではなく、PR差分側に由来する可能性が高いと判断した。
 
-## 未確定事項と注意
+## 失敗ログと修正前に確認する事項
 
-`gh run view 47453204650 --log-failed` で失敗ログの取得を試みたが、GitHub Actionsのログ配信先から `EOF` が返った。チェック結果から「失敗したステップ」までは特定できたが、失敗したテスト名やエラー本文は確認できていない。そのため、個別テストの失敗とコンパイル失敗のどちらかは断定しない。
+追調査で [失敗ジョブのログ](https://github.com/cueikusuta/agricola-re-ai/actions/runs/47453204650/job/145460105395) を取得した。`tests/m10_card_pool.rs:81` の `normalized_kind_agrees_with_code_for_implemented_cards` が、D025 の不一致（コードの `minor_improvement` と監査台帳の `multi_type`）で失敗している。ここで照合しているのは `docs/card-catalog-ae-audit.csv` の種別と Rust の `CardKind`。
+
+PR は D025 を小進歩アクションで出すために `CardKind::MinorImprovement` で登録している。一方、現行 `main` のカード仕様には、畑・職業・大進歩として扱う範囲が未確定と記録されている。プレイ経路と配置後の分類をどう対応させるかは仕様とテストで確認する必要がある。[#729](https://github.com/cueikusuta/agricola-re-ai/pull/729) にも同じ10枚の実装があるため、修正前に重複する変更を照合する。
 
 PR本文によると、より古いheadで発生した `tests/ch07_special_fields_contracts.rs` 内の `Cell::field_stones` 初期化不足は、後続コミットで修正された。現在のheadでは `clippy` が成功している。この過去の不具合を今回の `cargo test` 失敗原因と結び付ける証拠はないため、今回の原因とは扱わない。
 
