@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2865",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, cost 1 wood and BGA commentary on cooking conversions re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row D056: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -42,22 +42,53 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_cooking_conversion",
+      "conditions": [
+        {
+          "predicate": "converted_animal_in",
+          "params": {
+            "animals": [
+              "sheep",
+              "wild_boar"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Each time a cooking improvement converts a sheep or wild boar into food, gain 1 additional food."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Printed text has no left-neighbour transfer clause; only minor improvements 001-009 are traveling cards (Issue #715, official appendix)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "which improvements count",
-      "whether it applies to all conversion effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D056-cost-prereq"
+      "D056-cost-prereq",
+      "D056-sheep-conversion-food"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Each time you convert a sheep or boar to food via an improvement (e.g., Fireplace, Cooking Hearth), gain 1 additional food."
+    "notes": "Printed text (JA/EN) confirms the scope: any cooking improvement that turns a sheep or wild boar into food (fireplace, cooking hearth, and improvements with the same conversion text) grants 1 additional food per conversion event; conversions of other animals and card effects that merely discard animals do not. effects was null. post_play corrected to played_area (Issue #715). Vocabulary: trigger after_cooking_conversion, new predicate converted_animal_in(animals), gain_resource(food, 1). The JA wiki commentary (sheep -> 3 food with a fireplace) corroborates the +1 food on BGA."
   }
 }

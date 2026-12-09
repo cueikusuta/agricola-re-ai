@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3231",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, free cost and BGA play commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row B026: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -40,39 +40,48 @@
   },
   "effects": [
     {
-      "trigger": "on_use_grain_utilization",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "grain_utilization"
+          }
+        }
+      ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "grant_action",
           "target": "owner",
           "params": {
-            "description": "When using Grain Utilization space, may replace one of its two actions with Build Fences action."
+            "action": "build_fences",
+            "substitute_for": "one_of_two_grain_utilization_actions",
+            "must_pay_cost": true
           }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Grain Utilization: can swap one action for Build Fences"
+      "notes": "Each Grain Utilization use may replace one of the space's two actions (sow / bake bread) with a Build Fences action at normal cost."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Stays in play area"
+    "notes": "Stays in the owner's played area as a persistent optional substitution."
   },
   "review": {
-    "status": "partial",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "B026-fence-substitution"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "Cost: free. 0 points. Effect: when using Grain Utilization, may replace one action with Build Fences. Trigger and substitution need formalization. Implemented (PR): trigger formalized as after_worker_space on grain_utilization; the printed 'replace one of the two actions' maps to an optional granted Build Fences action (normal cost) — the engine submits the space's sow/bake as one action detail, so the substitution is offered after it resolves and the owner may take only one sub-action when declining."
+    "notes": "Printed text (JA/EN) confirms: each time the Grain Utilization action space is used, ONE of its two actions may be replaced by a Build Fences action (normal cost). This resolves the partial status and the trigger/substitution formalisation. Vocabulary: trigger after_worker_space, predicate worker_space_used(space=grain_utilization), operation grant_action with the new substitute_for parameter; decision_owner=owner and optional=true."
   }
-}
+}

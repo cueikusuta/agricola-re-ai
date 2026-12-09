@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2796",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, wood/clay accumulation condition and BGA commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row D125: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -40,43 +40,67 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "forest",
+              "copse",
+              "grove",
+              "clay_pit",
+              "hollow"
+            ]
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "kind": "buy_good_choice",
+            "max_distinct_goods": 1,
+            "goods": [
+              "wood",
+              "clay",
+              "reed",
+              "stone"
+            ],
+            "food_cost": {
+              "wood": 1,
+              "clay": 1,
+              "reed": 1,
+              "stone": 2
+            },
+            "source": "general_supply"
+          }
         }
       ],
-      "optional": false,
-      "frequency": "continuous",
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "Each wood or clay accumulation space use, may buy exactly 1 building resource: wood/clay/reed cost 1 food, stone costs 2 food."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Occupation stays in play area"
+    "notes": "Occupation; stays in the owner's played area."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: modification of accumulation space action with purchase option needs integration with action resolution",
-      "effects: 'exactly 1 building material' choice and food cost by material type needs decision_owner clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D125-wood-accumulation-buy-reed",
       "D125-brick-accumulation-buy-stone"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Occupation. Ongoing: when using wood or brick accumulation space, may purchase 1 building material (wood/brick/reed: 1 food; stone: 2 food). Status: needs_resolution due to action modification formalization."
+    "notes": "Printed text (JA/EN) confirms: after each wood or clay accumulation space use, exactly 1 building resource may be bought from the general supply at a type-dependent food price (wood/clay/reed = 1 food, stone = 2 food). The JA 'brick' wording maps to the repository good name 'clay'. One optional owner choice per space use; no retroactive purchase. Vocabulary: trigger after_worker_space, predicate worker_space_used(spaces), operation other/kind buy_good_choice with goods/food_cost/max_distinct_goods/source, decision_owner=owner."
   }
 }

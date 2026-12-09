@@ -5,14 +5,33 @@
     {
       "id": "D056-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "wood": 1
+      },
       "action": {
         "play": "D056"
       },
       "expected": {
         "can_play": true
       },
-      "notes": "Verify cost and prerequisite for D056"
+      "notes": "Printed cost 1 wood, no prerequisite."
+    },
+    {
+      "id": "D056-sheep-conversion-food",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 1
+      },
+      "action": {
+        "convert_animal_to_food": {
+          "animal": "sheep",
+          "via": "cooking_improvement"
+        }
+      },
+      "expected": {
+        "extra_food_delta": 1
+      },
+      "notes": "Converting a sheep (or wild boar) to food with a cooking improvement grants 1 additional food."
     }
   ]
 }

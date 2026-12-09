@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2769",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text ('after this card', 'before paying the occupation cost') and BGA commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row D152: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "on_play_occupation",
+      "trigger": "before_play_occupation",
       "conditions": [
         {
           "predicate": "occupation_played_after_this",
@@ -53,40 +53,35 @@
           "target": "owner",
           "params": {
             "good": "food",
-            "amount": 2,
-            "note": "Gain 2 food before paying the occupation cost"
+            "amount": 2
           }
         }
       ],
       "optional": false,
-      "frequency": "per_occupation_played",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you play an occupation AFTER this card, gain 2 food before paying that occupation's cost. Not eligible for 2-3 player games."
+      "notes": "Immediately before each occupation played after this card (even before paying its occupation cost), gain 2 food."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation; stays in the owner's played area."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: on_play_occupation needs formalization - triggering when any occupation is played after this one",
-      "effects[0].conditions: occupation_played_after_this predicate needs formalization",
-      "effects[0].snapshot: before_event timing - gain food BEFORE paying the new occupation's cost",
-      "effects[0].notes: whether this applies to all subsequent occupations played by the owner, including those from hand or from other effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D152-play-occupation-after-gain-food",
       "D152-play-occupation-before-no-effect",
       "D152-play-minor-improvement-no-effect",
       "D152-multiple-occupations-after"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When playing an occupation after this card, gain 2 food before paying that occupation's cost. Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "notes": "Printed text (JA/EN) confirms the trigger ('immediately before each time you play an occupation after this one'), the snapshot (BEFORE paying that occupation's cost) and the scope (every later occupation played by the owner from any legal source; minor improvements and occupations played before this card do not trigger). The JA commentary's 'MAX 12 food' is an example, not a printed cap. Resolves all four unresolved fields. New vocabulary: trigger before_play_occupation with snapshot=before_event and predicate occupation_played_after_this."
   }
 }
