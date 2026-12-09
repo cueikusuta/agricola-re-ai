@@ -73,17 +73,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.trigger_phase: 日本語は「収穫の畑フェイズ時」、英語は「各収穫の給餌フェイズ」。同型のC059は給餌フェイズで確定。分類表では「給餌フェイズ（英語・C059と同型）」との判断だが仕様上の phase 明示が必要"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C109-normal",
       "C109-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "In the feeding phase of each harvest, you can use this card to turn exactly 1 vegetable into 5 food."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "In the feeding phase of each harvest, you can use this card once to turn exactly 1 vegetable into 5 food (matches printed English text, Compendium v4.1, and BGA)."
   }
 }

@@ -432,6 +432,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterRenovationGain { .. }
                 | crate::cards::CardEffect::AfterOtherRenovationGain { .. }
                 | crate::cards::CardEffect::AfterOtherRenovationOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterAnyBakingImprovementGain { .. }
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
@@ -698,6 +699,9 @@ impl CardRegistryBuilder {
                         } => gain_goods.iter().map(|(_, amount)| *amount).sum::<u32>().max(1),
                         crate::cards::CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
                             1
+                        }
+                        crate::cards::CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                            gains.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,

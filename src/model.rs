@@ -528,6 +528,19 @@ impl Improvement {
         Self::Pottery,
         Self::Basketry,
     ];
+    /// True for major improvements with the Bake Bread symbol (Fireplaces,
+    /// Cooking Hearths, Clay Oven, Stone Oven). Used by C137 炭焼き.
+    pub fn is_baking(self) -> bool {
+        matches!(
+            self,
+            Self::Fireplace2
+                | Self::Fireplace3
+                | Self::Hearth4
+                | Self::Hearth5
+                | Self::ClayOven
+                | Self::StoneOven
+        )
+    }
     pub fn points(self) -> i32 {
         match self {
             Self::Fireplace2 | Self::Fireplace3 | Self::Hearth4 | Self::Hearth5 => 1,
@@ -2400,21 +2413,53 @@ impl Game {
                             &completion,
                         );
                     }
-                    // C144 葦屋根の改装業者: other players' after-renovation
-                    // triggers fire once the actor's After phase completes.
+                    // C137 炭焼き & C144/C153: fire mandatory baking-improvement
+                    // triggers first, then other players' after-renovation triggers
+                    // (which may pause for C153) once the actor's After phase completes.
                     if !(is_paused_step
                         && resume.phase == crate::card_events::TriggerPhase::Interrupt)
                     {
-                        let _ = crate::card_events::dispatch_after_renovation_other_players(
-                            &self.card_set,
-                            player,
-                            &mut players,
-                            &mut event_budget,
-                            &mut card_uses,
-                            &self.card_use_limits,
-                            &mut pending,
-                            &trigger,
-                        )?;
+                        if trigger
+                            .improvement
+                            .is_some_and(crate::model::Improvement::is_baking)
+                        {
+                            crate::card_events::dispatch_after_baking_improvement_any_player(
+                                &self.card_set,
+                                &mut players,
+                                &mut event_budget,
+                                &mut card_uses,
+                                &self.card_use_limits,
+                                crate::registry::EventKind::ClayConstruction,
+                            )?;
+                        }
+                        if let Transition::Paused(p) =
+                            crate::card_events::dispatch_after_renovation_other_players(
+                                &self.card_set,
+                                player,
+                                &mut players,
+                                &mut event_budget,
+                                &mut card_uses,
+                                &self.card_use_limits,
+                                &mut pending,
+                                &trigger,
+                                true,
+                            )?
+                        {
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(
+                                next,
+                                p.as_ref(),
+                                player,
+                                step,
+                                &completion,
+                            );
+                        }
                     }
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &self.card_set,
@@ -2728,7 +2773,7 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            player,
+            player: p.player,
             kind: p.kind.clone(),
             state_hash_before: logged_before,
             context: p.context.clone(),
@@ -3175,6 +3220,16 @@ impl Game {
                 // Remove from market and add to player
                 let improvement = self.public.improvement_market.remove(imp_option.index);
                 player.improvements.push(improvement);
+                if improvement.is_baking() {
+                    crate::card_events::dispatch_after_baking_improvement_any_player(
+                        &self.card_set,
+                        &mut self.public.players,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        crate::registry::EventKind::ClayConstruction,
+                    )?;
+                }
                 Ok(())
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {

@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -50,29 +50,34 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 2
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "During 1st harvest Breeding Phase, may pay 2 food to gain 1 stone"
+      "notes": "During 1st harvest breeding phase, may pay 2 food to buy exactly 2 stone."
     },
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -83,29 +88,34 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 2
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "During 2nd harvest Breeding Phase, may pay 2 food to gain 1 stone"
+      "notes": "During 2nd harvest breeding phase, may pay 2 food to buy exactly 2 stone."
     },
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -116,29 +126,34 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 3
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 2,
       "decision_owner": "owner",
-      "notes": "During 3rd harvest Breeding Phase, may pay 3 food to gain 1 stone"
+      "notes": "During 3rd harvest breeding phase, may pay 3 food to buy exactly 2 stone."
     },
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -149,29 +164,34 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 3
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 3,
       "decision_owner": "owner",
-      "notes": "During 4th harvest Breeding Phase, may pay 3 food to gain 1 stone"
+      "notes": "During 4th harvest breeding phase, may pay 3 food to buy exactly 2 stone."
     },
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -182,29 +202,34 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 4
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 4
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 4,
       "decision_owner": "owner",
-      "notes": "During 5th harvest Breeding Phase, may pay 4 food to gain 1 stone"
+      "notes": "During 5th harvest breeding phase, may pay 4 food to buy exactly 2 stone."
     },
     {
-      "trigger": "passive",
+      "trigger": "harvest_breeding",
       "conditions": [
         {
           "predicate": "harvest_number",
@@ -215,38 +240,39 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 1
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_harvest",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 5,
       "decision_owner": "owner",
-      "notes": "During 6th harvest Breeding Phase, may pay 1 food to gain 1 stone"
+      "notes": "During 6th harvest breeding phase, may pay 1 food to buy exactly 2 stone."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact mapping of harvest number to food cost (2/2/3/3/4/1)",
-      "effects: whether this is usable once per harvest or once per game per harvest",
-      "effects: timing within Breeding Phase relative to other effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C124-normal",
       "C124-harvest-1",
@@ -254,8 +280,8 @@
       "C124-harvest-6"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "During each harvest's Breeding Phase (1-6), may pay food (2/2/3/3/4/1 respectively) to gain 1 stone. Usable once per harvest."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "In the breeding phase of the 1st/2nd/3rd/4th/5th/6th harvest, you can use this card once per harvest to buy exactly 2 stone for 2/2/3/3/4/1 food (skipped when breeding phase or whole harvest is skipped)."
   }
 }

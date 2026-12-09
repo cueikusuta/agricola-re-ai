@@ -341,7 +341,13 @@ impl DetailPolicy for SimpleDetails {
                         obs.card_definitions.iter().any(|card| {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
-                                && crate::cards::can_play(&card_set, card, p, fee)
+                                && crate::cards::can_play_in_round(
+                                    &card_set,
+                                    card,
+                                    p,
+                                    fee,
+                                    obs.public.round,
+                                )
                         })
                     })?
                     .clone();
@@ -691,6 +697,13 @@ fn card_priority(
                                 CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
                                     12
                                 }
+                                CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                                    gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        * 2
+                                }
                                 CardEffect::AfterOtherRenovationOptionalExchange {
                                     cost_good,
                                     cost_amount,
@@ -978,7 +991,9 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
-            if card.kind != kind || !crate::cards::can_play(&set, card, player, fee) {
+            if card.kind != kind
+                || !crate::cards::can_play_in_round(&set, card, player, fee, obs.public.round)
+            {
                 return None;
             }
             Some((
@@ -1365,6 +1380,38 @@ pub fn auto_pending_resolution(
             let p = &game.public.players[pending.player];
             let plan = crate::card_events::auto_animal_plan(p, *animal, *amount);
             Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan })
+        }
+        crate::pending::PendingKind::Custom { .. } => {
+            match pending.context.get("type").and_then(|v| v.as_str()) {
+                Some("after_worker_optional_exchange")
+                | Some("after_other_renovation_optional_exchange") => {
+                    let owner = pending
+                        .context
+                        .get("owner")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(pending.player as u64) as usize;
+                    let cost_good = pending
+                        .context
+                        .get("cost_good")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value::<crate::model::Good>(v).ok());
+                    let cost_amount = pending
+                        .context
+                        .get("cost_amount")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u32;
+                    let affordable = cost_good.is_some_and(|g| {
+                        game.public
+                            .players
+                            .get(owner)
+                            .is_some_and(|p| p.supply.get(g) >= cost_amount)
+                    });
+                    Some(crate::pending::PendingResolution::Custom {
+                        payload: serde_json::json!({ "confirmed": affordable }),
+                    })
+                }
+                _ => None,
+            }
         }
         _ => None,
     }

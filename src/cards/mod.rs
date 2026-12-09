@@ -774,6 +774,11 @@ pub enum CardEffect {
     /// cost (begging cards cannot substitute) and take a "Family Growth Even
     /// without Room" action (up to 5 family members).
     OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom,
+    /// C137 炭焼き (Charcoal Burner): each time any player (including the
+    /// owner) plays or builds a baking improvement, gain `gains` (1 wood, 1 food).
+    AfterAnyBakingImprovementGain {
+        gains: Vec<(Good, u32)>,
+    },
     /// C008 植物性肥料 (Plant Fertilizer): on play, each field holding
     /// exactly 1 good immediately receives `amount` more good of the same type.
     OnPlayAddGoodToSingleGoodFields {
@@ -1100,6 +1105,7 @@ impl CardEffect {
             CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
                 "on_play_pay_remaining_rounds_food_for_family_growth_without_room"
             }
+            CardEffect::AfterAnyBakingImprovementGain { .. } => "after_any_baking_improvement_gain",
             CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
                 "on_play_add_good_to_single_good_fields"
             }
@@ -1239,6 +1245,10 @@ pub enum PassiveRule {
     OccupationCostFoodSubstitution {
         max_food: u32,
     },
+    /// Marks a minor improvement as having the Bake Bread symbol (e.g. Simple
+    /// Oven E064, Iron Oven E063) so triggers like C137 炭焼き recognise baking
+    /// minor improvements. Appended at the enum tail for serde stability.
+    BakingImprovement,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1499,6 +1509,22 @@ pub struct CardDefinition {
     pub use_limit: Option<u32>,
 }
 
+impl CardDefinition {
+    /// True if this card is a minor improvement with the Bake Bread symbol
+    /// (declared via [`PassiveRule::BakingImprovement`]).
+    pub fn is_baking_improvement(&self) -> bool {
+        self.kind == CardKind::MinorImprovement
+            && self.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    CardEffect::Passive {
+                        rule: PassiveRule::BakingImprovement
+                    }
+                )
+            })
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardSet {
     pub definitions: Vec<CardDefinition>,
@@ -1680,6 +1706,9 @@ impl CardSet {
                                 .max(1)
                         }
                         CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => 1,
+                        CardEffect::AfterAnyBakingImprovementGain { gains } => {
+                            gains.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
+                        }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayPickAndPlayOccupation { sample_size } => *sample_size,
@@ -2227,6 +2256,35 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
         .count()
 }
 
+/// Extra individual food cost required when playing `card` in `round`
+/// (C127 愛人: food equal to complete rounds left to play, i.e. `14 - round`).
+pub fn on_play_individual_food_cost(card: &CardDefinition, round: u8) -> u32 {
+    if card.effects.iter().any(|e| {
+        matches!(
+            e,
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom
+        )
+    }) {
+        14u32.saturating_sub(u32::from(round))
+    } else {
+        0
+    }
+}
+
+/// Round-aware legality check for playing `card` (includes C127 愛人's
+/// remaining-rounds individual food cost `14 - round`, which cannot be
+/// substituted with begging cards).
+pub fn can_play_in_round(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    round: u8,
+) -> bool {
+    let total_extra = extra_food.saturating_add(on_play_individual_food_cost(card, round));
+    can_play(set, card, player, total_extra)
+}
+
 pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
     if !affordable(card, player, extra_food) {
         return false;
@@ -2352,9 +2410,33 @@ pub(crate) fn play_validate_pay(
 /// Apply on-play (Before phase) effects for a card that has been moved to played.
 /// Called by the event dispatcher after the card is in the played zone.
 pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Result<(), String> {
+    apply_on_play_effects_in_round(set, player, id, 14)
+}
+
+/// Round-aware variant of [`apply_on_play_effects`] used by card-play paths
+/// (such as A003 Paper Knife and B003 Moonshine) that know the current round
+/// so round-dependent on-play effects (C127 愛人) execute identically to
+/// direct `Lessons` play.
+pub fn apply_on_play_effects_in_round(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    round: u8,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     for effect in &card.effects {
         match effect {
+            CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom => {
+                let rounds_left = 14u32.saturating_sub(u32::from(round));
+                if player.supply.food < rounds_left {
+                    return Err("insufficient food for C127 individual cost".into());
+                }
+                player.supply.food -= rounds_left;
+                if player.family < 5 {
+                    player.family += 1;
+                    player.newborns += 1;
+                }
+            }
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
             }
@@ -2650,7 +2732,8 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // definitions directly): no Player state to project.
                 PassiveRule::AllowMajorViaMinorBottomRow => {}
                 PassiveRule::ReplaceMinorActionWithBakeBread => {}
-                PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+                PassiveRule::OccupationCostFoodSubstitution { .. }
+                | PassiveRule::BakingImprovement => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,

@@ -524,6 +524,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayPayRemainingRoundsFoodForFamilyGrowthWithoutRoom,
             ],
         ),
+        // C137 炭焼き (Charcoal Burner): occupation, 3/4p; each time any
+        // player (including you) plays or builds a baking improvement, gain 1
+        // wood and 1 food.
+        card(
+            "C137",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyBakingImprovementGain {
+                    gains: vec![(Good::Wood, 1), (Good::Food, 1)],
+                },
+            ],
+        ),
         // C153 原型製作者 (Pattern Maker): occupation, 4p; each time another
         // player renovates, optionally exchange 2 wood for 1 grain, 1 food,
         // and 1 bonus point.
@@ -2450,5 +2466,992 @@ mod verified_band_c_tests {
             .unwrap();
         assert!(matches!(transition, Transition::Completed));
         assert_eq!(game_no_wood.public.players[0].card_points, 0);
+    }
+
+    #[test]
+    fn c109_boundary_cap_same_harvest_non_owner_and_c108_skip() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::{Action, Detail};
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Space, Tile};
+
+        let (mut game, _set) = occ_scenario_game(2, 109, "C109");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C109".into(),
+            },
+        })
+        .unwrap();
+
+        let bp = vec![
+            BreedingPlan::simple(&game.public.players[0]),
+            BreedingPlan::simple(&game.public.players[1]),
+        ];
+        let use_c109 = FeedingPlan {
+            c109_distill: true,
+            ..FeedingPlan::default()
+        };
+
+        // 1) With 3 vegetables, only 1 is converted per harvest (2 remain).
+        //    Non-owner (P1) setting c109_distill: true is a no-op.
+        game.public.round = 4;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.vegetable = 3;
+        game.public.players[1].supply.food = 4;
+        game.public.players[1].supply.vegetable = 1;
+        game.harvest(&[use_c109.clone(), use_c109.clone()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
+        assert_eq!(game.public.players[1].supply.vegetable, 1);
+        assert_eq!(game.public.players[1].supply.food, 0);
+
+        // 2) Vegetable harvested in the same harvest's field phase can be
+        //    distilled in that same harvest's feeding phase.
+        game.public.round = 7;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.vegetable = 0;
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[use_c109.clone(), FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        assert_eq!(game.public.players[0].supply.food, 1);
+        assert_eq!(game.public.players[0].begging, 0);
+
+        // 3) C108 whole-harvest skip suppresses C109.
+        game.public.round = 9;
+        game.public.players[0].harvest_skip_pending = true;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].supply.vegetable = 1;
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[use_c109, FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+        assert_eq!(game.public.players[0].supply.food, 0);
+    }
+
+    #[test]
+    fn c124_boundary_decline_non_owner_c108_skip_and_non_harvest_round() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::{Action, Detail};
+        use crate::harvest::FeedingPlan;
+        use crate::model::Space;
+
+        let (mut game, _set) = occ_scenario_game(2, 124, "C124");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C124".into(),
+            },
+        })
+        .unwrap();
+
+        let bp = vec![
+            BreedingPlan::simple(&game.public.players[0]),
+            BreedingPlan::simple(&game.public.players[1]),
+        ];
+        let buy_plan = FeedingPlan {
+            c124_buy_stone: true,
+            ..FeedingPlan::default()
+        };
+
+        // 1) Owner declines (c124_buy_stone: false), non-owner requests it (no-op).
+        game.public.round = 4;
+        game.public.players[0].supply.food = 6;
+        game.public.players[0].supply.stone = 0;
+        game.public.players[1].supply.food = 6;
+        game.public.players[1].supply.stone = 0;
+        game.harvest(&[FeedingPlan::default(), buy_plan.clone()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[1].supply.stone, 0);
+        assert_eq!(game.public.players[1].supply.food, 2);
+
+        // 2) C108 whole-harvest skip suppresses C124.
+        game.public.round = 4;
+        game.public.players[0].harvest_skip_pending = true;
+        game.public.players[0].supply.food = 6;
+        game.public.players[0].supply.stone = 0;
+        game.public.players[1].supply.food = 4;
+        game.harvest(&[buy_plan.clone(), FeedingPlan::default()], &bp)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.players[0].supply.food, 6);
+
+        // 3) Non-harvest round (e.g. round 5) cannot harvest and does not trigger C124.
+        game.public.round = 5;
+        game.public.players[0].supply.food = 10;
+        game.public.players[0].supply.stone = 0;
+        game.public.players[1].supply.food = 4;
+        assert!(game
+            .harvest(&[buy_plan, FeedingPlan::default()], &bp)
+            .is_err());
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.players[0].supply.food, 10);
+    }
+
+    #[test]
+    fn c126_boundary_non_owner_other_space_choose_trigger_order_and_ai_apply() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::policy::apply_for_ai;
+
+        // 1) Non-owner using DayLaborer and owner using Forest do NOT trigger C126.
+        let (mut game, _set) = occ_scenario_game(2, 126, "C126");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .unwrap();
+        let p0_wood = game.public.players[0].supply.wood;
+        let p0_clay = game.public.players[0].supply.clay;
+        // P1 uses DayLaborer: must not trigger P0's C126.
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(tr, Transition::Completed));
+        assert_eq!(game.public.players[0].supply.wood, p0_wood);
+        assert_eq!(game.public.players[0].supply.clay, p0_clay);
+        // P0 uses Forest: must not trigger C126.
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(tr, Transition::Completed));
+        assert_eq!(game.public.players[0].supply.clay, p0_clay);
+
+        // 2) One-shot Game::apply and policy::apply_for_ai must succeed without
+        //    crashing on pause.
+        let (mut game_oneshot, _set) = occ_scenario_game(2, 127, "C126");
+        game_oneshot
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "C126".into(),
+                },
+            })
+            .unwrap();
+        game_oneshot
+            .apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let w_before = game_oneshot.public.players[0].supply.wood;
+        let c_before = game_oneshot.public.players[0].supply.clay;
+        apply_for_ai(
+            &mut game_oneshot,
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            &SimpleHarvestDetails,
+        )
+        .unwrap();
+        assert_eq!(game_oneshot.public.players[0].supply.wood, w_before + 1);
+        assert_eq!(game_oneshot.public.players[0].supply.clay, c_before + 1);
+
+        // 3) Simultaneous DayLaborer trigger (ChooseTriggerOrder) must resolve cleanly
+        //    without returning Err("pending decision").
+        let c126_def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C126")
+            .unwrap();
+        let co_trigger = CardDefinition {
+            id: "T_DL_CO".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGain {
+                space: Space::DayLaborer,
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        let mut defs = vec![c126_def, co_trigger];
+        let mut hands = vec![vec!["C126".to_string(), "T_DL_CO".to_string()], vec![]];
+        let mut idx = 0usize;
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let need_occ = if seat == 0 { 5 } else { 7 };
+            for _ in 0..need_occ {
+                idx += 1;
+                let id = format!("F_O_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+            for _ in 0..7 {
+                idx += 1;
+                let id = format!("F_M_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+        }
+        let mut game_cto = Game::with_cards_and_hands(
+            Config {
+                seed: 128,
+                players: 2,
+                ..Config::default()
+            },
+            CardSet { definitions: defs },
+            hands,
+        )
+        .unwrap();
+        game_cto.public.start_player = 0;
+        game_cto.public.active_player = 0;
+        // Move both C126 and T_DL_CO to played for P0.
+        game_cto.cards.hands[0].retain(|c| c != "C126" && c != "T_DL_CO");
+        game_cto.public.players[0].played_cards.push("C126".into());
+        game_cto.public.players[0]
+            .played_cards
+            .push("T_DL_CO".into());
+        let tr = game_cto
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        let pending = match tr {
+            Transition::Paused(p) => p,
+            other => panic!("expected ChooseTriggerOrder pause, got {other:?}"),
+        };
+        assert!(matches!(
+            pending.kind,
+            PendingKind::ChooseTriggerOrder { .. }
+        ));
+        let resume_tr = game_cto
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: vec![0, 1],
+            })
+            .unwrap();
+        assert!(matches!(resume_tr, Transition::Completed));
+        assert_eq!(game_cto.public.players[0].supply.wood, 1);
+        assert_eq!(game_cto.public.players[0].supply.clay, 1);
+        assert_eq!(game_cto.public.players[0].supply.grain, 1);
+    }
+
+    #[test]
+    fn c127_boundary_legality_hints_policy_fees_and_a003_b003_play() {
+        use crate::cards::{can_play_in_round, verified_band_a_cards};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        // 1) available_spaces / detail_hints / can_play_in_round reject C127 when
+        //    food < space_fee + (14 - round) (no begging substitution).
+        let (mut game, set) = occ_scenario_game(3, 1270, "C127");
+        // Leave ONLY C127 as an occupation in P0's hand so Lessons legality
+        // depends solely on C127.
+        game.cards.hands[0].retain(|id| {
+            id == "C127"
+                || set
+                    .definition(id)
+                    .is_some_and(|c| c.kind != CardKind::Occupation)
+        });
+        game.public.round = 10; // individual cost = 4
+        game.public.players[0].supply.food = 3; // < 4
+        let c127_def = set.definition("C127").unwrap();
+        assert!(!can_play_in_round(
+            &set,
+            c127_def,
+            &game.public.players[0],
+            0,
+            10
+        ));
+        assert!(!game.legal_spaces().contains(&Space::Lessons));
+        assert!(game.detail_hints(Space::Lessons).occupations.is_empty());
+
+        // With 4 food (1st occupation -> fee 0 + individual 4 = 4), Lessons & C127 are legal.
+        game.public.players[0].supply.food = 4;
+        assert!(can_play_in_round(
+            &set,
+            c127_def,
+            &game.public.players[0],
+            0,
+            10
+        ));
+        assert!(game.legal_spaces().contains(&Space::Lessons));
+        assert_eq!(
+            game.detail_hints(Space::Lessons).occupations,
+            vec!["C127".to_string()]
+        );
+
+        // 2) 2nd occupation: Lessons fee (1) + C127 individual cost (4) = 5;
+        //    ExtraLessons (3p fee = 2) + 4 = 6.
+        game.public.players[0].played_cards.push("F_OCC_1".into());
+        game.public.players[0].supply.food = 4;
+        assert!(!game.legal_spaces().contains(&Space::Lessons));
+        assert!(!game.legal_spaces().contains(&Space::ExtraLessons));
+        game.public.players[0].supply.food = 5;
+        assert!(game.legal_spaces().contains(&Space::Lessons));
+        assert!(!game.legal_spaces().contains(&Space::ExtraLessons));
+        game.public.players[0].supply.food = 6;
+        assert!(game.legal_spaces().contains(&Space::ExtraLessons));
+        game.apply(Action {
+            space: Space::ExtraLessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C127".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].family, 3);
+
+        // 3) A003 (Paper Knife) & B003 (Moonshine) playing C127 via
+        //    apply_on_play_effects_in_round must charge 14 - round food and grow family.
+        let a003 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A003")
+            .unwrap();
+        let b003 = crate::cards::band_b::verified_b_onplay_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B003")
+            .unwrap();
+        let c127 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C127")
+            .unwrap();
+
+        let make_combo_game = |minor_card: CardDefinition| {
+            let minor_id = minor_card.id.clone();
+            let mut defs = vec![c127.clone(), minor_card];
+            let mut hands = vec![vec!["C127".to_string(), minor_id.clone()], vec![], vec![]];
+            let mut idx = 0usize;
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let need_occ = if seat == 0 { 6 } else { 7 };
+                for _ in 0..need_occ {
+                    idx += 1;
+                    // Prefix Z_ so C127 sorts first when A003/B003 picks sorted[0].
+                    let id = format!("Z_OCC_{idx}");
+                    defs.push(CardDefinition {
+                        id: id.clone(),
+                        kind: CardKind::Occupation,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        post_play: crate::cards::PostPlayDestination::PlayedArea,
+                        use_limit: None,
+                    });
+                    hand.push(id);
+                }
+                let need_min = if seat == 0 { 6 } else { 7 };
+                for _ in 0..need_min {
+                    idx += 1;
+                    let id = format!("Z_MIN_{idx}");
+                    defs.push(CardDefinition {
+                        id: id.clone(),
+                        kind: CardKind::MinorImprovement,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        post_play: crate::cards::PostPlayDestination::PlayedArea,
+                        use_limit: None,
+                    });
+                    hand.push(id);
+                }
+            }
+            let mut g = Game::with_cards_and_hands(
+                Config {
+                    seed: 1271,
+                    players: 3,
+                    ..Config::default()
+                },
+                CardSet { definitions: defs },
+                hands,
+            )
+            .unwrap();
+            g.public.start_player = 0;
+            g.public.active_player = 0;
+            g
+        };
+
+        // A003 in round 11 -> C127 costs 3 food and grows family 2 -> 3.
+        let mut g_a003 = make_combo_game(a003);
+        while g_a003.public.revealed.len() < 11 {
+            let next = g_a003.hidden_round_deck.remove(0);
+            g_a003.public.revealed.push(next);
+        }
+        g_a003.public.round = 11;
+        g_a003.public.players[0].supply.food = 3;
+        g_a003.public.players[0].supply.wood = 2; // cover any A003 cost
+        g_a003.public.players[0].supply.clay = 2;
+        g_a003.public.players[0].supply.stone = 2;
+        g_a003
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A003".into(),
+                },
+            })
+            .unwrap();
+        assert!(g_a003.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "C127"));
+        assert_eq!(g_a003.public.players[0].supply.food, 0);
+        assert_eq!(g_a003.public.players[0].family, 3);
+        assert_eq!(g_a003.public.players[0].newborns, 1);
+
+        // B003 in round 12 -> B003 fee (2 food) + C127 individual cost (2 food) = 4 food.
+        let mut g_b003 = make_combo_game(b003);
+        while g_b003.public.revealed.len() < 12 {
+            let next = g_b003.hidden_round_deck.remove(0);
+            g_b003.public.revealed.push(next);
+        }
+        g_b003.public.round = 12;
+        g_b003.public.players[0].supply.food = 4;
+        g_b003.public.players[0].supply.grain = 2; // cover any B003 cost
+        g_b003.public.players[0].supply.wood = 2;
+        g_b003
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B003".into(),
+                },
+            })
+            .unwrap();
+        assert!(g_b003.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "C127"));
+        assert_eq!(g_b003.public.players[0].supply.food, 0);
+        assert_eq!(g_b003.public.players[0].family, 3);
+    }
+
+    #[test]
+    fn c137_charcoal_burner_major_upgrade_minor_pending_and_non_triggers() {
+        use crate::cards::PassiveRule;
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game, Improvement, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        // 2-player game must reject C137 (MinimumPlayers(3)).
+        assert!(occ_scenario_game_result(2, 137, "C137").is_err());
+
+        // Build a 3-player game with C137, a baking minor improvement (PassiveRule::BakingImprovement),
+        // a non-baking minor improvement, and a card that grants PendingKind::ImprovementAction.
+        let c137_def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C137")
+            .unwrap();
+        let baking_minor = CardDefinition {
+            id: "T_BAKE_MIN".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::BakingImprovement,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        assert!(baking_minor.is_baking_improvement());
+        let plain_minor = CardDefinition {
+            id: "T_PLAIN_MIN".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        assert!(!plain_minor.is_baking_improvement());
+        let imp_action_occ = CardDefinition {
+            id: "T_IMP_ACT".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceImprovementAction {
+                spaces: vec![Space::Forest],
+                must_spend_stone: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+
+        let mut defs = vec![c137_def, baking_minor, plain_minor, imp_action_occ];
+        let mut hands = vec![
+            vec!["C137".to_string()],
+            vec![
+                "T_BAKE_MIN".to_string(),
+                "T_PLAIN_MIN".to_string(),
+                "T_IMP_ACT".to_string(),
+            ],
+            vec![],
+        ];
+        let mut idx = 0usize;
+        for hand in hands.iter_mut() {
+            let have_occ = hand
+                .iter()
+                .filter(|id| {
+                    defs.iter()
+                        .any(|d| &d.id == *id && d.kind == CardKind::Occupation)
+                })
+                .count();
+            let have_min = hand.len() - have_occ;
+            for _ in have_occ..7 {
+                idx += 1;
+                let id = format!("F_O_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+            for _ in have_min..7 {
+                idx += 1;
+                let id = format!("F_M_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+        }
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 1370,
+                players: 3,
+                ..Config::default()
+            },
+            CardSet { definitions: defs },
+            hands,
+        )
+        .unwrap();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        let all_cards: Vec<RoundCard> = game
+            .public
+            .revealed
+            .drain(..)
+            .chain(game.hidden_round_deck.drain(..))
+            .collect();
+        game.public.revealed = vec![RoundCard::MajorImprovement, RoundCard::HouseRedevelopment];
+        game.hidden_round_deck = all_cards
+            .into_iter()
+            .filter(|c| !game.public.revealed.contains(c))
+            .collect();
+        game.public.round = 2;
+
+        // 1) While C137 is still in P0's hand (unplayed), building Fireplace2 does NOT trigger.
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.wood = 0;
+        game.public.players[0].supply.food = 0;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[0].supply.food, 0);
+
+        // Put C137 into P0's played cards and reset used spaces for clean sub-checks.
+        game.cards.hands[0].retain(|c| c != "C137");
+        game.public.players[0].played_cards.push("C137".into());
+
+        // 2) Self (P0) upgrades Fireplace2 -> Hearth4 (same improvements.len()!): triggers C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 0;
+        game.public.workers_placed = vec![0; 3];
+        let w0 = game.public.players[0].supply.wood;
+        let f0 = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Hearth4,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, w0 + 1);
+        assert_eq!(game.public.players[0].supply.food, f0 + 1);
+
+        // 3) Other player (P1) builds non-baking Well: does NOT trigger C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 1;
+        game.public.workers_placed = vec![0; 3];
+        game.public.players[1].supply.wood = 1;
+        game.public.players[1].supply.stone = 3;
+        let w0 = game.public.players[0].supply.wood;
+        let f0 = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Well,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, w0);
+        assert_eq!(game.public.players[0].supply.food, f0);
+
+        // 4) Other player (P1) plays a baking minor improvement: triggers C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 1;
+        game.public.workers_placed = vec![0; 3];
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "T_BAKE_MIN".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, w0 + 1);
+        assert_eq!(game.public.players[0].supply.food, f0 + 1);
+
+        // 5) Other player (P1) plays a non-baking minor improvement: does NOT trigger C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 1;
+        game.public.workers_placed = vec![0; 3];
+        let w0 = game.public.players[0].supply.wood;
+        let f0 = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "T_PLAIN_MIN".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, w0);
+        assert_eq!(game.public.players[0].supply.food, f0);
+
+        // 6) Other player (P1) builds a baking major via HouseRedevelopment bonus improvement: triggers C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 1;
+        game.public.workers_placed = vec![0; 3];
+        game.public.players[1].supply.clay = 5; // 2 for renovation + 3 for Fireplace3
+        game.public.players[1].supply.reed = 1;
+        let w0 = game.public.players[0].supply.wood;
+        let f0 = game.public.players[0].supply.food;
+        game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: Some(Improvement::Fireplace3),
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, w0 + 1);
+        assert_eq!(game.public.players[0].supply.food, f0 + 1);
+
+        // 7) Other player (P1) builds StoneOven via PendingKind::ImprovementAction: triggers C137.
+        game.public.used.clear();
+        game.public.space_occupants.clear();
+        game.public.active_player = 1;
+        game.public.workers_placed = vec![0; 3];
+        game.cards.hands[1].retain(|c| c != "T_IMP_ACT");
+        game.public.players[1].played_cards.push("T_IMP_ACT".into());
+        game.public.players[1].supply.clay = 1;
+        game.public.players[1].supply.stone = 3;
+        let w0 = game.public.players[0].supply.wood;
+        let f0 = game.public.players[0].supply.food;
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        let pending = match tr {
+            Transition::Paused(p) => p,
+            other => panic!("expected ImprovementAction pause, got {other:?}"),
+        };
+        let stone_oven_idx = match &pending.kind {
+            PendingKind::ImprovementAction {
+                available_improvements,
+                ..
+            } => available_improvements
+                .iter()
+                .position(|opt| opt.improvement_id == "StoneOven")
+                .expect("StoneOven should be affordable"),
+            other => panic!("unexpected pending kind: {other:?}"),
+        };
+        let resume_tr = game
+            .resolve_pending_and_resume(PendingResolution::ImprovementAction {
+                improvement_index: stone_oven_idx,
+            })
+            .unwrap();
+        assert!(matches!(resume_tr, Transition::Completed));
+        assert_eq!(game.public.players[0].supply.wood, w0 + 1);
+        assert_eq!(game.public.players[0].supply.food, f0 + 1);
+    }
+
+    #[test]
+    fn c153_boundary_self_renovation_cap_b016_second_pause_and_ai_apply() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game, House, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::policy::apply_for_ai;
+
+        let renovate_action = Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        };
+
+        // 1) Owner (P0) renovating does NOT trigger C153.
+        let (mut game_self, _set) = occ_scenario_game(4, 1530, "C153");
+        game_self
+            .public
+            .revealed
+            .push(RoundCard::HouseRedevelopment);
+        game_self.cards.hands[0].retain(|c| c != "C153");
+        game_self.public.players[0].played_cards.push("C153".into());
+        game_self.public.players[0].supply.wood = 4;
+        game_self.public.players[0].supply.clay = 2;
+        game_self.public.players[0].supply.reed = 1;
+        let tr = game_self
+            .apply_with_plans(renovate_action.clone(), None, None, &SimpleHarvestDetails)
+            .unwrap();
+        assert!(matches!(tr, Transition::Completed));
+        assert_eq!(game_self.public.players[0].house, House::Clay);
+        assert_eq!(game_self.public.players[0].supply.wood, 4);
+        assert_eq!(game_self.public.players[0].card_points, 0);
+
+        // 2) With 4 wood, FarmRedevelopment (Clay -> Stone) only offers 1 exchange (2 wood left).
+        let (mut game_cap, _set) = occ_scenario_game(4, 1531, "C153");
+        game_cap.public.revealed.push(RoundCard::FarmRedevelopment);
+        game_cap.cards.hands[0].retain(|c| c != "C153");
+        game_cap.public.players[0].played_cards.push("C153".into());
+        game_cap.public.players[0].supply.wood = 4;
+        game_cap.public.players[0].supply.grain = 0;
+        game_cap.public.players[0].supply.food = 0;
+        game_cap.public.active_player = 1;
+        game_cap.public.players[1].house = House::Clay;
+        game_cap.public.players[1].supply.stone = 2;
+        game_cap.public.players[1].supply.reed = 1;
+        let tr = game_cap
+            .apply_with_plans(
+                Action {
+                    space: Space::FarmRedevelopment,
+                    detail: Detail::Renovate {
+                        bonus_improvement: None,
+                        instant_bake: 0,
+                        pastures: vec![],
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(tr, Transition::Paused(_)));
+        let res = game_cap
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            })
+            .unwrap();
+        assert!(matches!(res, Transition::Completed));
+        assert_eq!(game_cap.public.players[1].house, House::Stone);
+        assert_eq!(game_cap.public.players[0].supply.wood, 2);
+        assert_eq!(game_cap.public.players[0].supply.grain, 1);
+        assert_eq!(game_cap.public.players[0].supply.food, 1);
+        assert_eq!(game_cap.public.players[0].card_points, 1);
+
+        // 3) One-shot Game::apply and policy::apply_for_ai succeed without error.
+        let (mut game_ai, _set) = occ_scenario_game(4, 1532, "C153");
+        game_ai.public.revealed.push(RoundCard::HouseRedevelopment);
+        game_ai.cards.hands[0].retain(|c| c != "C153");
+        game_ai.public.players[0].played_cards.push("C153".into());
+        game_ai.public.players[0].supply.wood = 2;
+        game_ai.public.active_player = 1;
+        game_ai.public.players[1].supply.clay = 2;
+        game_ai.public.players[1].supply.reed = 1;
+        apply_for_ai(&mut game_ai, renovate_action.clone(), &SimpleHarvestDetails).unwrap();
+        assert_eq!(game_ai.public.players[1].house, House::Clay);
+
+        // 4) B016 (actor After-phase pause) + C153 (second pause in resume_post_work):
+        //    must NOT drop Transition::Paused and must preserve C153 owner on pending.
+        let c153 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C153")
+            .unwrap();
+        let b016 = crate::cards::presets::verified_round_and_harvest_cards()
+            .into_iter()
+            .find(|c| c.id == "B016")
+            .unwrap();
+        let mut defs = vec![c153, b016];
+        let mut hands = vec![
+            vec!["C153".to_string()],
+            vec!["B016".to_string()],
+            vec![],
+            vec![],
+        ];
+        let mut idx = 0usize;
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let have_occ = usize::from(seat == 0);
+            let have_min = usize::from(seat == 1);
+            for _ in have_occ..7 {
+                idx += 1;
+                let id = format!("F_O_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+            for _ in have_min..7 {
+                idx += 1;
+                let id = format!("F_M_{idx}");
+                defs.push(CardDefinition {
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+                hand.push(id);
+            }
+        }
+        let mut g_chain = Game::with_cards_and_hands(
+            Config {
+                seed: 1533,
+                players: 4,
+                ..Config::default()
+            },
+            CardSet { definitions: defs },
+            hands,
+        )
+        .unwrap();
+        g_chain.public.revealed.push(RoundCard::HouseRedevelopment);
+        g_chain.cards.hands[0].retain(|c| c != "C153");
+        g_chain.public.players[0].played_cards.push("C153".into());
+        g_chain.cards.hands[1].retain(|c| c != "B016");
+        g_chain.public.players[1].played_cards.push("B016".into());
+        g_chain.public.players[0].supply.wood = 2;
+        g_chain.public.players[0].supply.grain = 0;
+        g_chain.public.players[0].supply.food = 0;
+        g_chain.public.players[1].supply.clay = 2;
+        g_chain.public.players[1].supply.reed = 1;
+        g_chain.public.start_player = 1;
+        g_chain.public.active_player = 1;
+
+        // First pause: B016 owned by P1 (actor).
+        let tr1 = g_chain
+            .apply_with_plans(renovate_action, None, None, &SimpleHarvestDetails)
+            .unwrap();
+        let p1 = match tr1 {
+            Transition::Paused(p) => p,
+            other => panic!("expected B016 pause, got {other:?}"),
+        };
+        assert_eq!(p1.player, 1);
+        assert!(matches!(
+            p1.kind,
+            PendingKind::AfterRenovationBuildStable { .. }
+        ));
+
+        // Resolving B016 must pause a second time on C153 owned by P0 (non-actor)!
+        let tr2 = g_chain
+            .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable {
+                cell: None,
+            })
+            .unwrap();
+        let p2 = match tr2 {
+            Transition::Paused(p) => p,
+            other => panic!("expected C153 second pause after B016, got {other:?}"),
+        };
+        assert_eq!(p2.player, 0);
+        assert!(matches!(
+            p2.kind,
+            PendingKind::Custom {
+                ref source_card,
+                ..
+            } if source_card == "C153"
+        ));
+
+        // Resolving C153 completes the renovation action cleanly with no leftover pending.
+        let tr3 = g_chain
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            })
+            .unwrap();
+        assert!(matches!(tr3, Transition::Completed));
+        assert!(g_chain.pending.is_none());
+        assert_eq!(g_chain.public.players[0].supply.wood, 0);
+        assert_eq!(g_chain.public.players[0].supply.grain, 1);
+        assert_eq!(g_chain.public.players[0].supply.food, 1);
+        assert_eq!(g_chain.public.players[0].card_points, 1);
+        assert_eq!(g_chain.public.players[1].house, House::Clay);
     }
 }

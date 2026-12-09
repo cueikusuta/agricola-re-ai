@@ -87,18 +87,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.baking_class: the effect text says a bread/baking improvement but names no fixed list; no established predicate covers an improvement-category filter, and wiki commentary (user notes, not authoritative) mentions hearths and ovens only as examples"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C137-normal",
       "C137-including-you",
       "C137-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each time any player (including you) plays or builds a baking improvement, you get 1 wood and 1 food."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Each time any player (including you) plays or builds a baking improvement (major: Fireplaces, Cooking Hearths, Clay/Stone Oven; minor: cards with PassiveRule::BakingImprovement), you get 1 wood and 1 food."
   }
 }
