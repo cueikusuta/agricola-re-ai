@@ -45,11 +45,11 @@
           "predicate": "other_player_uses",
           "params": {
             "spaces": [
-              "forest",
-              "clay_pit",
               "reed_bank",
               "western_quarry",
-              "eastern_quarry"
+              "eastern_quarry",
+              "sheep_market",
+              "pig_market"
             ]
           }
         }
@@ -69,7 +69,7 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "gain_from_other_supply"
+            "kind": "gain_respective_good_from_general_supply"
           }
         }
       ],
@@ -94,6 +94,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Another player's building-resource accumulation: may give them 1 food to take 1 of that resource."
+    "notes": "Printed/BGA: Each time another player uses a reed, stone, sheep, or wild boar accumulation space, may pay them 1 food to gain 1 of the respective good from the general supply."
   }
 }

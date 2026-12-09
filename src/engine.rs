@@ -734,7 +734,7 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
-        // Interactive triggers owned by other players (A128 岸辺の建築士, C152 人形使い).
+        // Interactive triggers owned by other players (A128/C152/A156/A158/A159).
         let other_result = crate::card_events::dispatch_after_worker_other_players_interactive(
             &self.card_set,
             player,
@@ -745,6 +745,7 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+            0,
             0,
         )?;
         if let Transition::Paused(_) = other_result {
@@ -1668,6 +1669,67 @@ impl Game {
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
             return Err("harvest plans supplied on non-harvest move".into());
         }
+        // Returning-home interactive triggers (A029 ビールベンチ): fires when
+        // all players have placed their workers, BEFORE harvest on harvest
+        // rounds and BEFORE round-end / next round on non-harvest rounds.
+        if next.public.workers_placed == next.public.work_quota {
+            if let Some((pending, next_owner)) = crate::card_events::dispatch_returning_home_step(
+                &next.card_set,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                0,
+            )? {
+                if !allow_pause {
+                    let Some(default) = pending.kind.default_resolution() else {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    self.commit_returning_home_pause_decision(
+                        next,
+                        Box::new(pending),
+                        player,
+                        next_owner,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        before,
+                        record,
+                    )?;
+                    let mut transition =
+                        self.resolve_pending_and_resume_with_policy(default, policy)?;
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(ref second) = transition else {
+                            return Ok(transition);
+                        };
+                        let Some(next_default) = second.kind.default_resolution() else {
+                            return Err(
+                                "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                    .into(),
+                            );
+                        };
+                        transition =
+                            self.resolve_pending_and_resume_with_policy(next_default, policy)?;
+                    }
+                    return Err("headless default resolution did not converge".into());
+                }
+                let transition = self.commit_returning_home_pause_decision(
+                    next,
+                    Box::new(pending),
+                    player,
+                    next_owner,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    before,
+                    record,
+                )?;
+                return Ok(transition);
+            }
+        }
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = forced {
                 value
@@ -1693,6 +1755,8 @@ impl Game {
             let mut preview = next.clone();
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
+            let no_field_skips = vec![false; preview.public.players.len()];
+            preview.apply_harvest_field_end_cards(feeding_ref, &no_field_skips)?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
             let no_skips = vec![false; preview.public.players.len()];
             preview.feed_after_fields(feeding_ref, &no_skips)?;
@@ -1912,6 +1976,59 @@ impl Game {
         Ok(Transition::Paused(pending))
     }
 
+    /// Commit a returning-home pause (e.g. A029 ビールベンチ) after the final
+    /// worker placement is committed in `used` and `workers_placed`, storing
+    /// `Continuation::ReturningHome` and logging the paused `work` event.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_returning_home_pause_decision(
+        &mut self,
+        next: Game,
+        mut pending: Box<crate::pending::PendingDecision>,
+        player: usize,
+        next_owner: usize,
+        action: &Action,
+        forced: &Option<Vec<FeedingPlan>>,
+        forced_breeding: &Option<Vec<BreedingPlan>>,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        let previous_player = self.public.players[player].clone();
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        let completion = Box::new(crate::pending::WorkCompletion {
+            action: action.clone(),
+            previous_player,
+            harvest_plans: forced.clone(),
+            breeding_plans: forced_breeding.clone(),
+            logged_before: if record { before.clone() } else { String::new() },
+        });
+        pending.continuation = crate::pending::Continuation::ReturningHome {
+            next_owner,
+            completion,
+        };
+        self.pending = Some((*pending).clone());
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action: action.clone(),
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(pending))
+    }
+
     /// Does the current placement finish a round that includes a harvest?
     /// The UI uses this to pause before the harvest choices are committed.
     pub fn will_harvest_after_work(&self) -> bool {
@@ -1976,8 +2093,9 @@ impl Game {
         }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
-            next.apply_harvest_feeding_bakes(plans)?;
             let no_skips = vec![false; next.public.players.len()];
+            next.apply_harvest_field_end_cards(plans, &no_skips)?;
+            next.apply_harvest_feeding_bakes(plans)?;
             next.feed_after_fields(plans, &no_skips)?;
             // C041 農産店's exchange is printed AFTER the feeding phase, so the
             // preview the browser shows as "the exact post-feeding state" must

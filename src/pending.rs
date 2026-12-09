@@ -141,6 +141,14 @@ pub enum Continuation {
         next_owner: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume the returning-home phase after a returning-home pending decision
+    /// (e.g. A029 ビールベンチ). The final worker placement is already committed
+    /// in `used` and `workers_placed`; once remaining returning-home offers
+    /// finish, harvest (if a harvest round) and round advancement run.
+    ReturningHome {
+        next_owner: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -405,6 +413,54 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// A029 ビールベンチ: in the returning home phase of a round, the owner
+    /// may pay `grain_cost` grain for `bonus_points` bonus points, granting
+    /// `other_players_food` food to each other player.
+    ReturningHomePayGrainForPoints {
+        source_card: String,
+        grain_cost: u32,
+        bonus_points: i32,
+        other_players_food: u32,
+    },
+    /// A156 買い付け人: after `actor` uses a reed/stone/sheep/boar accumulation
+    /// space, the owner may pay `food_to_actor` food to `actor` to gain 1 of
+    /// that good/animal from the general supply.
+    BuyOtherAccumulationGood {
+        source_card: String,
+        actor: usize,
+        space: crate::model::Space,
+        food_to_actor: u32,
+    },
+    /// A158 台所の芸術家: after another player uses Traveling Players, the
+    /// owner may exchange 1 grain/sheep/vegetable for 4/5/7 food.
+    CulinaryArtistExchange {
+        source_card: String,
+        grain_food: u32,
+        sheep_food: u32,
+        veg_food: u32,
+        can_grain: bool,
+        can_sheep: bool,
+        can_veg: bool,
+    },
+    /// A159 海の指物師: after `actor` uses Fishing/Reed Bank, the owner may
+    /// give `gift_amount` of `gift_good` to `actor` to gain `food_reward` food
+    /// from the general supply.
+    GiftGoodToActorForFood {
+        source_card: String,
+        actor: usize,
+        gift_good: Good,
+        gift_amount: u32,
+        food_reward: u32,
+    },
+}
+
+/// Choice for `CulinaryArtistExchange` (A158).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CulinaryArtistOption {
+    Grain,
+    Sheep,
+    Vegetable,
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +638,26 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for `ReturningHomePayGrainForPoints` (A029).
+    ReturningHomePayGrainForPoints {
+        pay: bool,
+    },
+    /// Resolution for `BuyOtherAccumulationGood` (A156). When buying a sheep or
+    /// wild boar, `animal_plan` specifies how to place/cook it (`None` falls
+    /// back to `auto_animal_plan`).
+    BuyOtherAccumulationGood {
+        buy: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
+    },
+    /// Resolution for `CulinaryArtistExchange` (A158): `None` declines.
+    CulinaryArtistExchange {
+        choice: Option<CulinaryArtistOption>,
+    },
+    /// Resolution for `GiftGoodToActorForFood` (A159).
+    GiftGoodToActorForFood {
+        give: bool,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -688,6 +764,21 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            Self::ReturningHomePayGrainForPoints { .. } => {
+                Some(PendingResolution::ReturningHomePayGrainForPoints { pay: false })
+            }
+            Self::BuyOtherAccumulationGood { .. } => {
+                Some(PendingResolution::BuyOtherAccumulationGood {
+                    buy: false,
+                    animal_plan: None,
+                })
+            }
+            Self::CulinaryArtistExchange { .. } => {
+                Some(PendingResolution::CulinaryArtistExchange { choice: None })
+            }
+            Self::GiftGoodToActorForFood { .. } => {
+                Some(PendingResolution::GiftGoodToActorForFood { give: false })
             }
             _ => None,
         }
@@ -1066,6 +1157,33 @@ impl PendingDecision {
             (
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
+            ) => Ok(()),
+            (
+                PendingKind::ReturningHomePayGrainForPoints { .. },
+                PendingResolution::ReturningHomePayGrainForPoints { .. },
+            ) => Ok(()),
+            (
+                PendingKind::BuyOtherAccumulationGood { .. },
+                PendingResolution::BuyOtherAccumulationGood { .. },
+            ) => Ok(()),
+            (
+                PendingKind::CulinaryArtistExchange {
+                    can_grain,
+                    can_sheep,
+                    can_veg,
+                    ..
+                },
+                PendingResolution::CulinaryArtistExchange { choice },
+            ) => match choice {
+                None => Ok(()),
+                Some(CulinaryArtistOption::Grain) if *can_grain => Ok(()),
+                Some(CulinaryArtistOption::Sheep) if *can_sheep => Ok(()),
+                Some(CulinaryArtistOption::Vegetable) if *can_veg => Ok(()),
+                Some(_) => Err("selected Culinary Artist exchange option is not available".into()),
+            },
+            (
+                PendingKind::GiftGoodToActorForFood { .. },
+                PendingResolution::GiftGoodToActorForFood { .. },
             ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

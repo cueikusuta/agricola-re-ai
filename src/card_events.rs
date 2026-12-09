@@ -252,7 +252,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. }
+        | CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. }
+        | CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. }
+        | CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. }
+        | CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => TriggerPhase::After,
     }
 }
 
@@ -1602,7 +1607,12 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. }
+                | CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. }
+                | CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. }
+                | CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. }
+                | CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2283,7 +2293,12 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. }
+        | CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. }
+        | CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. }
+        | CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. }
+        | CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3711,7 +3726,12 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+            | CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. }
+            | CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. }
+            | CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. }
+            | CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. }
+            | CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -3881,6 +3901,9 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
             .iter()
             .all(|other| other.played_cards.len() + other.improvements.len() < usize::from(*max)),
+        crate::cards::CardRequirement::MaximumGood { good, number } => {
+            p.supply.get(*good) <= *number
+        }
     };
 
     if !ok {
@@ -8268,8 +8291,9 @@ pub fn dispatch_after_other_player_adjacent_fields(
 }
 
 /// Dispatch interactive post-work triggers owned by players OTHER than `actor`
-/// (A128 岸辺の建築士, C152 人形使い), scanning owners in seat order starting
-/// from `start_owner`.
+/// (A128 岸辺の建築士, C152 人形使い, A156 買い付け人, A158 台所の芸術家,
+/// A159 海の指物師), scanning owners in seat order starting from
+/// `(start_owner, start_card_idx)`.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_after_worker_other_players_interactive(
     card_set: &CardSet,
@@ -8282,6 +8306,7 @@ pub fn dispatch_after_worker_other_players_interactive(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     start_owner: usize,
+    start_card_idx: usize,
 ) -> Result<Transition, String> {
     if !card_set.enabled() {
         return Ok(Transition::Completed);
@@ -8290,7 +8315,17 @@ pub fn dispatch_after_worker_other_players_interactive(
         if owner == actor {
             continue;
         }
-        for card_id in &players[owner].played_cards {
+        let first_card = if owner == start_owner {
+            start_card_idx
+        } else {
+            0
+        };
+        for (card_idx, card_id) in players[owner]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(first_card)
+        {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
@@ -8327,7 +8362,7 @@ pub fn dispatch_after_worker_other_players_interactive(
                             serde_json::json!({
                                 "card": card_id,
                                 "card_index": owner,
-                                "effect_index": 0,
+                                "effect_index": card_idx,
                                 "phase": "Interrupt",
                             }),
                         );
@@ -8379,7 +8414,109 @@ pub fn dispatch_after_worker_other_players_interactive(
                             serde_json::json!({
                                 "card": card_id,
                                 "card_index": owner,
-                                "effect_index": 0,
+                                "effect_index": card_idx,
+                                "phase": "Interrupt",
+                            }),
+                        );
+                        return Ok(Transition::Paused(Box::new(decision)));
+                    }
+                    CardEffect::AfterOtherPlayerAccumulationBuyFromSupply {
+                        spaces,
+                        food_to_actor,
+                    } if spaces.contains(&action_space) => {
+                        if players[owner].supply.food < *food_to_actor {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            owner,
+                            crate::pending::PendingKind::BuyOtherAccumulationGood {
+                                source_card: card_id.clone(),
+                                actor,
+                                space: action_space,
+                                food_to_actor: *food_to_actor,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "card_index": owner,
+                                "effect_index": card_idx,
+                                "phase": "Interrupt",
+                            }),
+                        );
+                        return Ok(Transition::Paused(Box::new(decision)));
+                    }
+                    CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood {
+                        space,
+                        grain_food,
+                        sheep_food,
+                        veg_food,
+                    } if *space == action_space => {
+                        let can_grain = players[owner].supply.grain >= 1;
+                        let can_sheep = players[owner].animal_count(Animal::Sheep) >= 1;
+                        let can_veg = players[owner].supply.vegetable >= 1;
+                        if !can_grain && !can_sheep && !can_veg {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            owner,
+                            crate::pending::PendingKind::CulinaryArtistExchange {
+                                source_card: card_id.clone(),
+                                grain_food: *grain_food,
+                                sheep_food: *sheep_food,
+                                veg_food: *veg_food,
+                                can_grain,
+                                can_sheep,
+                                can_veg,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "card_index": owner,
+                                "effect_index": card_idx,
+                                "phase": "Interrupt",
+                            }),
+                        );
+                        return Ok(Transition::Paused(Box::new(decision)));
+                    }
+                    CardEffect::AfterOtherPlayerSpaceGiftGoodForFood {
+                        space_rewards,
+                        gift_good,
+                        gift_amount,
+                    } => {
+                        let Some((_, food_reward)) =
+                            space_rewards.iter().find(|(s, _)| *s == action_space)
+                        else {
+                            continue;
+                        };
+                        if players[owner].supply.get(*gift_good) < *gift_amount {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            owner,
+                            crate::pending::PendingKind::GiftGoodToActorForFood {
+                                source_card: card_id.clone(),
+                                actor,
+                                gift_good: *gift_good,
+                                gift_amount: *gift_amount,
+                                food_reward: *food_reward,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "card_index": owner,
+                                "effect_index": card_idx,
                                 "phase": "Interrupt",
                             }),
                         );
@@ -8391,6 +8528,64 @@ pub fn dispatch_after_worker_other_players_interactive(
         }
     }
     Ok(Transition::Completed)
+}
+
+/// Dispatch interactive returning-home triggers (e.g. A029 ビールベンチ),
+/// scanning owners in seat order starting from `start_owner`.
+/// Returns `Ok(Some((decision, next_owner)))` when a decision must pause,
+/// or `Ok(None)` when returning-home triggers are complete.
+pub fn dispatch_returning_home_step(
+    card_set: &CardSet,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    start_owner: usize,
+) -> Result<Option<(PendingDecision, usize)>, String> {
+    if !card_set.enabled() {
+        return Ok(None);
+    }
+    for (owner, p) in players.iter().enumerate().skip(start_owner) {
+        for card_id in &p.played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::ReturningHomePayGrainForPointsAndOthersFood {
+                    grain_cost,
+                    bonus_points,
+                    other_players_food,
+                } = effect
+                {
+                    if p.supply.grain < *grain_cost {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::WorkPhaseEnd, limit)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        owner,
+                        crate::pending::PendingKind::ReturningHomePayGrainForPoints {
+                            source_card: card_id.clone(),
+                            grain_cost: *grain_cost,
+                            bonus_points: *bonus_points,
+                            other_players_food: *other_players_food,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "card_index": owner,
+                            "effect_index": 0,
+                            "phase": "ReturningHome",
+                        }),
+                    );
+                    return Ok(Some((decision, owner + 1)));
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Returns true when `action` performs an unconditional Sow action

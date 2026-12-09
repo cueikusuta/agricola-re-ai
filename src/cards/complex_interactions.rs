@@ -34,6 +34,7 @@ pub fn verified_complex_other_player_and_timing_cards(players: usize) -> Vec<Car
             }],
             post_play: PostPlayDestination::PlayedArea,
         });
+
     }
 
     if players >= 3 {
@@ -121,6 +122,146 @@ pub fn verified_complex_other_player_and_timing_cards(players: usize) -> Vec<Car
                 CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation {
                     space: Space::TravelingPlayers,
                     food_to_actor: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+    }
+
+    cards
+}
+
+/// Second batch of complex other-player interaction and timing cards:
+/// - A029 ビールベンチ (Ale-Benches, 2-4p minor improvement)
+/// - C029 ビアテーブル (Beer Table, 2-4p minor improvement)
+/// - A156 買い付け人 (Buyer, 4p occupation)
+/// - A158 台所の芸術家 (Culinary Artist, 4p occupation)
+/// - A159 海の指物師 (Joiner of the Sea, 4p occupation)
+pub fn verified_complex_other_player_and_timing_cards_batch2(
+    players: usize,
+) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+
+    if players >= 2 {
+        // A029 ビールベンチ (Ale-Benches, 2-4p minor improvement, Req 2 Occs, Cost 1W, 0 VP):
+        // In the returning home phase of each round, you can pay exactly 1 grain
+        // from your supply to get 1 bonus point. If you do, each other player gets 1 food.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "A029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::ReturningHomePayGrainForPointsAndOthersFood {
+                    grain_cost: 1,
+                    bonus_points: 1,
+                    other_players_food: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // C029 ビアテーブル (Beer Table, 2-4p minor improvement, Req No Grain in Supply, Cost 2W, 0 VP):
+        // At the end of the field phase of each harvest, you can pay 1 grain from
+        // your supply to get 2 bonus points. If you do, each other player gets 1 food.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "C029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumGood {
+                        good: Good::Grain,
+                        number: 0,
+                    },
+                },
+                CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood {
+                    grain_cost: 1,
+                    bonus_points: 2,
+                    other_players_food: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+
+    if players >= 4 {
+        // A156 買い付け人 (Buyer, 4p occupation, 0 VP):
+        // Each time another player uses a reed, stone, sheep, or wild boar
+        // accumulation space, you can pay them 1 food to get 1 good of the
+        // respective type from the general supply.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "A156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerAccumulationBuyFromSupply {
+                    spaces: vec![
+                        Space::ReedBank,
+                        Space::WesternQuarry,
+                        Space::EasternQuarry,
+                        Space::SheepMarket,
+                        Space::PigMarket,
+                    ],
+                    food_to_actor: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // A158 台所の芸術家 (Culinary Artist, 4p occupation, 0 VP):
+        // Each time another player uses the "Traveling Players" accumulation
+        // space, you can exchange your choice of 1 grain/sheep/vegetable for
+        // 4/5/7 food.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "A158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood {
+                    space: Space::TravelingPlayers,
+                    grain_food: 4,
+                    sheep_food: 5,
+                    veg_food: 7,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // A159 海の指物師 (Joiner of the Sea, 4p occupation, 0 VP):
+        // Each time another player uses the "Fishing"/"Reed Bank" accumulation
+        // space, you can give them 1 wood to get 2 food/3 food from the general supply.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "A159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerSpaceGiftGoodForFood {
+                    space_rewards: vec![(Space::Fishing, 2), (Space::ReedBank, 3)],
+                    gift_good: Good::Wood,
+                    gift_amount: 1,
                 },
             ],
             post_play: PostPlayDestination::PlayedArea,
