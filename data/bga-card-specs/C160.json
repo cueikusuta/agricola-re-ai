@@ -64,7 +64,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "最も新しく公開された（ラウンドスペースに配置された）アクションスペースカードのアクションスペースを使用する前に、小麦1を得る。Implemented as CardEffect::BeforeNewestSpaceGain{good, amount}; the engine hook Game::apply_before_space_gain pays it before execute_work in both the committed and the preview worker paths. Newest = public.revealed.last() via card_events::is_newest_revealed_space, so it moves every round and never matches a basic space."
+      "notes": "最も新しく公開された（ラウンドスペースに配置された）アクションスペースカードのアクションスペースを使用する前に、小麦1を得る。Implemented as CardEffect::BeforeNewestSpaceGain{good, amount}; the engine hook Game::apply_before_space_gain pays it before execute_work at every worker entry: the committed path (apply_with_plans_impl, right after the C112/A132 pre-work hook), the preview path (preview_harvest) and the pre-work resume path (resume_before_work, so a C112/A132 pause cannot swallow it). Newest = public.revealed.last() via card_events::is_newest_revealed_space, so it moves every round and never matches a basic space."
     }
   ],
   "post_play": {

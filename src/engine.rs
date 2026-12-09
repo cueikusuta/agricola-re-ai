@@ -6910,6 +6910,86 @@ mod c160_before_newest_space_gain_tests {
             "the real game keeps its grain"
         );
     }
+
+    /// C160 must still pay when another pre-work card (C112 脱穀者) pauses the
+    /// action first: the resume re-enters `execute_work` directly through
+    /// `resume_before_work`, so a missing call there would silently drop the
+    /// grain. The paid grain is spent by the same sow, which makes the loss
+    /// observable instead of a hidden supply difference.
+    #[test]
+    fn a_pre_work_pause_resume_still_pays_the_before_use_grain() {
+        // Zero grain in hand: C112's bought grain and C160's before-use grain
+        // are exactly the two the two-field sow needs, so dropping C160's
+        // payment makes the sow unpayable and the resume fail loudly.
+        let mut game = fixture(1, vec![RoundCard::GrainUtilization], 0);
+        game.card_set = std::sync::Arc::new({
+            let mut set = game.card_set.as_ref().clone();
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: "C112".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::BeforeWorkerSpaceOptionalExchange {
+                    spaces: vec![Space::GrainUtilization, Space::Farmland, Space::Cultivation],
+                    pay_good: Good::Food,
+                    pay_amount: 1,
+                    gain_good: Good::Grain,
+                    gain_amount: 1,
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            set
+        });
+        game.public.players[0].played_cards.push("C112".to_owned());
+        game.public.players[0].supply.food = 3;
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: two_grain_sow(),
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C112 raises a pre-work decision, not an error");
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "C112 must pause before the space resolves"
+        );
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "nothing is paid until the pre-work chain finishes"
+        );
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::BeforeWorkerExchange {
+            take: true,
+        })
+        .expect("taking C112's exchange resumes the action");
+
+        for cell in [6, 11] {
+            assert!(
+                matches!(
+                    game.public.players[0].farm[cell].tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 3
+                    }
+                ),
+                "cell {cell} must be planted: without C160's grain the sow is unpayable"
+            );
+        }
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "C112's grain and C160's grain are both sown"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "1 food paid for C112"
+        );
+    }
 }
 
 #[cfg(test)]

@@ -865,22 +865,21 @@ mod verified_band_c_tests {
                 amount: 1
             }
         ));
-        // Two seats: the guarded segment is dropped, leaving only the
-        // whole-card requirement (the grammar keeps a trailing run that covers
-        // no effect), so no two-seat game ever publishes a dead gain.
-        let two = set.projected_for_players(2).expect("projects at two seats");
-        let card = two.definition("C160").expect("the requirement stays");
-        assert_eq!(card.effects.len(), 1);
-        assert!(matches!(
-            card.effects[0],
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4)
-            }
-        ));
-        assert!(!card
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, CardEffect::BeforeNewestSpaceGain { .. })));
+        // Two seats: the guard is unsatisfied and its run covers the card's
+        // only regular effect, so projection drops everything and the card
+        // becomes unprojectable (`Err`) — exactly the raw-A155 contract pinned
+        // by `tests/p1_2_player_projection.rs`: a card that would lose ALL of
+        // its effects is never silently kept as a dead card. The pool never
+        // offers C160 below four seats, so no 2p/3p entry ever meets this.
+        assert!(
+            set.projected_for_players(2).is_err(),
+            "a 4-player-only card must be unprojectable at two seats (A155 parity)"
+        );
+        assert!(set.projected_for_players(3).is_err());
+        assert!(
+            set.projected_for_players(4).is_ok(),
+            "four seats keeps the card playable"
+        );
         // The registry derives eligibility from the guard, so the experimental
         // pool only ever offers C160 at four seats.
         use crate::card_pool::Eligibility;

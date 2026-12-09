@@ -2921,6 +2921,10 @@ impl Game {
         // All pre-work offers resolved: capture pre-work snapshot (after
         // pre-work exchanges/gifts), execute the work action, and run post-work.
         let previous_player = next.public.players[player].clone();
+        // C160 先行騎手 mirrors the unpaused path: the resume re-enters
+        // `execute_work` directly, so the newest-space grain must be paid here
+        // too or a C112/A132 pause would silently swallow it.
+        next.apply_before_space_gain(player, completion.action.space)?;
         next.execute_work(player, &completion.action)?;
         let (card_transition, pause_step) =
             next.apply_post_work_card_effects(player, &completion.action, &previous_player, true)?;

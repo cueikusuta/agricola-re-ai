@@ -1251,7 +1251,23 @@ mod verified_band_d_tests {
             definitions.extend(verified_passive_cards());
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
-            definitions.extend(verified_band_c_cards());
+            // C160 先行騎手 is printed for four players only, and its guard run
+            // covers the card's only effect, so a raw catalog holding it cannot
+            // project below four seats (same contract as C142 below three
+            // players). At three players the band-C pool is therefore taken
+            // without the 4+-only cards, keeping the fixture projectable.
+            definitions.extend(
+                verified_band_c_cards()
+                    .into_iter()
+                    .filter(|card| !card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            CardEffect::Prerequisite {
+                                rule: CardRequirement::MinimumPlayers(min),
+                            } if usize::from(*min) > players
+                        )
+                    })),
+            );
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
         }

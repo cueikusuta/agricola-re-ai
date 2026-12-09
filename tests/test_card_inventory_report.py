@@ -46,7 +46,7 @@ class LedgerShapeTests(unittest.TestCase):
     def test_the_real_ledger_separates_implemented_from_unimplemented(self):
         report = inventory(load_rows(LEDGER))
         totals = report["totals"]
-        self.assertEqual(totals["implemented_total"], 34)
+        self.assertEqual(totals["implemented_total"], 35)
         self.assertEqual(
             totals["implemented_total"] + totals["unimplemented_total"], 840)
         # Every ledger row is classified exactly once.
@@ -62,7 +62,7 @@ class LedgerShapeTests(unittest.TestCase):
     def test_implemented_share_is_reported_per_type(self):
         report = inventory(load_rows(LEDGER))
         share = report["implemented_share_by_type"]
-        self.assertAlmostEqual(share["職業"], 18 / 420)
+        self.assertAlmostEqual(share["職業"], 19 / 420)
         self.assertAlmostEqual(share["小進歩"], 16 / 416)
         self.assertEqual(share["multi_type"], 0.0)
 
