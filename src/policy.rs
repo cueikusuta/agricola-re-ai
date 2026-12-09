@@ -437,7 +437,7 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::GrainUtilization => {
-                let plant = plantings(p, None);
+                let mut plant = plantings(p, None);
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.
@@ -470,6 +470,35 @@ impl DetailPolicy for SimpleDetails {
                         baking.push(BakeAllocation {
                             improvement,
                             grain: remaining,
+                        });
+                    }
+                }
+                // C112 脱穀者 can unlock GrainUtilization at 0 grain by buying 1 grain
+                // for 1 food immediately before the space resolves.
+                if plant.is_empty() && baking.is_empty() && p.supply.grain == 0 {
+                    if let Some(cell) = p
+                        .farm
+                        .iter()
+                        .position(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
+                    {
+                        plant.push(Plant {
+                            cell,
+                            crop: Crop::Grain,
+                        });
+                    } else if let Some(improvement) = [
+                        Improvement::ClayOven,
+                        Improvement::StoneOven,
+                        Improvement::Hearth4,
+                        Improvement::Hearth5,
+                        Improvement::Fireplace2,
+                        Improvement::Fireplace3,
+                    ]
+                    .into_iter()
+                    .find(|imp| p.improvements.contains(imp))
+                    {
+                        baking.push(BakeAllocation {
+                            improvement,
+                            grain: 1,
                         });
                     }
                 }
@@ -1113,6 +1142,11 @@ fn card_priority(
                                                                 // context the cards::play projection lacks (D007
                                                                 // contract) and is valued at 0 here.
                                                                 CardEffect::OnPlayGainIfRoundAtMost { .. } => 0,
+                                                                CardEffect::AfterOtherPlayerAdjacentFieldGain { .. } => 6,
+                                                                CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. } => 7,
+                                                                CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. } => 6,
+                                                                CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
+                                                                CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                             };
     }
     Some(value)
@@ -1545,6 +1579,12 @@ pub fn auto_pending_resolution(
             let p = &game.public.players[pending.player];
             let plan = crate::card_events::auto_animal_plan(p, *animal, *amount);
             Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan })
+        }
+        crate::pending::PendingKind::BuildRoomDiscountAction { .. }
+        | crate::pending::PendingKind::PayActorPlayFreeOccupation { .. }
+        | crate::pending::PendingKind::BeforeWorkerExchange { .. }
+        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
+            pending.kind.default_resolution()
         }
         _ => None,
     }

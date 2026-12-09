@@ -590,6 +590,13 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterOtherPlayerAdjacentFieldGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
+                | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
+                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -952,6 +959,24 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::SpendResource { options, .. } => {
                             options.len().max(1) as u32
                         }
+                        crate::cards::CardEffect::AfterOtherPlayerAdjacentFieldGain {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount {
+                            ..
+                        } => 1,
+                        crate::cards::CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation {
+                            food_to_actor,
+                            ..
+                        } => *food_to_actor,
+                        crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints {
+                            amount,
+                            ..
+                        } => *amount,
                                             };
                                             amount == 0 || amount > 30
                 })
@@ -1305,6 +1330,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_band_d_high_count_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_complex_other_player_and_timing_cards(players),
         );
     }
 
