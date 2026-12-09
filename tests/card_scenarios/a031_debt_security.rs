@@ -29,7 +29,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, Improvement, Space, Tile};
+use agricola_re_ai::model::{Good, Improvement, RoundCard, Space, Tile};
 
 /// Starter farm has rooms at indices 0 and 5 (13 empty cells total).
 /// Fill empty cells (other than the first `keep_unused` empty cells) with
@@ -177,6 +177,7 @@ fn a031_unused_spaces_exclude_rooms_fields_pastures_and_stables() {
 #[test]
 fn a031_play_via_engine_action_costs_food_and_scores_bonus() {
     let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::MajorImprovement);
     s.set_good(0, Good::Food, 2);
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::Well);
@@ -207,6 +208,7 @@ fn a031_play_via_engine_action_costs_food_and_scores_bonus() {
 #[test]
 fn a031_requires_two_food_cost() {
     let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::MajorImprovement);
     s.set_good(0, Good::Food, 1);
     s.give_hand_card(0, "A031");
 
