@@ -580,6 +580,41 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A114 季節労働者 (Seasonal Worker): occupation, 2+/3+/4p, 0 points.
+        // Each time you use the "Day Laborer" action space, gain 1 extra grain;
+        // from round 6 onward, you may take 1 vegetable instead of 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "A114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerChoice {
+                spaces: vec![Space::DayLaborer],
+                options: vec![
+                    crate::cards::WorkerChoiceOption {
+                        cost: vec![],
+                        gain: crate::cards::WorkerChoiceReward::Good {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                        from_round: None,
+                        until_round: None,
+                    },
+                    crate::cards::WorkerChoiceOption {
+                        cost: vec![],
+                        gain: crate::cards::WorkerChoiceReward::Good {
+                            good: Good::Vegetable,
+                            amount: 1,
+                        },
+                        from_round: Some(6),
+                        until_round: None,
+                    },
+                ],
+                optional: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -692,6 +692,40 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         b033_mantlepiece(),
         b036_bottles(),
+        // B167 厩舎長 (Stable Sergeant): occupation, 4p only, 0 points.
+        // When you play this card, you may pay 2 food to get 1 sheep, 1 wild
+        // boar, and 1 cattle, but only if you can accommodate all three
+        // animals on your farm.
+        CardDefinition {
+            use_limit: None,
+            id: "B167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayChoice {
+                    options: vec![crate::cards::WorkerChoiceOption {
+                        cost: vec![(Good::Food, 2)],
+                        gain: crate::cards::WorkerChoiceReward::Bundle {
+                            goods: vec![],
+                            animals: vec![
+                                (Animal::Sheep, 1),
+                                (Animal::Boar, 1),
+                                (Animal::Cattle, 1),
+                            ],
+                            requires_capacity: true,
+                        },
+                        from_round: None,
+                        until_round: None,
+                    }],
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

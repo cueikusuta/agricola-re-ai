@@ -198,7 +198,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayOptionalBakeBread => TriggerPhase::Before,
         CardEffect::HarvestFeedingOptionalBakeBread => TriggerPhase::After,
         CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerChoiceExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerChoiceExchange { .. }
+        | CardEffect::AfterWorkerChoice { .. } => TriggerPhase::After,
+        CardEffect::OnPlayChoice { .. } => TriggerPhase::Before,
         // E091 畑作り, harvest half — dormant like the other harvest-field
         // effects: the purchase is executed plan-driven by
         // `harvest::FeedingPlan::e091_plow_buys` inside `Game::harvest`, so the
@@ -1440,6 +1442,21 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerChoiceExchange { space, options } => {
                     handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
                 }
+                CardEffect::AfterWorkerChoice {
+                    spaces,
+                    options,
+                    optional,
+                } => handle_after_worker_choice(
+                    ctx,
+                    card_id,
+                    spaces,
+                    options,
+                    *optional,
+                    trigger_data,
+                )?,
+                CardEffect::OnPlayChoice { options, optional } => {
+                    handle_on_play_choice(ctx, card_id, options, *optional)?
+                }
                 // Plan-driven / action-detail effects resolved outside the phase scan.
                 CardEffect::HarvestFeedingGain { .. }
                 | CardEffect::HarvestFeedingOptionalExchange { .. }
@@ -2164,6 +2181,14 @@ fn effect_condition_holds(
                 && trigger.space == Some(*space)
                 && !options.is_empty()
         }
+        CardEffect::AfterWorkerChoice {
+            spaces, options, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && !options.is_empty()
+        }
+        CardEffect::OnPlayChoice { options, .. } => !options.is_empty(),
         // Plan-driven / action-detail effects executed in harvest.rs / engine.rs;
         // never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
@@ -3513,6 +3538,16 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerChoiceExchange { space, options } => {
                 handle_after_worker_choice_exchange(ctx, card_id, space, options, trigger_data)?
             }
+            CardEffect::AfterWorkerChoice {
+                spaces,
+                options,
+                optional,
+            } => {
+                handle_after_worker_choice(ctx, card_id, spaces, options, *optional, trigger_data)?
+            }
+            CardEffect::OnPlayChoice { options, optional } => {
+                handle_on_play_choice(ctx, card_id, options, *optional)?
+            }
             // Plan-driven / action-detail effects resolved outside the phase scan.
             CardEffect::HarvestFeedingGain { .. }
             | CardEffect::HarvestFeedingOptionalExchange { .. }
@@ -4605,6 +4640,259 @@ fn handle_after_worker_choice_exchange(
         "type": "after_worker_choice_exchange",
         "space": space,
         "options": options,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "option": 0 }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Species-aware single-animal placement helper that prefers pastures already
+/// holding `animal` before empty pastures, then unfenced stables, then the pet
+/// slot. Used by [`auto_animal_plans_multi`] so multi-species bundles do not
+/// waste empty pastures when an existing same-species pasture has free slots.
+fn auto_animal_plan_prefer_existing(
+    p: &Player,
+    animal: Animal,
+    amount: u32,
+) -> crate::engine::AnimalPlan {
+    let mut plan = crate::engine::AnimalPlan {
+        animal,
+        to_pastures: vec![],
+        to_stables: vec![],
+        pet: false,
+        cook: 0,
+        discard: 0,
+    };
+    let mut remaining = amount;
+    // 1a. Pastures already holding this species.
+    for past in &p.pastures {
+        if remaining == 0 {
+            break;
+        }
+        if past.animal != Some(animal) {
+            continue;
+        }
+        let free = p.pasture_capacity(past).saturating_sub(past.quantity);
+        if free > 0 {
+            let take = free.min(remaining);
+            plan.to_pastures.push((past.id, take));
+            remaining -= take;
+        }
+    }
+    // 1b. Empty pastures.
+    for past in &p.pastures {
+        if remaining == 0 {
+            break;
+        }
+        if past.animal.is_some() {
+            continue;
+        }
+        let free = p.pasture_capacity(past).saturating_sub(past.quantity);
+        if free > 0 {
+            let take = free.min(remaining);
+            plan.to_pastures.push((past.id, take));
+            remaining -= take;
+        }
+    }
+    // 2. Empty unfenced stables.
+    for (i, cell) in p.farm.iter().enumerate() {
+        if remaining == 0 {
+            break;
+        }
+        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+            plan.to_stables.push(i);
+            remaining -= 1;
+        }
+    }
+    // 3. Free pet slot.
+    if remaining > 0 && p.pet.is_none() {
+        plan.pet = true;
+        remaining -= 1;
+    }
+    // 4. Overflow discard.
+    plan.discard = remaining;
+    plan
+}
+
+/// Derive atomic multi-species animal placement plans for `animals` on `p`.
+/// When `requires_capacity` is `true`, returns `Some(plans)` only if ALL
+/// animals fit simultaneously with zero discards (testing species permutations
+/// when `animals.len() <= 3` so valid accommodations are never rejected due to
+/// ordering). When `requires_capacity` is `false`, always returns `Some(plans)`.
+pub(crate) fn auto_animal_plans_multi(
+    p: &Player,
+    animals: &[(Animal, u32)],
+    requires_capacity: bool,
+) -> Option<Vec<crate::engine::AnimalPlan>> {
+    let try_order = |order: &[usize]| -> Option<Vec<crate::engine::AnimalPlan>> {
+        let mut sim = p.clone();
+        let mut plans = vec![None; animals.len()];
+        for &idx in order {
+            let (animal, amount) = animals[idx];
+            let plan = auto_animal_plan_prefer_existing(&sim, animal, amount);
+            if requires_capacity && plan.discard > 0 {
+                return None;
+            }
+            crate::engine::place_animals(&mut sim, &plan, amount).ok()?;
+            plans[idx] = Some(plan);
+        }
+        plans.into_iter().collect()
+    };
+
+    let identity: Vec<usize> = (0..animals.len()).collect();
+    if let Some(plans) = try_order(&identity) {
+        return Some(plans);
+    }
+    if requires_capacity && animals.len() == 2 {
+        return try_order(&[1, 0]);
+    }
+    if requires_capacity && animals.len() == 3 {
+        for perm in [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            if let Some(plans) = try_order(&perm) {
+                return Some(plans);
+            }
+        }
+    }
+    None
+}
+
+/// Returns `true` if `player` can currently execute `opt` in `round`
+/// (round-gated, can pay `cost`, and satisfies `requires_capacity`).
+pub(crate) fn can_execute_choice_option(
+    player: &Player,
+    opt: &crate::cards::WorkerChoiceOption,
+    round: u8,
+) -> bool {
+    if !opt.is_available_in_round(round) {
+        return false;
+    }
+    if !can_afford_goods(&player.supply, &opt.cost) {
+        return false;
+    }
+    match &opt.gain {
+        crate::cards::WorkerChoiceReward::Good { .. } => true,
+        crate::cards::WorkerChoiceReward::Animal {
+            animal,
+            amount,
+            requires_capacity,
+        } => {
+            if !requires_capacity {
+                return true;
+            }
+            auto_animal_plan(player, *animal, *amount).discard == 0
+        }
+        crate::cards::WorkerChoiceReward::Bundle {
+            animals,
+            requires_capacity,
+            ..
+        } => {
+            if !requires_capacity || animals.is_empty() {
+                return true;
+            }
+            auto_animal_plans_multi(player, animals, true).is_some()
+        }
+    }
+}
+
+/// Unified `other.kind: choice` handler for `after_worker_space` triggers.
+fn handle_after_worker_choice(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    options: &[crate::cards::WorkerChoiceOption],
+    optional: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !trigger.space.is_some_and(|s| spaces.contains(&s)) {
+        return Ok(EffectResult::Resolved);
+    }
+    let available: Vec<crate::cards::WorkerChoiceOption> = options
+        .iter()
+        .filter(|o| o.is_available_in_round(ctx.round))
+        .cloned()
+        .collect();
+    if available.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    if optional
+        && !available
+            .iter()
+            .any(|o| can_execute_choice_option(ctx.player, o, ctx.round))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    // Fast path: mandatory single cost-free resource gain needs no pause
+    // (e.g., A114 季節労働者 in rounds 1..=5 where only grain 1 is offered).
+    if !optional && available.len() == 1 && available[0].cost.is_empty() {
+        if let crate::cards::WorkerChoiceReward::Good { good, amount } = available[0].gain {
+            let next = ctx
+                .player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            ctx.player.supply.set(good, next);
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "effect_choice",
+        "options": available,
+        "optional": optional,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({ "option": 0 }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Unified `other.kind: choice` handler for `on_play` triggers (e.g., B167 厩舎長).
+fn handle_on_play_choice(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    options: &[crate::cards::WorkerChoiceOption],
+    optional: bool,
+) -> Result<EffectResult, String> {
+    let available: Vec<crate::cards::WorkerChoiceOption> = options
+        .iter()
+        .filter(|o| o.is_available_in_round(ctx.round))
+        .cloned()
+        .collect();
+    if available.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    if optional
+        && !available
+            .iter()
+            .any(|o| can_execute_choice_option(ctx.player, o, ctx.round))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    if !optional && available.len() == 1 && available[0].cost.is_empty() {
+        if let crate::cards::WorkerChoiceReward::Good { good, amount } = available[0].gain {
+            let next = ctx
+                .player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            ctx.player.supply.set(good, next);
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "effect_choice",
+        "options": available,
+        "optional": optional,
         "owner": ctx.card_owner,
     });
     let kind = crate::pending::PendingKind::Custom {
@@ -7465,7 +7753,7 @@ pub fn dispatch_play(
     }
 
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
-    if let Transition::Paused(_) = resolve_phase_for_card(
+    if let Transition::Paused(decision) = resolve_phase_for_card(
         &mut ctx,
         player,
         TriggerPhase::Before,
@@ -7473,19 +7761,20 @@ pub fn dispatch_play(
         new_card_id,
         &all_players,
     )? {
-        // A choice in a play's Before phase is a play-time interrupt. The play
-        // transaction (cost payment + hand->played zone move) is already applied
-        // on the caller's working clone and cannot be resumed here, so abort the
-        // play with a precise `Err`. Returning it (instead of an Ok(Paused) the
-        // callers dropped) is what stops the interrupt being silently discarded
-        // (Issue #268 R2-P0-2). The `Err` propagates out of `execute_work`
-        // before the working clone is committed, so the pre-play state stays
-        // intact.
-        return Err(
-            "play-time interrupt during a card's Before phase is not supported by the \
-             work executor"
-                .into(),
-        );
+        if decision.context.get("type").and_then(|v| v.as_str()) == Some("effect_choice") {
+            // Unified `other.kind: choice` (`CardEffect::OnPlayChoice`): park the
+            // decision in `ctx.pending` so `apply_post_work_card_effects` pauses
+            // with `ChainStep::OnPlay` and resumes cleanly after resolution.
+            *ctx.pending = Some(*decision);
+        } else {
+            // Any other choice in a play's Before phase is an unsupported
+            // play-time interrupt (Issue #268 R2-P0-2).
+            return Err(
+                "play-time interrupt during a card's Before phase is not supported by the \
+                 work executor"
+                    .into(),
+            );
+        }
     }
 
     // Phase 3: Core action (card is moved to played zone — handled by caller via move_card)

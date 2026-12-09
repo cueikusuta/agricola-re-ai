@@ -757,6 +757,8 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
                                 amount: 1,
                                 requires_capacity: false,
                             },
+                            from_round: None,
+                            until_round: None,
                         },
                         WorkerChoiceOption {
                             cost: vec![],
@@ -764,6 +766,8 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
                                 good: Good::Grain,
                                 amount: 1,
                             },
+                            from_round: None,
+                            until_round: None,
                         },
                         WorkerChoiceOption {
                             cost: vec![(Good::Food, 1)],
@@ -772,6 +776,8 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
                                 amount: 1,
                                 requires_capacity: true,
                             },
+                            from_round: None,
+                            until_round: None,
                         },
                         WorkerChoiceOption {
                             cost: vec![(Good::Food, 2)],
@@ -780,6 +786,8 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
                                 amount: 1,
                                 requires_capacity: true,
                             },
+                            from_round: None,
+                            until_round: None,
                         },
                     ],
                 },
