@@ -6,7 +6,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, House, Space};
+use agricola_re_ai::model::{Good, House, RoundCard, Space};
 
 /// A110-normal: adding a room to a clay house grants three food.
 #[test]
@@ -59,6 +59,7 @@ fn a110_clay_to_stone_renovation_gains_three_food() {
         .set_good(0, Good::Clay, 20)
         .set_good(0, Good::Reed, 10)
         .set_good(0, Good::Stone, 20)
+        .reveal_round_card(RoundCard::HouseRedevelopment)
         .place_played_card(0, "A110");
     let food_before = s.good(0, Good::Food);
 
