@@ -178,6 +178,21 @@ impl Scenario {
         self
     }
 
+    /// Overwrite the animal quantity of a pasture that is already in
+    /// `player`'s pasture list (test-only helper for over-capacity checks).
+    pub fn player_pastures_set_quantity_for_test(
+        &mut self,
+        player: usize,
+        pasture_id: u8,
+        quantity: u32,
+    ) -> &mut Self {
+        let p = &mut self.game.public.players[player];
+        if let Some(pasture) = p.pastures.iter_mut().find(|q| q.id == pasture_id) {
+            pasture.quantity = quantity;
+        }
+        self
+    }
+
     /// Place a stable at `cell`.
     pub fn set_stable(&mut self, player: usize, cell: usize) -> &mut Self {
         self.game.public.players[player].farm[cell].stable = true;
@@ -364,6 +379,45 @@ impl Scenario {
                 return;
             }
         }
+    }
+
+    /// Set the number of stable animals standing on one farm cell (used by
+    /// cards that count "animals in stables" or "pastures holding animals").
+    pub fn set_stable_animal(
+        &mut self,
+        player: usize,
+        cell: usize,
+        animal: Option<Animal>,
+    ) -> &mut Self {
+        self.game.public.players[player].farm[cell].stable_animal = animal;
+        self
+    }
+
+    /// Put `good` on a played card held by `player` (the card-counter storage
+    /// that `TakeGoodsFromCard` / `GainPerGoodsOnCard` read).
+    pub fn set_goods_on_card(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        good: Good,
+        amount: u32,
+    ) -> &mut Self {
+        self.game.public.players[player]
+            .card_goods_on_card
+            .entry(card_id.to_owned())
+            .or_default()
+            .insert(good, amount);
+        self
+    }
+
+    /// Number of `good` stacked on a played card held by `player`.
+    pub fn goods_on_card(&self, player: usize, card_id: &str, good: Good) -> u32 {
+        self.game.public.players[player]
+            .card_goods_on_card
+            .get(card_id)
+            .and_then(|m| m.get(&good))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Apply a worker action through the real engine.
