@@ -190,16 +190,26 @@ pub enum PendingKind {
     /// A018 Wheel Plow (and the repeated-use plow cards B090/B091/A091/E019):
     /// choose which fields to plow.
     PlowFields {
-        /// Source card ID.
+        /// Source card ID ("A018", "C019", and Issue #580 plow cards).
         source_card: String,
         /// Valid farm indices where fields can be plowed.
         valid_sites: Vec<usize>,
         /// Number of fields to plow.
         amount: u32,
+        /// C019 耕運鋤 prints "up to 2 more fields", so its offer accepts any
+        /// non-empty choice of at most `amount` fields. A018 plows exactly
+        /// `amount`. Appended at the enum tail with a serde default so saves
+        /// written before C019 keep loading (their A018 decisions are exact).
+        #[serde(default)]
+        up_to: bool,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Food paid when the granted plow is taken (C091/D090: 1).
+        /// Defaults to 0 for saves written before Issue #580.
+        #[serde(default)]
+        food_cost: u32,
         /// Optional price charged only when the player accepts the plow
         /// (empty resolution declines and pays nothing). Absent for A018.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -207,7 +217,7 @@ pub enum PendingKind {
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
-        /// Source card ID (always "A023").
+        /// Source card ID ("A023" and the Issue #580 improvement cards).
         source_card: String,
         /// Available improvements with their indices and costs.
         available_improvements: Vec<ImprovementOption>,
@@ -215,6 +225,15 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether the improvement must cost at least 1 stone.
         must_spend_stone: bool,
+        /// E130 やり手: one chosen cost component is lowered by this amount;
+        /// the discounted variants are separate entries of
+        /// `available_improvements`. Defaults to 0 (no discount).
+        #[serde(default)]
+        cost_discount: u32,
+        /// B131 装備品揃え / A095 釣り師 / E141 野菜販売人: hand minor
+        /// improvement cards additionally offered by the granted action.
+        #[serde(default)]
+        minor_card_ids: Vec<String>,
     },
     /// A024 Threshing Board: additional Bake Bread action.
     BakeBread {
@@ -235,6 +254,61 @@ pub enum PendingKind {
         free_stables: u32,
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
+    },
+    /// Issue #580 A115/D112/E115: granted sow action. The resolution carries
+    /// the plantings (empty = decline); sites are empty fields at creation.
+    SowAction {
+        /// Source card ID.
+        source_card: String,
+        /// Empty-field farm indices offered for sowing.
+        valid_sites: Vec<usize>,
+    },
+    /// Issue #580 A149 塗装美術家: granted build-rooms action (reed discount
+    /// per room). The resolution carries the chosen room sites (empty =
+    /// decline).
+    BuildRoomsAction {
+        /// Source card ID.
+        source_card: String,
+        /// Legal room sites (empty cells adjacent to a room).
+        valid_room_sites: Vec<usize>,
+        /// Reed discount per built room (A149: 1).
+        reed_discount_per_room: u32,
+    },
+    /// Issue #580 B087 日雇い農夫: choose one room build OR one renovation,
+    /// each at the full printed cost; both declined = no-op.
+    BuildRoomOrRenovate {
+        /// Source card ID.
+        source_card: String,
+        /// Legal room sites (empty cells adjacent to a room).
+        valid_room_sites: Vec<usize>,
+    },
+    /// Issue #580 B128 配管工: granted renovation with the material payment
+    /// reduced. `take: false` declines; legality is re-checked at resolution.
+    RenovateDiscount {
+        /// Source card ID.
+        source_card: String,
+        /// Material reduction (B128: 2).
+        discount_amount: u32,
+    },
+    /// Issue #580 C028/D028/C131/E131: play one occupation from hand for a
+    /// flat food cost. `card_ids` are the hand occupations playable at that
+    /// cost when the decision was created; `None` declines.
+    PlayOccupationAction {
+        /// Source card ID.
+        source_card: String,
+        /// Flat food cost of the granted play (C028: 1, D028: 2).
+        food_cost: u32,
+        /// Playable occupation ids from the owner's hand.
+        card_ids: Vec<String>,
+    },
+    /// Issue #580 C015 猟師の囲い: granted Build Fences action at the normal
+    /// cost. One offered one-cell pasture candidate; `None` declines.
+    BuildFencesAction {
+        /// Source card ID.
+        source_card: String,
+        /// The offered one-cell pasture (empty when no legal site exists,
+        /// in which case the decision is never created).
+        pasture_cell: usize,
     },
     /// C072 収穫祭計画 (Harvest Festival Planning) / A139 窪地のみはり /
     /// D002 住居計画 / D003 あぜの溝: on-play grant_action effect. The owner
@@ -339,9 +413,14 @@ pub enum PendingResolution {
     PlowFields {
         site_indices: Vec<usize>,
     },
-    /// A023: chosen improvement index.
+    /// A023: chosen improvement index; Issue #580 adds the alternative hand
+    /// minor card choice (`minor_card_id` wins when set).
     ImprovementAction {
         improvement_index: usize,
+        /// B131/A095/E141: play this hand minor improvement instead of buying
+        /// from the market. Defaults to None for older saves.
+        #[serde(default)]
+        minor_card_id: Option<String>,
     },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
@@ -351,6 +430,33 @@ pub enum PendingResolution {
     /// `None` to decline the optional (printed "may") construction.
     AfterRenovationBuildStable {
         cell: Option<usize>,
+    },
+    /// Issue #580 granted sow: plantings applied through `engine::sow`
+    /// (empty = decline the optional action).
+    SowAction {
+        plantings: Vec<crate::engine::Plant>,
+    },
+    /// Issue #580 granted build rooms: chosen room sites (empty = decline).
+    BuildRoomsAction {
+        rooms: Vec<usize>,
+    },
+    /// Issue #580 B087: one of a room build (`room_site` set) or a renovation
+    /// (`renovate` true); both empty/false declines.
+    BuildRoomOrRenovate {
+        room_site: Option<usize>,
+        renovate: bool,
+    },
+    /// Issue #580 B128: `take` accepts the discounted renovation.
+    RenovateDiscount {
+        take: bool,
+    },
+    /// Issue #580 C028/D028/C131/E131: the occupation to play (None = decline).
+    PlayOccupationAction {
+        card_id: Option<String>,
+    },
+    /// Issue #580 C015: build the offered one-cell pasture (None = decline).
+    BuildFencesAction {
+        take: bool,
     },
     /// GrantAction: the chosen action type (for MajorOrMinorImprovement) and
     /// any additional parameters. For other action types, the parameters are
@@ -399,10 +505,11 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023: the handler only lists stone-affordable improvements; take
-            // the first candidate.
+            // A023 + Issue #580: the handler only lists affordable
+            // candidates; take the first one.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
+                minor_card_id: None,
             }),
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
@@ -414,6 +521,17 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            // Issue #580 granted sub-actions: the deterministic headless
+            // default takes the offered action when it is legal, mirroring
+            // the A015/A023 "take the first offered candidate" convention.
+            // Sow plants one grain on the first offered field (vegetable when
+            // no grain is in supply); declines keep every ledger untouched.
+            Self::SowAction { .. } => None,
+            Self::BuildRoomsAction { .. } => None,
+            Self::BuildRoomOrRenovate { .. } => None,
+            Self::RenovateDiscount { .. } => None,
+            Self::PlayOccupationAction { .. } => None,
+            Self::BuildFencesAction { .. } => None,
             // GrantAction: on the headless path, take the granted action.
             // For MajorOrMinorImprovement, default to MajorImprovement.
             Self::GrantAction { action_type, .. } => {
@@ -517,18 +635,29 @@ impl PendingDecision {
                 PendingKind::PlowFields {
                     valid_sites,
                     amount,
+                    up_to,
                     ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
                 // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // chosen, all offered and without duplicates — except for the
+                // "up to N" printed shape (C019), which accepts fewer.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
-                    return Err("must choose exactly the required number of fields to plow".into());
+                let count_ok = if *up_to {
+                    site_indices.len() <= *amount as usize
+                } else {
+                    site_indices.len() == *amount as usize
+                };
+                if !count_ok {
+                    return Err(if *up_to {
+                        "must choose at most the required number of fields to plow".into()
+                    } else {
+                        "must choose exactly the required number of fields to plow".into()
+                    });
                 }
                 // Check all chosen sites are in valid_sites
                 for &idx in site_indices {
@@ -549,10 +678,20 @@ impl PendingDecision {
             (
                 PendingKind::ImprovementAction {
                     available_improvements,
+                    minor_card_ids,
                     ..
                 },
-                PendingResolution::ImprovementAction { improvement_index },
+                PendingResolution::ImprovementAction {
+                    improvement_index,
+                    minor_card_id,
+                },
             ) => {
+                if let Some(card) = minor_card_id {
+                    if minor_card_ids.contains(card) {
+                        return Ok(());
+                    }
+                    return Err("minor card was not offered by the granted action".into());
+                }
                 if *improvement_index < available_improvements.len() {
                     Ok(())
                 } else {
@@ -574,6 +713,77 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::SowAction { valid_sites, .. },
+                PendingResolution::SowAction { plantings },
+            ) => {
+                // Empty plantings decline the optional action; otherwise every
+                // planting must target one offered empty field, without
+                // duplicates.
+                if plantings.is_empty() {
+                    return Ok(());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for planting in plantings {
+                    let pos = valid_sites
+                        .iter()
+                        .position(|&s| s == planting.cell)
+                        .ok_or("sow site was not offered by the granted action")?;
+                    if seen[pos] {
+                        return Err("duplicate sow site".into());
+                    }
+                    seen[pos] = true;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuildRoomsAction {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomsAction { rooms },
+            ) => {
+                // Rooms address the offered candidate list by position (the
+                // A018 convention); empty = decline.
+                for &r in rooms {
+                    if r >= valid_room_sites.len() {
+                        return Err("room site was not offered by the granted action".into());
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuildRoomOrRenovate {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomOrRenovate {
+                    room_site,
+                    renovate,
+                },
+            ) => {
+                if *renovate && room_site.is_some() {
+                    return Err("choose either a room build or a renovation, not both".into());
+                }
+                match room_site {
+                    None => Ok(()),
+                    Some(site) if *site < valid_room_sites.len() => Ok(()),
+                    Some(_) => Err("room site was not offered by the granted action".into()),
+                }
+            }
+            (PendingKind::RenovateDiscount { .. }, PendingResolution::RenovateDiscount { .. }) => {
+                Ok(())
+            }
+            (
+                PendingKind::PlayOccupationAction { card_ids, .. },
+                PendingResolution::PlayOccupationAction { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if card_ids.contains(id) => Ok(()),
+                Some(_) => Err("occupation was not offered by the granted action".into()),
+            },
+            (
+                PendingKind::BuildFencesAction { .. },
+                PendingResolution::BuildFencesAction { .. },
+            ) => Ok(()),
             (
                 PendingKind::GrantAction { action_type, .. },
                 PendingResolution::GrantAction { chosen_action },
@@ -1072,6 +1282,7 @@ mod tests {
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(players[0].supply.food, 5);
@@ -1106,6 +1317,7 @@ mod tests {
             &card_use_limits,
             &mut pending2,
             &[],
+            0,
         )
         .unwrap_err();
         assert!(err.contains("budget exhausted"), "got: {err}");

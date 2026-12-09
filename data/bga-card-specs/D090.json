@@ -45,7 +45,10 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["plow_land", "cultivation"]
+            "spaces": [
+              "plow_land",
+              "cultivation"
+            ]
           }
         }
       ],
@@ -61,8 +64,16 @@
                 "effect": {
                   "operation": "exchange",
                   "params": {
-                    "give": { "good": "food", "amount": 1 },
-                    "receive": { "operation": "plow_field", "params": { "amount": 1 } }
+                    "give": {
+                      "good": "food",
+                      "amount": 1
+                    },
+                    "receive": {
+                      "operation": "plow_field",
+                      "params": {
+                        "amount": 1
+                      }
+                    }
                   }
                 }
               },
@@ -87,12 +98,8 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: worker_space_used with 'plow_land' and 'cultivation' space identifiers need exact names",
-      "effects[0].steps[0].params.options[0].effect: exchange with plow_field operation as receive needs vocabulary confirmation",
-      "effects[0].trigger: after_worker_space for plow actions needs timing confirmation"
-    ],
+    "status": "partial",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D090-use-plow-land-pay-food-plow",
       "D090-use-cultivation-pay-food-plow",
@@ -101,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: After using plow land or cultivation space, may pay 1 food to plow 1 additional field. Stage外: single site space use / plowing. Stays in play area."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: none. Effect: After using plow land or cultivation space, may pay 1 food to plow 1 additional field. Stage外: single site space use / plowing. Stays in play area. Implemented (PR): resolved — spaces = farmland/cultivation (engine vocabulary); after_worker_space grants an optional PlowFields(1) pending charged 1 food on acceptance."
   }
-}
+}

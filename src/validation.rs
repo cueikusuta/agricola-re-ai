@@ -769,6 +769,13 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
     }
+    // 11c. C019 耕運鋤's field-tile stack is card-effect bookkeeping only: the
+    //      free executor (CookAnimal/DiscardGood/...) never plays a card or
+    //      resolves a plow, so any change is a definite violation (the same
+    //      contract as 11b).
+    if post.public.players[actor].card_field_tiles != pre.public.players[actor].card_field_tiles {
+        return Verdict::Fail("card_field_tiles changed in free action".into());
+    }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {
         return Verdict::Fail("active_player changed in free action".into());

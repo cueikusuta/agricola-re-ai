@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "card_id": "C091",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "耕作の英雄",
+    "name_en": "Plow Hero"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist/",
+        "language": "ja",
+        "checked_on": "2026-12-08",
+        "note": "third-party BGA wiki card list; effect wording"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "English list row cross-check"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "farmland",
+              "cultivation"
+            ]
+          }
+        },
+        {
+          "predicate": "first_person_of_round",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "exchange",
+          "params": {
+            "give": {
+              "good": "food",
+              "amount": 1
+            },
+            "receive": {
+              "operation": "plow_field",
+              "params": {
+                "amount": 1
+              }
+            }
+          },
+          "target": "board"
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "First person of the round using Farmland or Cultivation may pay 1 food to plow 1 additional field."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Ongoing trigger card."
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "C091-first-person-pays-1-food",
+      "C091-non-first-person-no-trigger"
+    ],
+    "checked_by": "lb-worker",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Implemented (PR): first person of round + farmland/cultivation grants an optional paid PlowFields(1) pending (1 food charged on acceptance)."
+  }
+}
