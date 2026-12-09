@@ -134,7 +134,11 @@ fn b121_clay_pit_bonus_starts_at_three_players() {
     two_player.place_played_card(0, "B121");
     let two_player_clay_before = two_player.good(0, Good::Clay);
     two_player.must_apply(Space::ClayPit, Detail::None);
-    assert_eq!(two_player.good(0, Good::Clay), two_player_clay_before);
+    assert_eq!(
+        two_player.good(0, Good::Clay),
+        two_player_clay_before + 1,
+        "two-player Clay Pit still grants its normal accumulated clay"
+    );
 
     let mut three_player = Scenario::new(3);
     three_player.place_played_card(0, "B121");
@@ -142,6 +146,7 @@ fn b121_clay_pit_bonus_starts_at_three_players() {
     three_player.must_apply(Space::ClayPit, Detail::None);
     assert_eq!(
         three_player.good(0, Good::Clay),
-        three_player_clay_before + 1
+        three_player_clay_before + 2,
+        "three-player Clay Pit grants its normal clay plus B121's bonus"
     );
 }
