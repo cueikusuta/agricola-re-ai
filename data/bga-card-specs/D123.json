@@ -18,16 +18,28 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=2798",
+        "url": "https://agricola.cloudfree.jp/cardlist_627/",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA向けWikiの個別ページ。コスト・前提・印刷点・効果を照合"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "英語一覧のID・名称・効果の概要を照合"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D123.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "印刷カード画像。OCRで効果文を抽出し、資源記号はBGA本文と相互確認"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/D123/",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "二次カードデータベース。ID・名称・効果を照合"
       }
     ]
   },
@@ -40,43 +52,82 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
+      "trigger": "build_room",
+      "conditions": [
+        {
+          "predicate": "room_type_is",
+          "params": {
+            "type": "wood"
+          }
+        }
+      ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "Each time you build a wood/brick room, gain 2 brick / 2 stone per room respectively."
+            "good": "clay",
+            "amount": 2
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "木の部屋1部屋につきレンガ2。build_room は改築ではなく新規建設1部屋につき発動する"
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "build_room",
+      "conditions": [
+        {
+          "predicate": "room_type_is",
+          "params": {
+            "type": "clay"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 2
+          },
+          "notes": "レンガの部屋1部屋につき石材2。build_room は改築ではなく新規建設1部屋につき発動する"
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
       "decision_owner": "none"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Occupation stays in play area"
+    "notes": "職業としてプレイ済み領域に置く"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: trigger on room build (wood vs brick) with different rewards needs conditional step formalization",
-      "effects: 'per room' scaling for multi-room builds needs clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D123-build-wood-room-gain-brick",
-      "D123-build-brick-room-gain-stone"
+      "D123-legal-play",
+      "D123-wood-room",
+      "D123-clay-room",
+      "D123-two-wood-rooms",
+      "D123-two-clay-rooms",
+      "D123-stone-room",
+      "D123-other-player-wood-room",
+      "D123-renovation-not-construction"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison（印刷カード画像OCR・BGA Wiki・AgricolaDB）",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Occupation. Ongoing: when building a wood room gain 2 brick per room; when building a brick room gain 2 stone per room. Status: needs_resolution due to conditional trigger formalization."
+    "notes": "コストなし・前提なし・印刷点0。新規建設した木の部屋1部屋につきレンガ2、レンガの部屋1部屋につき石材2を獲得。石の部屋建設、改築、他プレイヤーの建設は対象外。印刷カード画像のOCR結果とBGA本文が一致。"
   }
 }

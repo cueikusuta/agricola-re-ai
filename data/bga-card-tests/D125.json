@@ -3,28 +3,236 @@
   "card_id": "D125",
   "cases": [
     {
-      "id": "D125-wood-accumulation-buy-reed",
-      "scope": "effect_only",
+      "id": "D125-legal-play",
+      "scope": "legal_play",
       "setup": {},
       "action": {
         "play": "D125"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "cost": {},
+        "prerequisites": [],
+        "printed_points": 0
       },
-      "notes": "Test case for D125: Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
+      "notes": "職業としてコスト・前提なしで使用でき、印刷点は0"
     },
     {
-      "id": "D125-brick-accumulation-buy-stone",
+      "id": "D125-wood-accumulation-buy-reed",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "food": 3
+      },
       "action": {
-        "play": "D125"
+        "use_space": "forest",
+        "choose_purchase": {
+          "good": "reed",
+          "amount": 1
+        }
       },
       "expected": {
-        "play_allowed": true
+        "purchase_count": 1,
+        "food_delta": -1,
+        "reed_delta": 1,
+        "purchase_resolved_before_space_effect": true,
+        "space_gain_applied_after_purchase": true
       },
-      "notes": "Test case for D125: Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
+      "notes": "森林の効果前、食料1を払って葦1を購入できる。通常の木材取得分とは別に購入分を検証"
+    },
+    {
+      "id": "D125-clay-accumulation-buy-stone",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 2
+      },
+      "action": {
+        "use_space": "clay_pit",
+        "choose_purchase": {
+          "good": "stone",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_count": 1,
+        "food_delta": -2,
+        "stone_delta": 1
+      },
+      "notes": "粘土坑の効果前、食料2を払って石材1を購入できる"
+    },
+    {
+      "id": "D125-decline-purchase",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 3
+      },
+      "action": {
+        "use_space": "forest",
+        "choose_purchase": null
+      },
+      "expected": {
+        "purchase_count": 0,
+        "food_delta": 0,
+        "wood_delta": 0,
+        "clay_delta": 0,
+        "reed_delta": 0,
+        "stone_delta": 0
+      },
+      "notes": "購入を辞退した場合、食料と建設資材の購入分は増減しない"
+    },
+    {
+      "id": "D125-stone-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 1
+      },
+      "action": {
+        "use_space": "clay_pit",
+        "choose_purchase": {
+          "good": "stone",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_allowed": false,
+        "purchase_count": 0,
+        "food_delta": 0,
+        "stone_delta": 0
+      },
+      "notes": "石材は食料2が必要なため、食料1では購入できない"
+    },
+    {
+      "id": "D125-exactly-one-material",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 3
+      },
+      "action": {
+        "use_space": "forest",
+        "choose_purchase": {
+          "good": "reed",
+          "amount": 2
+        }
+      },
+      "expected": {
+        "purchase_allowed": false,
+        "purchase_count": 0,
+        "food_delta": 0,
+        "reed_delta": 0
+      },
+      "notes": "1回の使用で購入できる建設資材はちょうど1つ"
+    },
+    {
+      "id": "D125-non-accumulation-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 3
+      },
+      "action": {
+        "use_space": "fishing",
+        "choose_purchase": {
+          "good": "reed",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_offered": false,
+        "purchase_count": 0,
+        "food_delta": 0,
+        "reed_delta": 0
+      },
+      "notes": "漁などの木材・レンガ以外の累積スペースでは購入できない"
+    },
+    {
+      "id": "D125-other-player-forest",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "actor": "other_player",
+        "food": 3
+      },
+      "action": {
+        "use_space": "forest",
+        "choose_purchase": {
+          "good": "reed",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_offered": false,
+        "purchase_count": 0,
+        "owner_food_delta": 0,
+        "owner_reed_delta": 0
+      },
+      "notes": "他プレイヤーが森林を使用した場合は所有者に購入権は発生しない"
+    },
+    {
+      "id": "D125-all-wood-clay-accumulation-spaces",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 3
+      },
+      "action": {
+        "use_space_candidates": [
+          "forest",
+          "copse",
+          "grove",
+          "clay_pit",
+          "hollow"
+        ],
+        "choose_purchase": {
+          "good": "wood",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_offered_for": [
+          "forest",
+          "copse",
+          "grove",
+          "clay_pit",
+          "hollow"
+        ],
+        "food_cost": 1,
+        "received": {
+          "wood": 1
+        }
+      },
+      "notes": "森林・小さな森・林・粘土坑・くぼみのすべてで購入できる"
+    },
+    {
+      "id": "D125-before-space-effect",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food": 1,
+        "forest_wood_before": 3
+      },
+      "action": {
+        "use_space": "forest",
+        "choose_purchase": {
+          "good": "reed",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "purchase_allowed": true,
+        "event_order": [
+          "purchase",
+          "accumulation_gain"
+        ],
+        "food_delta": -1,
+        "owner_wood_delta": 3,
+        "owner_reed_delta": 1,
+        "forest_wood_after": 0
+      },
+      "notes": "森林交易人の購入を累積スペースの木材取得より前に解決する"
     }
   ]
 }

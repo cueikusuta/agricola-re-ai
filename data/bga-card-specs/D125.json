@@ -18,16 +18,40 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=2796",
+        "url": "https://agricola.cloudfree.jp/cardlist_629/",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA向けWikiの個別ページ。コスト・前提・印刷点・効果を照合"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "英語一覧のID・名称・効果の概要を照合"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D125.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "印刷カード画像。OCRで効果文を抽出し、コストの資源記号はBGA本文と相互確認"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/D125/",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "二次カードデータベース。ID・名称・効果を照合"
+      },
+      {
+        "url": "https://bgagricola.gamewiki.jp/cardshori/",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "BGA処理順の解説。「使うたび」効果は原則としてアクションスペースの効果前、森林交易人の購入は無料効果より後・累積取得前"
+      },
+      {
+        "url": "https://www.reedstonefood.com/agricola/compendium",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "非公式Compendium。各累積スペース使用効果は一般にそのスペースのアクション前という処理順を確認"
       }
     ]
   },
@@ -40,43 +64,125 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
+      "trigger": "before_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "forest",
+              "copse",
+              "grove",
+              "clay_pit",
+              "hollow"
+            ]
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "Each time you use a wood or brick accumulation space, you may buy exactly 1 building material. Wood/brick/reed cost 1 food; stone costs 2 food."
+            "kind": "choice",
+            "choose": 1,
+            "options": [
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "food",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "wood",
+                    "amount": 1
+                  }
+                ]
+              },
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "food",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "clay",
+                    "amount": 1
+                  }
+                ]
+              },
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "food",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "reed",
+                    "amount": 1
+                  }
+                ]
+              },
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "food",
+                    "amount": 2
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "stone",
+                    "amount": 1
+                  }
+                ]
+              }
+            ]
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "木材・レンガの累積スペースの効果前に、建設資材1つを任意購入。木材・レンガ・葦は食料1、石材は食料2"
         }
       ],
-      "optional": false,
-      "frequency": "continuous",
-      "duration": "permanent",
-      "snapshot": "after_event",
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "before_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "「使用するたび」のBGA処理順に従い、累積スペースから取得する前に購入を解決する。無料で発動する効果は先に処理される"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Occupation stays in play area"
+    "notes": "職業としてプレイ済み領域に置く"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: modification of accumulation space action with purchase option needs integration with action resolution",
-      "effects: 'exactly 1 building material' choice and food cost by material type needs decision_owner clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
+      "D125-legal-play",
       "D125-wood-accumulation-buy-reed",
-      "D125-brick-accumulation-buy-stone"
+      "D125-clay-accumulation-buy-stone",
+      "D125-decline-purchase",
+      "D125-stone-insufficient-food",
+      "D125-exactly-one-material",
+      "D125-non-accumulation-space",
+      "D125-other-player-forest",
+      "D125-all-wood-clay-accumulation-spaces",
+      "D125-before-space-effect"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison（印刷カード画像OCR・BGA Wiki・AgricolaDB）",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Occupation. Ongoing: when using wood or brick accumulation space, may purchase 1 building material (wood/brick/reed: 1 food; stone: 2 food). Status: needs_resolution due to action modification formalization."
+    "notes": "コストなし・前提なし・印刷点0。木材・レンガの累積スペースの効果前に、建設資材1つを任意購入できる。木材・レンガ・葦は食料1、石材は食料2。購入は1回につきちょうど1資材。"
   }
 }
