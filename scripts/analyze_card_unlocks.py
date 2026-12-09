@@ -121,6 +121,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "family_exactly",
         "lessons_occupants_at_least",
         "goods_on_upcoming_round_spaces",
+        "round_space_has_placed_good",
         "space_occupied",
         "other_player_uses",
         "min_players",
@@ -135,6 +136,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "place_on_round_spaces",
     }
 )
 

@@ -106,6 +106,33 @@ pub enum Animal {
     Boar,
     Cattle,
 }
+
+/// An item placed on a future round space (`other.kind: place_on_round_spaces`)
+/// to be delivered to the owning player at the start of that round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpaceItem {
+    Good { good: Good, amount: u32 },
+    Animal { animal: Animal, amount: u32 },
+}
+
+impl RoundSpaceItem {
+    pub fn amount(self) -> u32 {
+        match self {
+            RoundSpaceItem::Good { amount, .. } | RoundSpaceItem::Animal { amount, .. } => amount,
+        }
+    }
+}
+
+/// A scheduled delivery placed on a future round space (rounds 1..=14) by a
+/// card effect (`other.kind: place_on_round_spaces`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundSpaceDelivery {
+    pub player: usize,
+    pub item: RoundSpaceItem,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_card: Option<String>,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum House {
@@ -954,6 +981,13 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Goods and animals placed on future round spaces (rounds 1..=14) by card
+    /// effects (`other.kind: place_on_round_spaces`), delivered to `player` at
+    /// the start of that round. Keyed by target round number (1..=14).
+    /// `serde(default)` + `skip_serializing_if = "BTreeMap::is_empty"` keep
+    /// saves without round-space placements byte-identical to v5 fixtures.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1351,6 +1385,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            round_space_deliveries: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1459,7 +1494,20 @@ impl Game {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
-        let data = if self.public.card_accumulations.is_empty() {
+        let data = if !self.public.round_space_deliveries.is_empty() {
+            serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.round_space_deliveries,
+                &self.card_use_limits,
+                self.next_decision_id,
+            ))
+        } else if self.public.card_accumulations.is_empty() {
             serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
@@ -1667,6 +1715,11 @@ impl Game {
         if replayed.public.well_food_schedule != result.public.well_food_schedule {
             return Err("saved game well_food_schedule differs from logged action replay".into());
         }
+        if replayed.public.round_space_deliveries != result.public.round_space_deliveries {
+            return Err(
+                "saved game round_space_deliveries differs from logged action replay".into(),
+            );
+        }
         if replayed.public.card_uses != result.public.card_uses {
             return Err("saved game card_uses differs from logged action replay".into());
         }
@@ -1759,6 +1812,34 @@ impl Game {
             .unwrap_or_default()
         {
             self.public.players[id].supply.food += 1;
+        }
+        // Consume any scheduled card placements (`other.kind: place_on_round_spaces`)
+        // for this round and deliver the goods/animals to their owning players.
+        for delivery in self
+            .public
+            .round_space_deliveries
+            .remove(&self.public.round)
+            .unwrap_or_default()
+        {
+            if delivery.player >= self.public.players.len() {
+                continue;
+            }
+            match delivery.item {
+                RoundSpaceItem::Good { good, amount } if amount > 0 => {
+                    let p = &mut self.public.players[delivery.player];
+                    let next = p.supply.get(good).saturating_add(amount);
+                    p.supply.set(good, next);
+                }
+                RoundSpaceItem::Animal { animal, amount } if amount > 0 => {
+                    let p = &mut self.public.players[delivery.player];
+                    let plan = crate::card_events::auto_animal_plan(p, animal, amount);
+                    if crate::engine::place_animals(p, &plan, amount).is_ok() {
+                        let _ =
+                            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p);
+                    }
+                }
+                _ => {}
+            }
         }
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
@@ -1924,6 +2005,28 @@ impl Game {
                                             "card_accumulations: player {player_idx} card {card_id} has zero amount"
                                         ));
                     }
+                }
+            }
+        }
+        // Validate round_space_deliveries: round in 1..=14, valid player index, non-zero amount.
+        for (target_round, deliveries) in &p.round_space_deliveries {
+            if !(1..=14).contains(target_round) {
+                return Err(format!(
+                    "round_space_deliveries: invalid round {target_round}"
+                ));
+            }
+            for delivery in deliveries {
+                if delivery.player >= p.players.len() {
+                    return Err(format!(
+                        "round_space_deliveries: invalid player index {}",
+                        delivery.player
+                    ));
+                }
+                if delivery.item.amount() == 0 {
+                    return Err(format!(
+                        "round_space_deliveries: round {target_round} player {} has zero amount",
+                        delivery.player
+                    ));
                 }
             }
         }
@@ -2278,6 +2381,7 @@ impl Game {
         let mut players = next.public.players.clone();
         let mut improvement_market = next.public.improvement_market.clone();
         let mut well_food_schedule = next.public.well_food_schedule.clone();
+        let mut round_space_deliveries = next.public.round_space_deliveries.clone();
         let round = next.public.round;
         let used_spaces = next.public.used.clone();
         let mut event_budget = next.event_budget;
@@ -2325,6 +2429,7 @@ impl Game {
                             cards: &mut cards,
                             improvement_market: &mut improvement_market,
                             well_food_schedule: &mut well_food_schedule,
+                            round_space_deliveries: Some(&mut round_space_deliveries),
                             round,
                             // The real round start player: a first-person-of-round
                             // condition (e.g. A018) must keep its meaning through
@@ -2396,6 +2501,7 @@ impl Game {
                             next.cards = cards;
                             next.public.improvement_market = improvement_market;
                             next.public.well_food_schedule = well_food_schedule;
+                            next.public.round_space_deliveries = round_space_deliveries;
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
@@ -2447,6 +2553,7 @@ impl Game {
                             next.cards = cards;
                             next.public.improvement_market = improvement_market;
                             next.public.well_food_schedule = well_food_schedule;
+                            next.public.round_space_deliveries = round_space_deliveries;
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
@@ -2475,6 +2582,7 @@ impl Game {
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
                         well_food_schedule: &mut well_food_schedule,
+                        round_space_deliveries: Some(&mut round_space_deliveries),
                         round,
                         start_player: next.public.start_player,
                         accumulations: None,
@@ -2540,6 +2648,7 @@ impl Game {
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
                         next.public.well_food_schedule = well_food_schedule;
+                        next.public.round_space_deliveries = round_space_deliveries;
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
@@ -2572,6 +2681,7 @@ impl Game {
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
                         well_food_schedule: &mut well_food_schedule,
+                        round_space_deliveries: Some(&mut round_space_deliveries),
                         round,
                         start_player: player,
                         used_spaces: &used_spaces,
@@ -2633,6 +2743,7 @@ impl Game {
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
                         well_food_schedule: &mut well_food_schedule,
+                        round_space_deliveries: Some(&mut round_space_deliveries),
                         // A140 ショベル運搬人 reads the OTHER clay accumulation
                         // at resolution time; the paused state already reflects
                         // the core action's take, so the current public map is
@@ -2705,6 +2816,7 @@ impl Game {
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
                         next.public.well_food_schedule = well_food_schedule;
+                        next.public.round_space_deliveries = round_space_deliveries;
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
@@ -2777,6 +2889,7 @@ impl Game {
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
                         next.public.well_food_schedule = well_food_schedule;
+                        next.public.round_space_deliveries = round_space_deliveries;
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
@@ -2797,6 +2910,7 @@ impl Game {
         next.cards = cards;
         next.public.improvement_market = improvement_market;
         next.public.well_food_schedule = well_food_schedule;
+        next.public.round_space_deliveries = round_space_deliveries;
         next.event_budget = event_budget;
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
@@ -3200,6 +3314,7 @@ impl Game {
                     cards: &mut self.cards,
                     improvement_market: &mut self.public.improvement_market,
                     well_food_schedule: &mut self.public.well_food_schedule,
+                    round_space_deliveries: Some(&mut self.public.round_space_deliveries),
                     round: self.public.round,
                     start_player: self.public.start_player,
                     used_spaces: &self.public.used,
@@ -3978,7 +4093,7 @@ impl Game {
                 }
                 crate::cards::update_card_points_on_play(&mut self.public.players[owner], points)?;
                 let mut on_play_pending = None;
-                crate::card_events::dispatch_play(
+                crate::card_events::dispatch_play_with_deliveries(
                     &self.card_set,
                     owner,
                     card_id,
@@ -3987,6 +4102,7 @@ impl Game {
                     &mut self.public.players,
                     &mut self.public.improvement_market,
                     &mut self.public.well_food_schedule,
+                    &mut self.public.round_space_deliveries,
                     self.public.round,
                     &self.public.used,
                     &mut self.event_budget,

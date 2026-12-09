@@ -632,6 +632,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A047 格子垣 (Trellises): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // Immediately place 1 food on each of the next round spaces, up to the number
+        // of fences you have built (capped at round 14).
+        CardDefinition {
+            id: "A047".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::DynamicNextRounds {
+                    count: crate::cards::RoundSpaceCountSource::Fences,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

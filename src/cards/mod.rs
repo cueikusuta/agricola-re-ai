@@ -3,7 +3,7 @@
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, OnPlayGrant, Player,
-    Space, Tile,
+    RoundSpaceItem, Space, Tile,
 };
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -41,6 +41,88 @@ pub use presets::*;
 pub enum CardKind {
     Occupation,
     MinorImprovement,
+}
+
+/// When a [`CardEffect::PlaceOnRoundSpaces`] effect fires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePlacementTrigger {
+    /// Fires immediately when the card is played (`on_play`).
+    OnPlay,
+    /// Fires after the card owner uses a specific worker action space (`after_worker_space`).
+    AfterWorkerSpace(Space),
+}
+
+/// Dynamic farm-state count source for [`RoundSpaceSchedule::DynamicNextRounds`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpaceCountSource {
+    /// Total number of fences built by the owner (e.g., A047 格子垣 / Trellises).
+    Fences,
+    /// Threshold table mapping the owner's stable count to round count
+    /// (entries `(min_stables, rounds)` evaluated by highest satisfied threshold,
+    /// e.g., E043 納屋の猫 / Barn Cats).
+    StablesThresholdTable(Vec<(usize, u8)>),
+}
+
+/// How future round spaces (`> current_round` and `<= 14`) are selected for
+/// [`CardEffect::PlaceOnRoundSpaces`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpaceSchedule {
+    /// Place the same item on each of the next `count` rounds (`r+1..=min(14, r+count)`).
+    NextRounds { count: u8, item: RoundSpaceItem },
+    /// Place items at explicit positive offsets from the current round (`r + offset <= 14`).
+    Offsets(Vec<(u8, RoundSpaceItem)>),
+    /// Place a sequence of items on consecutive next rounds (`r+1, r+2, ...`).
+    /// Entries with amount `0` are skipped (e.g., D043 ウサギ小屋: `[0, 1, 2, 3]` food).
+    Sequence(Vec<RoundSpaceItem>),
+    /// Place the same item on every remaining round in `rounds` (`target > current_round && target <= 14`).
+    FixedRemaining {
+        rounds: Vec<u8>,
+        item: RoundSpaceItem,
+    },
+    /// Place the same item on every remaining round (`r+1..=14`).
+    AllRemaining { item: RoundSpaceItem },
+    /// Place the same item on every remaining even round (`> current_round`, `<= 14`, `target % 2 == 0`).
+    RemainingEven { item: RoundSpaceItem },
+    /// Place the same item on every remaining odd round (`> current_round`, `<= 14`, `target % 2 == 1`).
+    RemainingOdd { item: RoundSpaceItem },
+    /// Place alternating items over remaining even rounds (`items[0], items[1], ...`).
+    RemainingEvenAlternating { items: Vec<RoundSpaceItem> },
+    /// Place the same item on the next `count` rounds derived from the owner's farm state.
+    DynamicNextRounds {
+        count: RoundSpaceCountSource,
+        item: RoundSpaceItem,
+    },
+}
+
+impl RoundSpaceSchedule {
+    /// Maximum single-item amount referenced by this schedule (used for card
+    /// validation bounds; always returns at least `1` when non-empty).
+    pub fn max_item_amount(&self) -> u32 {
+        match self {
+            RoundSpaceSchedule::NextRounds { item, .. }
+            | RoundSpaceSchedule::FixedRemaining { item, .. }
+            | RoundSpaceSchedule::AllRemaining { item }
+            | RoundSpaceSchedule::RemainingEven { item }
+            | RoundSpaceSchedule::RemainingOdd { item }
+            | RoundSpaceSchedule::DynamicNextRounds { item, .. } => item.amount().max(1),
+            RoundSpaceSchedule::Offsets(entries) => entries
+                .iter()
+                .map(|(_, item)| item.amount())
+                .max()
+                .unwrap_or(1)
+                .max(1),
+            RoundSpaceSchedule::Sequence(items)
+            | RoundSpaceSchedule::RemainingEvenAlternating { items } => items
+                .iter()
+                .map(|item| item.amount())
+                .max()
+                .unwrap_or(1)
+                .max(1),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -817,6 +899,16 @@ pub enum CardEffect {
     OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
         rounds_per_field: u8,
         food_per_space: u32,
+    },
+    /// Common foundation for `other.kind: place_on_round_spaces` (and its
+    /// round-start delivery `predicate: round_space_has_placed_good`).
+    /// Places goods or animals onto future round spaces (`> current_round` and
+    /// `<= 14`; entries past round 14 are discarded per Agricola Revised rules),
+    /// recorded in `PublicState::round_space_deliveries` and delivered at the
+    /// start of each target round.
+    PlaceOnRoundSpaces {
+        trigger: RoundSpacePlacementTrigger,
+        schedule: RoundSpaceSchedule,
     },
     /// C144 葦屋根の改装業者 (Reed Roof Renovator): on play, if the game has
     /// exactly `players` players, immediately gain `amount` of `good`.
@@ -1876,6 +1968,7 @@ impl CardEffect {
             CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => {
                 "on_play_place_food_on_next_round_spaces_per_planted_field"
             }
+            CardEffect::PlaceOnRoundSpaces { .. } => "place_on_round_spaces",
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
@@ -2578,6 +2671,9 @@ impl CardSet {
                             ..
                         }
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. } => *amount,
+                        CardEffect::PlaceOnRoundSpaces { schedule, .. } => {
+                            schedule.max_item_amount()
+                        }
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
@@ -3776,6 +3872,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
             }
             CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
+            | CardEffect::PlaceOnRoundSpaces { .. }
             | CardEffect::OnPlayGainIfPlayerCount { .. } => {}
             CardEffect::OnPlayChoiceGain { options } => {
                 if let Some(opt) = options.first() {

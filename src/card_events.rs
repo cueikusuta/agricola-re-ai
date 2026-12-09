@@ -11,8 +11,12 @@
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
-use crate::cards::{CardEffect, CardSet};
-use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
+use crate::cards::{
+    CardEffect, CardSet, RoundSpaceCountSource, RoundSpacePlacementTrigger, RoundSpaceSchedule,
+};
+use crate::model::{
+    Animal, Crop, Good, House, Player, RoundSpaceDelivery, RoundSpaceItem, Space, Tile,
+};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
@@ -220,6 +224,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         }
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
+        CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
+            RoundSpacePlacementTrigger::OnPlay => TriggerPhase::Before,
+            RoundSpacePlacementTrigger::AfterWorkerSpace(_) => TriggerPhase::After,
+        },
         CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
         // Issue #595 card-on-counter foundation. On-play placements run in
         // the new card's own Before scan; the accumulation/consumption
@@ -263,6 +271,10 @@ pub struct DispatchContext<'a> {
     pub cards: &'a mut crate::cards::CardState,
     pub improvement_market: &'a mut Vec<crate::model::Improvement>,
     pub well_food_schedule: &'a mut BTreeMap<u8, Vec<usize>>,
+    /// Scheduled goods/animals placed on future round spaces by card effects
+    /// (`other.kind: place_on_round_spaces`). `Some` on engine play/worker paths;
+    /// `None` on legacy direct dispatcher callers that do not pass the ledger.
+    pub round_space_deliveries: Option<&'a mut BTreeMap<u8, Vec<RoundSpaceDelivery>>>,
     pub round: u8,
     pub start_player: usize,
     pub used_spaces: &'a std::collections::BTreeSet<Space>,
@@ -610,6 +622,7 @@ fn resolve_phase_scan(
                 cards: ctx.cards,
                 improvement_market: ctx.improvement_market,
                 well_food_schedule: ctx.well_food_schedule,
+                round_space_deliveries: ctx.round_space_deliveries.as_deref_mut(),
                 round: ctx.round,
                 start_player: ctx.start_player,
                 accumulations: ctx.accumulations,
@@ -1478,6 +1491,9 @@ fn resolve_phase_scan(
                     *rounds_per_field,
                     *food_per_space,
                 )?,
+                CardEffect::PlaceOnRoundSpaces { trigger, schedule } => {
+                    handle_place_on_round_spaces(ctx, card_id, *trigger, schedule, trigger_data)?
+                }
                 CardEffect::OnPlayGainIfPlayerCount {
                     players,
                     good,
@@ -2164,6 +2180,12 @@ fn effect_condition_holds(
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => true,
+        CardEffect::PlaceOnRoundSpaces { trigger: t, .. } => match t {
+            RoundSpacePlacementTrigger::OnPlay => trigger.site == EventKind::CardPlayed,
+            RoundSpacePlacementTrigger::AfterWorkerSpace(space) => {
+                trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            }
+        },
         CardEffect::OnPlayGainIfPlayerCount { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
@@ -3598,6 +3620,9 @@ pub fn execute_chosen_triggers(
                 *rounds_per_field,
                 *food_per_space,
             )?,
+            CardEffect::PlaceOnRoundSpaces { trigger, schedule } => {
+                handle_place_on_round_spaces(ctx, card_id, *trigger, schedule, trigger_data)?
+            }
             CardEffect::OnPlayGainIfPlayerCount {
                 players,
                 good,
@@ -3980,6 +4005,167 @@ fn handle_on_play_place_food_on_next_round_spaces_per_planted_field(
         let entry = ctx.well_food_schedule.entry(target as u8).or_default();
         for _ in 0..food_per_space {
             entry.push(ctx.player.id);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Resolve a [`RoundSpaceSchedule`] into concrete `(target_round, item)` placements
+/// strictly in `(current_round + 1)..=14`. Placements past round 14 are discarded
+/// per Agricola Revised Edition rules, and zero-amount items are skipped.
+pub fn resolve_round_space_schedule(
+    current_round: u8,
+    player: &Player,
+    schedule: &RoundSpaceSchedule,
+) -> Vec<(u8, RoundSpaceItem)> {
+    let mut out = Vec::new();
+    match schedule {
+        RoundSpaceSchedule::NextRounds { count, item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            for offset in 1..=*count {
+                let target = current_round.saturating_add(offset);
+                if target > 14 {
+                    break;
+                }
+                out.push((target, *item));
+            }
+        }
+        RoundSpaceSchedule::Offsets(entries) => {
+            for &(offset, item) in entries {
+                if offset == 0 || item.amount() == 0 {
+                    continue;
+                }
+                let target = current_round.saturating_add(offset);
+                if target <= 14 {
+                    out.push((target, item));
+                }
+            }
+        }
+        RoundSpaceSchedule::Sequence(items) => {
+            for (idx, &item) in items.iter().enumerate() {
+                if item.amount() == 0 {
+                    continue;
+                }
+                let target = usize::from(current_round)
+                    .saturating_add(idx)
+                    .saturating_add(1);
+                if target > 14 {
+                    break;
+                }
+                out.push((target as u8, item));
+            }
+        }
+        RoundSpaceSchedule::FixedRemaining { rounds, item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            for &r in rounds {
+                if r > current_round && r <= 14 {
+                    out.push((r, *item));
+                }
+            }
+        }
+        RoundSpaceSchedule::AllRemaining { item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            for r in current_round.saturating_add(1)..=14 {
+                out.push((r, *item));
+            }
+        }
+        RoundSpaceSchedule::RemainingEven { item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            for r in current_round.saturating_add(1)..=14 {
+                if r % 2 == 0 {
+                    out.push((r, *item));
+                }
+            }
+        }
+        RoundSpaceSchedule::RemainingOdd { item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            for r in current_round.saturating_add(1)..=14 {
+                if r % 2 == 1 {
+                    out.push((r, *item));
+                }
+            }
+        }
+        RoundSpaceSchedule::RemainingEvenAlternating { items } => {
+            if items.is_empty() {
+                return out;
+            }
+            let mut step = 0usize;
+            for r in current_round.saturating_add(1)..=14 {
+                if r % 2 == 0 {
+                    let item = items[step % items.len()];
+                    step += 1;
+                    if item.amount() > 0 {
+                        out.push((r, item));
+                    }
+                }
+            }
+        }
+        RoundSpaceSchedule::DynamicNextRounds { count, item } => {
+            if item.amount() == 0 {
+                return out;
+            }
+            let n: usize = match count {
+                RoundSpaceCountSource::Fences => player.fences.len(),
+                RoundSpaceCountSource::StablesThresholdTable(table) => {
+                    let stables = player.farm.iter().filter(|c| c.stable).count();
+                    table
+                        .iter()
+                        .filter(|(min_stables, _)| stables >= *min_stables)
+                        .map(|(_, rounds)| usize::from(*rounds))
+                        .max()
+                        .unwrap_or(0)
+                }
+            };
+            for offset in 1..=n {
+                let target = usize::from(current_round).saturating_add(offset);
+                if target > 14 {
+                    break;
+                }
+                out.push((target as u8, *item));
+            }
+        }
+    }
+    out
+}
+
+/// Common handler for `CardEffect::PlaceOnRoundSpaces` (`other.kind: place_on_round_spaces`).
+fn handle_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: RoundSpacePlacementTrigger,
+    schedule: &RoundSpaceSchedule,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let matches_trigger = match trigger {
+        RoundSpacePlacementTrigger::OnPlay => trigger_data.site == EventKind::CardPlayed,
+        RoundSpacePlacementTrigger::AfterWorkerSpace(space) => {
+            trigger_data.site == EventKind::WorkerPlaced && trigger_data.space == Some(space)
+        }
+    };
+    if !matches_trigger {
+        return Ok(EffectResult::Resolved);
+    }
+    let placements = resolve_round_space_schedule(ctx.round, ctx.player, schedule);
+    if let Some(deliveries) = ctx.round_space_deliveries.as_deref_mut() {
+        for (target_round, item) in placements {
+            deliveries
+                .entry(target_round)
+                .or_default()
+                .push(RoundSpaceDelivery {
+                    player: ctx.player.id,
+                    item,
+                    source_card: Some(card_id.to_string()),
+                });
         }
     }
     Ok(EffectResult::Resolved)
@@ -7594,6 +7780,84 @@ pub fn dispatch_play(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    dispatch_play_inner(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        improvement_market,
+        well_food_schedule,
+        None,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_play_with_deliveries(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: &mut BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+) -> Result<(), String> {
+    dispatch_play_inner(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        improvement_market,
+        well_food_schedule,
+        Some(round_space_deliveries),
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_play_inner(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: Option<&mut BTreeMap<u8, Vec<RoundSpaceDelivery>>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
@@ -7606,6 +7870,7 @@ pub fn dispatch_play(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries,
         round,
         start_player: player,
         used_spaces,
@@ -8622,6 +8887,112 @@ pub fn dispatch_after_worker_with_previous(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     previous_player: Option<Player>,
+    actor_workers_placed: Option<u8>,
+    revealed_round_cards: &[crate::model::RoundCard],
+    last_person_of_round: bool,
+) -> Result<Transition, String> {
+    dispatch_after_worker_inner(
+        card_set,
+        player,
+        space,
+        cards,
+        players,
+        improvement_market,
+        well_food_schedule,
+        None,
+        round,
+        start_player,
+        used_spaces,
+        accumulations,
+        animal_accumulations,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        previous_player,
+        actor_workers_placed,
+        revealed_round_cards,
+        last_person_of_round,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_worker_with_previous_and_deliveries(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: &mut BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    previous_player: Option<Player>,
+    actor_workers_placed: Option<u8>,
+    revealed_round_cards: &[crate::model::RoundCard],
+    last_person_of_round: bool,
+) -> Result<Transition, String> {
+    dispatch_after_worker_inner(
+        card_set,
+        player,
+        space,
+        cards,
+        players,
+        improvement_market,
+        well_food_schedule,
+        Some(round_space_deliveries),
+        round,
+        start_player,
+        used_spaces,
+        accumulations,
+        animal_accumulations,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        previous_player,
+        actor_workers_placed,
+        revealed_round_cards,
+        last_person_of_round,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_after_worker_inner(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: Option<&mut BTreeMap<u8, Vec<RoundSpaceDelivery>>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    previous_player: Option<Player>,
     // The actor's placement ordinal for this round BEFORE this placement is
     // committed (D160 助産師's 「最初の人物で」 condition) and the round's
     // revealed round cards (D144's 「ラウンド4のアクションスペース」 condition).
@@ -8661,6 +9032,7 @@ pub fn dispatch_after_worker_with_previous(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries,
         round,
         start_player,
         used_spaces,
@@ -8717,6 +9089,7 @@ pub fn dispatch_after_worker_with_previous(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         start_player,
         used_spaces,
@@ -8785,6 +9158,7 @@ pub fn dispatch_start_round(
             cards,
             improvement_market,
             well_food_schedule,
+            round_space_deliveries: None,
             round,
             start_player: actor,
             used_spaces,
@@ -8876,6 +9250,7 @@ pub fn dispatch_after_clay_construction(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         start_player: player,
         used_spaces,
@@ -8939,6 +9314,7 @@ pub fn dispatch_after_clay_construction(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         start_player: player,
         used_spaces,
@@ -9047,6 +9423,7 @@ pub fn dispatch_harvest_field(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         start_player: player,
         used_spaces,
@@ -9138,6 +9515,7 @@ pub fn dispatch_after_harvest_complete(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         used_spaces,
         accumulations: None,
@@ -9219,6 +9597,7 @@ pub fn dispatch_after_harvest_bake(
         cards,
         improvement_market,
         well_food_schedule,
+        round_space_deliveries: None,
         round,
         start_player: player,
         used_spaces,
@@ -15907,6 +16286,7 @@ mod a052_throwing_axe_tests {
             },
             improvement_market: &mut vec![],
             well_food_schedule: &mut BTreeMap::new(),
+            round_space_deliveries: None,
             round: 1,
             start_player: 0,
             used_spaces: &BTreeSet::new(),

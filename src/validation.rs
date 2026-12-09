@@ -556,6 +556,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.well_food_schedule != pre.public.well_food_schedule {
         return Verdict::Unsure;
     }
+    // 14b. post.public.round_space_deliveries: card effects may schedule future deliveries.
+    if post.public.round_space_deliveries != pre.public.round_space_deliveries {
+        return Verdict::Unsure;
+    }
     Verdict::Pass
 }
 
@@ -852,6 +856,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     // 15. post.public.well_food_schedule: Well purchase not possible in free action, but downgrade.
     if post.public.well_food_schedule != pre.public.well_food_schedule {
         return Verdict::Unsure;
+    }
+    // 15b. post.public.round_space_deliveries must not change in a free action.
+    if post.public.round_space_deliveries != pre.public.round_space_deliveries {
+        return Verdict::Fail("round_space_deliveries changed in free action".into());
     }
     Verdict::Pass
 }
