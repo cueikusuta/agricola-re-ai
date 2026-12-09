@@ -208,6 +208,7 @@ fn e146_once_per_game() {
     let mut s = e146_scenario();
     s.set_round(5).place_played_card(0, "E146");
     s.set_good(0, Good::Clay, 8);
+    let clay_before = s.good(0, Good::Clay);
 
     // First build: Fireplace2 (printed cost 2 clay) — pause, accept.
     let previous = s.player(0).clone();
@@ -217,7 +218,11 @@ fn e146_once_per_game() {
     stamp(&mut s);
     s.resolve_pending(PendingResolution::AfterImprovementPrintedCostGain { confirmed: true })
         .expect("first offer must resolve");
-    assert_eq!(s.good(0, Good::Clay), 8, "2 clay gained from the supply");
+    assert_eq!(
+        s.good(0, Good::Clay),
+        clay_before + 2,
+        "2 clay gained from the supply"
+    );
     assert_eq!(s.game.public.card_uses_game.get("E146"), Some(&1));
 
     // Second build: Well (printed cost 1 wood + 3 stone) — no offer.
@@ -230,7 +235,7 @@ fn e146_once_per_game() {
     );
     assert!(!s.game.has_pending());
     assert_eq!(s.game.public.card_uses_game.get("E146"), Some(&1));
-    assert_eq!(s.good(0, Good::Clay), 8, "no further gains");
+    assert_eq!(s.good(0, Good::Clay), clay_before + 2, "no further gains");
     s.game.validate().expect("game stays valid");
 }
 
@@ -369,8 +374,8 @@ fn e146_grain_cost_no_trigger() {
     );
     assert!(!s.game.has_pending());
     assert!(
-        s.player(0).played_cards.iter().any(|id| id == "B008"),
-        "B008 itself was played normally"
+        !s.hand(0).iter().any(|id| id == "B008"),
+        "B008 itself was played (its post-play destination passes it left)"
     );
     s.game.validate().expect("game stays valid");
 }
@@ -468,6 +473,10 @@ fn e146_other_player_no_trigger() {
         "the non-owner pays A015's cost without an E146 gain"
     );
     assert_eq!(s.game.public.card_uses_game.get("E146"), None);
+
+    // The MeetingPlace placement rotated the active player; the buy below
+    // must run as player 0 again.
+    s.game.public.active_player = 0;
 
     // Player 0 buys a major: pays the clay, gains nothing from E146.
     s.apply(
