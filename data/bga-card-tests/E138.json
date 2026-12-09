@@ -17,6 +17,74 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E138-round11-double",
+      "scope": "effect_only",
+      "setup": {
+        "round": 11,
+        "sheep": 3
+      },
+      "action": {
+        "play": "E138",
+        "choose_animal": "sheep"
+      },
+      "expected": {
+        "sheep_delta": 3
+      },
+      "notes": "Round 11 is inclusive: playing in round 11 doubles the chosen species."
+    },
+    {
+      "id": "E138-round12-no-effect",
+      "scope": "effect_only",
+      "setup": {
+        "round": 12,
+        "sheep": 3
+      },
+      "action": {
+        "play": "E138"
+      },
+      "expected": {
+        "sheep_delta": 0
+      },
+      "notes": "From round 12 onward the on-play effect does not fire, though the occupation can still be played."
+    },
+    {
+      "id": "E138-zero-animals",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "sheep": 0,
+        "wild_boar": 0,
+        "cattle": 0
+      },
+      "action": {
+        "play": "E138"
+      },
+      "expected": {
+        "sheep_delta": 0,
+        "wild_boar_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "Playing in round <= 11 with 0 animals on the farm completes cleanly with 0 animals gained."
+    },
+    {
+      "id": "E138-multi-species-choice",
+      "scope": "effect_only",
+      "setup": {
+        "round": 8,
+        "sheep": 2,
+        "cattle": 3
+      },
+      "action": {
+        "play": "E138",
+        "choose_animal": "cattle"
+      },
+      "expected": {
+        "sheep_delta": 0,
+        "cattle_delta": 3
+      },
+      "notes": "When multiple species are kept on the farm, only the chosen species is doubled."
     }
   ]
 }

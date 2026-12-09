@@ -1147,9 +1147,30 @@ fn card_priority(
                                                                 CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. } => 6,
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
+                                                                CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round } => {
+                                                                    on_play_animal_double_priority(player, round, *max_round)
+                                                                }
                                                             };
     }
     Some(value)
+}
+
+fn on_play_animal_double_priority(player: &Player, round: u8, max_round: u8) -> i64 {
+    if round > max_round {
+        return 0;
+    }
+    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .into_iter()
+        .map(|a| {
+            let owned = player
+                .animal_count(a)
+                .saturating_add(player.card_animal_count(a));
+            let plan = crate::card_events::auto_animal_plan(player, a, owned);
+            let kept = owned.saturating_sub(plan.discard);
+            i64::from(kept) * card_animal_value(a)
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn preferred_card(
@@ -1583,7 +1604,8 @@ pub fn auto_pending_resolution(
         crate::pending::PendingKind::BuildRoomDiscountAction { .. }
         | crate::pending::PendingKind::PayActorPlayFreeOccupation { .. }
         | crate::pending::PendingKind::BeforeWorkerExchange { .. }
-        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
+        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. }
+        | crate::pending::PendingKind::ChooseAnimalDouble { .. } => {
             pending.kind.default_resolution()
         }
         _ => None,
