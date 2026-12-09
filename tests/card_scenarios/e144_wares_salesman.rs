@@ -403,9 +403,21 @@ fn e144_c054_fence_payment_approximation_does_not_trigger() {
 
 #[test]
 fn e144_multiple_owners_resolve_and_replay_each_queued_choice() {
-    let mut s = scenario(3, &[definition("B053", CardKind::MinorImprovement, vec![])]);
+    let mut s = scenario(
+        3,
+        &[
+            definition("B053", CardKind::MinorImprovement, vec![]),
+            definition(
+                "E144-copy",
+                CardKind::Occupation,
+                vec![CardEffect::AfterAnyPlayerCardPlayedGainWares],
+            ),
+        ],
+    );
+    // Card zones contain unique physical card ids; give the second owner a
+    // distinct definition with the same trigger instead of moving E144 itself.
     s.place_played_card(0, "E144")
-        .place_played_card(1, "E144")
+        .place_played_card(1, "E144-copy")
         .give_hand_card(2, "B053");
     let p0_wood = s.good(0, Good::Wood);
     let p0_reed = s.good(0, Good::Reed);
