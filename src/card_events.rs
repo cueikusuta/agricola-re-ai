@@ -2599,6 +2599,9 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        // D070 わら肥料 「畑2」: at least n field tiles, sown or not — the
+        // same reading as `cards::can_play`'s requirement arm.
+        crate::cards::CardRequirement::MinimumFieldCount(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop

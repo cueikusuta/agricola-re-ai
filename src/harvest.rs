@@ -117,6 +117,16 @@ pub struct FeedingPlan {
     /// Enforced at execution.
     #[serde(default)]
     pub e112_leave_crop_fields: Vec<usize>,
+    /// D070 わら肥料 route (same mechanism): BEFORE this harvest's field
+    /// phase takes any crop, the owner may pay 1 grain from the stock and
+    /// place 1 vegetable on each of up to TWO fields that already stand a
+    /// vegetable crop (「収穫の畑フェイズが始まる前に、任意でストックの小麦1
+    /// を支払い、野菜のある畑を最大2つまで選んで、それぞれの畑に野菜1つずつ
+    /// 置く」). One grain covers the whole action; the same field may not be
+    /// named twice, and 0/1/2 fields are all legal (declining is the empty
+    /// list). Requires the owner to hold D070; enforced at execution.
+    #[serde(default)]
+    pub d070_manure_fields: Vec<usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -136,6 +146,7 @@ impl Default for FeedingPlan {
             d072_extra_field_harvests: vec![],
             e073_full_harvest_field: None,
             e112_leave_crop_fields: vec![],
+            d070_manure_fields: vec![],
         }
     }
 }
@@ -174,6 +185,10 @@ impl FeedingPlan {
         }
         validate_field_cell_list(&self.d072_extra_field_harvests, "d072 extra field harvests")?;
         validate_field_cell_list(&self.e112_leave_crop_fields, "e112 leave-crop fields")?;
+        validate_field_cell_list(&self.d070_manure_fields, "d070 manure fields")?;
+        if self.d070_manure_fields.len() as u32 > D070_MAX_MANURE_FIELDS {
+            return Err("d070 manure fields exceed the printed cap of 2".into());
+        }
         if let Some(cell) = self.e073_full_harvest_field {
             validate_field_cell_list(std::slice::from_ref(&cell), "e073 full-harvest field")?;
         }
@@ -197,6 +212,10 @@ fn validate_field_cell_list(cells: &[usize], what: &str) -> Result<()> {
 
 /// A118 樹木庭師 printed exchange cap: 「追加で木材2まで」.
 pub const A118_MAX_WOOD_BUYS: u32 = 2;
+
+/// D070 わら肥料 printed cap: the manure may reach 「最大2つ」 fields for the
+/// single grain payment (「野菜のある畑を最大2つまで選んで」).
+pub const D070_MAX_MANURE_FIELDS: u32 = 2;
 
 /// Per-player modifications applied to ONE field phase, derived by
 /// [`Game::harvest`] from the player's plan and state (and by card handlers
@@ -575,6 +594,25 @@ impl Game {
             mods.skip = whole_harvest_skipped[id] || field_phase_skipped[id];
         }
         self.capture_d032_final_harvest_snapshot();
+        // D070 わら肥料 route (畑上農作物の直接操作・収穫ルール変更
+        // mechanism): the manure decision happens BEFORE the field phase
+        // takes any crop, so it runs here — after the D032 snapshot (the
+        // placed goods stand during the harvest, so they are not "goods that
+        // stood before the final harvest") and immediately before the
+        // per-player field-phase loop. The placed goods extend the stacks
+        // that this same field phase yields from. A player whose field phase
+        // does not happen (C108 whole-harvest skip / E058 field-phase skip)
+        // never reaches the moment the card names, so the route is skipped
+        // for them.
+        for (id, plan) in feeding.iter().enumerate() {
+            if plan.d070_manure_fields.is_empty()
+                || whole_harvest_skipped[id]
+                || field_phase_skipped[id]
+            {
+                continue;
+            }
+            execute_d070_manure(&mut self.public.players[id], &plan.d070_manure_fields)?;
+        }
         // The field phase is one effect chain across all players, so the
         // budget is reset once here rather than per player.
         if self.card_set.enabled() {
@@ -671,6 +709,46 @@ impl Game {
         Ok(())
     }
 }
+/// D070 わら肥料 route execution (畑上農作物の直接操作・収穫ルール変更
+/// mechanism). Runs BEFORE the field phase yields: one grain is paid from the
+/// supply and one vegetable is placed on each listed field that already
+/// stands a vegetable crop (「収穫の畑フェイズが始まる前に、任意でストックの
+/// 小麦1を支払い、野菜のある畑を最大2つまで選んで、それぞれの畑に野菜1つ
+/// ずつ置く」). The same field cannot be named twice and the cap is 2 — the
+/// printed maximum for the single payment.
+///
+/// The placement goes through the shared [`crate::field_ops::add_crop`]
+/// vocabulary (the A072 石灰肥料 route's primitive): the good adds one
+/// harvest's worth to the stack, it is NOT a sow (no 3-grain / 2-vegetable sow
+/// yield) and no card trigger fires. A named field without a standing
+/// vegetable crop (an empty field, a grain field, or a non-field cell) is an
+/// engine/policy bug and errors loudly, same as the a118 precedent; so does
+/// an affirmative plan without the printed card, or without the grain to pay.
+fn execute_d070_manure(player: &mut Player, fields: &[usize]) -> Result<()> {
+    if fields.is_empty() {
+        return Ok(());
+    }
+    if !player.played_cards.iter().any(|c| c == "D070") {
+        return Err("d070 manure requires the printed card".into());
+    }
+    if fields.len() as u32 > D070_MAX_MANURE_FIELDS {
+        return Err("d070 manure fields exceed the printed cap of 2".into());
+    }
+    // Check every target BEFORE paying or placing: a rejected plan must leave
+    // the farm and the stock exactly as they were.
+    for &cell in fields {
+        match crate::field_ops::field_stack(player, cell) {
+            Some((Crop::Vegetable, _)) => {}
+            _ => return Err("d070 manure names a field without a standing vegetable crop".into()),
+        }
+    }
+    player.supply.pay(Good::Grain, 1)?;
+    for &cell in fields {
+        crate::field_ops::add_crop(player, cell, Crop::Vegetable)?;
+    }
+    Ok(())
+}
+
 fn use_food(p: &mut Player, owed: &mut u32, created: u32) {
     let spent = created.min(*owed);
     *owed -= spent;
@@ -1956,6 +2034,203 @@ mod field_stack_harvest_mechanism_tests {
             stack(&game, 0, 2),
             Some((Crop::Grain, 3)),
             "the wheat stays standing on the field"
+        );
+    }
+
+    #[test]
+    fn d070_manure_places_one_vegetable_on_two_vegetable_fields_before_yields() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Vegetable, 2);
+        plant(&mut game, 0, 3, Crop::Vegetable, 1);
+        game.public.players[0].played_cards.push("D070".into());
+        game.public.players[0].supply.grain = 1;
+        // Enough stored food so feeding never eats the yielded crops.
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2, 3],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "the single grain payment is made");
+        // 2+1 gained before the yields, minus one yield per field (2 and 1).
+        assert_eq!(p0.supply.vegetable, 2, "both fields yield one vegetable");
+        assert_eq!(stack(&game, 0, 2), Some((Crop::Vegetable, 2)));
+        assert_eq!(stack(&game, 0, 3), Some((Crop::Vegetable, 1)));
+    }
+
+    #[test]
+    fn d070_manure_may_target_one_field_or_none_at_all() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Vegetable, 2);
+        plant(&mut game, 0, 3, Crop::Vegetable, 2);
+        game.public.players[0].played_cards.push("D070".into());
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 10;
+        // One field only: the printed 「1つだけ・使わないも可」.
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![3],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 0, "one grain still pays for one field");
+        assert_eq!(p0.supply.vegetable, 2, "both fields yield normally");
+        assert_eq!(
+            stack(&game, 0, 3),
+            Some((Crop::Vegetable, 2)),
+            "the manured field holds one more good after its yield"
+        );
+        assert_eq!(
+            stack(&game, 0, 2),
+            Some((Crop::Vegetable, 1)),
+            "the untouched field just yields"
+        );
+    }
+
+    #[test]
+    fn d070_manure_without_the_grain_is_rejected() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Vegetable, 1);
+        game.public.players[0].played_cards.push("D070".into());
+        // No grain: the printed payment cannot be made (spec test
+        // D070-insufficient-grain).
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2],
+            ..Default::default()
+        };
+        assert!(game
+            .harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .is_err());
+    }
+
+    #[test]
+    fn d070_manure_without_the_printed_card_is_rejected() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Vegetable, 1);
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2],
+            ..Default::default()
+        };
+        assert!(game
+            .harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .is_err());
+    }
+
+    #[test]
+    fn d070_manure_rejects_a_field_without_a_standing_vegetable_crop() {
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Grain, 2);
+        plant(&mut game, 0, 3, Crop::Vegetable, 1);
+        game.public.players[0].played_cards.push("D070".into());
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 10;
+        // The printed card only reaches 「野菜のある畑」.
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2, 3],
+            ..Default::default()
+        };
+        assert!(game
+            .harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .is_err());
+    }
+
+    #[test]
+    fn d070_manure_plan_validates_the_distinct_cells_and_the_cap_of_two() {
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2, 3],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_ok());
+        let mut too_many = plan.clone();
+        too_many.d070_manure_fields = vec![2, 3, 4];
+        assert!(too_many.validate().is_err());
+        let mut twice = plan.clone();
+        twice.d070_manure_fields = vec![2, 2];
+        assert!(twice.validate().is_err());
+        let mut out_of_range = plan.clone();
+        out_of_range.d070_manure_fields = vec![15];
+        assert!(out_of_range.validate().is_err());
+    }
+
+    #[test]
+    fn d070_manure_plan_serializes_and_stays_backward_compatible() {
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2],
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&plan).unwrap();
+        assert!(json.contains("d070_manure_fields"));
+        let back: FeedingPlan = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.d070_manure_fields, plan.d070_manure_fields);
+        // `#[serde(default)]`: a pre-D070 plan JSON (no such key) still loads,
+        // with the route dormant.
+        let mut value = serde_json::to_value(FeedingPlan::default()).unwrap();
+        value
+            .as_object_mut()
+            .expect("plan object")
+            .remove("d070_manure_fields");
+        let back: FeedingPlan = serde_json::from_value(value).unwrap();
+        assert!(back.d070_manure_fields.is_empty());
+    }
+
+    #[test]
+    fn d070_manure_does_not_fire_when_the_field_phase_does_not_happen() {
+        // E058 昼どきのビール: the field phase is skipped, so the moment the
+        // card names (「畑フェイズが始まる前に」) never arrives.
+        let mut game = cardless_game_in_harvest_round();
+        plant(&mut game, 0, 2, Crop::Vegetable, 2);
+        game.public.players[0].played_cards.push("D070".into());
+        game.public.players[0].played_cards.push("E058".into());
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 6;
+        let plan = FeedingPlan {
+            e058_skip_field_and_breeding: true,
+            d070_manure_fields: vec![2],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, 1, "no payment without a field phase");
+        assert_eq!(
+            stack(&game, 0, 2),
+            Some((Crop::Vegetable, 2)),
+            "no manure without a field phase"
+        );
+    }
+
+    #[test]
+    fn d070_manure_placed_goods_are_not_part_of_the_final_harvest_snapshot() {
+        // The D070 route runs AFTER the D032 snapshot: goods placed during
+        // the harvest are not "goods that stood before the final harvest".
+        let mut game = Game::new(Config::default());
+        game.public.round = 14;
+        plant(&mut game, 0, 2, Crop::Vegetable, 2);
+        game.public.players[0].played_cards.push("D070".into());
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].supply.food = 10;
+        let plan = FeedingPlan {
+            d070_manure_fields: vec![2],
+            ..Default::default()
+        };
+        game.harvest(&[plan, FeedingPlan::default()], &breeding_plans(&game))
+            .unwrap();
+        let p0 = &game.public.players[0];
+        assert_eq!(
+            p0.field_goods_before_final_harvest,
+            Some(2),
+            "the snapshot counts the two goods standing before the route ran"
+        );
+        assert_eq!(
+            stack(&game, 0, 2),
+            Some((Crop::Vegetable, 2)),
+            "manure (+1) then one yield (-1) leaves the stack as it stood"
         );
     }
 

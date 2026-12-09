@@ -1312,6 +1312,14 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// D070 わら肥料 (Straw Manure): at least `n` field tiles on the farm
+    /// (the printed prerequisite reads 「畑2」 — 2 fields; Agricola prints
+    /// count prerequisites as minima, and a 「ちょうど」 card such as C017 gets
+    /// [`CardRequirement::ExactFieldCount`] instead). Sown and unsown field
+    /// tiles both count (`Player::fields`), matching the spec's `field_count`
+    /// predicate. Appended as the final variant so existing variants'
+    /// serialized representation is unaffected.
+    MinimumFieldCount(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2181,6 +2189,8 @@ pub fn can_play(set: &CardSet, card: &CardDefinition, player: &Player, extra_foo
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            // D070 わら肥料 「畑2」: at least n field tiles, sown or not.
+            CardRequirement::MinimumFieldCount(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,

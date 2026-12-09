@@ -131,6 +131,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // D070 わら肥料 (Straw Manure): minor improvement, no cost, printed
+        // prerequisite 「畑2」 (at least 2 field tiles, spec predicate
+        // `field_count` n=2 — a minimum, not C017's 「ちょうど」), printed
+        // points 0. During each harvest's field phase, before crops are
+        // taken, the owner may pay 1 grain to place 1 vegetable on each of
+        // up to 2 fields standing a vegetable crop (「収穫の畑フェイズが始まる
+        // 前に、任意でストックの小麦1を支払い、野菜のある畑を最大2つまで選ん
+        // で、それぞれの畑に野菜1つずつ置く」). Implemented via the
+        // 畑上農作物の直接操作・収穫ルール変更 mechanism: the decision travels
+        // in FeedingPlan::d070_manure_fields and runs before the field-phase
+        // yields (see harvest.rs). The card carries no automatic CardEffect
+        // for the manure — only the printed prerequisite and the zone move:
+        // after use it passes to the left neighbour's hand via
+        // CardEffect::PostPlayPassLeft (same convention as D006/D007).
+        card(
+            "D070",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldCount(2),
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
         // D030 職人地区 (Artisan District): cost 1 stone, prerequisites 3
         // occupations, printed points 1; at scoring, 2/5/8 bonus points when
         // the bottom row of the supply board holds 3/4/5+ major improvements
@@ -1353,5 +1378,52 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d070_cost_points_prerequisite_and_mechanism_integration() {
+        let set = set();
+        let card = set.definition("D070").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty(), "the printed cost is none");
+        assert_eq!(card.points, 0);
+        // The manure effect is plan-driven via FeedingPlan::d070_manure_fields
+        // (see the harvest.rs mechanism tests); the only effects are the
+        // printed prerequisite 「畑2」 (at least 2 field tiles) and the zone
+        // move: the card passes to the left neighbour's hand after use.
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldCount(2),
+                },
+                CardEffect::PostPlayPassLeft,
+            ]
+        );
+        // The prerequisite is a MINIMUM: two fields admit the play, one does
+        // not, and a third field still does (not C017's 「ちょうど」).
+        let mut p = Player::new(0, 0);
+        assert!(!can_play(&set, card, &p, 0), "no field yet");
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(!can_play(&set, card, &p, 0), "one field is not enough");
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 0), "two fields admit the play");
+        p.farm[4].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(
+            can_play(&set, card, &p, 0),
+            "more than two fields still admit it"
+        );
+        // Absent from the two-player preset (D-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("D070").is_none());
     }
 }
