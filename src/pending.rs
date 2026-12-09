@@ -465,6 +465,71 @@ pub struct PendingDecision {
     pub continuation: Continuation,
 }
 
+/// A player choice that was raised while another choice was already pending.
+/// The current resolver moves one deferred decision into `Game::pending` after
+/// the first choice resolves, preserving the original work continuation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeferredDecision {
+    pub player: usize,
+    pub kind: PendingKind,
+    pub context: serde_json::Value,
+}
+
+const DEFERRED_DECISIONS_CONTEXT_KEY: &str = "deferred_decisions";
+
+/// Append a deferred choice to the current decision's context. This keeps the
+/// queue in the saved pending payload, while preserving existing context keys
+/// used by the first decision's resolver.
+pub fn append_deferred_decision(
+    pending: &mut PendingDecision,
+    deferred: DeferredDecision,
+) -> Result<(), String> {
+    let object = pending
+        .context
+        .as_object_mut()
+        .ok_or("pending context must be an object to queue another decision")?;
+    let queue = object
+        .entry(DEFERRED_DECISIONS_CONTEXT_KEY.to_string())
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    let queue = queue
+        .as_array_mut()
+        .ok_or("deferred_decisions must be an array")?;
+    queue.push(serde_json::to_value(deferred).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+/// Read queued choices from a pending context. Older saved decisions omit the
+/// key and therefore resolve exactly as before.
+pub fn deferred_decisions(context: &serde_json::Value) -> Result<Vec<DeferredDecision>, String> {
+    context
+        .get(DEFERRED_DECISIONS_CONTEXT_KEY)
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map(|queue| queue.unwrap_or_default())
+        .map_err(|e| format!("invalid deferred decision queue: {e}"))
+}
+
+/// Replace or remove queued choices in a context while keeping all other
+/// resolver data intact.
+pub fn set_deferred_decisions(
+    context: &mut serde_json::Value,
+    deferred: &[DeferredDecision],
+) -> Result<(), String> {
+    let object = context
+        .as_object_mut()
+        .ok_or("pending context must be an object to store deferred decisions")?;
+    if deferred.is_empty() {
+        object.remove(DEFERRED_DECISIONS_CONTEXT_KEY);
+    } else {
+        object.insert(
+            DEFERRED_DECISIONS_CONTEXT_KEY.to_string(),
+            serde_json::to_value(deferred).map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(())
+}
+
 /// Resolution provided by the player/AI.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

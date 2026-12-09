@@ -429,7 +429,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationGainPerFoodCost { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterOccupationGain { .. }
+                | crate::cards::CardEffect::AfterAnyPlayerCardPlayedGainWares => {
+                    EventKind::CardPlayed
+                }
                 // B049 fires from dispatch_play's two after-play scans when an
                 // occupation or an improvement is placed, so it is indexed under
                 // the card-play event.
@@ -749,6 +752,7 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterAnyPlayerCardPlayedGainWares => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

@@ -1945,6 +1945,58 @@ impl Game {
         self.pending.as_mut()
     }
 
+    /// Build the next serialized queued decision without stamping it. The
+    /// caller stages it only after the active resolution (which can itself
+    /// trigger another card-play decision) has completed.
+    fn build_deferred_pending(
+        &self,
+        deferred: &[crate::pending::DeferredDecision],
+        continuation: crate::pending::Continuation,
+    ) -> Result<Option<PendingDecision>, String> {
+        let Some(first) = deferred.first() else {
+            return Ok(None);
+        };
+        let mut context = first.context.clone();
+        crate::pending::set_deferred_decisions(&mut context, &deferred[1..])?;
+        let mut pending =
+            PendingDecision::new(0, first.player, first.kind.clone(), String::new(), context);
+        pending.continuation = continuation;
+        Ok(Some(pending))
+    }
+
+    /// Stage a decision created while resolving the active choice, or promote
+    /// the first queued choice if no nested decision was raised. Nested
+    /// choices are first because their event was resolved before the original
+    /// chain can continue; previously queued choices are appended behind them.
+    fn stage_followup_pending(
+        &mut self,
+        deferred: &[crate::pending::DeferredDecision],
+        continuation: crate::pending::Continuation,
+    ) -> Result<Option<PendingDecision>, String> {
+        let mut next = if let Some(mut generated) = self.pending.take() {
+            for queued in deferred {
+                crate::pending::append_deferred_decision(&mut generated, queued.clone())?;
+            }
+            Some(generated)
+        } else {
+            self.build_deferred_pending(deferred, continuation.clone())?
+        };
+
+        if let Some(pending) = next.as_mut() {
+            pending.id = self.next_decision_id;
+            self.next_decision_id = self
+                .next_decision_id
+                .checked_add(1)
+                .ok_or("decision id overflow")?;
+            pending.state_hash_before = self.state_hash();
+            pending.continuation = continuation;
+            self.pending = Some((*pending).clone());
+        } else {
+            self.pending = None;
+        }
+        Ok(next)
+    }
+
     /// Resolve the pending decision.
     /// The state_hash_before must match the current game state hash,
     /// otherwise returns Err (prevents replay attacks on suspended games).
@@ -1982,17 +2034,25 @@ impl Game {
                     .into(),
             );
         }
-        // Only now remove the decision. The steps below are individually
-        // atomic (see `apply_pending_resolution`); if one still fails the
-        // decision is put back so it stays resolvable.
+        let deferred = crate::pending::deferred_decisions(&pending.context)?;
+        // Only now remove the decision. Snapshot the whole state so a failed
+        // follow-up staging or log append cannot leave a partial effect or
+        // lose the original pending decision.
+        let snapshot = self.clone();
         let pending = self.pending.take().expect("checked above");
-        match self.apply_pending_resolution(&pending, &decision) {
-            Ok(()) => self.record_pending_resolution(&pending, &decision, false),
-            Err(err) => {
-                self.pending = Some(pending);
-                Err(err)
-            }
+        if let Err(err) = self.apply_pending_resolution(&pending, &decision) {
+            *self = snapshot;
+            return Err(err);
         }
+        if let Err(err) = self.stage_followup_pending(&deferred, pending.continuation.clone()) {
+            *self = snapshot;
+            return Err(err);
+        }
+        if let Err(err) = self.record_pending_resolution(&pending, &decision, false) {
+            *self = snapshot;
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// Resolve the pending decision AND run its continuation (if any).
@@ -2040,6 +2100,7 @@ impl Game {
         }
         // Validate resolution matches pending kind
         pending.validate_resolution(&resolution)?;
+        let deferred = crate::pending::deferred_decisions(&pending.context)?;
         // Site validation for ChooseTriggerOrder (Dispatcher 2-axis rebuild):
         // Ensure ChooseTriggerOrder.site, PhaseTriggerData.site, and execution
         // context site all match. A mismatch indicates a corrupted/incompatible save.
@@ -2158,39 +2219,55 @@ impl Game {
             *self = state_snapshot;
             return Err(err);
         }
-        let transition = match continuation {
-            crate::pending::Continuation::None => Transition::Completed,
-            crate::pending::Continuation::PostWork {
-                player,
-                resume,
-                completion,
-            } => {
-                // The `work` event for the paused action was already recorded at
-                // pause time (with `after` = the paused hash), so only the
-                // resolution event is appended here; it spans the whole resume.
-                // A second pause during the resume returns Ok(Transition::Paused)
-                // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion, policy) {
-                    Err(err) => {
-                        // Restore all state on error
-                        *self = state_snapshot;
-                        return Err(err);
+        let next_pending = match self.stage_followup_pending(&deferred, continuation.clone()) {
+            Ok(next) => next,
+            Err(err) => {
+                *self = state_snapshot;
+                return Err(err);
+            }
+        };
+        let transition = if let Some(next_pending) = next_pending {
+            // Finish choices raised by this resolution before resuming the
+            // suspended work chain. The staged decision carries the original
+            // continuation and a fresh decision id/state hash.
+            Transition::Paused(Box::new(next_pending))
+        } else {
+            match continuation {
+                crate::pending::Continuation::None => Transition::Completed,
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    completion,
+                } => {
+                    // The `work` event for the paused action was already recorded at
+                    // pause time (with `after` = the paused hash), so only the
+                    // resolution event is appended here; it spans the whole resume.
+                    // A second pause during the resume returns Ok(Transition::Paused)
+                    // (commit_second_pause), which must propagate unchanged.
+                    match self.resume_post_work(player, resume, *completion, policy) {
+                        Err(err) => {
+                            // Restore all state on error
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
                     }
-                    Ok(t) => t,
+                }
+                crate::pending::Continuation::BeforeWork {
+                    player,
+                    stage,
+                    next_owner,
+                    completion,
+                } => {
+                    match self.resume_before_work(player, stage, next_owner, *completion, policy) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
                 }
             }
-            crate::pending::Continuation::BeforeWork {
-                player,
-                stage,
-                next_owner,
-                completion,
-            } => match self.resume_before_work(player, stage, next_owner, *completion, policy) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
-                }
-                Ok(t) => t,
-            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -3104,12 +3181,25 @@ impl Game {
         match (&pending.kind, resolution) {
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
-                let next = player
-                    .supply
+                let e144_reed_bonus = pending
+                    .context
+                    .get("e144_wares_salesman")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                if e144_reed_bonus && (chosen.amount != 1 || !chosen.good.is_building_material()) {
+                    return Err("invalid Wares Salesman material choice".into());
+                }
+                let mut supply = player.supply.clone();
+                let next = supply
                     .get(chosen.good)
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
-                player.supply.set(chosen.good, next);
+                supply.set(chosen.good, next);
+                if e144_reed_bonus {
+                    let reed = supply.reed.checked_add(1).ok_or("resource overflow")?;
+                    supply.reed = reed;
+                }
+                player.supply = supply;
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {
@@ -3547,6 +3637,15 @@ impl Game {
                     }
                     let player = &mut self.public.players[pending.player];
                     crate::cards::update_card_points_on_play(player, points)?;
+                    crate::card_events::dispatch_wares_salesman_after_card_play(
+                        &self.card_set,
+                        card_id,
+                        &mut self.public.players,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                    )?;
                     return Ok(());
                 }
                 let imp_option = &available_improvements[*improvement_index];
@@ -3565,6 +3664,16 @@ impl Game {
                 // Remove from market and add to player
                 let improvement = self.public.improvement_market.remove(imp_option.index);
                 player.improvements.push(improvement);
+                crate::card_events::dispatch_wares_salesman_after_major_build(
+                    &self.card_set,
+                    pending.player,
+                    Some(improvement),
+                    &mut self.public.players,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                )?;
                 Ok(())
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
@@ -3875,6 +3984,15 @@ impl Game {
                 }
                 let player = &mut self.public.players[pending.player];
                 crate::cards::update_card_points_on_play(player, points)?;
+                crate::card_events::dispatch_wares_salesman_after_card_play(
+                    &self.card_set,
+                    card_id,
+                    &mut self.public.players,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                )?;
                 Ok(())
             }
             (

@@ -7503,3 +7503,126 @@ mod p1_tests {
 mod renovation_followup_tests {
     include!("renovation_followup_tests.rs");
 }
+
+#[cfg(test)]
+mod e144_pending_resume_tests {
+    use super::*;
+    use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+    use crate::pending::{GainOption, PendingResolution};
+
+    fn card(id: &str, kind: CardKind, effects: Vec<CardEffect>) -> CardDefinition {
+        CardDefinition {
+            id: id.to_owned(),
+            kind,
+            cost: vec![],
+            points: 0,
+            effects,
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    #[test]
+    fn e144_pending_postwork_continuation_resolves_once_and_replays() {
+        let mut card_set = crate::cards::card_set_for_game(2, true);
+        if card_set.definition("E144").is_none() {
+            card_set.definitions.push(card(
+                "E144",
+                CardKind::Occupation,
+                vec![CardEffect::AfterAnyPlayerCardPlayedGainWares],
+            ));
+        }
+        if card_set.definition("B053").is_none() {
+            card_set
+                .definitions
+                .push(card("B053", CardKind::MinorImprovement, vec![]));
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 144,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+        )
+        .expect("test game with the production pool and probe converter");
+
+        // Seed the exact event setup without changing the tested production
+        // paths: one live E144 owner, and the other player's multi-material
+        // converter in hand. Keep every physical card in exactly one zone.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "E144" && id != "B053");
+        }
+        game.cards.undealt.retain(|id| id != "E144" && id != "B053");
+        for player in &mut game.public.players {
+            player
+                .played_cards
+                .retain(|id| id != "E144" && id != "B053");
+        }
+        game.public.players[0].played_cards.push("E144".to_owned());
+        game.cards.hands[1].push("B053".to_owned());
+        game.public.active_player = 1;
+        let stone_before = game.public.players[0].supply.stone;
+        let reed_before = game.public.players[0].supply.reed;
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::PlayMinor {
+                        card_id: "B053".to_owned(),
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("converter play should pause for the E144 owner's choice");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let pending = game.pending.as_ref().expect("stored pending choice");
+        assert_eq!(pending.player, 0);
+        assert!(matches!(
+            &pending.continuation,
+            crate::pending::Continuation::PostWork { .. }
+        ));
+        assert!(matches!(
+            &pending.kind,
+            crate::pending::PendingKind::ChooseGain { .. }
+        ));
+
+        let mut replay = game.clone();
+        let resumed = game
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
+                chosen: GainOption {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+            })
+            .expect("resolve E144 and resume the suspended work action");
+        assert_eq!(resumed, Transition::Completed);
+        let resolution_event = game
+            .log
+            .events
+            .last()
+            .expect("recorded pending resolution")
+            .clone();
+        replay
+            .apply_recorded(&resolution_event)
+            .expect("pending continuation must replay");
+
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.stone, stone_before + 1);
+        assert_eq!(game.public.players[0].supply.reed, reed_before + 1);
+        assert_eq!(
+            game.public.workers_placed[1], 1,
+            "work continuation runs once"
+        );
+        assert_eq!(
+            game.public.space_occupants.get(&Space::MajorImprovement),
+            Some(&1)
+        );
+        assert_eq!(replay.pending, game.pending);
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.integrity_hash(), game.integrity_hash());
+    }
+}

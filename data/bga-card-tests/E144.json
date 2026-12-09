@@ -14,9 +14,261 @@
       "expected": {
         "play_legal": true,
         "cost_paid": [],
-        "printed_points": "unknown"
+        "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "E144 is a free occupation with no prerequisite and 0 printed points."
+    },
+    {
+      "id": "E144-self-play",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 0,
+        "played_card": "E039",
+        "eligible_materials": [
+          "clay"
+        ]
+      },
+      "action": {
+        "play_minor": "E039"
+      },
+      "expected": {
+        "pending": false,
+        "player_0_resource_delta": {
+          "clay": 1,
+          "reed": 1
+        }
+      },
+      "notes": "The owner triggers their own E144 by playing a single-material food converter; the one eligible material is granted without a choice."
+    },
+    {
+      "id": "E144-nested-occupation-play",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 1,
+        "triggering_player": 0,
+        "outer_card": "NESTED_PLAY",
+        "nested_occupation": "A034",
+        "eligible_materials": [
+          "wood"
+        ],
+        "only_occupation_in_hand": "A034",
+        "outer_card_food_cost": 1
+      },
+      "action": {
+        "play_minor": "NESTED_PLAY"
+      },
+      "expected": {
+        "nested_occupation_played": true,
+        "player_1_resource_delta": {
+          "wood": 1,
+          "reed": 1
+        },
+        "pending": false
+      },
+      "notes": "A B003/A003-style on-play effect can play an occupation directly from hand without recursively entering dispatch_play; the nested A034 CardPlayed event must still reach every E144 owner."
+    },
+    {
+      "id": "E144-other-player-multi-material",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 1,
+        "played_card": "B053",
+        "eligible_materials": [
+          "wood",
+          "stone"
+        ]
+      },
+      "action": {
+        "play_minor": "B053"
+      },
+      "expected": {
+        "pending_player": 0,
+        "choice_options": [
+          {
+            "good": "wood",
+            "amount": 1
+          },
+          {
+            "good": "stone",
+            "amount": 1
+          }
+        ],
+        "chosen_reward": "one_chosen_material_plus_one_reed"
+      },
+      "notes": "A different player plays a multi-material converter; only the E144 owner chooses one eligible type and receives one reed."
+    },
+    {
+      "id": "E144-conditional-converter",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 1,
+        "played_card": "E054",
+        "eligible_materials": [
+          "wood",
+          "clay",
+          "reed",
+          "stone"
+        ],
+        "converter_is_conditional": true
+      },
+      "action": {
+        "play_minor": "E054"
+      },
+      "expected": {
+        "pending_player": 0,
+        "choice_options": [
+          "wood",
+          "clay",
+          "reed",
+          "stone"
+        ]
+      },
+      "notes": "The conditional/action-linked E054 converter qualifies when played; do not require its later condition to be true."
+    },
+    {
+      "id": "E144-mixed-reward",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 1,
+        "played_card": "E153",
+        "eligible_materials": [
+          "stone"
+        ],
+        "food_combined_with": [
+          "bonus_point"
+        ]
+      },
+      "action": {
+        "play_occupation": "E153"
+      },
+      "expected": {
+        "pending": false,
+        "player_0_resource_delta": {
+          "stone": 1,
+          "reed": 1
+        }
+      },
+      "notes": "A converter that combines food and a bonus point still triggers E144."
+    },
+    {
+      "id": "E144-major-improvement",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "builder": 1,
+        "built_improvement": "Basketry"
+      },
+      "action": {
+        "build_major_improvement": "Basketry"
+      },
+      "expected": {
+        "pending": false,
+        "player_0_resource_delta": {
+          "reed": 2
+        }
+      },
+      "notes": "Building Basketry (reed-to-food converter) triggers E144 for every owner, including the builder; the resource reward is one reed plus one additional reed as the eligible material."
+    },
+    {
+      "id": "E144-card-effect-major-build",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "builder": 1,
+        "building_card": "E027",
+        "counter_food": 6,
+        "built_improvement": "Basketry"
+      },
+      "action": {
+        "resolve_round_start_effect": "E027-builds-first-market-major"
+      },
+      "expected": {
+        "major_improvement_built": true,
+        "player_0_resource_delta": {
+          "reed": 2
+        }
+      },
+      "notes": "A major improvement built by a card effect still triggers E144; E027 is the current engine route that builds one outside the normal clay-construction action."
+    },
+    {
+      "id": "E144-no-converter",
+      "scope": "integration",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 1,
+        "played_card": "C054",
+        "effect": "one_grain_and_one_fence_to_five_food",
+        "eligible_materials": []
+      },
+      "action": {
+        "play_minor": "C054"
+      },
+      "expected": {
+        "pending": false,
+        "player_0_resource_delta": {}
+      },
+      "notes": "Market Stall pays one grain and one fence for food. A fence is not a building material; the legacy C054 model approximation as wood must not cause a false E144 trigger."
+    },
+    {
+      "id": "E144-multiple-owners-queue",
+      "scope": "saved_replay",
+      "setup": {
+        "e144_owners": [
+          0,
+          1
+        ],
+        "triggering_player": 2,
+        "played_card": "B053",
+        "eligible_materials": [
+          "wood",
+          "stone"
+        ]
+      },
+      "action": {
+        "play_minor": "B053",
+        "resolve_each_choice": true
+      },
+      "expected": {
+        "pending_players": [
+          0,
+          1
+        ],
+        "each_owner_gains": "one_chosen_material_plus_one_reed",
+        "continuation_runs_once": true
+      },
+      "notes": "Two E144 owners receive serial choices without overwriting either decision; resolving the queue resumes the suspended chain exactly once."
+    },
+    {
+      "id": "E144-pending-postwork-resume",
+      "scope": "saved_replay",
+      "setup": {
+        "e144_owner": 0,
+        "triggering_player": 1,
+        "played_card": "B053",
+        "eligible_materials": [
+          "wood",
+          "stone"
+        ]
+      },
+      "action": {
+        "play_minor": "B053",
+        "resolve_e144_choice": "stone"
+      },
+      "expected": {
+        "pending_player": 0,
+        "continuation": "post_work",
+        "player_0_resource_delta": {
+          "stone": 1,
+          "reed": 1
+        },
+        "player_1_workers_placed_delta": 1,
+        "replay_matches": true
+      },
+      "notes": "Resolve an E144 choice raised inside a real worker action; the suspended post-work continuation commits its worker placement exactly once and the pending-resolution event reproduces the same state."
     }
   ]
 }

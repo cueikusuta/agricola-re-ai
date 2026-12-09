@@ -61,6 +61,9 @@ jobs:
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
+      - name: Publish rustfmt diagnostics (temporary)
+        if: failure()
+        run: python3 .github/e144_ci_diagnostics.py rustfmt -- cargo fmt --all -- --check
 
   lint:
     name: clippy
@@ -94,6 +97,9 @@ jobs:
             cat /tmp/cargo-offline-probe.log
           fi
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Publish clippy diagnostics (temporary)
+        if: failure()
+        run: python3 .github/e144_ci_diagnostics.py clippy -- cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     name: cargo test
@@ -144,6 +150,9 @@ jobs:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
+      - name: Publish nextest diagnostics (temporary)
+        if: failure()
+        run: python3 .github/e144_ci_diagnostics.py nextest -- cargo nextest run --release --locked --all-targets
       - name: Check inline browser JavaScript syntax
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
@@ -192,6 +201,9 @@ jobs:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
+      - name: Publish benchmark build diagnostics (temporary)
+        if: failure()
+        run: python3 .github/e144_ci_diagnostics.py build -- cargo build --release --locked
       - name: M1 100 games, additional tile OFF
         run: ./target/release/agricola-re-ai --batch 100 --seed 4200
       - name: M1 100 games, additional tile ON
