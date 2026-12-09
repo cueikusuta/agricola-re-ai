@@ -1014,32 +1014,21 @@ fn card_priority(
                                         card_good_value(*cost_good) * i64::from(*cost_amount);
                                     gain_v.saturating_sub(cost_v).max(0) * horizon / 2
                                 }
-                                CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                                CardEffect::AfterWorkerChoiceExchange { options, .. }
+                                | CardEffect::AfterWorkerChoice { options, .. } => {
                                     let best = options
                                         .iter()
-                                        .map(|opt| {
-                                            let reward = match opt.gain {
-                                                crate::cards::WorkerChoiceReward::Good {
-                                                    good,
-                                                    amount,
-                                                } => card_good_value(good) * i64::from(amount),
-                                                crate::cards::WorkerChoiceReward::Animal {
-                                                    animal,
-                                                    amount,
-                                                    ..
-                                                } => card_animal_value(animal) * i64::from(amount),
-                                            };
-                                            let paid: i64 = opt
-                                                .cost
-                                                .iter()
-                                                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                                .sum();
-                                            reward.saturating_sub(paid)
-                                        })
+                                        .map(eval_worker_choice_option)
                                         .max()
                                         .unwrap_or(0);
                                     best.max(0) * horizon / 2
                                 }
+                                CardEffect::OnPlayChoice { options, .. } => options
+                                    .iter()
+                                    .map(eval_worker_choice_option)
+                                    .max()
+                                    .unwrap_or(0)
+                                    .max(0),
                                 // B114/A157/A049/C067: conditional round-start gains
                                 // (B114 family+rooms, A157 Lessons occupants, A049
                                 // accumulation grew, C067 non-harvest + pasture
@@ -1534,6 +1523,34 @@ pub fn play_to_end_with_budget(
 /// Only kinds the AI can decide from public information are auto-resolved;
 /// anything else returns `None` and the caller surfaces the pause as an
 /// error (the previous production behaviour).
+fn eval_worker_choice_option(opt: &crate::cards::WorkerChoiceOption) -> i64 {
+    let reward = match &opt.gain {
+        crate::cards::WorkerChoiceReward::Good { good, amount } => {
+            card_good_value(*good) * i64::from(*amount)
+        }
+        crate::cards::WorkerChoiceReward::Animal { animal, amount, .. } => {
+            card_animal_value(*animal) * i64::from(*amount)
+        }
+        crate::cards::WorkerChoiceReward::Bundle { goods, animals, .. } => {
+            let gv: i64 = goods
+                .iter()
+                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
+                .sum();
+            let av: i64 = animals
+                .iter()
+                .map(|(a, n)| card_animal_value(*a) * i64::from(*n))
+                .sum();
+            gv + av
+        }
+    };
+    let paid: i64 = opt
+        .cost
+        .iter()
+        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
+        .sum();
+    reward.saturating_sub(paid)
+}
+
 pub fn auto_pending_resolution(
     game: &Game,
     pending: &crate::pending::PendingDecision,
@@ -1543,6 +1560,43 @@ pub fn auto_pending_resolution(
             let p = &game.public.players[pending.player];
             let plan = crate::card_events::auto_animal_plan(p, *animal, *amount);
             Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan })
+        }
+        crate::pending::PendingKind::Custom { .. } => {
+            let ty = pending.context.get("type").and_then(|v| v.as_str())?;
+            if ty != "effect_choice" && ty != "after_worker_choice_exchange" {
+                return None;
+            }
+            let optional = pending
+                .context
+                .get("optional")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let options: Vec<crate::cards::WorkerChoiceOption> =
+                serde_json::from_value(pending.context.get("options")?.clone()).ok()?;
+            let owner = pending
+                .context
+                .get("owner")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(pending.player as u64) as usize;
+            let p = game.public.players.get(owner)?;
+            let best = options
+                .iter()
+                .enumerate()
+                .filter(|(_, opt)| {
+                    crate::card_events::can_execute_choice_option(p, opt, game.public.round)
+                })
+                .max_by_key(|(_, opt)| eval_worker_choice_option(opt));
+            match best {
+                Some((idx, opt)) if !optional || eval_worker_choice_option(opt) > 0 => {
+                    Some(crate::pending::PendingResolution::Custom {
+                        payload: serde_json::json!({ "option": idx }),
+                    })
+                }
+                _ if optional => Some(crate::pending::PendingResolution::Custom {
+                    payload: serde_json::json!({ "decline": true }),
+                }),
+                _ => None,
+            }
         }
         _ => None,
     }

@@ -381,3 +381,11 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 | D165 猪追い | 家畜の累積スペースを使用するたび、そのスペースの左右いずれか（JA wiki は上下）に隣接するアクションスペースを占有していれば猪1を追加で得る。 | 盤面座標が存在しない。`Space` は行/列を持たない列挙で、`src/`・`data/` にレイアウト表も無いため「左右隣接」を決定できない。所有者の占有判定側は `PublicState::space_occupant_owner` で既に可能。 |
 
 両カードとも仕様 JSON は `review.status=needs_resolution` を維持し、`unresolved_fields` に不足機構を列挙している（推測実装は行っていない）。
+
+
+### `other.kind: choice`（多肢選択効果の共通基盤）
+
+- **Rust 型**: `CardEffect::AfterWorkerChoice { spaces, options, optional }` / `CardEffect::OnPlayChoice { options, optional }`、`WorkerChoiceOption { cost, gain, from_round, until_round }`、`WorkerChoiceReward::{Good, Animal, Bundle}`
+- **保留決定**: `PendingKind::Custom`（`context.type == "effect_choice"`、`options`、`optional`、`owner`）。`optional: true` のときは `{"decline": true}`（または `{"option": null}`）で辞退可能、`optional: false` のときは辞退不可。
+- **ラウンド別選択肢・自動解決**: `from_round` / `until_round` でラウンド条件付き選択肢を表現。必須選択（`optional: false`）かつ有効選択肢がコスト不要の資源獲得 1 件のみのときは保留決定を挟まず即時解決する（例: A114 季節労働者のラウンド 1〜5）。
+- **複数種家畜の同時収容判定**: `WorkerChoiceReward::Bundle { goods, animals, requires_capacity: true }` は `auto_animal_plans_multi` で既存同種牧場を優先しつつ全頭の同時収容可否を原子的に判定し、収容不能またはコスト不足で有効選択肢が無い任意効果は保留せず no-op とする（例: B167 厩舎長）。

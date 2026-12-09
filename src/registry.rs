@@ -554,9 +554,11 @@ impl CardRegistryBuilder {
                     EventKind::RoundStart
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleExchange { .. }
-                | crate::cards::CardEffect::AfterWorkerChoiceExchange { .. } => {
+                | crate::cards::CardEffect::AfterWorkerChoiceExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerChoice { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::OnPlayChoice { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayOptionalBakeBread => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterHarvestOptionalExchange { .. } => {
                     EventKind::AfterHarvestComplete
@@ -911,7 +913,9 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => crate::cards::optional_exchange_max_amount(*cost_amount, *gain_amount),
-                        crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+                        crate::cards::CardEffect::AfterWorkerChoiceExchange { options, .. }
+                        | crate::cards::CardEffect::AfterWorkerChoice { options, .. }
+                        | crate::cards::CardEffect::OnPlayChoice { options, .. } => {
                             crate::cards::choice_exchange_max_amount(options)
                         }
                         // C019 耕運鋤: the stacked tile count is a non-`Good`

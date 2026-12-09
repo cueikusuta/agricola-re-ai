@@ -90,10 +90,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B167-normal", "B167-not-triggered"],
+    "test_case_ids": [
+      "B167-normal",
+      "B167-not-triggered"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "On play: pay food 2 to gain sheep1/boar1/cattle1 if all fit on farm. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

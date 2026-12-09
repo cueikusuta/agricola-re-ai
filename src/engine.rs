@@ -562,6 +562,15 @@ impl Game {
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
         }
+        // If `execute_work` emitted a pending decision during card play
+        // (e.g., `CardEffect::OnPlayChoice`), pause immediately before running
+        // the post-work chain so the player resolves the on-play choice first.
+        if let Some(pending) = self.pending.take() {
+            return Ok((
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::OnPlay),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
