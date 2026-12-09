@@ -5039,7 +5039,7 @@ mod p1_2_repro_tests {
             // Empty below 3 players, so the 2-player preset is untouched.
             insert_cards(players, &verified_band_d_high_count_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 15] = [
+        let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5057,6 +5057,8 @@ mod p1_2_repro_tests {
             // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009)
             verified_b_onplay_simple_cards(),
             verified_after_worker_space_cards(),
+            // Issue #580: action-space trigger cards (added/alternative actions).
+            verified_action_space_trigger_cards(),
             // B-deck after_worker_space food-scheduling chapter (B060).
             verified_b_afterworker_schedule_cards(),
         ];
