@@ -154,9 +154,26 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    // C136 牧場長 (Ranch Provost) is the one end-game rule that compares the whole
+    // player table ("the player with the most capacity in one fenced pasture").
+    // `end_game_bonus_for_definitions` sees one farm at a time and returns 0 for
+    // it, so the all-player maximum is compared here and added into each
+    // holder's `card_bonus` category.
+    let cross_player_bonuses =
+        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, players);
     let scores = players
         .iter()
-        .map(|p| score_with_cards(p, cards))
+        .zip(cross_player_bonuses)
+        .map(|(p, cross_player_bonus)| {
+            let mut result = score_with_cards(p, cards);
+            if cross_player_bonus != 0 {
+                if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
+                    *card_bonus += cross_player_bonus;
+                }
+                result.total += cross_player_bonus;
+            }
+            result
+        })
         .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {
