@@ -8,7 +8,7 @@
 - **対象10枚**: A008 修繕屋 / A012 牧羊場 / A038 石切り場 / A078 漁師 / A125 陶工 / B013 大工 / B061 ビール醸造水 / C076 森の恵み / D020 開拓者 / E051 漁具。いずれも `tests/` と `src/` のコメントから一切参照が無いことを確認して選定（他セッションの開いている PR #914 / #931 の対象カードとは重ならない）。
 - **成果物**: `tests/card_scenarios/preset_mix_scenarios.rs`（新規、`fn <カードID>_<ケース名>()` 命名）、`tests/card_scenarios/harness.rs` にテスト専用ヘルパ4つ（`set_stable_animal` / `set_goods_on_card` / `goods_on_card` / `player_pastures_set_quantity_for_test`）、`tests/card_scenarios.rs` に mod 宣言。
 - **境界条件**: 各カードについて成立ケースと同じ形の不成立ケース（ちょうど／1つ超過／1つ不足、対象外スペース、他プレイヤー、カード未プレイ）を対で置く。B061 は給餌の影響を避けるため絶対値ではなく「カードあり／なし」の食料差で検証する。
-- **現在地**: テスト追加とローカル検証が完了し、PR #941 を作成（**マージ禁止**）。Actions は rustfmt / clippy / cargo test / Pipeline gates / Python unittest / CI required すべて pass。
+- **現在地**: テスト追加と検証が完了し、PR #941 を作成（**マージ禁止**）。Actions は rustfmt / clippy / cargo test / Pipeline gates / Python unittest / CI required すべて pass（run 48279240903 / 48279238031 / 48279238011）。
 - **再開方法**: `git switch arena/43dbd7e2-agricola-re-ai` → `cargo test --test card_scenarios` → PR #941 の checks を確認。レビュー指摘は同じブランチへ追加コミット（`main` へは push しない）。
 
 ## data/deepai-ledger-status-sync-9 — 台帳と仕様JSONの実装状況 9枚突合（2026-12-03）
