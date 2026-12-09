@@ -1,0 +1,12 @@
+{
+  "measurement_kind": "functional_smoke",
+  "code_sha": "18ff12759b974eb38e38094968a79ad09e7afcb4",
+  "binary_sha256": "d83eec3aeff91003cae40a6b5b60aa7ab868159e21d00342f0a161a50e22aa01",
+  "condition_id": "7cdcb914a88e3f43d75a98932c3302048f01df3ea56c2e499c8268e4096da817",
+  "preregistration_sha256": "3e25b9e694a44860001514620c92fa024354b10d0fc89ca04e26da4914b7dee7",
+  "matches_sha256": "ddb7500ba77263e63894ca0771695e89bbdba200fb74e786a2c04441bf5f6b12",
+  "gzip_sha256": "a261b7364b13cff456a326538bd222ffa9cd85fdbef06509d7c0a5c8c75f3051",
+  "games": 32,
+  "replay_verified_games": 32,
+  "elapsed_seconds": 14.9044161
+}
