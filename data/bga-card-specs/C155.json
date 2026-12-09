@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2934",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming immediate 1 grain and returning-home-phase food gain equal to occupied Round 1-14 action space cards"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID, name, and effect"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=85053",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA report confirming card text specifies Round 1-14 action space cards only (not main board spaces or card-granted action spaces)"
       }
     ]
   },
@@ -38,21 +44,73 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Immediately gain 1 grain when played."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "played_this_round",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "occupied_round_action_space_cards"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "per_round",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At the start of the returning home phase of the round in which this card was played (before workers return), gain 1 food per occupied Round 1-14 action space card (by any player). Main board spaces and card-granted action spaces are not counted."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effect: このカードを出したとき、すぐに小麦1を得て、このラウンドの帰宅フェイズの開始時に、占有されているアクションスペースカードと同じ数の食料を得る。 - full effect semantics not yet encoded in established vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C155-normal"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "このカードを出したとき、すぐに小麦1を得て、このラウンドの帰宅フェイズの開始時に、占有されているアクションスペースカードと同じ数の食料を得る。"
+    "notes": "Resolved via printed English card semantics, Lookout Appendix definition of action space cards (Round 1-14 cards only), and BGA wiki/bug #85053: immediately grants 1 grain on play, then at the start of that same round's returning home phase (before people return) grants food equal to the number of occupied Round 1-14 action space cards. Requires predicate played_this_round and count source occupied_round_action_space_cards."
   }
 }

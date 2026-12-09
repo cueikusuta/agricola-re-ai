@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2760",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming any-player renovation trigger and 3/2/1 food vegetable purchase tier by follow-up improvement"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=48901",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA forum confirming D161 is implemented on BGA"
       }
     ]
   },
@@ -37,22 +43,53 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_renovation_action",
+      "conditions": [
+        {
+          "predicate": "any_player",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "buy_good_by_renovation_followup",
+            "good": "vegetable",
+            "amount": 1,
+            "food_cost_by_followup": {
+              "none": 3,
+              "minor_improvement": 2,
+              "major_improvement": 1
+            }
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "After any player (including the owner) completes a renovation and any paired follow-up improvement build from that action (House Redevelopment, Farm Redevelopment, or card-granted renovation), the owner may buy 1 vegetable for 3 food (no improvement built), 2 food (1 minor improvement built), or 1 food (1 major improvement built)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D161-renovate-then-build",
       "D161-vegetable-purchase"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Complex trigger: renovate + build combination. Vegetable purchase cost varies by build type. Multi-player trigger and timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "Resolved via printed English card semantics and BGA wiki/implementation: triggers after any player (including owner) completes a renovation and its follow-up improvement window (if any); owner may optionally buy 1 vegetable for 3/2/1 food when no/minor/major improvement was built after renovating. Requires trigger after_renovation_action and operation kind buy_good_by_renovation_followup."
   }
 }

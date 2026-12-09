@@ -381,3 +381,43 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 | D165 猪追い | 家畜の累積スペースを使用するたび、そのスペースの左右いずれか（JA wiki は上下）に隣接するアクションスペースを占有していれば猪1を追加で得る。 | 盤面座標が存在しない。`Space` は行/列を持たない列挙で、`src/`・`data/` にレイアウト表も無いため「左右隣接」を決定できない。所有者の占有判定側は `PublicState::space_occupant_owner` で既に可能。 |
 
 両カードとも仕様 JSON は `review.status=needs_resolution` を維持し、`unresolved_fields` に不足機構を列挙している（推測実装は行っていない）。
+
+## 2026-12-09追補：他プレイヤー関与・タイミング複雑カード10枚（C146/C155/C167/D014/D024/D051/D127/D134/D149/D161）の仕様確定と必要語彙
+
+本節は、印刷カード本文（2016年改訂版）と BGA（Board Game Arena）の照合により仕様を確定した10枚について、将来の Rust 実装に向けて必要な仕様JSON語彙を定義する。**本節の追記は Rust エンジンでの実装完了を意味しない**（10枚すべて `implementation_status: "not_started"`）。
+
+### 新しい発動イベント（`effects[].trigger`）
+| trigger | 意味・参照時点 | 対象カード |
+|---|---|---|
+| `before_renovation` | 改築コストを支払う直前に発火（確定した1回の改築につき1回のみ、ループ禁止）。`snapshot=before_event` | D014 |
+| `before_returning_home_phase` | 労働フェイズ終了後、帰宅フェイズ開始直前に発火（労働フェイズ終了時トリガーの後） | D051 |
+| `after_renovation_action` | 改築およびそのアクションに付随する進歩建設（なし／小進歩1／大進歩1）が完了した直後に発火 | D161 |
+
+### 新しい条件述語（`effects[].conditions[].predicate`）
+| predicate | パラメータ・評価 | 対象カード |
+|---|---|---|
+| `played_this_round` | —：このカード自身が現在ラウンド中に出されたこと | C155 |
+| `renovation_target_house` | `house`（`clay` / `stone`）：改築先の家の材質が指定値であること | D014 |
+| `person_count_exact` | `n`：所有者の家族コマ数がちょうど `n` 人であること（増減で即座に有効・無効が切り替わる） | D024 |
+| `person_on_this_card` | —：このカード上のアクションスペースに人物が配置されていること | D051 |
+| `all_other_players_have_more_rooms` | —：所有者以外の**全プレイヤー**の部屋数が、所有者の部屋数より厳密に多いこと | D127 |
+
+### 新しいカウント源（`custom(["count", source])`）
+| source | 意味 | 対象カード |
+|---|---|---|
+| `occupied_round_action_space_cards` | 帰宅フェイズ開始時（人物帰宅前）に占有されているラウンド1〜14のアクションスペースカード枚数（メインボード上の固定スペースやカード追加スペースは除く） | C155 |
+
+### 新しい `operation: other` の `kind`
+| kind | params・意味 | 対象カード |
+|---|---|---|
+| `place_resource_pairs_on_improvements` | `source="general_supply"`, `scope="all_owned_improvements"`, `pair_size=2`, `building_resources_only=true`, `distinct_goods_within_pair=true`, `unique_pair_per_improvement=true`, `max_unique_pairs=6`。プレイ時に所有する各進歩へ一般ストックから互いに異なる建築資材2種1組を置く（最大6組） | C146 |
+| `move_resource_pair_to_supply` | `pairs`, `from="improvements"`。進歩上に置かれた資材ペアを個人ストックへ移動 | C146 |
+| `place_consecutive_people` | `ordinals`（例 `[3, 4]`）, `allow_same_space`。指定順番の人物を連続して配置できる権限（前の人物の解決後に続けて配置、同一スペース可） | D024 |
+| `create_action_space` | `usable_by`（`all_players` / `owner_only`）, `immediate_gain` または `actions`, `all_three_available`, `triggers_day_laborer_space_effects`, `allow_minor_improvement`。カード自体を永続アクションスペースとして提供する | D051, D127 |
+| `move_person_to_unoccupied_space` | `ignore_occupation_allowed=false`。カード上の人物を未占有のアクションスペースへ移動して使用する（占有無視効果では上書き不可） | D051 |
+| `skip_next_person_placement` | `defer_to_later_turn_same_round=true`, `noop_if_no_unplaced_people=true`。そのラウンドの次の人物配置手番を1回スキップし、後の手番へ繰り延べる（未配置人物がいなければスキップなし） | D134 |
+| `buy_good_by_renovation_followup` | `good`, `amount`, `food_cost_by_followup`（`none` / `minor_improvement` / `major_improvement`）。改築後の進歩建設区分に応じた食料コストで品物を購入する | D161 |
+
+### 既存語彙のみで表現可能だったカード
+- **C167 家畜買い取り人**: 既存の `after_worker_space` + `other_player_only` + `worker_space_used(space="fencing")` + `buy_animal` で表現済み（実装側では他プレイヤー行動後の所有者選択ウィンドウの配線が必要）。
+- **D149 臨時労働者**: 既存の `after_worker_space` + `other_player_only` + `worker_space_used(spaces=["western_quarry", "eastern_quarry"])` + `choice`（`gain_resource` / `build_stable(wood_cost=0)`）で表現済み（実装側では他プレイヤー行動後の所有者選択ウィンドウの配線が必要）。

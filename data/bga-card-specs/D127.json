@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2794",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming owner-only action space, Day Laborer combo exclusion, and Major Improvement only"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=35480",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA forum confirming all other players must strictly have more rooms than the owner to use this action space"
       }
     ]
   },
@@ -40,24 +46,38 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
+      "trigger": "passive",
+      "conditions": [
+        {
+          "predicate": "all_other_players_have_more_rooms",
+          "params": {}
+        }
+      ],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "This card is an action space only you can use. If every other player has more rooms than you, you may take Day Laborer, Build Room, AND Major Improvement actions (all three)."
+            "kind": "create_action_space",
+            "usable_by": "owner_only",
+            "actions": [
+              "day_laborer_effect",
+              "build_rooms",
+              "major_improvement"
+            ],
+            "all_three_available": true,
+            "triggers_day_laborer_space_effects": false,
+            "allow_minor_improvement": false
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "Owner-only action space usable only when every other player has strictly more rooms than the owner; provides the Day Laborer (+2 food) effect without triggering Day Laborer space combos, plus Build Rooms and Major Improvement (Major only, no Minor)."
         }
       ],
-      "optional": false,
-      "frequency": "continuous",
+      "optional": true,
+      "frequency": "once_per_round",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -65,21 +85,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: card becomes exclusive action space with compound action (3 actions in one) needs action-space formalization",
-      "effects: condition 'every other player has more rooms' needs precise room-count comparison predicate",
-      "effects: 'Day Laborer' action here does not trigger day-laborer combos (e.g., Furrow Assistant) per wiki note",
-      "effects: Major Improvement only (no Minor Improvement) restriction needs action-type filter"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D127-condition-met-take-all-three",
       "D127-condition-not-met-cannot-use",
       "D127-no-day-laborer-combo"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization."
+    "notes": "Resolved via printed English card semantics, BGA wiki, and BGA forum #35480: owner-only action space usable strictly when every other player has more rooms than the owner; grants Day Laborer (+2 food), Build Rooms, and Major Improvement (all three). Does not trigger Day Laborer action-space reactions because the space used is D127; Major Improvement only (cannot build a Minor Improvement). Requires predicate all_other_players_have_more_rooms and operation kind create_action_space."
   }
 }

@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2772",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming trigger on other players using either Quarry space and mutually exclusive choice of 1 food or 1 free stable"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
       }
     ]
   },
@@ -40,82 +40,73 @@
   },
   "effects": [
     {
-      "trigger": "on_other_player_action",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "worker_space_used",
           "params": {
-            "name": "quarry"
+            "spaces": [
+              "western_quarry",
+              "eastern_quarry"
+            ]
           }
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "food",
-            "amount": 1
+            "kind": "choice",
+            "options": [
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "food",
+                  "amount": 1
+                }
+              },
+              {
+                "operation": "build_stable",
+                "target": "owner",
+                "params": {
+                  "amount": 1,
+                  "wood_cost": 0
+                }
+              }
+            ]
           }
         }
       ],
       "optional": true,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When another player uses the Quarry (stone accumulation), may gain 1 food."
-    },
-    {
-      "trigger": "on_other_player_action",
-      "conditions": [
-        {
-          "predicate": "action_space_name",
-          "params": {
-            "name": "quarry"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "build_stable",
-          "target": "owner",
-          "params": {
-            "cost_wood": 0,
-            "note": "Build 1 stable without paying wood cost"
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "owner",
-      "notes": "When another player uses the Quarry, may build 1 stable without paying wood cost. Choose either food OR stable, not both."
+      "notes": "Whenever another player uses either Quarry accumulation space (Western Quarry or Eastern Quarry), the owner may choose either to gain 1 food or to build 1 stable without paying wood (mutually exclusive, or may decline)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: action_space_name predicate needs formalization",
-      "effects: whether the two effects are mutually exclusive choices (food OR stable) or both can be taken",
-      "effects[1].steps[0].params: build_stable with cost_wood=0 needs formalization - normally stable costs wood",
-      "effects[0].decision_owner: owner chooses whether to take the benefit"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D149-other-player-quarry-choose-food",
       "D149-other-player-quarry-choose-stable",
       "D149-other-player-quarry-decline",
       "D149-other-player-other-action"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When another player uses Quarry, may choose: gain 1 food OR build 1 stable without wood cost. Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "notes": "Resolved via printed English card semantics and BGA wiki: triggers when another player uses either Western Quarry or Eastern Quarry; owner chooses mutually exclusively between gaining 1 food or building 1 stable at 0 wood cost (or declining). Fully expressible with established vocabulary (after_worker_space, other_player_only, worker_space_used, choice, gain_resource, build_stable with wood_cost: 0)."
   }
 }

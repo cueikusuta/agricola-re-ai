@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2870",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming shared action space, 1 food immediate gain, and pre-returning-home move to an unoccupied space"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
+      },
+      {
+        "url": "https://pt.boardgamearena.com/bug?id=196177",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA report confirming 'Immediately before the returning home phase' occurs after the work phase has ended"
       }
     ]
   },
@@ -41,31 +47,80 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "note": "職業なし"
-        },
-        "negate": false
+          "n": 0
+        }
       }
     ],
     "printed_points": 4
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": {
+            "kind": "create_action_space",
+            "usable_by": "all_players",
+            "immediate_gain": {
+              "good": "food",
+              "amount": 1
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Permanently adds this card as an action space usable by any player (standard 1-person-per-round occupancy). The player who places a person here immediately receives 1 food."
+    },
+    {
+      "trigger": "before_returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "person_on_this_card",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "selected_player",
+          "params": {
+            "kind": "move_person_to_unoccupied_space",
+            "ignore_occupation_allowed": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "affected_player",
+      "notes": "Immediately before the returning home phase (after the work phase ends), the player whose person occupies this card may move that person to any unoccupied action space and use it. Occupation-ignoring card effects cannot override the unoccupied requirement."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Stays permanently in the owner's played area as a shared action space (corrected from erroneous left_neighbor_hand)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "full action space effect",
-      "whether it stays as permanent action space"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D051-cost-prereq"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "This card is an action space usable by all players. The player who uses this space immediately gains 1 food. During return home phase..."
+    "notes": "Resolved via printed English card semantics, BGA wiki, and BGA bug #196177: stays permanently in played_area (not passed left); requires 0 occupations; acts as a shared action space giving 1 food immediately; after the work phase and immediately before returning home, the occupying player may move that person to an unoccupied action space (occupation-ignoring abilities do not apply). Requires trigger before_returning_home_phase, predicate person_on_this_card, and operation kinds create_action_space and move_person_to_unoccupied_space."
   }
 }
