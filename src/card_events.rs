@@ -13,9 +13,7 @@
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
 use crate::cards::{CardDefinition, CardEffect, CardSet};
 use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
-use crate::pending::{
-    ChainPosition, DeferredDecision, PendingDecision, PendingKind, Transition,
-};
+use crate::pending::{ChainPosition, DeferredDecision, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1919,8 +1917,9 @@ fn effect_condition_holds(
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
-        CardEffect::AfterOccupationGain { .. }
-        | CardEffect::AfterAnyPlayerCardPlayedGainWares => false,
+        CardEffect::AfterOccupationGain { .. } | CardEffect::AfterAnyPlayerCardPlayedGainWares => {
+            false
+        }
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
@@ -7879,6 +7878,9 @@ pub fn dispatch_play(
         }
     }
 
+    // Release the single-player dispatch context before operating on all players.
+    drop(ctx);
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
@@ -8025,13 +8027,10 @@ pub fn dispatch_play(
     // E144 is a cross-player event, not an owner-only effect in the play
     // phase scan. The card has already moved to its post-play zone and every
     // earlier play trigger has resolved before this scan runs.
-    drop(ctx);
     let nested_played_cards = players[player]
         .played_cards
         .iter()
-        .filter(|id| {
-            id.as_str() != new_card_id && !played_before_dispatch.contains(*id)
-        })
+        .filter(|id| id.as_str() != new_card_id && !played_before_dispatch.contains(*id))
         .cloned()
         .collect::<Vec<_>>();
     dispatch_wares_salesman_after_card_play(
@@ -8969,12 +8968,9 @@ fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeS
             cost_amount,
             gain,
             gain_amount,
-        } => add_food_conversion_material(
-            materials,
-            *cost,
-            *gain,
-            (*gain_amount).min(*cost_amount),
-        ),
+        } => {
+            add_food_conversion_material(materials, *cost, *gain, (*gain_amount).min(*cost_amount))
+        }
         CardEffect::AfterHarvestOptionalExchange {
             cost_good,
             cost_amount,
@@ -8997,16 +8993,10 @@ fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeS
                 }
             }
         }
-        CardEffect::OnPlayExchange {
-            give,
-            receive,
-            ..
-        } => {
-            let receives_food = receive
-                .iter()
-                .any(|resource| {
-                    matches!(resource, &crate::cards::ExchangeResource::Good(Good::Food))
-                });
+        CardEffect::OnPlayExchange { give, receive, .. } => {
+            let receives_food = receive.iter().any(|resource| {
+                matches!(resource, &crate::cards::ExchangeResource::Good(Good::Food))
+            });
             if receives_food {
                 for resource in give {
                     if let crate::cards::ExchangeResource::Good(good) = resource {
@@ -9027,7 +9017,10 @@ fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeS
             (*receive_amount).min(*give_amount),
         ),
         CardEffect::AfterWorkerOptionalBundleExchange { cost, gain, .. } => {
-            if gain.iter().any(|(good, amount)| *good == Good::Food && *amount > 0) {
+            if gain
+                .iter()
+                .any(|(good, amount)| *good == Good::Food && *amount > 0)
+            {
                 for (good, amount) in cost {
                     if *amount > 0 && good.is_building_material() {
                         materials.insert(*good);

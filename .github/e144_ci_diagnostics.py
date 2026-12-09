@@ -8,7 +8,7 @@ import sys
 
 def relevant_output(lines: list[str], label: str) -> list[str]:
     if label == "rustfmt":
-        return lines[:220]
+        return lines[:500]
 
     keep: set[int] = set()
     for index, line in enumerate(lines):
@@ -47,8 +47,10 @@ def main() -> int:
     if not selected:
         selected = "No diagnostic output was captured."
     selected = selected[:30000]
-    escaped = selected.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::error title=Rust CI {label} diagnostics::{escaped}")
+    for part_number, start in enumerate(range(0, len(selected), 3000), 1):
+        part = selected[start : start + 3000]
+        escaped = part.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Rust CI {label} diagnostics part {part_number}::{escaped}")
     print(f"{label} diagnostic command exited with status {result.returncode}")
     return 0
 
