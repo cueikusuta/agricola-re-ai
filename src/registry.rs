@@ -597,6 +597,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -977,6 +980,9 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
+                            ..
+                        } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })

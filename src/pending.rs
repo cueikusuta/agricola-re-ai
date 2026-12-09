@@ -405,6 +405,12 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// E138 家畜の専門家 (Livestock Expert): choose 1 livestock species and
+    /// immediately gain animals of that species equal to its pre-effect count.
+    ChooseAnimalDouble {
+        source_card: String,
+        options: Vec<(crate::model::Animal, u32)>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +588,13 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for `ChooseAnimalDouble` (E138): chosen species and optional
+    /// explicit `AnimalPlan` (defaults to `auto_animal_plan` when `None`).
+    ChooseAnimalDouble {
+        animal: crate::model::Animal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -689,6 +702,24 @@ impl PendingKind {
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
             }
+            // E138: on the one-shot headless path, pick the offered species
+            // yielding the highest immediate value (cattle > boar > sheep per
+            // head), breaking ties in canonical species order.
+            Self::ChooseAnimalDouble { options, .. } => options
+                .iter()
+                .enumerate()
+                .max_by_key(|(idx, (animal, count))| {
+                    let per_head = match animal {
+                        crate::model::Animal::Sheep => 4u64,
+                        crate::model::Animal::Boar => 5u64,
+                        crate::model::Animal::Cattle => 6u64,
+                    };
+                    (u64::from(*count) * per_head, std::cmp::Reverse(*idx))
+                })
+                .map(|(_, (animal, _))| PendingResolution::ChooseAnimalDouble {
+                    animal: *animal,
+                    animal_plan: None,
+                }),
             _ => None,
         }
     }
@@ -1067,6 +1098,23 @@ impl PendingDecision {
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
             ) => Ok(()),
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                if !options.iter().any(|(a, _)| a == animal) {
+                    return Err("chosen animal not in available options".into());
+                }
+                if let Some(plan) = animal_plan {
+                    if plan.animal != *animal {
+                        return Err("choose_animal_double animal_plan species mismatch".into());
+                    }
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

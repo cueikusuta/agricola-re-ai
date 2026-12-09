@@ -38,6 +38,22 @@ pub fn e155_visionary() -> CardDefinition {
     }
 }
 
+/// E138 家畜の専門家 (Livestock Expert): occupation, no cost, no prerequisite,
+/// 0 points. When played in round 11 or earlier, choose 1 livestock species
+/// and immediately gain animals of that species equal to the number already
+/// kept on the owner's farm (`OnPlayChooseAnimalDoubleIfRoundAtMost`).
+pub fn e138_livestock_expert() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E138".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round: 11 }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -557,6 +573,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        e138_livestock_expert(),
         e155_visionary(),
         // E018 種子図鑑 (Seed Almanac) — minor improvement (Req: 4 Occs, Cost: 1 reed, 0 VP):
         // Each time after you play a minor improvement after this one, you can

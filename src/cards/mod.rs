@@ -1336,6 +1336,12 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// E138 家畜の専門家 (Livestock Expert): when played in round `max_round` or
+    /// earlier, choose 1 livestock species and immediately gain animals of that
+    /// species equal to the number already kept on the owner's farm.
+    OnPlayChooseAnimalDoubleIfRoundAtMost {
+        max_round: u8,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1936,6 +1942,9 @@ impl CardEffect {
                 "on_play_gain_points_per_rounds_left"
             }
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
+            CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
+                "on_play_choose_animal_double_if_round_at_most"
+            }
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
         }
@@ -2721,6 +2730,7 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3803,6 +3813,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // play dispatcher's Before phase only (D007 contract).
             CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => {}
             CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
+            CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {}
             // A054: fired by the engine's round transition, never at play time.
             CardEffect::RoundEndPayOrBegging { .. } => {}
             // Cost metadata: the payment already happened in the play

@@ -3995,6 +3995,11 @@ impl Game {
                     &mut on_play_pending,
                     false,
                 )?;
+                if let Some(sub_pending) = on_play_pending {
+                    if let Some(default_res) = sub_pending.kind.default_resolution() {
+                        self.apply_pending_resolution(&sub_pending, &default_res)?;
+                    }
+                }
                 Ok(())
             }
             (
@@ -4045,6 +4050,40 @@ impl Game {
                     .bonus_points
                     .checked_add(*bonus_points)
                     .ok_or("bonus_points overflow")?;
+                Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                let Some(&(_, amount)) = options.iter().find(|(a, _)| a == animal) else {
+                    return Err("chosen animal not in available options".into());
+                };
+                let mut candidate = self
+                    .public
+                    .players
+                    .get(pending.player)
+                    .ok_or("invalid player index in choose_animal_double decision")?
+                    .clone();
+                let plan = match animal_plan {
+                    Some(p) => {
+                        if p.animal != *animal {
+                            return Err("choose_animal_double animal_plan species mismatch".into());
+                        }
+                        p.clone()
+                    }
+                    None => crate::card_events::auto_animal_plan(&candidate, *animal, amount),
+                };
+                crate::engine::place_animals(&mut candidate, &plan, amount)
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(
+                    &self.card_set,
+                    &mut candidate,
+                )?;
+                self.public.players[pending.player] = candidate;
                 Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

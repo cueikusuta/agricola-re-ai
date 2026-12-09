@@ -75,6 +75,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // never routes them.
         CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::RoundEndPayOrBegging { .. } => TriggerPhase::Before,
         CardEffect::DynamicCost(_) => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
@@ -781,6 +782,10 @@ fn resolve_phase_scan(
                     goods,
                     animals,
                 } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+                // E138's animal-doubling choice is queued at the end of
+                // `dispatch_play` so card points and zone moves have already
+                // completed before pausing (same pattern as `SpendTrigger::OnPlay`).
+                CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
                 // A054's payment fires from the engine's round transition and
                 // dynamic costs are payment metadata: neither reaches a phase
                 // scan (effect_condition_holds routes neither).
@@ -2041,6 +2046,7 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
             trigger.site == EventKind::CardPlayed && round <= *max_round
         }
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => false,
         // A054's payment fires from the engine's round transition; dynamic
         // costs are payment metadata. Neither is ever phase-dispatched.
         CardEffect::RoundEndPayOrBegging { .. } => false,
@@ -2883,6 +2889,7 @@ pub fn execute_chosen_triggers(
                 goods,
                 animals,
             } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+            CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
             // Fired from the engine's round transition / payment path, never
             // dispatched here (see effect_condition_holds).
             CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
@@ -5431,6 +5438,48 @@ fn build_spend_resource_decision(
     ))
 }
 
+/// Build a `PendingDecision` for `CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost`
+/// (E138 家畜の専門家) when `round <= max_round` and the owner already keeps at
+/// least one animal on their farm (including animals held on owned cards such
+/// as C148, per Revised Edition Appendix p.5).
+fn build_choose_animal_double_decision(
+    player: &Player,
+    owner: usize,
+    card_id: &str,
+    round: u8,
+    max_round: u8,
+) -> Option<PendingDecision> {
+    if round > max_round {
+        return None;
+    }
+    let options: Vec<(Animal, u32)> = [Animal::Sheep, Animal::Boar, Animal::Cattle]
+        .into_iter()
+        .filter_map(|animal| {
+            let count = player
+                .animal_count(animal)
+                .saturating_add(player.card_animal_count(animal));
+            (count > 0).then_some((animal, count))
+        })
+        .collect();
+    if options.is_empty() {
+        return None;
+    }
+    let kind = crate::pending::PendingKind::ChooseAnimalDouble {
+        source_card: card_id.to_string(),
+        options,
+    };
+    Some(PendingDecision::new(
+        0,
+        owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "type": "choose_animal_double",
+        }),
+    ))
+}
+
 /// Unified `operation: spend_resource` handler for `SpendTrigger::AfterWorkerSpaces`
 /// (e.g. A168 Animal Teacher, B017 Forest Plow). Excludes the turn on which the
 /// card itself was played when `trigger.previous_player` is present.
@@ -7902,12 +7951,14 @@ pub fn dispatch_play(
                 .ok_or("card points underflow on pass-left")?;
         }
     }
-    // Unified `operation: spend_resource` play-time triggers:
+    // Unified `operation: spend_resource` and E138 `OnPlayChooseAnimalDoubleIfRoundAtMost`
+    // play-time triggers:
     // (1) `SpendTrigger::OnPlay` on the newly played card (e.g. B123 Roof Ballaster).
-    // (2) `SpendTrigger::AfterMinorImprovementPlayed` on earlier played cards
+    // (2) `OnPlayChooseAnimalDoubleIfRoundAtMost` on the newly played card (e.g. E138 Livestock Expert).
+    // (3) `SpendTrigger::AfterMinorImprovementPlayed` on earlier played cards
     //     when the newly played card is a MinorImprovement (e.g. E018 Seed Almanac).
     // Queued after card points and post-play destination handling so the play
-    // transaction is complete before pausing for the player's spend choice.
+    // transaction is complete before pausing for the player's choice.
     if pending.is_none() {
         if let Some(new_card) = card_set.definition(new_card_id) {
             for effect in &new_card.effects {
@@ -7924,6 +7975,18 @@ pub fn dispatch_play(
                         *optional,
                         options,
                         None,
+                    ) {
+                        *pending = Some(decision);
+                        break;
+                    }
+                }
+                if let CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round } = effect {
+                    if let Some(decision) = build_choose_animal_double_decision(
+                        &players[player],
+                        player,
+                        new_card_id,
+                        round,
+                        *max_round,
                     ) {
                         *pending = Some(decision);
                         break;
