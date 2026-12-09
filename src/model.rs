@@ -1958,13 +1958,8 @@ impl Game {
         };
         let mut context = first.context.clone();
         crate::pending::set_deferred_decisions(&mut context, &deferred[1..])?;
-        let mut pending = PendingDecision::new(
-            0,
-            first.player,
-            first.kind.clone(),
-            String::new(),
-            context,
-        );
+        let mut pending =
+            PendingDecision::new(0, first.player, first.kind.clone(), String::new(), context);
         pending.continuation = continuation;
         Ok(Some(pending))
     }
@@ -2263,13 +2258,15 @@ impl Game {
                     stage,
                     next_owner,
                     completion,
-                } => match self.resume_before_work(player, stage, next_owner, *completion, policy) {
-                    Err(err) => {
-                        *self = state_snapshot;
-                        return Err(err);
+                } => {
+                    match self.resume_before_work(player, stage, next_owner, *completion, policy) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
                     }
-                    Ok(t) => t,
-                },
+                }
             }
         };
         // The resolution event spans the whole resume, so it is logged last:
@@ -3189,9 +3186,7 @@ impl Game {
                     .get("e144_wares_salesman")
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false);
-                if e144_reed_bonus
-                    && (chosen.amount != 1 || !chosen.good.is_building_material())
-                {
+                if e144_reed_bonus && (chosen.amount != 1 || !chosen.good.is_building_material()) {
                     return Err("invalid Wares Salesman material choice".into());
                 }
                 let mut supply = player.supply.clone();
@@ -3201,10 +3196,7 @@ impl Game {
                     .ok_or("resource overflow")?;
                 supply.set(chosen.good, next);
                 if e144_reed_bonus {
-                    let reed = supply
-                        .reed
-                        .checked_add(1)
-                        .ok_or("resource overflow")?;
+                    let reed = supply.reed.checked_add(1).ok_or("resource overflow")?;
                     supply.reed = reed;
                 }
                 player.supply = supply;

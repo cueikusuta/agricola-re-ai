@@ -7553,9 +7553,7 @@ mod e144_pending_resume_tests {
         for hand in &mut game.cards.hands {
             hand.retain(|id| id != "E144" && id != "B053");
         }
-        game.cards
-            .undealt
-            .retain(|id| id != "E144" && id != "B053");
+        game.cards.undealt.retain(|id| id != "E144" && id != "B053");
         for player in &mut game.public.players {
             player
                 .played_cards
@@ -7615,7 +7613,10 @@ mod e144_pending_resume_tests {
         assert!(game.pending.is_none());
         assert_eq!(game.public.players[0].supply.stone, stone_before + 1);
         assert_eq!(game.public.players[0].supply.reed, reed_before + 1);
-        assert_eq!(game.public.workers_placed[1], 1, "work continuation runs once");
+        assert_eq!(
+            game.public.workers_placed[1], 1,
+            "work continuation runs once"
+        );
         assert_eq!(
             game.public.space_occupants.get(&Space::MajorImprovement),
             Some(&1)

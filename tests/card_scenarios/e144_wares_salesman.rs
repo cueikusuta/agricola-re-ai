@@ -5,7 +5,9 @@
 //! and the normal pending-resolution/replay path.
 
 use super::harness::Scenario;
-use agricola_re_ai::card_events::{dispatch_after_clay_construction, dispatch_play, dispatch_start_round};
+use agricola_re_ai::card_events::{
+    dispatch_after_clay_construction, dispatch_play, dispatch_start_round,
+};
 use agricola_re_ai::card_zones::{play_from_hand, CardMoveCtx};
 use agricola_re_ai::cards::{
     CardCounterWhen, CardDefinition, CardEffect, CardKind, FeedingExchangeOption,
@@ -127,17 +129,17 @@ fn e144_plays_as_a_free_occupation() {
 
 #[test]
 fn e144_self_play_of_single_material_converter_gains_material_and_reed() {
-    let mut s = scenario(
-        2,
-        &[definition("E039", CardKind::MinorImprovement, vec![])],
-    );
+    let mut s = scenario(2, &[definition("E039", CardKind::MinorImprovement, vec![])]);
     s.place_played_card(0, "E144").give_hand_card(0, "E039");
     let clay_before = s.good(0, Good::Clay);
     let reed_before = s.good(0, Good::Reed);
 
     play_and_dispatch(&mut s, 0, "E039", true).expect("play dispatcher");
 
-    assert!(s.game.pending.is_none(), "one eligible material needs no choice");
+    assert!(
+        s.game.pending.is_none(),
+        "one eligible material needs no choice"
+    );
     assert_eq!(s.good(0, Good::Clay), clay_before + 1);
     assert_eq!(s.good(0, Good::Reed), reed_before + 1);
 }
@@ -192,10 +194,7 @@ fn e144_nested_occupation_play_triggers_the_owner() {
 
 #[test]
 fn e144_other_player_multi_material_converter_queues_owner_choice() {
-    let mut s = scenario(
-        2,
-        &[definition("B053", CardKind::MinorImprovement, vec![])],
-    );
+    let mut s = scenario(2, &[definition("B053", CardKind::MinorImprovement, vec![])]);
     s.place_played_card(0, "E144").give_hand_card(1, "B053");
     let wood_before = s.good(0, Good::Wood);
     let stone_before = s.good(0, Good::Stone);
@@ -207,7 +206,10 @@ fn e144_other_player_multi_material_converter_queues_owner_choice() {
     assert_eq!(pending.player, 0, "the E144 owner makes the choice");
     assert!(matches!(&pending.kind, PendingKind::ChooseGain { .. }));
     assert_eq!(
-        pending.context.get("e144_wares_salesman").and_then(|v| v.as_bool()),
+        pending
+            .context
+            .get("e144_wares_salesman")
+            .and_then(|v| v.as_bool()),
         Some(true)
     );
     match &pending.kind {
@@ -244,10 +246,7 @@ fn e144_other_player_multi_material_converter_queues_owner_choice() {
 
 #[test]
 fn e144_conditional_converter_is_eligible_without_its_condition_holding() {
-    let mut s = scenario(
-        2,
-        &[definition("E054", CardKind::MinorImprovement, vec![])],
-    );
+    let mut s = scenario(2, &[definition("E054", CardKind::MinorImprovement, vec![])]);
     s.place_played_card(0, "E144").give_hand_card(1, "E054");
 
     play_and_dispatch(&mut s, 1, "E054", true).expect("play dispatcher");
@@ -341,10 +340,7 @@ fn e144_sees_major_improvement_built_by_round_start_card_effect() {
         .iter()
         .position(|improvement| *improvement == Improvement::Basketry)
         .expect("Basketry remains in the improvement market");
-    s.game
-        .public
-        .improvement_market
-        .swap(0, basketry_index);
+    s.game.public.improvement_market.swap(0, basketry_index);
     let reed_before = s.good(0, Good::Reed);
 
     let game = &mut s.game;
@@ -407,10 +403,7 @@ fn e144_c054_fence_payment_approximation_does_not_trigger() {
 
 #[test]
 fn e144_multiple_owners_resolve_and_replay_each_queued_choice() {
-    let mut s = scenario(
-        3,
-        &[definition("B053", CardKind::MinorImprovement, vec![])],
-    );
+    let mut s = scenario(3, &[definition("B053", CardKind::MinorImprovement, vec![])]);
     s.place_played_card(0, "E144")
         .place_played_card(1, "E144")
         .give_hand_card(2, "B053");

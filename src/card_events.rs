@@ -9105,30 +9105,30 @@ fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeS
 /// `docs/e144-candidate-audit.md` for the printed-text audit and the known
 /// non-converter that would otherwise be a false positive in a legacy model.
 const E144_PRINTED_CONVERTERS: &[(&str, &[Good])] = &[
-    ("A034", &[Good::Wood]),             // Loppers: wood + fence -> food + point
-    ("A040", &[Good::Clay]),             // Potter's Yard: clay -> food
-    ("A048", &[Good::Wood]),             // Shaving Horse: conditional wood -> food
-    ("A056", &[Good::Wood]),             // Basket: wood -> food
-    ("A108", &[Good::Wood]),             // Mushroom Collector: wood -> food
-    ("A138", &[Good::Wood]),             // Harpooner: action-linked wood -> food
-    ("A159", &[Good::Wood]),             // Joiner of the Sea: opponent wood -> food
-    ("B042", &[Good::Wood]),             // Forest Inn: variable wood -> wood + food
-    ("B053", &[Good::Wood, Good::Stone]),// Sculpture Course: choose wood or stone
-    ("B109", &[Good::Wood]),             // Paper Maker: conditional wood -> food
+    ("A034", &[Good::Wood]),              // Loppers: wood + fence -> food + point
+    ("A040", &[Good::Clay]),              // Potter's Yard: clay -> food
+    ("A048", &[Good::Wood]),              // Shaving Horse: conditional wood -> food
+    ("A056", &[Good::Wood]),              // Basket: wood -> food
+    ("A108", &[Good::Wood]),              // Mushroom Collector: wood -> food
+    ("A138", &[Good::Wood]),              // Harpooner: action-linked wood -> food
+    ("A159", &[Good::Wood]),              // Joiner of the Sea: opponent wood -> food
+    ("B042", &[Good::Wood]),              // Forest Inn: variable wood -> wood + food
+    ("B053", &[Good::Wood, Good::Stone]), // Sculpture Course: choose wood or stone
+    ("B109", &[Good::Wood]),              // Paper Maker: conditional wood -> food
     ("C055", &[Good::Wood, Good::Clay, Good::Stone]), // Studio: three exchanges
-    ("C139", &[Good::Reed]),             // Basketmaker's Wife: reed -> food
-    ("C153", &[Good::Wood]),             // Pattern Maker: wood -> food + grain + point
-    ("D046", &[Good::Reed]),             // Pellet Press: reed -> future food
-    ("D060", &[Good::Clay]),             // Large Pottery: clay -> food
-    ("D107", &[Good::Clay]),             // Bellfounder: clay -> food OR points
-    ("D108", &[Good::Stone]),            // Stone Carver: stone -> food
-    ("D133", &[Good::Wood]),             // Beer Tent Operator: wood + grain -> food + point
-    ("D155", &[Good::Wood]),             // Ebonist: wood -> food + grain
-    ("E039", &[Good::Clay]),             // Paintbrush: clay -> food OR point
-    ("E054", &BUILDING_MATERIALS),       // Contraband: conditional, any building material
-    ("E106", &BUILDING_MATERIALS),       // Emergency Seller: choose a building material
-    ("E109", &[Good::Reed]),             // Braid Maker: reed -> food
-    ("E153", &[Good::Stone]),            // Stone Sculptor: stone -> food + point
+    ("C139", &[Good::Reed]),              // Basketmaker's Wife: reed -> food
+    ("C153", &[Good::Wood]),              // Pattern Maker: wood -> food + grain + point
+    ("D046", &[Good::Reed]),              // Pellet Press: reed -> future food
+    ("D060", &[Good::Clay]),              // Large Pottery: clay -> food
+    ("D107", &[Good::Clay]),              // Bellfounder: clay -> food OR points
+    ("D108", &[Good::Stone]),             // Stone Carver: stone -> food
+    ("D133", &[Good::Wood]),              // Beer Tent Operator: wood + grain -> food + point
+    ("D155", &[Good::Wood]),              // Ebonist: wood -> food + grain
+    ("E039", &[Good::Clay]),              // Paintbrush: clay -> food OR point
+    ("E054", &BUILDING_MATERIALS),        // Contraband: conditional, any building material
+    ("E106", &BUILDING_MATERIALS),        // Emergency Seller: choose a building material
+    ("E109", &[Good::Reed]),              // Braid Maker: reed -> food
+    ("E153", &[Good::Stone]),             // Stone Sculptor: stone -> food + point
 ];
 
 /// Return the printed building-material types which a played card can turn
@@ -9268,13 +9268,7 @@ fn dispatch_wares_salesman(
                     context["card_index"] = serde_json::json!(card_count);
                     context["effect_index"] = serde_json::json!(0);
                 }
-                *pending = Some(PendingDecision::new(
-                    0,
-                    owner,
-                    kind,
-                    String::new(),
-                    context,
-                ));
+                *pending = Some(PendingDecision::new(0, owner, kind, String::new(), context));
             }
         }
     }
@@ -9427,10 +9421,10 @@ pub fn dispatch_after_clay_construction(
     )?;
     if let Transition::Paused(paused) = after_transition {
         // `resolve_phase` can return a ChooseTriggerOrder decision without
-        // placing it in the context's pending slot. Install that exact pause
-        // before the E144 scan so any material choice is deferred behind it.
-        *pending = Some(*paused);
+        // placing it in the context's pending slot. Release the dispatch
+        // context before installing that pause, then defer E144 behind it.
         drop(ctx);
+        *pending = Some(*paused);
         dispatch_wares_salesman_after_major_build(
             card_set,
             player,
@@ -9499,8 +9493,8 @@ pub fn dispatch_after_clay_construction(
     if let Transition::Paused(paused) = interrupt_transition {
         // Preserve the interrupt decision exactly as returned before adding
         // E144's deferred material choice to its serialized context.
-        *pending = Some(*paused);
         drop(ctx);
+        *pending = Some(*paused);
         dispatch_wares_salesman_after_major_build(
             card_set,
             player,
@@ -10386,8 +10380,14 @@ mod tests {
             ("D133", vec![Good::Wood]),
             ("D155", vec![Good::Wood]),
             ("E039", vec![Good::Clay]),
-            ("E054", vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone]),
-            ("E106", vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone]),
+            (
+                "E054",
+                vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
+            ),
+            (
+                "E106",
+                vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
+            ),
             ("E109", vec![Good::Reed]),
             ("E153", vec![Good::Stone]),
         ];
