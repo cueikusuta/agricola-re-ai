@@ -15,5 +15,6 @@
 
 mod card_scenarios {
     mod b060_brewing_water;
+    mod c129_second_spouse;
     pub mod harness;
 }

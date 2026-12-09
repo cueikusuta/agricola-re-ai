@@ -797,8 +797,46 @@ impl Game {
                 .copied()
                 != Some(self.public.active_player);
         let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
-        // Already-used spaces this player may still enter this round via A025/A026.
-        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+        // C129 二人目の配偶者 (Second Spouse): the owner may enter the Urgent
+        // Wish for Children space (ModestFamilyGrowth, rounds 12-13) when it
+        // is occupied by exactly one other player's first person of the round
+        // and the owner has no person there.
+        let c129_target = if self.player_has_passive(
+            self.public.active_player,
+            crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren,
+        ) && (12..=13).contains(&self.public.round)
+        {
+            let occupied = self
+                .public
+                .space_occupants
+                .get(&Space::ModestFamilyGrowth)
+                .copied()
+                .unwrap_or(0);
+            let owner = self
+                .public
+                .space_occupant_owner
+                .get(&Space::ModestFamilyGrowth)
+                .copied();
+            if occupied == 1
+                && owner.is_some_and(|o| o != self.public.active_player && self.public.workers_placed[o] == 1)
+            {
+                Some(Space::ModestFamilyGrowth)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        // Already-used spaces this player may still enter this round via
+        // A025/A026/C129.
+        for target in [
+            bassinet_target,
+            sleeping_target,
+            c129_target,
+        ]
+        .into_iter()
+        .flatten()
+        {
             if !list.contains(&target) {
                 list.push(target);
             }
@@ -810,8 +848,14 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            if (self.public.used.contains(&s) && !bassinet_allows && !sleeping_corner_allows)
-                || s.additional_for(players) && group_occupied(&self.public.used, players)
+            // C129 Second Spouse: Urgent Wish for Children shared with another
+            // player's first person of the round, rounds 12-13.
+            let c129_allows = Some(s) == c129_target && occupied == 1;
+            if (self.public.used.contains(&s)
+                && !bassinet_allows
+                && !sleeping_corner_allows
+                && !c129_allows)
+                || s.additional_for(players) && group_occupied(&self.public.used, players) && !c129_allows
             {
                 return false;
             }
@@ -1090,6 +1134,23 @@ impl Game {
         }
         if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
             return true;
+        }
+        // C129 二人目の配偶者 (Second Spouse): share Urgent Wish for Children
+        // (ModestFamilyGrowth, rounds 12-13) when occupied by exactly one
+        // other player's FIRST person of this round, and the owner has no
+        // person there. `occupied == 1` and a different occupant are already
+        // established above; we only need the occupant's first-person test and
+        // the round gate.
+        if self.player_has_passive(
+            player,
+            crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren,
+        ) && space == Space::ModestFamilyGrowth
+            && (12..=13).contains(&self.public.round)
+        {
+            let occupant = self.public.space_occupant_owner.get(&space).copied();
+            if occupant.is_some_and(|o| self.public.workers_placed[o] == 1) {
+                return true;
+            }
         }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
             && !me.bassinet_first_occupied_used
