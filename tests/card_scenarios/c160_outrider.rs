@@ -72,7 +72,7 @@ fn swap_c160_into_hand(game: &mut Game) {
     }
     match source {
         Some((seat, position)) => {
-            game.cards.hands[seat][position] = donor;
+            game.cards.hands[seat][position] = donor.clone();
         }
         None => {
             let position = game
@@ -81,7 +81,7 @@ fn swap_c160_into_hand(game: &mut Game) {
                 .iter()
                 .position(|id| id == "C160")
                 .expect("every card of the set has exactly one location");
-            game.cards.undealt[position] = donor;
+            game.cards.undealt[position] = donor.clone();
         }
     }
     let slot = game.cards.hands[0]
