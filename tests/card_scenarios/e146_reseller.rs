@@ -40,9 +40,32 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::card_events::dispatch_after_clay_construction;
+use agricola_re_ai::cards::CardDefinition;
 use agricola_re_ai::engine::{Detail, PurchaseMode};
 use agricola_re_ai::model::{Good, Improvement, Player, RoundCard, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+
+/// The experimental2-player pool plus exactly the cards these cases need.
+/// The full catalog is NOT a valid game set (`Game::with_cards` rejects
+/// cards with no active effects at2 players, e.g. A135), and
+/// `with_extra_cards` skips ids the pool already carries, so the extras
+/// are idempotent.
+fn e146_scenario() -> Scenario {
+    const NEEDED: [&str; 6] = ["E146", "E018", "A015", "B010", "C059", "B008"];
+    let mut extras: Vec<CardDefinition> = Vec::new();
+    for def in agricola_re_ai::cards::verified_band_e_cards()
+        .into_iter()
+        .chain(agricola_re_ai::cards::verified_after_worker_space_cards())
+        .chain(agricola_re_ai::cards::verified_extra_simple_cards())
+        .chain(agricola_re_ai::cards::verified_band_c_cards())
+        .chain(agricola_re_ai::cards::verified_b_onplay_simple_cards())
+    {
+        if NEEDED.contains(&def.id.as_str()) {
+            extras.push(def);
+        }
+    }
+    Scenario::with_extra_cards(2, extras)
+}
 
 /// Stamp the pending decision with the current state hash (the engine's
 /// pause-commit step) so `resolve_pending_and_resume` accepts it.
@@ -90,7 +113,7 @@ fn dispatch_clay_on(
 /// cancel and the game-long use is consumed.
 #[test]
 fn e146_minor_gain() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(3)
         .place_played_card(0, "E146")
         .give_hand_card(0, "A015");
@@ -126,7 +149,7 @@ fn e146_minor_gain() {
 /// later improvement never offers again.
 #[test]
 fn e146_decline() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(5).place_played_card(0, "E146");
     s.set_good(0, Good::Clay, 5);
     let previous = s.player(0).clone();
@@ -182,7 +205,7 @@ fn e146_decline() {
 /// the ledger.
 #[test]
 fn e146_once_per_game() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(5).place_played_card(0, "E146");
     s.set_good(0, Good::Clay, 8);
 
@@ -217,7 +240,7 @@ fn e146_once_per_game() {
 /// cancel exactly.
 #[test]
 fn e146_major_buy() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(1)
         .reveal_round_card(RoundCard::MajorImprovement)
         .place_played_card(0, "E146");
@@ -251,7 +274,7 @@ fn e146_major_buy() {
 /// "bought" detection would miss it.
 #[test]
 fn e146_hearth_exchange() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(1)
         .reveal_round_card(RoundCard::MajorImprovement)
         .place_played_card(0, "E146");
@@ -287,7 +310,7 @@ fn e146_hearth_exchange() {
 /// 移動住宅食料コストも返る case.
 #[test]
 fn e146_food_cost() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(2)
         .place_played_card(0, "E146")
         .give_hand_card(0, "B010");
@@ -330,7 +353,7 @@ fn e146_food_cost() {
 /// gained from the supply, and the game-long use stays unconsumed.
 #[test]
 fn e146_grain_cost_no_trigger() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(2)
         .place_played_card(0, "E146")
         .give_hand_card(0, "B008");
@@ -357,7 +380,7 @@ fn e146_grain_cost_no_trigger() {
 /// reading), the vegetable part stays withheld, and the use is consumed.
 #[test]
 fn e146_mixed_cost_partial() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(2)
         .place_played_card(0, "E146")
         .give_hand_card(0, "C059");
@@ -393,7 +416,7 @@ fn e146_mixed_cost_partial() {
 /// one-shot default (decline E018's optional spend, accept E146's offer).
 #[test]
 fn e146_resume_offer() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(2)
         .place_played_card(0, "E146")
         .place_played_card(0, "E018");
@@ -429,7 +452,7 @@ fn e146_resume_offer() {
 /// game-long use.
 #[test]
 fn e146_other_player_no_trigger() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = e146_scenario();
     s.set_round(2)
         .reveal_round_card(RoundCard::MajorImprovement)
         .place_played_card(1, "E146")

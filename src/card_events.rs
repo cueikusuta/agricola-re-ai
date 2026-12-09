@@ -6743,6 +6743,10 @@ fn handle_start_round_gain_if_no_harvest_and_animals(
     Ok(EffectResult::Resolved)
 }
 
+/// What a taken E146 offer carries: the source card id plus the confirmed
+/// printed-cost components granted from the general supply.
+pub(crate) type PrintedCostOffer = (String, Vec<(Good, u32)>);
+
 /// Confirmed printable components of a printed improvement cost (E146
 /// 転卖人 / Reseller).
 ///
@@ -6786,7 +6790,7 @@ pub(crate) fn take_after_improvement_printed_cost_offer(
     card_uses_game: &mut BTreeMap<String, u32>,
     event_budget: &mut u32,
     cost: &[(Good, u32)],
-) -> Result<Option<(String, Vec<(Good, u32)>)>, String> {
+) -> Result<Option<PrintedCostOffer>, String> {
     let gains = confirmed_printed_cost_gains(cost);
     if gains.is_empty() {
         return Ok(None);
