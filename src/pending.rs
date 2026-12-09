@@ -310,6 +310,33 @@ pub enum PendingKind {
         /// in which case the decision is never created).
         pasture_cell: usize,
     },
+    /// C072 収穫祭計画 (Harvest Festival Planning) / A139 窪地のみはり /
+    /// D002 住居計画 / D003 あぜの溝: on-play grant_action effect. The owner
+    /// receives an extra action (Major Improvement, Minor Improvement,
+    /// Renovation, or Sow). The granted action resolves in the normal action
+    /// window with full legality checks.
+    GrantAction {
+        /// Source card ID that printed the grant_action effect.
+        source_card: String,
+        /// The type of action granted.
+        action_type: GrantActionType,
+    },
+}
+
+/// Type of action granted by an on-play grant_action effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantActionType {
+    /// A Major Improvement action (possibly restricted to fireplaces).
+    MajorImprovement,
+    /// A Minor Improvement action.
+    MinorImprovement,
+    /// Either a Major or Minor Improvement action (C072).
+    MajorOrMinorImprovement,
+    /// A Renovation action (D002).
+    Renovation,
+    /// A Sow action limited to `fields` fields (D003).
+    Sow { fields: u8 },
 }
 
 /// A single gain option.
@@ -431,6 +458,22 @@ pub enum PendingResolution {
     BuildFencesAction {
         take: bool,
     },
+    /// GrantAction: the chosen action type (for MajorOrMinorImprovement) and
+    /// any additional parameters. For other action types, the parameters are
+    /// determined at execution time.
+    GrantAction {
+        chosen_action: GrantActionResolution,
+    },
+}
+
+/// Resolution for a GrantAction decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GrantActionResolution {
+    MajorImprovement,
+    MinorImprovement,
+    Renovation,
+    Sow,
 }
 
 impl PendingKind {
@@ -489,6 +532,22 @@ impl PendingKind {
             Self::RenovateDiscount { .. } => None,
             Self::PlayOccupationAction { .. } => None,
             Self::BuildFencesAction { .. } => None,
+            // GrantAction: on the headless path, take the granted action.
+            // For MajorOrMinorImprovement, default to MajorImprovement.
+            Self::GrantAction { action_type, .. } => {
+                let chosen = match action_type {
+                    GrantActionType::MajorOrMinorImprovement => {
+                        GrantActionResolution::MajorImprovement
+                    }
+                    GrantActionType::MajorImprovement => GrantActionResolution::MajorImprovement,
+                    GrantActionType::MinorImprovement => GrantActionResolution::MinorImprovement,
+                    GrantActionType::Renovation => GrantActionResolution::Renovation,
+                    GrantActionType::Sow { .. } => GrantActionResolution::Sow,
+                };
+                Some(PendingResolution::GrantAction {
+                    chosen_action: chosen,
+                })
+            }
             _ => None,
         }
     }
@@ -725,6 +784,33 @@ impl PendingDecision {
                 PendingKind::BuildFencesAction { .. },
                 PendingResolution::BuildFencesAction { .. },
             ) => Ok(()),
+            (
+                PendingKind::GrantAction { action_type, .. },
+                PendingResolution::GrantAction { chosen_action },
+            ) => {
+                // Validate that the chosen action matches the granted action type.
+                match (action_type, chosen_action) {
+                    (
+                        GrantActionType::MajorOrMinorImprovement,
+                        GrantActionResolution::MajorImprovement,
+                    )
+                    | (
+                        GrantActionType::MajorOrMinorImprovement,
+                        GrantActionResolution::MinorImprovement,
+                    )
+                    | (
+                        GrantActionType::MajorImprovement,
+                        GrantActionResolution::MajorImprovement,
+                    )
+                    | (
+                        GrantActionType::MinorImprovement,
+                        GrantActionResolution::MinorImprovement,
+                    )
+                    | (GrantActionType::Renovation, GrantActionResolution::Renovation)
+                    | (GrantActionType::Sow { .. }, GrantActionResolution::Sow) => Ok(()),
+                    _ => Err("chosen action does not match granted action type".into()),
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

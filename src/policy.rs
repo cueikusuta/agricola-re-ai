@@ -633,7 +633,11 @@ fn card_priority(
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 // End-of-work-phase trigger chapter (t_7b45f356)
                                 | CardEffect::WorkPhaseEndOfferSow { .. }
-                                | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
+                                | CardEffect::WorkPhaseEndOfferRenovate { .. }
+                                // On-play grant_action: the granted action is
+                                // valued through the action spaces it enables,
+                                // not as a direct resource gain.
+                                | CardEffect::OnPlayGrantAction { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

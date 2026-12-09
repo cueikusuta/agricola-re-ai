@@ -239,6 +239,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // half (the OnPlayPlowField / AfterWorkerSpacePlowFields split).
         CardEffect::CardFieldTiles { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerPlowCardTiles { .. } => TriggerPhase::After,
+        // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003) is an
+        // instantaneous play-time effect — Before phase. The grant itself is
+        // recorded and resolved after the play's effect chain finishes.
+        CardEffect::OnPlayGrantAction { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1542,6 +1546,25 @@ fn resolve_phase_scan(
                 // exchange stay dormant in the scan.
                 | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
                 | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                // On-play grant_action effect (C072 収穫祭計画 / A139 窪地のみはり /
+                // D002 住居計画 / D003 あぜの溝): execute the immediate field phase
+                // (crop yields + card effects + C006 stone collection) for the
+                // owner, then record the granted action for resolution after the
+                // play's effect chain finishes.
+                CardEffect::OnPlayGrantAction { grant } => {
+                    crate::harvest::yield_fields_now(
+                        ctx.player,
+                        &crate::harvest::FieldYieldMods::default(),
+                    )?;
+                    crate::cards::harvest_field_rewards(ctx.card_set, ctx.player)?;
+                    let _ = crate::cards::harvest_field_stones(ctx.card_set, ctx.player);
+                    // Record the grant for resolution after the play chain.
+                    ctx.player.pending_grants.push(crate::model::PendingGrant {
+                        card_id: card_id.to_string(),
+                        grant: *grant,
+                    });
+                    EffectResult::Resolved
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2203,6 +2226,10 @@ fn effect_condition_holds(
                     None => round >= *round_min && round <= *round_max,
                 }
         }
+        // On-play grant_action has no condition: the printed grant always
+        // fires when the card is played (trigger site CardPlayed / Before
+        // phase).
+        CardEffect::OnPlayGrantAction { .. } => trigger.site == EventKind::CardPlayed,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3592,6 +3619,22 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterWorkerPlowCardTiles { .. }
             | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
             | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003):
+            // same resolution as the second-pass arm — execute the immediate
+            // field phase, then record the grant for post-play resolution.
+            CardEffect::OnPlayGrantAction { grant } => {
+                crate::harvest::yield_fields_now(
+                    ctx.player,
+                    &crate::harvest::FieldYieldMods::default(),
+                )?;
+                crate::cards::harvest_field_rewards(ctx.card_set, ctx.player)?;
+                let _ = crate::cards::harvest_field_stones(ctx.card_set, ctx.player);
+                ctx.player.pending_grants.push(crate::model::PendingGrant {
+                    card_id: trigger.card_id.clone(),
+                    grant: *grant,
+                });
+                EffectResult::Resolved
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -7671,6 +7714,50 @@ pub fn dispatch_play(
                 .checked_sub(card.points)
                 .ok_or("card points underflow on pass-left")?;
         }
+    }
+    // After the play's effect chain finishes, process any on-play grant_action
+    // grants recorded in the player's pending_grants. Convert the first grant
+    // into a PendingKind::GrantAction decision for resolution in the normal
+    // action window.
+    if let Some(grant) = players[player].pending_grants.first().cloned() {
+        players[player].pending_grants.remove(0);
+        let action_type = match grant.grant {
+            crate::model::OnPlayGrant::MajorImprovement => {
+                crate::pending::GrantActionType::MajorImprovement
+            }
+            crate::model::OnPlayGrant::MinorImprovement => {
+                crate::pending::GrantActionType::MinorImprovement
+            }
+            crate::model::OnPlayGrant::MajorOrMinorImprovement => {
+                crate::pending::GrantActionType::MajorOrMinorImprovement
+            }
+            crate::model::OnPlayGrant::Renovation => crate::pending::GrantActionType::Renovation,
+            crate::model::OnPlayGrant::Sow { fields } => {
+                crate::pending::GrantActionType::Sow { fields }
+            }
+        };
+        // We need a state hash for the pending decision. Since we don't have
+        // the full Game here, use a simple hash based on player state.
+        // This is a temporary measure; the engine should call Game::take_grant_pending
+        // after dispatch_play returns.
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        players[player].id.hash(&mut hasher);
+        grant.card_id.hash(&mut hasher);
+        let state_hash_before = format!("grant-pending-{:x}", hasher.finish());
+        let kind = crate::pending::PendingKind::GrantAction {
+            source_card: grant.card_id.clone(),
+            action_type,
+        };
+        let context = serde_json::json!({ "grant_action": true, "source_card": grant.card_id });
+        *pending = Some(crate::pending::PendingDecision::new(
+            0, // Will be stamped by engine
+            player,
+            kind,
+            state_hash_before,
+            context,
+        ));
     }
     Ok(())
 }

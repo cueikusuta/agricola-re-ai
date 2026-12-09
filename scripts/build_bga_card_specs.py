@@ -1356,6 +1356,7 @@ CARDS = {
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
         "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action.",
+        "implementation_status": "tested",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
                  {"grain_delta": 2, "field_phase_run": True,
