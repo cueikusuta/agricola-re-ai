@@ -1585,8 +1585,7 @@ impl Game {
         // C160 先行騎手: 「使用する前に」 — the newest revealed space pays its
         // before-use grain ahead of the space's own action (never in the
         // post-work scan, which would pay it after the action resolved).
-        next.apply_before_space_gain(player, action.space)?;
-        next.execute_work(player, &action)?;
+        next.execute_work_with_before_use_gain(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
@@ -1944,8 +1943,7 @@ impl Game {
         }
         let mut next = self.clone();
         let id = next.public.active_player;
-        next.apply_before_space_gain(id, action.space)?;
-        next.execute_work(id, action)?;
+        next.execute_work_with_before_use_gain(id, action)?;
         let (transition, _) =
             next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
         let mut transition = transition;
@@ -2505,9 +2503,12 @@ impl Game {
     /// clone on `Err`, so a failed gain (supply overflow) leaves the game
     /// byte-for-byte unchanged. The gain is deterministic and mandatory, so it
     /// never creates a pending decision and never enters the pause chain.
-    pub(crate) fn apply_before_space_gain(&mut self, id: usize, space: Space) -> Result<()> {
+    /// Returns the number of cards that paid (0 when the space is not the
+    /// newest revealed one, or when nobody at the table owns the card). The
+    /// count is only used by tests; callers on the hot path ignore it.
+    pub(crate) fn apply_before_space_gain(&mut self, id: usize, space: Space) -> Result<usize> {
         if !self.card_set.enabled() {
-            return Ok(());
+            return Ok(0);
         }
         let revealed = self.public.revealed.clone();
         crate::card_events::apply_before_space_gain(
@@ -2515,8 +2516,21 @@ impl Game {
             &mut self.public.players[id],
             space,
             &revealed,
-        )?;
-        Ok(())
+        )
+    }
+
+    /// The worker action proper: C160's before-use gain, then the space's own
+    /// action. `execute_work` stays private to this module, so every caller
+    /// (the committed path in `apply_with_plans_impl`, `preview_harvest`, and
+    /// the pre-work resume in `model.rs`) goes through this one entry and can
+    /// never skip the before-use step.
+    pub(crate) fn execute_work_with_before_use_gain(
+        &mut self,
+        id: usize,
+        act: &Action,
+    ) -> Result<()> {
+        self.apply_before_space_gain(id, act.space)?;
+        self.execute_work(id, act)
     }
 
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
@@ -6676,7 +6690,9 @@ mod c160_before_newest_space_gain_tests {
         for p in &mut game.public.players {
             p.played_cards.retain(|id| id != card_id);
         }
-        game.public.players[player].played_cards.push(card_id.to_owned());
+        game.public.players[player]
+            .played_cards
+            .push(card_id.to_owned());
     }
 
     /// Four-seat fixture in `round` with `revealed` as the public round cards.
@@ -6851,7 +6867,8 @@ mod c160_before_newest_space_gain_tests {
         );
         assert_eq!(game.public.players[0].supply.grain, 2);
         assert_eq!(
-            game.apply_before_space_gain(0, Space::GrainUtilization).unwrap(),
+            game.apply_before_space_gain(0, Space::GrainUtilization)
+                .unwrap(),
             0,
             "the older revealed space pays nothing"
         );
