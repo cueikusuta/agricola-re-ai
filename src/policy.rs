@@ -1059,6 +1059,14 @@ fn card_priority(
                                                                         * i64::from(*amount)
                                                                         * 2
                                                                 }
+
+                // Issue #580 granted sub-actions: no AI scoring weight yet.
+                crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => 1,
                                 // D144/D160/D163/D166/D168: the heuristic sees
                                 // only the card, never the trigger, so it values
                                 // one expected grant per remaining round at half

@@ -405,13 +405,19 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
                     EventKind::RoundStart
                 }
-                // A015/A018/A021/A023/A024 after_worker_space effects
+                // A015/A018/A021/A023/A024 + Issue #580 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
+                | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -877,9 +883,16 @@ impl CardRegistryBuilder {
                         } => *food_amount,
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildStable {
                             wood_cost, ..
-                        } => *wood_cost,
+                        } => (*wood_cost).max(1),
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        // Issue #580 granted sub-actions: single-decision effects.
+                        | crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. }
                         | crate::cards::CardEffect::OnPlayOptionalBakeBread
                         | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread => 1,
                         crate::cards::CardEffect::AfterWorkerOptionalBundleExchange {
@@ -1298,6 +1311,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_b_onplay_simple_cards(),
         // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
         crate::cards::verified_after_worker_space_cards(),
+        // Issue #580: action-space trigger cards (added/alternative actions).
+        crate::cards::verified_action_space_trigger_cards(),
         // B-deck after_worker_space food-scheduling chapter (B060 仕込み水).
         crate::cards::verified_b_afterworker_schedule_cards(),
     ];

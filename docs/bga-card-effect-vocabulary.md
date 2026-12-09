@@ -309,6 +309,35 @@
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
 
+## Issue #580: アクションスペース使用時トリガー（追加/代替アクション）の語彙
+
+Effect operations (all `trigger: after_worker_space` on `EventKind::WorkerPlaced`, fired by
+`dispatch_after_worker` unless noted):
+
+- `after_worker_space_sow` — `AfterWorkerSpaceSow { spaces, gain_grain }`:
+  追加の「種をまく」アクション（SowAction pending；`gain_grain` は事前獲得小麦、D112）。
+- `after_worker_space_build_rooms` — `AfterWorkerSpaceBuildRooms { spaces, reed_discount_per_room }`:
+  追加の「部屋の建設」アクション（BuildRoomsAction pending、A149 の葦1安/部屋）。
+- `after_worker_space_build_room_or_renovate` — `AfterWorkerSpaceBuildRoomOrRenovate { spaces }`:
+  「部屋建設または改築」の選択（BuildRoomOrRenovate pending、B087）。
+- `after_worker_space_renovate_discount` — `AfterWorkerSpaceRenovateDiscount { spaces, discount_amount }`:
+  資材支払いを割り引いた「改築」（RenovateDiscount pending、B128）。
+- `after_worker_space_play_occupation` — `AfterWorkerSpacePlayOccupation { spaces, food_cost,
+  require_lessons_occupied, only_last_person }`: 定額食料での職業1枚出し
+  （PlayOccupationAction pending、C028/D028/C131/E131）。
+- `after_worker_space_build_fences` — `AfterWorkerSpaceBuildFences { spaces, free_fences,
+  max_gained_wood }`: 追加の「柵の建設」アクション（BuildFencesAction pending、
+  C015/B026/B015。`free_fences` は無料柵数、`max_gained_wood` は獲得木材限定上限）。
+- 拡張パラメータ: `AfterWorkerSpacePlowFields { food_cost, first_person_only, once_per_game }`
+  （C020/C090/C091/D090 の有料/1人目限定/1回限定耕作）、
+  `AfterWorkerSpaceBakeBread { any_accumulation }`（C025 の任意累積スペース）、
+  `AfterWorkerSpaceImprovementAction { cost_discount, minor_card_ids, max_food_gain }`
+  （E130 の任意資材1安、B131/A095/E141 の手札小進歩/大小進歩選択、A095 の漁食料2以下条件）。
+
+Predicates: `first_person_of_round`（actor == start_player、C091）、`only_last_person`
+（その配置がラウンド定員を満たす、E131・エンジン計算）、`require_lessons_occupied`
+（授業スペースがそのラウンドに使用済み、C131）、`max_food_gain`（直前のスペース使用で得た
+資材量の上限、A095）。
 ## 2026-12-08追補：D帯 3+/4+人専用カード6枚（D133/D144/D155/D160/D163/D166/D168）と未実装2枚（D129/D165）
 
 本節はカード仕様JSONと Rust 実装の対応を記録する。**本節の存在は「未実装2枚が実装済み」を意味しない**。

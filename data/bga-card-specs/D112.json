@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: space use / gain + sow). Uses TR-SITE. Only triggers on major improvement action space, not minor improvement."
+    "implementation_status": "implemented",
+    "notes": "Classification: stage外 (single site: space use / gain + sow). Uses TR-SITE. Only triggers on major improvement action space, not minor improvement. Implemented (PR): after_worker_space on major_improvement gains 1 grain immediately, then grants a SowAction pending."
   }
-}
+}

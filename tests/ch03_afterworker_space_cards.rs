@@ -791,6 +791,7 @@ fn a023_resolve_improvement_action_plays_stone_improvement() {
         &mut game,
         PendingResolution::ImprovementAction {
             improvement_index: position,
+            minor_card_id: None,
         },
     )
     .unwrap();

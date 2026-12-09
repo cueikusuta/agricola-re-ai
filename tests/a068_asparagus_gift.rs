@@ -87,6 +87,7 @@ fn dispatch(
         previous,
         None,
         &[],
+        false,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players

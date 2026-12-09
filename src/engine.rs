@@ -299,6 +299,51 @@ fn next_house(h: House, has_conservator: bool) -> Option<(House, Good)> {
 /// evaluated at renovation time and no longer holds after the renovation, so
 /// no use-count ledger is kept. `extra_discount` only applies when the
 /// effective target is stone (i.e. `direct_to_stone` fired).
+/// Issue #580 helpers for the granted sub-action resolutions.
+pub(crate) fn available_room_sites(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+        })
+        .collect()
+}
+pub(crate) fn room_material_of(p: &Player) -> Good {
+    room_material(p)
+}
+pub(crate) fn room_build_cost_of(p: &Player) -> u32 {
+    room_build_cost(p)
+}
+/// Renovation with a printed material discount (B128 配管工: brick/stone 2
+/// cheaper). Same legality and reed payment as `renovate`; only the material
+/// due is reduced (saturating at zero).
+pub(crate) fn renovate_with_discount(p: &mut Player, discount: u32) -> Result<()> {
+    let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
+    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
+        p.stone_cost_discount
+    } else {
+        0
+    });
+    cost = cost.saturating_sub(extra_discount).saturating_sub(discount);
+    p.supply.pay(g, cost)?;
+    p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    p.house = new;
+    Ok(())
+}
+/// Fence segments a one-cell pasture at `cell` would add (Issue #580 B015).
+pub(crate) fn pasture_cell_extra_fences(p: &Player, cell: usize) -> u32 {
+    boundary(&[cell]).difference(&p.fences).count() as u32
+}
+pub(crate) fn build_room_for_effect(p: &mut Player, i: usize) -> Result<()> {
+    build_room(p, i)
+}
+pub(crate) fn renovate_for_effect(p: &mut Player) -> Result<()> {
+    renovate(p)
+}
+
 pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     let mut target = next_house(p.house, p.has_conservator)?;
     let mut extra_discount = 0;
@@ -312,7 +357,7 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     }
     Some((target.0, target.1, extra_discount))
 }
-fn can_renovate(p: &Player) -> bool {
+pub(crate) fn can_renovate(p: &Player) -> bool {
     let Some((_, g, extra_discount)) = renovation_target(p) else {
         return false;
     };
@@ -599,6 +644,21 @@ impl Game {
             Some(self.public.workers_placed[player]),
             // D144 水辺の労働者 names the space the round-4 card opened.
             &self.public.revealed,
+            // E131 市場長: the placement currently being resolved has not been
+            // counted yet (commit_worker_placement runs after the card chain),
+            // so "last person of round" = one more placement fills the quota.
+            self.public
+                .workers_placed
+                .iter()
+                .map(|&v| v as usize)
+                .sum::<usize>()
+                + 1
+                == self
+                    .public
+                    .work_quota
+                    .iter()
+                    .map(|&v| v as usize)
+                    .sum::<usize>(),
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1755,6 +1815,7 @@ impl Game {
                 card_owner: player,
                 beneficiary: player,
                 pause_permitted: false,
+                last_person_of_round: false,
             };
             let trigger = crate::card_events::PhaseTriggerData {
                 space: Some(action.space),
@@ -3866,7 +3927,7 @@ fn connected(cells: &[usize]) -> bool {
 /// A fencing action supplies the *complete new regions* of every affected
 /// pasture, not merely the newly fenced cells. Existing fence segments cannot
 /// be removed. A split with animals requires explicit occupancy decisions.
-fn build_pastures(
+pub(crate) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,

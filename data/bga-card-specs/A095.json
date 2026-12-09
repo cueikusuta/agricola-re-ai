@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "If the Fishing pile held at most 2 food before use, grant a major-or-minor improvement afterwards, not after recomputing from the now-empty space."
+    "implementation_status": "implemented",
+    "notes": "If the Fishing pile held at most 2 food before use, grant a major-or-minor improvement afterwards, not after recomputing from the now-empty space. Implemented (PR): after_worker_space on Fishing with max_food_gain=2 (food delta vs the engine pre-action snapshot); grants a Major-or-Minor improvement action (market purchase or hand minor)."
   }
-}
+}

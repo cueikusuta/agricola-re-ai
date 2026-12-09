@@ -2234,6 +2234,7 @@ impl Game {
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
                         let mut ctx = crate::card_events::DispatchContext {
+                            last_person_of_round: false,
                             card_set: &card_set,
                             player: &mut players[player],
                             cards: &mut cards,
@@ -2383,6 +2384,7 @@ impl Game {
                         None
                     };
                     let mut ctx = crate::card_events::DispatchContext {
+                        last_person_of_round: false,
                         card_set: &card_set,
                         player: &mut players[player],
                         cards: &mut cards,
@@ -2499,6 +2501,7 @@ impl Game {
                         card_owner: player,
                         beneficiary: player,
                         pause_permitted: true,
+                        last_person_of_round: false,
                     };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -2539,6 +2542,7 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let mut ctx = crate::card_events::DispatchContext {
+                        last_person_of_round: false,
                         card_set: &card_set,
                         player: &mut players[player],
                         cards: &mut cards,
@@ -2910,6 +2914,7 @@ impl Game {
 
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
+                    last_person_of_round: false,
                     card_set: &self.card_set,
                     player: &mut self.public.players[card_owner],
                     cards: &mut self.cards,
@@ -3155,6 +3160,7 @@ impl Game {
                 PendingKind::PlowFields {
                     valid_sites,
                     source_card,
+                    food_cost,
                     cost,
                     ..
                 },
@@ -3162,11 +3168,18 @@ impl Game {
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
                 // `optional: true`); otherwise the positions address the
-                // offered candidate list.
+                // offered candidate list. A paid plow (Issue #580 C091/D090)
+                // charges its food only when the plow is actually taken.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
                 let player = &mut self.public.players[pending.player];
+                if *food_cost > 0 {
+                    player
+                        .supply
+                        .pay(crate::model::Good::Food, *food_cost)
+                        .map_err(|e| format!("granted plow payment failed: {e}"))?;
+                }
                 // The optional plow cards (B090/B091/A091/E019) carry their
                 // price inside the decision, so it is charged only on accept.
                 if let Some((good, amount)) = cost {
@@ -3199,10 +3212,52 @@ impl Game {
                 PendingKind::ImprovementAction {
                     available_improvements,
                     must_spend_stone,
+                    minor_card_ids,
                     ..
                 },
-                PendingResolution::ImprovementAction { improvement_index },
+                PendingResolution::ImprovementAction {
+                    improvement_index,
+                    minor_card_id,
+                },
             ) => {
+                // Issue #580 B131/A095/E141: a chosen hand minor improvement
+                // is played from the owner's hand (full printed cost paid by
+                // `play_validate_pay`), instead of a market purchase.
+                if let Some(card_id) = minor_card_id {
+                    if !minor_card_ids.contains(card_id) {
+                        return Err("minor card was not offered by the granted action".into());
+                    }
+                    {
+                        let player = &mut self.public.players[pending.player];
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[pending.player],
+                            player,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            0,
+                            self.public.round,
+                        )
+                        .map_err(|e| format!("granted minor play failed: {e}"))?;
+                    }
+                    let points = self
+                        .card_set
+                        .definition(card_id)
+                        .map(|card| card.points)
+                        .unwrap_or(0);
+                    {
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                            .map_err(|e| format!("granted minor move failed: {e}"))?;
+                    }
+                    let player = &mut self.public.players[pending.player];
+                    crate::cards::update_card_points_on_play(player, points)?;
+                    return Ok(());
+                }
                 let imp_option = &available_improvements[*improvement_index];
                 // Verify stone requirement
                 if *must_spend_stone && !imp_option.costs_stone {
@@ -3266,6 +3321,157 @@ impl Game {
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
+            }
+            // ===== Issue #580 granted sub-actions =====
+            (PendingKind::SowAction { .. }, PendingResolution::SowAction { plantings }) => {
+                if plantings.is_empty() {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                crate::engine::sow(player, plantings)
+                    .map_err(|e| format!("granted sow failed: {e}"))
+            }
+            (
+                PendingKind::BuildRoomsAction {
+                    valid_room_sites,
+                    reed_discount_per_room,
+                    ..
+                },
+                PendingResolution::BuildRoomsAction { rooms },
+            ) => {
+                if rooms.is_empty() {
+                    return Ok(());
+                }
+                let reed = 2u32.saturating_sub(*reed_discount_per_room);
+                for &pos in rooms {
+                    let site = valid_room_sites[pos];
+                    let player = &mut self.public.players[pending.player];
+                    if site >= crate::model::FARM_CELLS
+                        || !matches!(player.farm[site].tile, crate::model::Tile::Empty)
+                        || player.farm[site].stable
+                    {
+                        return Err("granted room site illegal".into());
+                    }
+                    let material = crate::engine::room_material_of(player);
+                    player
+                        .supply
+                        .pay(material, crate::engine::room_build_cost_of(player))
+                        .map_err(|e| format!("granted room material failed: {e}"))?;
+                    player
+                        .supply
+                        .pay(crate::model::Good::Reed, reed)
+                        .map_err(|e| format!("granted room reed failed: {e}"))?;
+                    player.farm[site].tile = crate::model::Tile::Room;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuildRoomOrRenovate {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomOrRenovate {
+                    room_site,
+                    renovate,
+                },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                if let Some(&pos) = room_site.as_ref() {
+                    let site = valid_room_sites[pos];
+                    crate::engine::build_room_for_effect(player, site)
+                        .map_err(|e| format!("granted room build failed: {e}"))
+                } else if *renovate {
+                    crate::engine::renovate_for_effect(player)
+                        .map_err(|e| format!("granted renovation failed: {e}"))
+                } else {
+                    Ok(())
+                }
+            }
+            (
+                PendingKind::RenovateDiscount {
+                    discount_amount, ..
+                },
+                PendingResolution::RenovateDiscount { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                crate::engine::renovate_with_discount(player, *discount_amount)
+                    .map_err(|e| format!("discounted renovation failed: {e}"))
+            }
+            (
+                PendingKind::PlayOccupationAction { food_cost, .. },
+                PendingResolution::PlayOccupationAction { card_id },
+            ) => {
+                let Some(card_id) = card_id else {
+                    return Ok(());
+                };
+                let player = &mut self.public.players[pending.player];
+                // The granted play charges the card's flat food cost (印刷の
+                // 職業コストの代わり); prerequisites were checked at creation.
+                player
+                    .supply
+                    .pay(crate::model::Good::Food, *food_cost)
+                    .map_err(|e| format!("granted occupation payment failed: {e}"))?;
+                let points = self
+                    .card_set
+                    .definition(card_id)
+                    .map(|card| card.points)
+                    .unwrap_or(0);
+                {
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                        .map_err(|e| format!("granted occupation move failed: {e}"))?;
+                }
+                let player = &mut self.public.players[pending.player];
+                crate::cards::update_card_points_on_play(player, points)?;
+                Ok(())
+            }
+            (
+                PendingKind::BuildFencesAction { .. },
+                PendingResolution::BuildFencesAction { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                // B015 工作台: one fence segment of the granted pasture is
+                // free; the charged segments are capped to the wood the
+                // triggering space use paid out ("gained wood only").
+                let free = pending
+                    .context
+                    .get("free_fences")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as u32;
+                let max_wood = pending
+                    .context
+                    .get("max_wood")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32);
+                let cell = pending
+                    .context
+                    .get("pasture_cell")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(u64::MAX) as usize;
+                if let Some(max_wood) = max_wood {
+                    let charged =
+                        crate::engine::pasture_cell_extra_fences(player, cell).saturating_sub(free);
+                    if charged > max_wood {
+                        return Err(
+                            "granted pasture exceeds the wood gained by the space use".into()
+                        );
+                    }
+                }
+                let original_free = player.free_fence_wood;
+                player.free_fence_wood += free;
+                let result = crate::engine::build_pastures(player, &[vec![cell]], None)
+                    .map_err(|e| format!("granted fence build failed: {e}"));
+                player.free_fence_wood = original_free;
+                result
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
