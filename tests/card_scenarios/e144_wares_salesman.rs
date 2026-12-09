@@ -413,6 +413,14 @@ fn e144_multiple_owners_resolve_and_replay_each_queued_choice() {
     let p1_reed = s.good(1, Good::Reed);
 
     play_and_dispatch(&mut s, 2, "B053", true).expect("play dispatcher");
+    let deferred_count = s
+        .game
+        .pending
+        .as_ref()
+        .and_then(|pending| pending.context.get("deferred_decisions"))
+        .and_then(serde_json::Value::as_array)
+        .map(|queue| queue.len());
+    assert_eq!(deferred_count, Some(1), "second owner must be queued");
     stamp_pending(&mut s);
     let mut replay = s.game.clone();
 

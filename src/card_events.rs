@@ -7878,9 +7878,6 @@ pub fn dispatch_play(
         }
     }
 
-    // Release the single-player dispatch context before operating on all players.
-    drop(ctx);
-
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
@@ -8876,7 +8873,6 @@ pub fn dispatch_start_round(
             &all_players,
             false, // start-round: not post-work chain
         )?;
-        drop(ctx);
 
         // E027 can build a major improvement as a round-start card effect,
         // outside the normal clay-construction post-work dispatcher. Treat
@@ -9081,15 +9077,13 @@ fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeS
         CardEffect::AfterFeedingOptionalExchange {
             give,
             receive_options,
-        } => {
-            if receive_options
-                .iter()
-                .any(|option| option.contains(&Good::Food))
-            {
-                for (good, amount) in give {
-                    if *amount > 0 && good.is_building_material() {
-                        materials.insert(*good);
-                    }
+        } if receive_options
+            .iter()
+            .any(|option| option.contains(&Good::Food)) =>
+        {
+            for (good, amount) in give {
+                if *amount > 0 && good.is_building_material() {
+                    materials.insert(*good);
                 }
             }
         }
@@ -9216,19 +9210,27 @@ fn dispatch_wares_salesman(
         return Ok(());
     }
 
-    for owner in 0..players.len() {
-        let salesman_cards = players[owner]
-            .played_cards
-            .iter()
-            .filter(|card_id| {
-                card_set.definition(card_id).is_some_and(|card| {
-                    card.effects.iter().any(|effect| {
-                        matches!(effect, CardEffect::AfterAnyPlayerCardPlayedGainWares)
+    let owners = players
+        .iter()
+        .enumerate()
+        .map(|(owner, player)| {
+            let salesman_cards = player
+                .played_cards
+                .iter()
+                .filter(|card_id| {
+                    card_set.definition(card_id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(effect, CardEffect::AfterAnyPlayerCardPlayedGainWares)
+                        })
                     })
                 })
-            })
-            .cloned()
-            .collect::<Vec<_>>();
+                .cloned()
+                .collect::<Vec<_>>();
+            (owner, salesman_cards)
+        })
+        .collect::<Vec<_>>();
+
+    for (owner, salesman_cards) in owners {
         for salesman_id in salesman_cards {
             consume_budget(event_budget)?;
             let limit = card_use_limits
@@ -9308,6 +9310,7 @@ pub(crate) fn dispatch_wares_salesman_after_card_play(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_wares_salesman_after_major_build(
     card_set: &CardSet,
     actor: usize,
@@ -9421,9 +9424,8 @@ pub fn dispatch_after_clay_construction(
     )?;
     if let Transition::Paused(paused) = after_transition {
         // `resolve_phase` can return a ChooseTriggerOrder decision without
-        // placing it in the context's pending slot. Release the dispatch
-        // context before installing that pause, then defer E144 behind it.
-        drop(ctx);
+        // placing it in the context's pending slot. Install that exact pause
+        // before deferring E144 behind it.
         *pending = Some(*paused);
         dispatch_wares_salesman_after_major_build(
             card_set,
@@ -9441,7 +9443,6 @@ pub fn dispatch_after_clay_construction(
                 .ok_or("After phase paused without a pending decision")?,
         )));
     }
-    drop(ctx);
 
     // C144 葦屋根の改装業者: scan non-actor players for AfterOtherRenovationGain
     // after the actor's own After phase completes.
@@ -9493,7 +9494,6 @@ pub fn dispatch_after_clay_construction(
     if let Transition::Paused(paused) = interrupt_transition {
         // Preserve the interrupt decision exactly as returned before adding
         // E144's deferred material choice to its serialized context.
-        drop(ctx);
         *pending = Some(*paused);
         dispatch_wares_salesman_after_major_build(
             card_set,
@@ -9511,7 +9511,6 @@ pub fn dispatch_after_clay_construction(
                 .ok_or("Interrupt phase paused without a pending decision")?,
         )));
     }
-    drop(ctx);
 
     dispatch_wares_salesman_after_major_build(
         card_set,
