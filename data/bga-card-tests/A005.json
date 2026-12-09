@@ -33,7 +33,7 @@
         },
         "owner_played_area_contains_A005": false
       },
-      "notes": "Partial contract: tests the documented BGA community-wiki effect and neighbor transfer only; play cost/eligibility unresolved. Do not treat as validated integration test."
+      "notes": "Effect-only contract: 6 clay held gives 3 clay (floor(6/2)), total 9, and the card passes to the left neighbor's hand. Cost (1 food) is confirmed in the spec; this case isolates the effect."
     }
   ]
 }

@@ -2,6 +2,17 @@
 
 複数タスクが同じブランチを共有しないよう、節ごとにブランチ名で区切る。
 
+## arena/343a819a-agricola-re-ai — A帯の未確定カード仕様確定（A005・A055）（2026-12-09）
+
+- **目的**: A帯168枚のうち `review.status` が未確定（`partial` / `needs_resolution`）の12枚から、オープンPRおよびHermesの作業対象と重ならないカードを選び、印刷カード本文・BGA情報・非公式Compendiumで仕様を確定して `review.status` を `bga_checked` に更新する。実装は行わない。
+- **対象と外した理由**: A005・A055 を確定。A004/A009/A060/A064（PR #662・#710・Hermes記録）、A071（PR #681）、A089/A092/A094/A097/A103（PR #812・#809）は重複するため対象外。
+- **A005 粘土積み場**: 費用 食料1、前提なし、印刷勝利点0、効果は「手元のレンガ2につきレンガ1を獲得」、プレイ後は左隣の手札へ。BGA Wiki・AgricolaDB（公式日本語カード本文の転記）・Compendium v4.1（Cost 1F）の3系統が一致。台帳行も `food:1` / 0点。
+- **A055 物置**: 費用 木材1かつ粘土1（選択ではなく両方）、前提なし、印刷勝利点0、効果は「自分の大進歩・小進歩の建設後（このカード自身を含む）に食料1」。Issue #91 が保留していた支払い資源を、AgricolaDB の公式日本語カード本文・BGA Wiki・Compendium v4.1（Cost 1W 1C）で確定。公式照合（`verified`）は別軸のため未実施のまま。
+- **変更**: `scripts/build_bga_card_specs.py` の A055 エントリ（source of truth）、`data/bga-card-specs/A055.json`（`--force` 再生成）、`data/bga-card-specs/A005.json`（ビルダー未収載のため手書き）、`data/bga-card-tests/A005.json` の注記。
+- **触っていない範囲**: Rustコード、`data/bga-card-base-ledger.csv`、`docs/card-catalog-ae-audit.csv`、`docs/card-verification-blockers.json`（公式照合軸の台帳で、A005 は引き続き未確認）。
+- **再開方法**: `python3 -m unittest discover -s tests -p "test_*.py"` と Pythonゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）。Rust 変更なしのため cargo は Actions に任せる。
+- **申し送り**: `src/cards/presets.rs` の A005 定義は費用・得点・効果が仕様と一致するが `post_play` が `PlayedArea` で、確定した「左隣の手札へ」と食い違う。実装側の修正は本依頼の範囲外。
+
 ## data/deepai-ledger-status-sync-9 — 台帳と仕様JSONの実装状況 9枚突合（2026-12-03）
 
 - **目的**: `data/bga-card-base-ledger.csv` が `not_started` のままの A015 / A018 / A023 / A024 / A025 / A026 / A085 / A087 / A118 について、コード内のID記載を「定義」「配線」「テスト・コメント等の言及」に分類し、台帳と `data/bga-card-specs/<ID>.json` の `review.implementation_status` を実態へ合わせる。
