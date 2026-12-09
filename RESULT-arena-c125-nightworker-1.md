@@ -91,6 +91,12 @@ Rust シナリオテスト `tests/card_scenarios/c125_nightworker.rs` に15件�
 - `scripts/pre_pr_gate.sh card_scenarios`: 上記3項＋Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）すべて合格
 - Python 単体テスト（`tests/test_*.py` 290件）: 合格
 
+補足: 作業中に main が PR #945（複数プレイヤー間効果とタイミング効果のカード群）で更新されたため、本実装コミットを最新の main（320dfbe）にリベース（rebase。土台を最新に付け替えて差分を作り直す操作）して再統合した。衝突3ファイル（`src/pending.rs` / `src/model.rs` / `src/policy.rs`）は #945 側の新規決定種別（A128/C152/C112/A132）と本実装の決定種別を両立する形で解決し、リベース後に全ゲート（fmt / clippy / 全テスト 121バイナリ）を再実行して合格している。
+
+## 7. Actions チェック（リポジトリ規定の記録先）
+
+リポジトリ規定により、ゲートの実行結果は PR 本文の「Actions チェック」節に**チェック名と Run URL** で記録する（ローカル実行値ではない）。PR: https://github.com/cueikusuta/agricola-re-ai/pull/951
+
 ## 6. 既知の制限（Level-1 スコープ）
 
 - 夜間配置は通常の労働アクションではなくルール上の配置として扱うため、労働者配置後のカード効果（after-worker トリガー。A015/A023/A024 等）は発火しない。BGA の挙動に合わせる必要が生じた場合は対応を拡張する。
