@@ -1113,6 +1113,74 @@ fn card_priority(
                                                                 // context the cards::play projection lacks (D007
                                                                 // contract) and is valued at 0 here.
                                                                 CardEffect::OnPlayGainIfRoundAtMost { .. } => 0,
+                                                                CardEffect::AfterRenovationInRounds {
+                                                                    rounds,
+                                                                    goods,
+                                                                    points,
+                                                                    ..
+                                                                } => {
+                                                                    if rounds
+                                                                        .rounds
+                                                                        .iter()
+                                                                        .any(|&r| r >= round)
+                                                                    {
+                                                                        goods
+                                                                            .iter()
+                                                                            .map(|(g, a)| {
+                                                                                card_good_value(*g)
+                                                                                    * i64::from(*a)
+                                                                            })
+                                                                            .sum::<i64>()
+                                                                            + i64::from(*points) * 6
+                                                                    } else {
+                                                                        0
+                                                                    }
+                                                                }
+                                                                CardEffect::OnPlayGainInRounds {
+                                                                    rounds,
+                                                                    goods,
+                                                                    points,
+                                                                } => {
+                                                                    if rounds.matches(round) {
+                                                                        goods
+                                                                            .iter()
+                                                                            .map(|(g, a)| {
+                                                                                card_good_value(*g)
+                                                                                    * i64::from(*a)
+                                                                            })
+                                                                            .sum::<i64>()
+                                                                            + i64::from(*points) * 6
+                                                                    } else {
+                                                                        0
+                                                                    }
+                                                                }
+                                                                CardEffect::StartRoundGainInRounds {
+                                                                    rounds,
+                                                                    goods,
+                                                                    points,
+                                                                }
+                                                                | CardEffect::AfterWorkerGainInRounds {
+                                                                    rounds,
+                                                                    goods,
+                                                                    points,
+                                                                    ..
+                                                                } => {
+                                                                    let remaining = rounds
+                                                                        .rounds
+                                                                        .iter()
+                                                                        .filter(|&&r| r >= round)
+                                                                        .count()
+                                                                        as i64;
+                                                                    let per_hit = goods
+                                                                        .iter()
+                                                                        .map(|(g, a)| {
+                                                                            card_good_value(*g)
+                                                                                * i64::from(*a)
+                                                                        })
+                                                                        .sum::<i64>()
+                                                                        + i64::from(*points) * 6;
+                                                                    per_hit * remaining
+                                                                }
                                                             };
     }
     Some(value)
