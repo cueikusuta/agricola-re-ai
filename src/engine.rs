@@ -340,6 +340,66 @@ pub(crate) fn pasture_cell_extra_fences(p: &Player, cell: usize) -> u32 {
 pub(crate) fn build_room_for_effect(p: &mut Player, i: usize) -> Result<()> {
     build_room(p, i)
 }
+
+/// All empty, stable-free farmyard cells orthogonally adjacent to an existing room.
+pub(crate) fn legal_room_sites(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+        })
+        .collect()
+}
+
+/// True if `p` can afford 1 room with extra house-type discounts (A128 岸辺の建築士).
+pub(crate) fn can_build_room_with_house_discount(
+    p: &Player,
+    clay_discount: u32,
+    stone_discount: u32,
+) -> bool {
+    let extra = match p.house {
+        House::Wood => 0,
+        House::Clay => clay_discount,
+        House::Stone => stone_discount,
+    };
+    let material = room_material(p);
+    let mat_cost = room_build_cost(p).saturating_sub(extra);
+    let reed_cost = room_build_reed_cost(p);
+    p.supply.get(material) >= mat_cost && p.supply.reed >= reed_cost
+}
+
+/// Build 1 room at cell `i` applying extra clay/stone discounts (A128 岸辺の建築士).
+pub(crate) fn build_room_with_house_discount(
+    p: &mut Player,
+    i: usize,
+    clay_discount: u32,
+    stone_discount: u32,
+) -> Result<()> {
+    if i >= FARM_CELLS
+        || !matches!(p.farm[i].tile, Tile::Empty)
+        || p.farm[i].stable
+        || !neighbors(i)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+    {
+        return Err("room location illegal".into());
+    }
+    let extra = match p.house {
+        House::Wood => 0,
+        House::Clay => clay_discount,
+        House::Stone => stone_discount,
+    };
+    let material = room_material(p);
+    let mat_cost = room_build_cost(p).saturating_sub(extra);
+    let reed_cost = room_build_reed_cost(p);
+    p.supply.pay(material, mat_cost)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
+    p.farm[i].tile = Tile::Room;
+    Ok(())
+}
 pub(crate) fn renovate_for_effect(p: &mut Player) -> Result<()> {
     renovate(p)
 }
@@ -550,7 +610,7 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    fn apply_post_work_card_effects(
+    pub(crate) fn apply_post_work_card_effects(
         &mut self,
         player: usize,
         action: &Action,
@@ -674,7 +734,74 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
+        // Interactive triggers owned by other players (A128 岸辺の建築士, C152 人形使い).
+        let other_result = crate::card_events::dispatch_after_worker_other_players_interactive(
+            &self.card_set,
+            player,
+            action.space,
+            &self.cards,
+            &self.public.players,
+            self.public.round,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            0,
+        )?;
+        if let Transition::Paused(_) = other_result {
+            return Ok((
+                other_result,
+                Some(crate::pending::ChainStep::AfterWorkerOtherPlayers),
+            ));
+        }
         Ok((Transition::Completed, None))
+    }
+
+    /// Returns true if `player` owns a `BeforeWorkerSpaceOptionalExchange` card
+    /// (C112 脱穀者) that can buy 1 grain before `Space::GrainUtilization` AND
+    /// the player could immediately sow or bake that grain.
+    fn can_unlock_grain_utilization_before_work(&self, player: usize) -> bool {
+        if !self.card_set.enabled() {
+            return false;
+        }
+        let me = &self.public.players[player];
+        let can_buy_grain = me.played_cards.iter().any(|cid| {
+            self.card_set.definition(cid).is_some_and(|def| {
+                def.effects.iter().any(|eff| match eff {
+                    crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange {
+                        spaces,
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        spaces.contains(&Space::GrainUtilization)
+                            && *gain_good == Good::Grain
+                            && *gain_amount > 0
+                            && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    _ => false,
+                })
+            })
+        });
+        if !can_buy_grain {
+            return false;
+        }
+        let has_empty_field = me
+            .farm
+            .iter()
+            .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }));
+        let has_bake_imp = me.improvements.iter().any(|i| {
+            matches!(
+                i,
+                Improvement::Fireplace2
+                    | Improvement::Fireplace3
+                    | Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::ClayOven
+                    | Improvement::StoneOven
+            )
+        });
+        has_empty_field || has_bake_imp
     }
 
     /// Spaces that exist on the board for the current mode/round, before the
@@ -819,7 +946,11 @@ impl Game {
                 Space::Farmland => available_field(me),
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
-                Space::GrainUtilization => can_sow(me) || can_bake(me),
+                Space::GrainUtilization => {
+                    can_sow(me)
+                        || can_bake(me)
+                        || self.can_unlock_grain_utilization_before_work(self.public.active_player)
+                }
                 Space::MajorImprovement => {
                     can_buy(me, &self.public.improvement_market) || can_minor
                 }
@@ -1345,7 +1476,7 @@ impl Game {
     /// state is committed and the decision (with its typed continuation) is
     /// stored in `Game::pending`. The caller completes the action with
     /// `Game::resolve_pending_and_resume`.
-    pub(crate) fn apply_with_plans(
+    pub fn apply_with_plans(
         &mut self,
         action: Action,
         forced: Option<Vec<FeedingPlan>>,
@@ -1385,6 +1516,72 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        // Pre-work interruption hook (C112 脱穀者, A132 居酒屋の店主): runs
+        // BEFORE `execute_work` so exchanged/gifted grain is available to sow
+        // or bake in this very action.
+        if let Some((pending, next_stage, next_owner)) =
+            crate::card_events::dispatch_before_work_step(
+                &next.card_set,
+                player,
+                &action,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                crate::pending::BeforeWorkStage::Actor,
+                0,
+            )?
+        {
+            if !allow_pause {
+                let Some(default) = pending.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                };
+                self.commit_before_work_pause_decision(
+                    next,
+                    Box::new(pending),
+                    player,
+                    next_stage,
+                    next_owner,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    before,
+                    record,
+                )?;
+                let mut transition =
+                    self.resolve_pending_and_resume_with_policy(default, policy)?;
+                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                    let Transition::Paused(ref second) = transition else {
+                        return Ok(transition);
+                    };
+                    let Some(next_default) = second.kind.default_resolution() else {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    transition =
+                        self.resolve_pending_and_resume_with_policy(next_default, policy)?;
+                }
+                return Err("headless default resolution did not converge".into());
+            }
+            let transition = self.commit_before_work_pause_decision(
+                next,
+                Box::new(pending),
+                player,
+                next_stage,
+                next_owner,
+                &action,
+                &forced,
+                &forced_breeding,
+                before,
+                record,
+            )?;
+            return Ok(transition);
+        }
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
@@ -1654,6 +1851,67 @@ impl Game {
         }
         Ok(Transition::Paused(pending))
     }
+
+    /// Commit a pre-work pause (C112 脱穀者 / A132 居酒屋の店主) BEFORE
+    /// `execute_work` has run. Stores `Continuation::BeforeWork` and logs the
+    /// `"work"` event so replay and save/load match `commit_pause_decision`.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_before_work_pause_decision(
+        &mut self,
+        next: Game,
+        mut pending: Box<crate::pending::PendingDecision>,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        action: &Action,
+        forced: &Option<Vec<FeedingPlan>>,
+        forced_breeding: &Option<Vec<BreedingPlan>>,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        let previous_player = self.public.players[player].clone();
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        let completion = Box::new(crate::pending::WorkCompletion {
+            action: action.clone(),
+            previous_player,
+            harvest_plans: forced.clone(),
+            breeding_plans: forced_breeding.clone(),
+            logged_before: if record {
+                before.clone()
+            } else {
+                String::new()
+            },
+        });
+        pending.continuation = crate::pending::Continuation::BeforeWork {
+            player,
+            stage,
+            next_owner,
+            completion,
+        };
+        self.pending = Some((*pending).clone());
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action: action.clone(),
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(pending))
+    }
+
     /// Does the current placement finish a round that includes a harvest?
     /// The UI uses this to pause before the harvest choices are committed.
     pub fn will_harvest_after_work(&self) -> bool {
@@ -2232,7 +2490,7 @@ impl Game {
         }
         Ok(())
     }
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         // D050 対外援助: the owner may not use the round-12/13/14 action
