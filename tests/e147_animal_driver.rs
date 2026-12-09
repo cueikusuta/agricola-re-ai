@@ -88,7 +88,8 @@ fn assert_animal(player: &Player, expected: Option<Animal>) {
 
 #[test]
 fn e147_is_a_free_occupation_in_the_played_area() {
-    let card = e147_set().definition("E147").unwrap();
+    let set = e147_set();
+    let card = set.definition("E147").unwrap();
     assert!(card.cost.is_empty());
     assert_eq!(card.points, 0);
     assert!(card.effects.iter().any(|effect| matches!(

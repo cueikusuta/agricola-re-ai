@@ -1872,7 +1872,7 @@ fn effect_condition_holds(
         CardEffect::HarvestStartGain { .. }
         | CardEffect::HarvestStartGainAnimalByFencedStables { .. } => {
             trigger.site == EventKind::Harvest
-        },
+        }
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);

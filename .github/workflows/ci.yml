@@ -65,8 +65,8 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          cargo fmt --all -- --check > /tmp/e147-fmt.log 2>&1 || true
-          while IFS= read -r line; do echo "::error::$line"; done < /tmp/e147-fmt.log
+          cargo fmt --all
+          git diff -- src/cards/band_e.rs src/card_events.rs src/cards/mod.rs src/registry.rs src/policy.rs tests/e147_animal_driver.rs | while IFS= read -r line; do echo "::error::$line"; done
 
   lint:
     name: clippy
