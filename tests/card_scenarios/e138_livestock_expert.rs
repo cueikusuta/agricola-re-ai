@@ -53,7 +53,7 @@ fn apply_interactive(s: &mut Scenario, space: Space, detail: Detail) -> Result<T
 fn e138_definition_and_registry_metadata() {
     let registry = build_default_registry().expect("default registry builds");
     let card = registry
-        .get_by_external_id("E138")
+        .get_by_external("E138")
         .expect("E138 registered in default registry");
     assert_eq!(card.kind, CardKind::Occupation);
     assert!(card.cost.is_empty());
@@ -469,10 +469,15 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
 
     // Wait until `starter` is active, then take SheepMarket (keep 1 in Pet, discard rest).
     while base.public.active_player != starter {
-        let sp = [Space::DayLaborer, Space::ClayPit, Space::ReedBank, Space::Fishing]
-            .into_iter()
-            .find(|s| base.available_spaces().contains(s))
-            .expect("other player space");
+        let sp = [
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+        ]
+        .into_iter()
+        .find(|s| base.available_spaces().contains(s))
+        .expect("other player space");
         base.apply(Action {
             space: sp,
             detail: Detail::None,
@@ -487,7 +492,7 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
         .unwrap_or(1);
     base.apply(Action {
         space: Space::SheepMarket,
-        detail: Detail::Animal(AnimalPlan {
+        detail: Detail::Animals(AnimalPlan {
             animal: Animal::Sheep,
             to_pastures: vec![],
             to_stables: vec![],
@@ -556,9 +561,13 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
 
     // 3. `apply_for_ai` also resolves E138 cleanly.
     let mut s_ai = Scenario::new(2);
-    s_ai.set_round(3)
-        .give_hand_card(0, "E138")
-        .add_pasture(0, 0, vec![2, 3], Some(Animal::Boar), 2);
+    s_ai.set_round(3).give_hand_card(0, "E138").add_pasture(
+        0,
+        0,
+        vec![2, 3],
+        Some(Animal::Boar),
+        2,
+    );
     apply_for_ai(
         &mut s_ai.game,
         Action {
