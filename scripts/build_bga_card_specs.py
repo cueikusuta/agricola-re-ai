@@ -234,6 +234,7 @@ CARDS = {
     "A002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
+        "implementation_status": "implemented",
         "notes": "Plow 1 field, then pass the card to the left neighbour's hand.",
         "tests": [
             case("A002-normal", {"fields": 2}, {"play": "A002"},
@@ -249,6 +250,7 @@ CARDS = {
             effect("on_play", [gain("food", per(count("grain_field"), 1)),
                                gain("grain", per(count("vegetable_field"), 1))])
         ],
+        "implementation_status": "implemented",
         "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left.",
         "tests": [
             case("A007-normal", {"grain_fields": 2, "vegetable_fields": 1}, {"play": "A007"},
@@ -2793,6 +2795,7 @@ CARDS = {
                                {"improvement": "pottery", "good": "clay"},
                                {"improvement": "basketmakers_workshop", "good": "reed"}])]),
         ],
+        "implementation_status": "implemented",
         "notes": "For each owned Well/Joinery/Pottery/Basketmaker's Workshop, gain 1 stone/wood/clay/reed; pass left.",
         "tests": [
             case("A006-normal", {"owned_majors": ["well", "pottery"]}, {"play": "A006"},
@@ -2850,6 +2853,7 @@ CARDS = {
                    decision="random",
                    notes="random selection; the drawn occupation is played without paying its cost"),
         ],
+        "implementation_status": "implemented",
         "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
         "tests": [
             case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
