@@ -16,4 +16,5 @@
 mod card_scenarios {
     mod b060_brewing_water;
     pub mod harness;
+    mod preset_gain_and_scoring_cards;
 }
