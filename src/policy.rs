@@ -637,7 +637,8 @@ fn card_priority(
                                 // On-play grant_action: the granted action is
                                 // valued through the action spaces it enables,
                                 // not as a direct resource gain.
-                                | CardEffect::OnPlayGrantAction { .. } => 0,
+                                | CardEffect::OnPlayGrantAction { .. }
+                                | CardEffect::SpendResource { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -725,6 +726,7 @@ fn card_priority(
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
                         crate::cards::CountKind::GrainFields => 1,
                         crate::cards::CountKind::VegetableFields => 1,
+                        crate::cards::CountKind::Rooms => 3,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }

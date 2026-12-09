@@ -111,4 +111,7 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+#[cfg(test)]
+mod spend_resource_tests;
+
 pub use model::{Config, Game, Observation};

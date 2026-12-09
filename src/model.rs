@@ -2058,6 +2058,9 @@ impl Game {
                 &pending.continuation
             {
                 match resume.step {
+                    crate::pending::ChainStep::BeforePostWork => {
+                        crate::registry::EventKind::CardPlayed
+                    }
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
@@ -2261,10 +2264,15 @@ impl Game {
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
-        let start_index = steps.iter().position(|s| *s == resume.step).unwrap_or(0);
+        let paused_before_post_work = resume.step == crate::pending::ChainStep::BeforePostWork;
+        let start_index = if paused_before_post_work {
+            0
+        } else {
+            steps.iter().position(|s| *s == resume.step).unwrap_or(0)
+        };
 
         for (i, &step) in steps.iter().enumerate().skip(start_index) {
-            let is_paused_step = i == start_index;
+            let is_paused_step = !paused_before_post_work && i == start_index;
             let after = if is_paused_step {
                 Some(resume.after)
             } else {
@@ -2277,6 +2285,7 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::BeforePostWork => {}
                 crate::pending::ChainStep::AfterHarvestBake => {
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
@@ -3368,6 +3377,124 @@ impl Game {
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
+            }
+            (
+                PendingKind::SpendResource {
+                    options,
+                    optional,
+                    trigger_space,
+                    valid_plow_sites,
+                    ..
+                },
+                PendingResolution::SpendResource {
+                    option_index,
+                    plow_site_indices,
+                    animal_plan,
+                },
+            ) => {
+                let Some(idx) = option_index else {
+                    if !*optional {
+                        return Err("cannot decline mandatory spend_resource decision".into());
+                    }
+                    return Ok(());
+                };
+                let Some(chosen) = options.get(*idx) else {
+                    return Err("spend_resource option index out of range".into());
+                };
+                let mut candidate = self
+                    .public
+                    .players
+                    .get(pending.player)
+                    .ok_or("invalid player index in spend_resource decision")?
+                    .clone();
+                let deposits =
+                    crate::cards::apply_spend_costs(&mut candidate, &chosen.costs, *trigger_space)?;
+                match chosen.reward {
+                    crate::cards::SpendReward::Good { good, amount } => {
+                        let next = candidate
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        candidate.supply.set(good, next);
+                    }
+                    crate::cards::SpendReward::GoodPerCount {
+                        good,
+                        amount_per_unit,
+                        count,
+                    } => {
+                        let units =
+                            crate::cards::eval_count_kind(&self.card_set, &candidate, count);
+                        let gained = units
+                            .checked_mul(amount_per_unit)
+                            .ok_or("resource overflow")?;
+                        let next = candidate
+                            .supply
+                            .get(good)
+                            .checked_add(gained)
+                            .ok_or("resource overflow")?;
+                        candidate.supply.set(good, next);
+                    }
+                    crate::cards::SpendReward::Animal {
+                        animal,
+                        amount,
+                        requires_capacity,
+                    } => {
+                        let plan = match animal_plan {
+                            Some(p) => {
+                                if p.animal != animal {
+                                    return Err(
+                                        "spend_resource animal_plan species mismatch".into()
+                                    );
+                                }
+                                p.clone()
+                            }
+                            None => {
+                                crate::card_events::auto_animal_plan(&candidate, animal, amount)
+                            }
+                        };
+                        if requires_capacity && plan.discard > 0 {
+                            return Err(
+                                "insufficient animal capacity for spend_resource animal option"
+                                    .into(),
+                            );
+                        }
+                        crate::engine::place_animals(&mut candidate, &plan, amount)
+                            .map_err(|e| format!("animal placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut candidate,
+                        )?;
+                    }
+                    crate::cards::SpendReward::PlowField { amount } => {
+                        if plow_site_indices.len() != amount as usize {
+                            return Err(format!(
+                                "spend_resource plow requires exactly {amount} site(s)"
+                            ));
+                        }
+                        for &pos in plow_site_indices {
+                            let site = *valid_plow_sites
+                                .get(pos)
+                                .ok_or("spend_resource plow site index out of range")?;
+                            if !matches!(candidate.farm[site].tile, crate::model::Tile::Empty) {
+                                return Err("site not empty for plow".into());
+                            }
+                            if candidate.farm[site].stable {
+                                return Err("cannot plow where stable exists".into());
+                            }
+                            candidate.farm[site].tile = crate::model::Tile::Field {
+                                crop: None,
+                                remaining: 0,
+                            };
+                        }
+                    }
+                }
+                self.public.players[pending.player] = candidate;
+                for (space, amount) in deposits {
+                    let entry = self.public.accumulations.entry(space).or_insert(0);
+                    *entry = entry.checked_add(amount).ok_or("accumulation overflow")?;
+                }
+                Ok(())
             }
             (
                 PendingKind::GrantAction { action_type, .. },

@@ -1285,6 +1285,198 @@ pub enum CardEffect {
     OnPlayGrantAction {
         grant: OnPlayGrant,
     },
+    /// Unified `operation: spend_resource` foundation: at `trigger`, offer the
+    /// owner one or more cost-plus-reward options (`SpendOption`). When
+    /// `optional` is true, declining (`option_index: None`) pays nothing and
+    /// grants nothing. Resolved through `PendingKind::SpendResource`.
+    SpendResource {
+        trigger: SpendTrigger,
+        optional: bool,
+        options: Vec<SpendOption>,
+    },
+}
+
+/// Destination for goods spent via [`CardEffect::SpendResource`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SpendDestination {
+    /// Return spent goods to the general supply (default).
+    #[default]
+    Supply,
+    /// Place spent goods onto the triggering accumulation space for the next
+    /// visitor (e.g. B017 Forest Plow: "Place the paid wood on the accumulation
+    /// space").
+    UsedAccumulationSpace,
+}
+
+/// One resource expenditure entry inside a [`SpendOption`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ResourceSpend {
+    /// Good deducted from the paying player's supply.
+    pub good: Good,
+    /// Quantity deducted.
+    pub amount: u32,
+    /// Where the spent good goes (`Supply` or `UsedAccumulationSpace`).
+    #[serde(default)]
+    pub destination: SpendDestination,
+}
+
+/// Reward granted upon accepting a [`SpendOption`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpendReward {
+    /// Gain a fixed quantity of a good from the supply.
+    Good { good: Good, amount: u32 },
+    /// Gain `amount_per_unit * count` of `good` (e.g. B123 Roof Ballaster:
+    /// 1 stone per room).
+    GoodPerCount {
+        good: Good,
+        amount_per_unit: u32,
+        count: CountKind,
+    },
+    /// Acquire `amount` animals of `animal` (placed via `place_animals`).
+    Animal {
+        animal: Animal,
+        amount: u32,
+        /// Reject overflow discards when `true`.
+        requires_capacity: bool,
+    },
+    /// Plow `amount` farmyard fields (player selects legal sites).
+    PlowField { amount: u32 },
+}
+
+/// One selectable option in a [`CardEffect::SpendResource`] offer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SpendOption {
+    /// Resources that must be paid atomically to select this option.
+    pub costs: Vec<ResourceSpend>,
+    /// Reward granted upon paying `costs`.
+    pub reward: SpendReward,
+}
+
+/// When a [`CardEffect::SpendResource`] offer triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpendTrigger {
+    /// When this card is played (`trigger: on_play`).
+    OnPlay,
+    /// After the owner uses one of `spaces` (`trigger: after_worker_space`).
+    /// Never fires on the same turn the card itself was played (2016 Revised
+    /// Compendium rule for cards like A168 Animal Teacher).
+    AfterWorkerSpaces { spaces: Vec<Space> },
+    /// After the owner plays a minor improvement from hand AFTER this card
+    /// (`trigger: after_improvement`, `kind: minor`, `after_this_card: true`).
+    AfterMinorImprovementPlayed,
+}
+
+/// Return `true` if `player` can atomically afford every cost in `costs`.
+pub fn can_afford_spend_costs(player: &Player, costs: &[ResourceSpend]) -> bool {
+    let mut totals = [0u32; 6];
+    let idx = |g: Good| match g {
+        Good::Wood => 0,
+        Good::Clay => 1,
+        Good::Reed => 2,
+        Good::Stone => 3,
+        Good::Grain => 4,
+        Good::Vegetable => 5,
+        Good::Food => 6,
+    };
+    let mut food_total = 0u32;
+    for c in costs {
+        if c.good == Good::Food {
+            match food_total.checked_add(c.amount) {
+                Some(v) => food_total = v,
+                None => return false,
+            }
+        } else {
+            let i = idx(c.good);
+            match totals[i].checked_add(c.amount) {
+                Some(v) => totals[i] = v,
+                None => return false,
+            }
+        }
+    }
+    if player.supply.food < food_total {
+        return false;
+    }
+    for (g, i) in [
+        (Good::Wood, 0),
+        (Good::Clay, 1),
+        (Good::Reed, 2),
+        (Good::Stone, 3),
+        (Good::Grain, 4),
+        (Good::Vegetable, 5),
+    ] {
+        if player.supply.get(g) < totals[i] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Atomically deduct all `costs` from `player` and return any accumulation-space
+/// deposits `(space, amount)` for costs with `SpendDestination::UsedAccumulationSpace`.
+pub fn apply_spend_costs(
+    player: &mut Player,
+    costs: &[ResourceSpend],
+    trigger_space: Option<Space>,
+) -> Result<Vec<(Space, u32)>, String> {
+    if !can_afford_spend_costs(player, costs) {
+        return Err("insufficient resources for spend_resource cost".into());
+    }
+    let mut deposits = Vec::new();
+    for c in costs {
+        if c.destination == SpendDestination::UsedAccumulationSpace {
+            let space = trigger_space.ok_or(
+                "spend_resource UsedAccumulationSpace requires a triggering accumulation space",
+            )?;
+            if c.amount > 0 {
+                deposits.push((space, c.amount));
+            }
+        }
+    }
+    for c in costs {
+        if c.amount > 0 {
+            player.supply.pay(c.good, c.amount)?;
+        }
+    }
+    Ok(deposits)
+}
+
+/// Return `true` if `option` can currently be executed by `player`.
+pub fn spend_option_is_playable(
+    player: &Player,
+    option: &SpendOption,
+    valid_plow_sites: &[usize],
+) -> bool {
+    if !can_afford_spend_costs(player, &option.costs) {
+        return false;
+    }
+    match option.reward {
+        SpendReward::PlowField { amount } => {
+            amount > 0 && valid_plow_sites.len() >= amount as usize
+        }
+        SpendReward::Good { .. }
+        | SpendReward::GoodPerCount { .. }
+        | SpendReward::Animal { .. } => true,
+    }
+}
+
+/// Evaluate a [`CountKind`] against `player` and `set`.
+pub fn eval_count_kind(set: &CardSet, player: &Player, kind: CountKind) -> u32 {
+    match kind {
+        CountKind::Occupations => occupation_count(set, player) as u32,
+        CountKind::Rooms => player.rooms() as u32,
+        CountKind::ClayRooms => clay_room_count(player) as u32,
+        CountKind::Improvements => improvement_count_in_front(set, player),
+        CountKind::FamilyMembers => player.family as u32,
+        CountKind::MajorImprovementsBottomRow => major_improvements_bottom_row(player) as u32,
+        CountKind::SownFields => sown_field_count(player) as u32,
+        CountKind::GrainFields => grain_fields_growing(player),
+        CountKind::VegetableFields => vegetable_fields_growing(player),
+    }
 }
 
 /// Printed dynamic play-cost schedules (Issue #574). Appended as a separate
@@ -1673,6 +1865,7 @@ impl CardEffect {
             CardEffect::AfterStableBuildGainAnimal { .. } => "after_stable_build_gain_animal",
             CardEffect::AfterStableOrdinalGainAnimal { .. } => "after_stable_ordinal_gain_animal",
             CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
+            CardEffect::SpendResource { .. } => "spend_resource",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -1714,6 +1907,8 @@ pub enum StablePlacementScope {
 pub enum CountKind {
     /// Number of occupations the player has played.
     Occupations,
+    /// Total number of rooms in the player's house (any material).
+    Rooms,
     /// Number of clay rooms (clay or stone house rooms).
     ClayRooms,
     /// Number of improvements in front of the player (base + played minor improvements).
@@ -2447,6 +2642,18 @@ impl CardSet {
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
                         CardEffect::OnPlayGrantAction { .. } => 1,
+                        CardEffect::SpendResource { options, .. } => options
+                            .iter()
+                            .map(|o| match o.reward {
+                                SpendReward::Good { amount, .. } => amount,
+                                SpendReward::GoodPerCount {
+                                    amount_per_unit, ..
+                                } => amount_per_unit,
+                                SpendReward::Animal { amount, .. } => amount,
+                                SpendReward::PlowField { amount } => amount,
+                            })
+                            .max()
+                            .unwrap_or(0),
                     };
                     amount == 0 || amount > 30
                 })
@@ -3247,6 +3454,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             } => {
                 let count = match count_kind {
                     CountKind::Occupations => occupation_count(set, player) as u32,
+                    CountKind::Rooms => player.rooms() as u32,
                     CountKind::ClayRooms => clay_room_count(player) as u32,
                     CountKind::Improvements => improvement_count_in_front(set, player),
                     CountKind::FamilyMembers => player.family as u32,

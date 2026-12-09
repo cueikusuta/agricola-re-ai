@@ -692,6 +692,59 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         b033_mantlepiece(),
         b036_bottles(),
+        // B017 森林鋤 (Forest Plow) — minor improvement (Cost: 1 wood, 0 VP):
+        // Each time you use a wood accumulation space (Forest/Copse/Grove), you
+        // can pay 2 wood to plow 1 field; place the paid wood on that
+        // accumulation space for the next visitor.
+        CardDefinition {
+            use_limit: None,
+            id: "B017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::SpendResource {
+                trigger: crate::cards::SpendTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                },
+                optional: true,
+                options: vec![crate::cards::SpendOption {
+                    costs: vec![crate::cards::ResourceSpend {
+                        good: Good::Wood,
+                        amount: 2,
+                        destination: crate::cards::SpendDestination::UsedAccumulationSpace,
+                    }],
+                    reward: crate::cards::SpendReward::PlowField { amount: 1 },
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B123 屋根付け (Roof Ballaster) — occupation (0 VP):
+        // When you play this card, you can immediately pay 1 food (in addition
+        // to the occupation cost) to get 1 stone for each room you have.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpendResource {
+                trigger: crate::cards::SpendTrigger::OnPlay,
+                optional: true,
+                options: vec![crate::cards::SpendOption {
+                    costs: vec![crate::cards::ResourceSpend {
+                        good: Good::Food,
+                        amount: 1,
+                        destination: crate::cards::SpendDestination::Supply,
+                    }],
+                    reward: crate::cards::SpendReward::GoodPerCount {
+                        good: Good::Stone,
+                        amount_per_unit: 1,
+                        count: crate::cards::CountKind::Rooms,
+                    },
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

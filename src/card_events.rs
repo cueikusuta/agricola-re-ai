@@ -243,6 +243,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // instantaneous play-time effect — Before phase. The grant itself is
         // recorded and resolved after the play's effect chain finishes.
         CardEffect::OnPlayGrantAction { .. } => TriggerPhase::Before,
+        CardEffect::SpendResource { trigger, .. } => match trigger {
+            crate::cards::SpendTrigger::OnPlay => TriggerPhase::Before,
+            crate::cards::SpendTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => TriggerPhase::After,
+        },
     }
 }
 
@@ -1546,6 +1551,29 @@ fn resolve_phase_scan(
                 // exchange stay dormant in the scan.
                 | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
                 | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                CardEffect::SpendResource {
+                    trigger,
+                    optional,
+                    options,
+                } => match trigger {
+                    crate::cards::SpendTrigger::AfterWorkerSpaces { spaces } => {
+                        handle_spend_resource_after_worker(
+                            ctx,
+                            card_id,
+                            spaces,
+                            *optional,
+                            options,
+                            trigger_data,
+                        )?
+                    }
+                    // OnPlay and AfterMinorImprovementPlayed are queued at the
+                    // end of `dispatch_play` so card points and zone moves have
+                    // already completed before the pause.
+                    crate::cards::SpendTrigger::OnPlay
+                    | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => {
+                        EffectResult::Resolved
+                    }
+                },
                 // On-play grant_action effect (C072 収穫祭計画 / A139 窪地のみはり /
                 // D002 住居計画 / D003 あぜの溝): execute the immediate field phase
                 // (crop yields + card effects + C006 stone collection) for the
@@ -2230,6 +2258,17 @@ fn effect_condition_holds(
         // fires when the card is played (trigger site CardPlayed / Before
         // phase).
         CardEffect::OnPlayGrantAction { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::SpendResource {
+            trigger: spend_trigger,
+            ..
+        } => match spend_trigger {
+            crate::cards::SpendTrigger::AfterWorkerSpaces { spaces } => {
+                trigger.site == EventKind::WorkerPlaced
+                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+            }
+            crate::cards::SpendTrigger::OnPlay
+            | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => false,
+        },
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3619,6 +3658,24 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterWorkerPlowCardTiles { .. }
             | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
             | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            CardEffect::SpendResource {
+                trigger: spend_trigger,
+                optional,
+                options,
+            } => match spend_trigger {
+                crate::cards::SpendTrigger::AfterWorkerSpaces { spaces } => {
+                    handle_spend_resource_after_worker(
+                        ctx,
+                        &trigger.card_id,
+                        spaces,
+                        *optional,
+                        options,
+                        trigger_data,
+                    )?
+                }
+                crate::cards::SpendTrigger::OnPlay
+                | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => EffectResult::Resolved,
+            },
             // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003):
             // same resolution as the second-pass arm — execute the immediate
             // field phase, then record the grant for post-play resolution.
@@ -4281,6 +4338,7 @@ fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Occupations => {
             crate::cards::occupation_count(ctx.card_set, ctx.player) as u32
         }
+        crate::cards::CountKind::Rooms => ctx.player.rooms() as u32,
         crate::cards::CountKind::ClayRooms => crate::cards::clay_room_count(ctx.player) as u32,
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
@@ -5284,6 +5342,115 @@ fn plowable_sites(player: &crate::model::Player) -> Vec<usize> {
         }
     }
     sites
+}
+
+/// Build a `PendingDecision` for a `CardEffect::SpendResource` offer if at
+/// least one option is playable (or if the offer is mandatory).
+fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    let mut valid_sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
+    valid_sites
+}
+
+fn build_spend_resource_decision(
+    player: &Player,
+    owner: usize,
+    card_id: &str,
+    optional: bool,
+    options: &[crate::cards::SpendOption],
+    trigger_space: Option<Space>,
+) -> Option<PendingDecision> {
+    if options.is_empty() {
+        return None;
+    }
+    let needs_plow = options
+        .iter()
+        .any(|o| matches!(o.reward, crate::cards::SpendReward::PlowField { .. }));
+    let valid_plow_sites = if needs_plow {
+        valid_plow_sites_for_player(player)
+    } else {
+        Vec::new()
+    };
+    let any_playable = options
+        .iter()
+        .any(|o| crate::cards::spend_option_is_playable(player, o, &valid_plow_sites));
+    if optional && !any_playable {
+        return None;
+    }
+    let kind = crate::pending::PendingKind::SpendResource {
+        source_card: card_id.to_string(),
+        options: options.to_vec(),
+        optional,
+        trigger_space,
+        valid_plow_sites,
+    };
+    Some(PendingDecision::new(
+        0,
+        owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "type": "spend_resource",
+            "space": trigger_space,
+        }),
+    ))
+}
+
+/// Unified `operation: spend_resource` handler for `SpendTrigger::AfterWorkerSpaces`
+/// (e.g. A168 Animal Teacher, B017 Forest Plow). Excludes the turn on which the
+/// card itself was played when `trigger.previous_player` is present.
+fn handle_spend_resource_after_worker(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    optional: bool,
+    options: &[crate::cards::SpendOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // 2016 Revised Compendium: cards like A168 Animal Teacher only trigger on
+    // turns AFTER the turn they were played.
+    if trigger
+        .previous_player
+        .as_ref()
+        .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(decision) = build_spend_resource_decision(
+        ctx.player,
+        ctx.card_owner,
+        card_id,
+        optional,
+        options,
+        Some(space),
+    ) else {
+        return Ok(EffectResult::Resolved);
+    };
+    Ok(EffectResult::Pending(decision))
 }
 
 /// Offer the typed "which fields to plow" decision. The optional card cost
@@ -7715,6 +7882,66 @@ pub fn dispatch_play(
                 .ok_or("card points underflow on pass-left")?;
         }
     }
+    // Unified `operation: spend_resource` play-time triggers:
+    // (1) `SpendTrigger::OnPlay` on the newly played card (e.g. B123 Roof Ballaster).
+    // (2) `SpendTrigger::AfterMinorImprovementPlayed` on earlier played cards
+    //     when the newly played card is a MinorImprovement (e.g. E018 Seed Almanac).
+    // Queued after card points and post-play destination handling so the play
+    // transaction is complete before pausing for the player's spend choice.
+    if pending.is_none() {
+        if let Some(new_card) = card_set.definition(new_card_id) {
+            for effect in &new_card.effects {
+                if let CardEffect::SpendResource {
+                    trigger: crate::cards::SpendTrigger::OnPlay,
+                    optional,
+                    options,
+                } = effect
+                {
+                    if let Some(decision) = build_spend_resource_decision(
+                        &players[player],
+                        player,
+                        new_card_id,
+                        *optional,
+                        options,
+                        None,
+                    ) {
+                        *pending = Some(decision);
+                        break;
+                    }
+                }
+            }
+            if pending.is_none() && new_card.kind == crate::cards::CardKind::MinorImprovement {
+                let played = players[player].played_cards.clone();
+                let owned = played.len().saturating_sub(1);
+                'outer_spend: for id in &played[..owned] {
+                    let Some(card) = card_set.definition(id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        if let CardEffect::SpendResource {
+                            trigger: crate::cards::SpendTrigger::AfterMinorImprovementPlayed,
+                            optional,
+                            options,
+                        } = effect
+                        {
+                            if let Some(decision) = build_spend_resource_decision(
+                                &players[player],
+                                player,
+                                id,
+                                *optional,
+                                options,
+                                None,
+                            ) {
+                                *pending = Some(decision);
+                                break 'outer_spend;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // After the play's effect chain finishes, process any on-play grant_action
     // grants recorded in the player's pending_grants. Convert the first grant
     // into a PendingKind::GrantAction decision for resolution in the normal

@@ -580,6 +580,58 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A168 動物訓練士 (Animal Teacher) — 4p occupation:
+        // Immediately after each time you use a "Lessons" action space (on
+        // turns after this card was played), you may buy 1 sheep/wild boar/cattle
+        // for 0/1/2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "A168".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpendResource {
+                trigger: crate::cards::SpendTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Lessons, Space::ExtraLessons],
+                },
+                optional: true,
+                options: vec![
+                    crate::cards::SpendOption {
+                        costs: vec![],
+                        reward: crate::cards::SpendReward::Animal {
+                            animal: Animal::Sheep,
+                            amount: 1,
+                            requires_capacity: false,
+                        },
+                    },
+                    crate::cards::SpendOption {
+                        costs: vec![crate::cards::ResourceSpend {
+                            good: Good::Food,
+                            amount: 1,
+                            destination: crate::cards::SpendDestination::Supply,
+                        }],
+                        reward: crate::cards::SpendReward::Animal {
+                            animal: Animal::Boar,
+                            amount: 1,
+                            requires_capacity: false,
+                        },
+                    },
+                    crate::cards::SpendOption {
+                        costs: vec![crate::cards::ResourceSpend {
+                            good: Good::Food,
+                            amount: 2,
+                            destination: crate::cards::SpendDestination::Supply,
+                        }],
+                        reward: crate::cards::SpendReward::Animal {
+                            animal: Animal::Cattle,
+                            amount: 1,
+                            requires_capacity: false,
+                        },
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

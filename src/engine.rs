@@ -562,6 +562,17 @@ impl Game {
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
         }
+        // If `execute_work` (e.g. `dispatch_play` for an OnPlay or
+        // AfterMinorImprovementPlayed `SpendResource` offer) already queued a
+        // pending decision, pause before the post-work chain so it resolves
+        // first and then resumes into AfterHarvestBake -> AfterClayConstruction
+        // -> AfterWorker.
+        if let Some(pending) = self.pending.clone() {
+            return Ok((
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::BeforePostWork),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
