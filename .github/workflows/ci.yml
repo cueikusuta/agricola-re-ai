@@ -61,12 +61,6 @@ jobs:
       # Official Ubuntu images already include rustfmt. Avoid a redundant
       # rustup install that can stall on network/toolchain updates.
       - run: cargo fmt --all -- --check
-      - name: Temporary E147 formatter diagnostics
-        if: failure()
-        shell: bash
-        run: |
-          cargo fmt --all
-          git diff -- src/cards/band_e.rs src/card_events.rs src/cards/mod.rs src/registry.rs src/policy.rs tests/e147_animal_driver.rs | while IFS= read -r line; do echo "::error::$line"; done
 
   lint:
     name: clippy
@@ -100,12 +94,6 @@ jobs:
             cat /tmp/cargo-offline-probe.log
           fi
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
-      - name: Temporary E147 clippy diagnostics
-        if: failure()
-        shell: bash
-        run: |
-          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/e147-clippy.log 2>&1 || true
-          grep -E '^(error|warning):|^ *--> |^error\[' /tmp/e147-clippy.log | while IFS= read -r line; do echo "::error::$line"; done
 
   test:
     name: cargo test
@@ -156,12 +144,6 @@ jobs:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
-      - name: Temporary E147 test diagnostics
-        if: failure()
-        shell: bash
-        run: |
-          cargo nextest run --release --locked --all-targets > /tmp/e147-test.log 2>&1 || true
-          tail -n 45 /tmp/e147-test.log | while IFS= read -r line; do echo "::error::$line"; done
       - name: Check inline browser JavaScript syntax
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
