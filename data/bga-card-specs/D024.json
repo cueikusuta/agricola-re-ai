@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2897",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming exact-4-people condition and consecutive 3rd/4th placement including same space"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
+      },
+      {
+        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?t=39894&start=30",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA forum transcription confirming printed English wording (immediately after one another, even on the same action space)"
       }
     ]
   },
@@ -43,25 +49,54 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [
+        {
+          "predicate": "person_count_exact",
+          "params": {
+            "n": 4
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_consecutive_people",
+            "ordinals": [
+              3,
+              4
+            ],
+            "allow_same_space": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "While the owner has exactly 4 people, in each round's work phase they may place their 3rd and 4th person back-to-back (resolving the 3rd person before placing the 4th), even onto the same action space. Ceases to apply whenever the owner's people count is not 4 (e.g., after growing to 5)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent while exactly 4 people: place 3rd and 4th person simultaneously"
+    "notes": "Persistent passive permission while owner has exactly 4 people"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"ちょうど人物4人でいる間\" - exact-4-people condition needs formalization",
-      "effects: \"3人目と4人目の人物を同時に配置できる\" - simultaneous placement and same-action-space permission need definition",
-      "effects: whether effect ends when people count changes from 4 need confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D024-four-people",
       "D024-not-four-people"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost food1. Effect: while exactly 4 people are present, place the 3rd and 4th person simultaneously each work phase (same action space allowed). Condition formalization needs resolution."
+    "notes": "Resolved via printed English card semantics and BGA wiki/forum: active only while owner has exactly 4 people (turns off if family grows to 5); allows placing the 3rd and 4th person immediately after one another within the same turn, even on the same action space (3rd resolves before 4th is placed). Requires predicate person_count_exact and operation kind place_consecutive_people."
   }
 }

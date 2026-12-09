@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2907",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming resource gain and optional room-building immediately before renovating to stone"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID and name"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=115259",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA report confirming room built via Hammer Crusher increases the room count paid for the ensuing stone renovation"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=128028",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA report confirming Hammer Crusher triggers once per committed stone renovation and must not loop"
       }
     ]
   },
@@ -43,24 +55,85 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "before_renovation",
+      "conditions": [
+        {
+          "predicate": "renovation_target_house",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "clay",
+            "amount": 2
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Immediately before paying the cost to renovate to a stone house, automatically gain 2 clay and 1 reed (fires once per committed stone renovation; cannot be looped)."
+    },
+    {
+      "trigger": "before_renovation",
+      "conditions": [
+        {
+          "predicate": "renovation_target_house",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "build_rooms",
+            "must_pay_cost": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "After gaining 2 clay and 1 reed and before paying the stone renovation cost, may optionally take a Build Rooms action at normal cost for the current (pre-renovation) house type; newly built rooms must then be paid for in the stone renovation."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent before-stone-renovation resource gain + room action"
+    "notes": "Persistent before-stone-renovation resource gain and optional room-building action"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"石の家に改築する直前にレンガ2と葦1を得る\" - timing relative to renovation action and resource grant need formalization",
-      "effects: \"部屋の建設アクションを行える\" - grant of an extra room-building action needs definition",
-      "effects: whether this is a one-time or per-renovation trigger is not stated on the wiki page"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D014-normal"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost 1 wood. Effect: immediately before renovating to a stone house, gain brick2 and reed1; also perform a room-building action. Exact trigger timing needs resolution."
+    "notes": "Resolved via printed English card semantics, BGA wiki, and BGA bug reports #115259/#128028: immediately before paying for a stone renovation (once per committed stone renovation, non-looping), owner gains 2 clay and 1 reed and may optionally take a Build Rooms action (normal cost, pre-renovation house type); the subsequent stone renovation cost includes any newly built rooms. Requires trigger before_renovation and predicate renovation_target_house."
   }
 }

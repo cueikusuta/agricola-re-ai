@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2922",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page confirming trigger on other players using the Fencing action space and optional purchase of 1 animal"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-09",
+        "note": "English list cross-check for card ID, name, and effect"
       }
     ]
   },
@@ -38,21 +38,63 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        },
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "fencing"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "buy_animal",
+            "animal": [
+              "sheep",
+              "wild_boar",
+              "cattle"
+            ],
+            "food_cost": {
+              "sheep": 1,
+              "wild_boar": 2,
+              "cattle": 2
+            },
+            "amount": 1,
+            "requires_capacity": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Whenever another player uses the Fencing action space (not Farm Redevelopment), the owner may pay 1/2/2 food to buy exactly 1 sheep/wild boar/cattle from the general supply."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effect: 他のプレイヤーがアクションスペース「柵の建設」を使うたび、あなたは食料1/2/2を支払って共通のストックから羊/猪/牛ちょうど1を購入してもよい。 - full effect semantics not yet encoded in established vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C167-normal"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "他のプレイヤーがアクションスペース「柵の建設」を使うたび、あなたは食料1/2/2を支払って共通のストックから羊/猪/牛ちょうど1を購入してもよい。"
+    "notes": "Resolved via printed English card semantics and BGA wiki: triggers only when another player uses the named Fencing action space (not Farm Redevelopment); owner may optionally buy exactly 1 sheep (1 food), 1 wild boar (2 food), or 1 cattle (2 food) from the general supply. Uses established vocabulary (after_worker_space, other_player_only, worker_space_used, buy_animal)."
   }
 }
