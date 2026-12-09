@@ -1,0 +1,2425 @@
+   Compiling cfg-if v1.0.5
+   Compiling typenum v1.20.1
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.229
+   Compiling zerocopy v0.8.63
+   Compiling generic-array v0.14.7
+   Compiling getrandom v0.2.17
+   Compiling block-buffer v0.10.4
+   Compiling rand_core v0.6.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling zmij v1.0.23
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling cpufeatures v0.2.17
+   Compiling sha2 v0.10.9
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling thiserror v1.0.69
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.3.1
+   Compiling rand v0.8.8
+   Compiling agricola-re-ai v0.1.0 (/home/runner/work/agricola-re-ai/agricola-re-ai)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 01s
+     Running unittests src/lib.rs (target/debug/build/agricola-re-ai/5f9cf651acc88586/out/agricola_re_ai-5f9cf651acc88586)
+
+running 692 tests
+test api::tests::legal_and_available_actions_require_the_active_player ... ok
+test api::tests::reset_is_deterministic_and_observation_hides_private_state ... ok
+test api::tests::verified_card_episode_exposes_only_the_viewers_hand ... ok
+test api::tests::wrong_player_step_is_rejected_without_changing_state ... ok
+test api::tests::clone_is_independent_and_search_policies_can_drive_the_api ... ok
+test benchmark::tests::invalid_or_empty_benchmark_is_rejected ... ok
+test breeding::animal_relocation_before_birth::can_move_a_parent_to_make_room_for_a_newborn ... ok
+test breeding::animal_relocation_before_birth::illegal_parent_rearrangement_is_atomic ... ok
+test breeding::animal_relocation_before_birth::old_breeding_plan_json_defaults_to_no_pre_birth_rearrangement ... ok
+test breeding::tests::birth_locations_are_policy_choices_not_fixed_priority ... ok
+test breeding::tests::illegal_birth_choices_are_atomic ... ok
+test card_events::a052_throwing_axe_tests::a002_engine_path_fails_when_no_empty_cell ... ok
+test card_events::a052_throwing_axe_tests::a002_engine_path_plows_one_field ... ok
+test card_events::a052_throwing_axe_tests::a052_copse_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_definition_matches_spec ... ok
+test card_events::a052_throwing_axe_tests::a052_forest_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_grove_with_one_boar_grants_two_food ... ok
+test card_events::a052_throwing_axe_tests::a052_non_wood_space_with_boars_grants_nothing ... ok
+test card_events::a052_throwing_axe_tests::a052_only_card_owner_benefits ... ok
+test card_events::a052_throwing_axe_tests::a052_wood_space_without_boars_grants_nothing ... ok
+test card_events::a052_throwing_axe_tests::b068_engine_path_creates_vegetable_only_field ... ok
+test card_events::a052_throwing_axe_tests::c017_engine_path_plows_one_field_without_adjacency ... ok
+test card_events::a052_throwing_axe_tests::plow_field_effect_fires_once_per_card_via_dispatcher ... ok
+test card_events::a052_throwing_axe_tests::plow_field_no_double_execution_with_multiple_triggerable ... ok
+test card_events::e026_e087_round_gate_tests::e026_does_not_trigger_on_round_8 ... ok
+test card_events::e026_e087_round_gate_tests::e026_offers_sow_on_rounds_7_and_9 ... ok
+test card_events::e026_e087_round_gate_tests::e087_does_not_trigger_on_round_8 ... ok
+test card_events::e026_e087_round_gate_tests::e087_offers_renovate_on_rounds_7_and_9 ... ok
+test card_events::tests::a025_a026_a085_a087_passive_flags_match_across_three_paths ... ok
+test card_events::tests::a078_canoe_e2e_via_verified_registry_pool ... ok
+test card_events::tests::a078_two_fishing_effects_apply_after_engine_pause_resume ... ok
+test card_events::tests::a106_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::a118_harvest_field_fixed_wood_fires_and_no_pending ... ok
+test card_events::tests::a118_harvest_field_with_food_no_pending ... ok
+test card_events::tests::a145_no_fire_in_non_harvest_round ... ok
+test card_events::tests::a145_reed_fires_at_harvest_tail_not_field ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b050_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b050_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b057_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b057_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::b058_harvest_field_food_per_taken_vegetable_via_dispatcher ... ok
+test card_events::tests::b058_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b058_harvest_field_zero_gain_when_no_vegetable_taken ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b061_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b061_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::b107_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::b118_start_round_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::b118_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::c066_grain_five_capped ... ok
+test card_events::tests::c066_grain_three_food_if_opt_in ... ok
+test card_events::tests::c066_grain_three_grain_instead_default ... ok
+test card_events::tests::c066_grain_two_food_one ... ok
+test card_events::tests::c066_grain_zero_one_no_gain ... ok
+test card_events::tests::c106_harvest_field_food_per_growing_vegetable_field ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::c106_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::c106_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::c111_round_start_food_threshold_uses_current_round ... ok
+test card_events::tests::c111_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::c111_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::c111_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::c111_start_round_gain_if_food_at_least_round_does_not_fire_on_after_worker ... ok
+test card_events::tests::c116_counts_only_the_occupation_cost_when_both_payments_are_made ... ok
+test card_events::tests::c116_lesson_fee_alone_grants_wood_per_fee_food ... ok
+test card_events::tests::c116_occupation_play_grants_wood_per_food_cost ... ok
+test card_events::tests::c116_printed_individual_cost_alone_grants_no_wood ... ok
+test card_events::tests::choose_trigger_order_e2e_engine_path_pause_resume ... ok
+test card_events::tests::conditional_effect_if_used_not_consumed_when_required_space_unused ... ok
+test card_events::tests::conditional_effect_not_consumed_when_condition_unmet_real_path ... ok
+test card_events::tests::conditional_effect_start_round_not_consumed_when_house_mismatch ... ok
+test card_events::tests::declared_per_card_use_limit_is_enforced ... ok
+test card_events::tests::dispatch_after_worker_triggers_gain ... ok
+test card_events::tests::dispatch_play_a106_harvest_field_last_crop ... ok
+test card_events::tests::dispatch_play_a117_wood_per_improvement_in_front ... ok
+test card_events::tests::dispatch_start_round_triggers_gain ... ok
+test api::tests::a_full_episode_replays_byte_for_byte_and_reports_first_credit ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e107_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::e107_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e111_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e111_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e111_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e111_start_round_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e111_start_round_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e111_start_round_gain_fires_on_start_round ... ok
+test card_events::tests::e111_start_round_gain_if_no_minor_played_does_not_fire_on_after_worker ... ok
+test card_events::tests::e111_use_count_per_event_kind ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_clay_construction ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_harvest_bake ... ok
+test card_events::tests::e117_harvest_field_gain_does_not_fire_on_after_worker ... ok
+test card_events::tests::e117_harvest_field_gain_fires_on_harvest_field ... ok
+test card_events::tests::e2e_interrupt_save_restore_resolve_replay ... ok
+test card_events::tests::endgamebonus_excluded_from_running_scan_no_pause ... ok
+test card_events::tests::equivalence_a117_three_paths_match ... ok
+test card_events::tests::equivalence_after_clay_construction_matches_legacy_path ... ok
+test card_events::tests::equivalence_after_worker_chain_matches_legacy_path ... ok
+test card_events::tests::equivalence_bake_bonus_round_gate_matches_legacy ... ok
+test card_events::tests::equivalence_clay_construction_without_an_improvement_purchase ... ok
+test card_events::tests::equivalence_harvest_and_bake_matches_legacy_path ... ok
+test card_events::tests::equivalence_harvest_field_multipliers_match_legacy ... ok
+test card_events::tests::equivalence_play_path_matches_legacy_cards_play ... ok
+test card_events::tests::equivalence_start_round_exhaustively_matches_legacy ... ok
+test card_events::tests::equivalence_start_round_matches_legacy_path ... ok
+test card_events::tests::equivalence_worker_triggers_exhaustively_match_legacy ... ok
+test card_events::tests::event_budget_exhausted ... ok
+test card_events::tests::interrupt_phase_pauses_the_chain_with_a_pending_decision ... ok
+test card_events::tests::p0_3_repro_save_load_replay_after_choose_trigger_order ... ok
+test card_events::tests::post_work_chain_grants_each_effect_once_per_event_kind ... ok
+test card_pool::tests::builtin_pool_is_honestly_empty_and_gates_unmet ... ok
+test card_pool::tests::cards_missing_from_the_registry_are_excluded ... ok
+test card_pool::tests::default_registry_is_fail_closed_and_empty_pool ... ok
+test card_pool::tests::duplicate_definitions_do_not_inflate_g1_g2_gate_counts ... ok
+test card_pool::tests::duplicate_registry_entries_are_fail_closed ... ok
+test card_pool::tests::g1_and_g2_gates_are_independent ... ok
+test card_pool::tests::ledger_spellings_round_trip ... ok
+test card_events::tests::double_pause_after_clay_then_after_worker ... ok
+test card_pool::tests::new_api_pool_gate_report_matches_legacy ... ok
+test card_pool::tests::only_verified_and_eligible_cards_enter_the_pool ... ok
+test card_pool::tests::player_counts_are_kept_separate ... ok
+test card_pool::tests::unsupported_player_counts_are_never_eligible ... ok
+test card_zones::tests::deal_initial_hands_moves_from_undealt ... ok
+test card_zones::tests::hand_to_played_cross_player_is_rejected ... ok
+test card_zones::tests::hand_to_played_is_the_single_hand_to_played_implementation ... ok
+test card_zones::tests::hand_to_played_rejects_a_card_not_in_hand_and_a_duplicate ... ok
+test card_zones::tests::handle_post_play_destination_no_pass_left_for_non_pass_left_card ... ok
+test card_zones::tests::handle_post_play_destination_one_player_no_move ... ok
+test card_zones::tests::handle_post_play_destination_pass_left_three_players ... ok
+test card_zones::tests::move_card_additional_acquisition_from_undealt ... ok
+test card_zones::tests::move_card_failure_leaves_location_completely_unchanged ... ok
+test card_zones::tests::move_card_hand_to_played ... ok
+test card_zones::tests::move_card_rejects_duplicate_in_played ... ok
+test card_zones::tests::move_card_rejects_duplicate_in_played_state_unchanged ... ok
+test card_zones::tests::move_card_transfer_between_players_preserves_partition ... ok
+test card_zones::tests::validate_card_partition_detects_duplicate ... ok
+test card_zones::tests::validate_card_partition_detects_missing ... ok
+test cards::a063_baking_tests::after_harvest_bread_action_only_and_exact_three_food ... ok
+test cards::a063_baking_tests::correct_improvement_cost_and_card_points ... ok
+test cards::band_a::verified_band_a_tests::a002_adjacent_enforced_no_isolated_field ... ok
+test cards::band_a::verified_band_a_tests::a002_fails_when_no_empty_adjacent_cell ... ok
+test cards::band_a::verified_band_a_tests::a002_plows_one_field_adjacent_required ... ok
+test cards::band_a::verified_band_a_tests::a008_grain_vegetable_fixed_with_prereqs ... ok
+test cards::band_a::verified_band_a_tests::a031_legal_play_on_production_path_and_serde_roundtrip ... ok
+test cards::band_a::verified_band_a_tests::a031_normal_and_capped_by_unused_farmyard_spaces ... ok
+test cards::band_a::verified_band_a_tests::a099_two_points_per_large_pasture ... ok
+test cards::band_a::verified_band_a_tests::a101_one_point_per_cooking_improvement ... ok
+test cards::band_a::verified_band_a_tests::a106_food_per_last_crop_harvested ... ok
+test cards::band_a::verified_band_a_tests::a117_wood_per_improvement_in_front ... ok
+test cards::band_a::verified_band_a_tests::a155_gains_wood_and_grain_on_traveling_players ... ok
+test cards::band_a::verified_band_a_tests::a155_not_triggered_by_other_spaces ... ok
+test cards::band_a::verified_band_a_tests::a155_requires_four_players ... ok
+test cards::band_a::verified_band_a_tests::band_a_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_b::verified_band_b_tests::b058_harvest_grants_one_food_per_taken_vegetable ... ok
+test cards::band_b::verified_band_b_tests::b058_harvest_grants_zero_without_taken_vegetables ... ok
+test cards::band_b::verified_band_b_tests::b058_is_minor_improvement_costing_wood_one_with_no_prerequisite ... ok
+test cards::band_b::verified_band_b_tests::b058_play_grants_one_food_and_pays_wood_one ... ok
+test cards::band_b::verified_band_b_tests::b068_allows_vegetable_on_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b068_creates_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b068_rejects_grain_on_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b068_save_resume_preserves_vegetable_only_field ... ok
+test cards::band_b::verified_band_b_tests::b122_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b122_playable_at_all_player_counts ... ok
+test cards::band_b::verified_band_b_tests::b122_stone_from_clay_spaces_clay_from_stone_spaces ... ok
+test cards::band_b::verified_band_b_tests::b142_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b142_requires_three_players ... ok
+test cards::band_b::verified_band_b_tests::b142_vegetable_from_grain_seeds_only ... ok
+test cards::band_b::verified_band_b_tests::b144_not_triggered_by_other_spaces ... ok
+test cards::band_b::verified_band_b_tests::b144_requires_three_players ... ok
+test cards::band_b::verified_band_b_tests::b144_wood_from_clay_spaces_reed_from_clay_pit ... ok
+test cards::band_b::verified_band_b_tests::b153_doubles_only_one_of_the_tied_lowest_scores ... ok
+test cards::band_b::verified_band_b_tests::b153_doubles_the_lowest_score_and_pays_the_top_threshold ... ok
+test cards::band_b::verified_band_b_tests::b153_is_four_player_occupation_with_doubled_lowest_bonus ... ok
+test cards::band_b::verified_band_b_tests::b153_thresholds_five_seven_nine_eleven ... ok
+test cards::band_b::verified_band_b_tests::band_b_cards_are_absent_from_the_two_player_preset ... ok
+test card_pool::tests::official_pool_card_ids_subset_of_experimental ... ok
+test cards::band_c::band_c_day_laborer_and_harvest_e2e_tests::c082_day_laborer_confirm_spends_day_laborer_food_and_replays ... ok
+test benchmark::tests::card_matches_are_seat_balanced_seeded_and_keep_margin_separate ... ok
+test cards::band_c::band_c_day_laborer_and_harvest_e2e_tests::c082_non_owner_and_other_space_do_not_pause ... ok
+test cards::band_c::verified_band_c_tests::band_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_c::verified_band_c_tests::c006_costs_one_food_and_has_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c006_places_stone_on_each_empty_field ... ok
+test cards::band_c::verified_band_c_tests::c006_prerequisite_enforced_on_production_path ... ok
+test cards::band_c::verified_band_c_tests::c006_production_path_harvests_stones_at_field_phase ... ok
+test cards::band_c::verified_band_c_tests::c006_production_path_places_stones_and_passes_left ... ok
+test cards::band_c::verified_band_c_tests::c006_requires_one_occupation_and_one_food ... ok
+test cards::band_c::verified_band_c_tests::c006_stones_harvested_at_next_field_phase ... ok
+test cards::band_c::verified_band_c_tests::c006_zero_empty_fields_places_no_stones ... ok
+test cards::band_c::verified_band_c_tests::c006_zero_empty_fields_production_path_still_playable ... ok
+test cards::band_c::verified_band_c_tests::c007_choice_gain_flat_three_food ... ok
+test cards::band_c::verified_band_c_tests::c007_choice_gain_per_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_choice_gain_zero_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_costs_one_wood_and_has_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c007_production_path_choice_flat_and_per_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_production_path_per_sheep_and_zero_sheep ... ok
+test cards::band_c::verified_band_c_tests::c007_requires_one_pasture ... ok
+test cards::band_c::verified_band_c_tests::c017_fails_with_less_than_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c017_fails_with_more_than_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c017_plows_non_adjacent_field_when_exactly_three ... ok
+test cards::band_c::verified_band_c_tests::c017_requires_exactly_three_fields ... ok
+test cards::band_c::verified_band_c_tests::c031_counts_individual_negative_printed_card_points_without_positive_offset ... ok
+test cards::band_c::verified_band_c_tests::c031_legal_play_on_production_path ... ok
+test cards::band_c::verified_band_c_tests::c031_scoring_negative_points_cap_and_no_negatives ... ok
+test cards::band_c::verified_band_c_tests::c033_empty_fields_tiered_boundaries_and_non_empty_exclusions ... ok
+test cards::band_c::verified_band_c_tests::c033_legal_play_on_production_path ... ok
+test cards::band_c::verified_band_c_tests::c072_costs_one_food_and_requires_two_occupations ... ok
+test cards::band_c::verified_band_c_tests::c072_play_executes_field_phase_and_records_grant ... ok
+test cards::band_c::verified_band_c_tests::c076_gains_two_wood_on_each_wood_accumulation_space ... ok
+test cards::band_c::verified_band_c_tests::c076_requires_three_occupations_and_costs_three_wood ... ok
+test cards::band_c::verified_band_c_tests::c083_has_negative_three_points_and_no_cost ... ok
+test cards::band_c::verified_band_c_tests::c106_food_per_vegetable_harvested_in_field_phase ... ok
+test cards::band_c::verified_band_c_tests::c106_gains_three_food_on_play_and_no_cost ... ok
+test cards::band_c::verified_band_c_tests::c111_has_no_cost_and_zero_points ... ok
+test cards::band_c::verified_band_c_tests::c116_on_play_gains_one_wood_and_is_playable_without_cost ... ok
+test cards::band_c::verified_band_c_tests::c147_has_zero_points_and_no_cost ... ok
+test cards::band_d::verified_band_d_tests::band_d_cards_are_absent_from_the_two_player_preset ... ok
+test cards::band_d::verified_band_d_tests::d007_definition_matches_the_bga_spec ... ok
+test cards::band_d::verified_band_d_tests::d007_does_not_refire_on_subsequent_actions ... ok
+test cards::band_d::verified_band_d_tests::d007_full_game_with_pass_left_replays_identically ... ok
+test cards::band_c::band_c_day_laborer_and_harvest_e2e_tests::c082_day_laborer_confirm_and_decline_replay_from_turn_zero ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_3p_non_wrap ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_3p_wrap ... ok
+test cards::band_d::verified_band_d_tests::d007_grants_nothing_outside_the_table_rounds ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_4p_non_wrap ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_once_and_leaves_no_played_trace ... ok
+test cards::band_d::verified_band_d_tests::d007_passes_left_4p_wrap ... ok
+test cards::band_d::verified_band_d_tests::d007_round_table_grants_the_printed_food ... ok
+test cards::band_d::verified_band_d_tests::d030_bonus_counts_only_bottom_row_majors ... ok
+test cards::band_d::verified_band_d_tests::d030_cost_stone_one_three_occupations_and_printed_points_one ... ok
+test cards::band_d::verified_band_d_tests::d030_less_than_three_bottom_row_majors_no_bonus ... ok
+test cards::band_d::verified_band_d_tests::d030_printed_points_and_end_game_bonus_are_separate ... ok
+test cards::band_d::verified_band_d_tests::d030_thresholds_two_five_eight_for_three_four_five_bottom_row_majors ... ok
+test cards::band_d::verified_band_d_tests::d032_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_d::verified_band_d_tests::d032_snapshot_captured_before_final_harvest_decrement ... ok
+test cards::band_d::verified_band_d_tests::d032_two_points_when_field_goods_snapshot_reaches_threshold ... ok
+test cards::band_d::verified_band_d_tests::d034_cost_is_wood_and_clay ... ok
+test cards::band_d::verified_band_d_tests::d034_four_points_only_when_stone_rooms_exceed_family ... ok
+test cards::band_d::verified_band_d_tests::d065_cost_and_effect_params_match_the_spec ... ok
+test cards::band_d::verified_band_d_tests::d065_grants_extra_grain_only_when_two_fields_are_sown_with_grain ... ok
+test cards::band_d::verified_band_d_tests::d065_legacy_harvest_field_rewards_match_the_dispatcher ... ok
+test cards::band_d::verified_band_d_tests::d070_cost_points_prerequisite_and_mechanism_integration ... ok
+test cards::band_d::verified_band_d_tests::d100_bonus_point_per_category_at_max_four ... ok
+test cards::band_d::verified_band_d_tests::d100_three_point_categories_do_not_count ... ok
+test cards::band_d::verified_band_d_tests::d105_food_per_clay_and_grain_per_stone_accumulations ... ok
+test cards::band_d::verified_band_d_tests::d109_wood_on_play_and_food_per_sow_space ... ok
+test cards::band_e::verified_band_e_tests::e032_all_five_columns_with_room_scores_five ... ok
+test cards::band_e::verified_band_e_tests::e032_cost_and_points_and_absent_from_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e032_fields_pastures_stables_do_not_count_as_rooms ... ok
+test cards::band_e::verified_band_e_tests::e032_multiple_rooms_same_column_scores_once ... ok
+test cards::band_e::verified_band_e_tests::e032_normal_three_columns_with_room_scores_three ... ok
+test cards::band_e::verified_band_e_tests::e032_zero_default_rooms_only_scores_one ... ok
+test cards::band_e::verified_band_e_tests::e034_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e034_stable_on_empty_counts_as_used ... ok
+test cards::band_e::verified_band_e_tests::e034_two_points_only_when_every_farmyard_cell_is_used ... ok
+test cards::band_e::verified_band_e_tests::e035_cost_is_one_wood_and_absent_from_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e035_table_pays_two_three_five_for_exactly_four_three_two ... ok
+test cards::band_e::verified_band_e_tests::e061_cost_points_prerequisite_and_unconditional_harvest_food ... ok
+test cards::band_e::verified_band_e_tests::e073_cost_points_and_mechanism_integration ... ok
+test cards::band_e::verified_band_e_tests::e107_food_by_field_count_thresholds ... ok
+test cards::band_e::verified_band_e_tests::e111_gains_only_while_no_minor_improvement_is_played ... ok
+test cards::band_e::verified_band_e_tests::e113_vegetable_per_family_growth_space ... ok
+test cards::band_e::verified_band_e_tests::e117_has_no_cost_and_is_absent_from_the_two_player_preset ... ok
+test cards::band_e::verified_band_e_tests::e117_wood_per_harvest_with_wheat_field ... ok
+test cards::band_e::verified_band_e_tests::e118_wood_per_food_gaining_action_space ... ok
+test cards::card_on_counter_595_tests::counter_ledgers_survive_save_roundtrip ... ok
+test cards::card_on_counter_595_tests::e038_wood_scoring_excludes_printed_positions ... ok
+test cards::card_prerequisite_tests::c006_stone_fields_count_as_cultivated_until_harvest ... ok
+test cards::card_prerequisite_tests::crop_field_prerequisite_counts_only_planted_type ... ok
+test cards::card_prerequisite_tests::five_sheep_required_for_a038 ... ok
+test cards::card_prerequisite_tests::minimum_crop_fields_counts_stone_fields_as_cultivated ... ok
+test cards::card_prerequisite_tests::occupations_minimum_and_maximum_are_exact ... ok
+test cards::card_prerequisite_tests::player_count_requirement_rejected_by_card_set ... ok
+test cards::card_set_content_hash_tests::empty_and_populated_sets_have_distinct_hashes ... ok
+test cards::card_set_content_hash_tests::hash_ignores_definition_order_but_tracks_every_field ... ok
+test cards::card_set_content_hash_tests::verified_two_player_pool_hashes_stably ... ok
+test cards::band_d::verified_band_d_tests::d007_reachable_through_the_default_registry ... ok
+test cards::p1_2_repro_tests::debug_four_player_minor_improvements ... ok
+test cards::p1_2_repro_tests::repro_b102_per_player_count ... ok
+test cards::p1_2_repro_tests::repro_all_cards_per_player_count_parity ... ok
+test cards::p1_2_repro_tests::repro_builtin_vs_registry_count ... ok
+test cards::band_c::band_c_day_laborer_and_harvest_e2e_tests::c138_day_laborer_all_four_choices_and_capacity_enforcement ... ok
+test cards::presets::m6_extra_passive_tests::a143_only_three_plus_and_reduces_stone ... ok
+test cards::presets::m6_extra_passive_tests::b010_adds_housing_without_extra_tile ... ok
+test cards::presets::passive_cards_tests::a012_pasture_extra_two_including_stable ... ok
+test cards::presets::passive_cards_tests::a025_bassinet_allows_first_occupied_non_accumulating ... ok
+test cards::presets::passive_cards_tests::a026_sleeping_corner_requires_two_grain_fields ... ok
+test cards::presets::passive_cards_tests::a075_minor_wood_cost_discount ... ok
+test cards::presets::passive_cards_tests::a085_homekeeper_sets_flag ... ok
+test cards::presets::passive_cards_tests::a087_conservator_sets_flag ... ok
+test cards::presets::passive_cards_tests::a088_fence_discount_three ... ok
+test cards::presets::passive_cards_tests::b013_wooden_room_two_wood ... ok
+test cards::presets::passive_cards_tests::b050_limits_occupation_count ... ok
+test cards::presets::passive_cards_tests::b095_major_stone_discount ... ok
+test cards::presets::passive_cards_tests::b126_room_cost_three ... ok
+test cards::presets::round_and_harvest_card_tests::a049_gains_food_when_the_reed_bank_refill_lands_on_a_non_empty_bank ... ok
+test cards::presets::round_and_harvest_card_tests::a050_gains_food_when_any_player_uses_cattle_market ... ok
+test cards::presets::round_and_harvest_card_tests::a157_gains_food_when_lessons_holds_an_occupant ... ok
+test cards::presets::round_and_harvest_card_tests::b050_counts_sheep_in_threes_and_cattle_in_pairs ... ok
+test cards::presets::round_and_harvest_card_tests::b057_works_only_in_wooden_house ... ok
+test cards::presets::round_and_harvest_card_tests::b061_requires_three_different_field_states ... ok
+test cards::presets::round_and_harvest_card_tests::b062_checks_other_space_occupied_in_same_round ... ok
+test cards::presets::round_and_harvest_card_tests::b114_gains_food_at_round_start_with_two_family_and_three_rooms ... ok
+test cards::presets::round_and_harvest_card_tests::b118_requires_exactly_two_physical_rooms ... ok
+test cards::presets::round_and_harvest_card_tests::c067_gains_grain_in_non_harvest_rounds_with_one_sheep ... ok
+test cards::presets::round_and_harvest_card_tests::c141_gains_grain_when_any_player_uses_sheep_market ... ok
+test cards::presets::round_and_harvest_card_tests::d061_gains_food_at_harvest_with_three_grain_fields ... ok
+test cards::presets::round_and_harvest_card_tests::d061_ignores_vegetable_fields ... ok
+test cards::presets::round_and_harvest_card_tests::startround_conditional_definitions_match_spec_json ... ok
+test cards::presets::simple_occupation_tests::a110_triggers_once_for_clay_room_or_stone_renovation ... ok
+test cards::presets::simple_occupation_tests::b102_gains_three_clay_only_in_two_player_subset ... ok
+test cards::presets::simple_occupation_tests::b107_starts_payments_only_once_in_stone_house ... ok
+test cards::presets::simple_occupation_tests::only_implemented_cards_are_in_two_player_preset ... ok
+test cards::presets::verified_exchange_card_tests::a036_cannot_play_without_clay ... ok
+test cards::presets::verified_exchange_card_tests::a036_legacy_projection_exchanges_one_food_for_one_point ... ok
+test cards::presets::verified_exchange_card_tests::d009_cannot_play_without_sheep ... ok
+test cards::presets::verified_exchange_card_tests::d009_exchanges_sheep_for_boar_and_cattle ... ok
+test cards::presets::verified_exchange_card_tests::exchange_cards_are_absent_from_the_two_player_preset ... ok
+test cards::presets::verified_immediate_resource_tests::a005_clay_bonus_tracks_two_clay_per_reward ... ok
+test cards::presets::verified_immediate_resource_tests::a077_cannot_play_without_wood ... ok
+test cards::presets::verified_immediate_resource_tests::a077_on_play_gains_one_clay ... ok
+test cards::presets::verified_immediate_resource_tests::a125_three_goods_only_in_two_room_clay_home ... ok
+test cards::presets::verified_immediate_resource_tests::d004_cannot_play_without_food ... ok
+test cards::presets::verified_immediate_resource_tests::d004_on_play_gains_wood_per_stone ... ok
+test cards::presets::verified_immediate_resource_tests::e007_cannot_play_without_grain ... ok
+test cards::presets::verified_immediate_resource_tests::e007_on_play_gains_four_food ... ok
+test cards::presets::verified_immediate_resource_tests::e008_cannot_play_without_food ... ok
+test cards::presets::verified_immediate_resource_tests::e008_on_play_gains_one_vegetable ... ok
+test cards::presets::verified_minor_worker_tests::a042_cost_requires_two_clay ... ok
+test cards::presets::verified_minor_worker_tests::a042_fishing_grants_wood ... ok
+test cards::presets::verified_minor_worker_tests::a042_only_triggers_on_listed_spaces ... ok
+test cards::presets::verified_minor_worker_tests::a042_wood_spaces_grant_food ... ok
+test cards::presets::verified_minor_worker_tests::a051_cost_requires_wood_and_reed ... ok
+test cards::presets::verified_minor_worker_tests::a051_fishing_grants_food_two ... ok
+test cards::presets::verified_minor_worker_tests::a051_only_triggers_on_fishing ... ok
+test cards::presets::verified_minor_worker_tests::a067_bonus_grain_is_limited_to_seeds_action ... ok
+test cards::presets::verified_minor_worker_tests::a078_fishing_provides_two_types_of_bonus ... ok
+test cards::presets::verified_minor_worker_tests::a080_only_stone_accumulation_actions_trigger ... ok
+test cards::presets::verified_minor_worker_tests::a121_after_worker_extralessons_grants_clay ... ok
+test cards::presets::verified_minor_worker_tests::a121_after_worker_lessons_and_clay_pit_grant_clay ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_bonus_goes_to_the_owner_only ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_fires_only_after_the_card_is_played ... ok
+test cards::presets::verified_minor_worker_tests::a121_extralessons_matches_lessons_grant_amount ... ok
+test cards::presets::verified_minor_worker_tests::a121_not_triggered_by_other_spaces ... ok
+test cards::presets::verified_minor_worker_tests::a121_on_play_gains_one_clay ... ok
+test cards::presets::verified_minor_worker_tests::b077_requires_three_occupations_and_grants_clay ... ok
+test cards::presets::verified_minor_worker_tests::b121_uses_third_space_only_at_three_or_more_players ... ok
+test cards::presets::verified_scoring_card_tests::a032_pasture_area_thresholds ... ok
+test cards::presets::verified_scoring_card_tests::a038_bonus_respects_house_material ... ok
+test cards::presets::verified_scoring_card_tests::a098_only_unfenced_stables ... ok
+test cards::presets::verified_scoring_card_tests::a133_rewards_major_and_minor_improvements ... ok
+test cards::presets::verified_scoring_card_tests::b098_only_sufficiently_spare_and_occupied_pastures ... ok
+test cards::presets::verified_scoring_card_tests::b099_counts_own_later_occupations_only ... ok
+test cards::presets::verified_scoring_card_tests::borrowed_definitions_give_the_same_end_game_bonus_as_the_card_set ... ok
+test cards::presets::verified_worker_bonus_tests::a116_wood_from_wood_accumulations_only ... ok
+test cards::presets::verified_worker_bonus_tests::a119_wood_from_four_crop_related_actions_only ... ok
+test cards::presets::verified_worker_bonus_tests::a122_clay_and_wood_from_grain_utilization_only ... ok
+test cards::presets::verified_worker_bonus_tests::a122_not_triggered_by_other_spaces ... ok
+test cards::presets::verified_worker_bonus_tests::a122_occupation_has_no_cost_and_is_playable ... ok
+test cards::presets::verified_worker_bonus_tests::b064_food_from_grain_utilization_only_when_fishing_used ... ok
+test cards::presets::verified_worker_bonus_tests::b064_is_minor_improvement_costing_wood_two_with_one_point ... ok
+test cards::presets::verified_worker_bonus_tests::base_deck_player_counts_exclude_multiplayer_only_cards ... ok
+test decision_budget::tests::a_zero_budget_has_no_reserve_and_no_search_window ... ok
+test decision_budget::tests::an_empty_sample_is_never_reported_as_compliant ... ok
+test decision_budget::tests::an_explicit_reserve_is_clamped_to_half_the_budget ... ok
+test decision_budget::tests::overshoot_is_measured_not_hidden ... ok
+test decision_budget::tests::reserve_is_a_fraction_of_the_budget_and_never_eats_half ... ok
+test decision_budget::tests::the_tolerance_separates_guard_noise_from_a_real_overrun ... ok
+test engine::advanced_fencing_and_baking_tests::baking_allocations_reject_duplicate_or_over_cap_ovens ... ok
+test engine::advanced_fencing_and_baking_tests::fence_split_adds_internal_segment_without_removing_outer_fences ... ok
+test engine::advanced_fencing_and_baking_tests::occupied_pasture_split_requires_explicit_conserving_allocation ... ok
+test engine::advanced_fencing_and_baking_tests::removing_old_fence_during_pasture_extension_is_illegal ... ok
+test cards::p1_2_repro_tests::repro_b121_effects_per_player_count ... ok
+test engine::audit_p2_1_exhaustive_tests::detail_variants_invariants ... ok
+test engine::audit_p2_1_exhaustive_tests::m2_on_play_handlers_produce_observable_gains_via_production_path ... ok
+test engine::audit_p2_1_exhaustive_tests::m6_passive_branches_produce_observable_effects_via_production_path ... ok
+test engine::audit_p2_1_exhaustive_tests::per_space_discrimination_after_worker ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_accumulating_space_never_target ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_chronological_first_used_space ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_enters_first_single_occupied_space_once_per_round ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_farmland_contract_shared_or_crowded ... ok
+test cards::p1_2_repro_tests::repro_card_set_for_game_validate ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_self_share_rejected ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_engine_occupied_farmland_stays_closed ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_engine_wish_for_children_only ... ok
+test engine::grow_with_minor_regression_tests::a026_sleeping_corner_self_share_rejected ... ok
+test engine::grow_with_minor_regression_tests::a085_homekeeper_engine_extra_capacity ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_three_room_stone_cost_boundary ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_without_card_stone_move_stays_illegal ... ok
+test engine::grow_with_minor_regression_tests::a087_conservator_engine_wood_to_stone_renovation ... ok
+test engine::grow_with_minor_regression_tests::detail_none_still_works ... ok
+test engine::grow_with_minor_regression_tests::family_growth_no_room_unaffected ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_b010_order_card_played_same_action_no_room ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_b010_order_preplayed_allows_growth ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_card_set_disabled ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_family_five ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_no_room ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_unknown_card ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_err_validate_action_matches ... ok
+test engine::grow_with_minor_regression_tests::grow_with_minor_family_grows_and_card_plays ... ok
+test engine::grow_with_minor_regression_tests::modest_family_growth_round_5_works ... ok
+test engine::grow_with_minor_regression_tests::modest_family_growth_round_gate_still_works ... ok
+test engine::m6_bake_detection_tests::detects_only_real_bake_bread_choices ... ok
+test engine::m6_extra_passive_engine_tests::a143_discount_on_major_and_renovation ... ok
+test engine::m6_extra_passive_engine_tests::b010_enables_family_growth_without_physical_room ... ok
+test engine::m6_passive_engine_tests::a012_capacity_with_stable ... ok
+test engine::m6_passive_engine_tests::a075_discount_wood_in_major_cost ... ok
+test engine::m6_passive_engine_tests::a088_fence_discount_per_action ... ok
+test engine::m6_passive_engine_tests::b013_wooden_rooms_only ... ok
+test engine::m6_passive_engine_tests::b095_stone_cost_tracks_new_rooms ... ok
+test engine::m6_passive_engine_tests::b126_clay_room_cost_three ... ok
+test engine::p1_tests::p1_1_replay_poststate_hash_matches_after_save_load ... ok
+test engine::p1_tests::p1_1_resolve_pending_rejects_postwork_and_events_record_the_source_api ... ok
+test engine::p1_tests::p1_2_atomicity_extended_error_paths ... ok
+test engine::p1_tests::p1_2_post_resolution_inner_failure_atomicity ... ok
+test engine::p1_tests::p1_2_resolve_pending_and_resume_atomicity_violation ... ok
+test engine::p1_tests::p1_3_bake_pause_completion_previous_player_is_pre_action ... ok
+test engine::p1_tests::p1_3_clay_pause_completion_previous_player_is_pre_action ... ok
+test engine::renovation_followup_tests::a037_remains_unimplemented_and_does_not_alter_anything ... ok
+test engine::renovation_followup_tests::b016_decline_leaves_the_farm_unchanged ... ok
+test engine::renovation_followup_tests::b016_plays_and_pauses_for_the_optional_stable ... ok
+test engine::renovation_followup_tests::b016_with_full_stable_capacity_resolves_without_a_decision ... ok
+test engine::renovation_followup_tests::d081_and_b016_together_choose_order_then_no_second_pause ... ok
+test engine::grow_with_minor_regression_tests::a025_bassinet_engine_first_space_and_once_survive_save_load ... ok
+test engine::renovation_followup_tests::d081_discount_applies_to_clay_to_stone_upgrade_too ... ok
+test engine::renovation_followup_tests::d081_plays_and_renovates_with_zero_reed_gaining_stone ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::build_stable_with_wood_charges_the_given_amount ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::can_renovate_honours_the_discount ... ok
+test engine::renovation_followup_tests::renovation_engine_unit_tests::renovation_reed_cost_saturates_at_zero ... ok
+test engine::stable_building_rule_tests::existing_stable_does_not_count_as_empty_room_or_field_site ... ok
+test engine::stable_building_rule_tests::farm_expansion_can_build_stable_in_existing_pasture ... ok
+test engine::stable_building_rule_tests::pasture_stable_is_legal_through_action_validation_and_hints ... ok
+test engine::stable_building_rule_tests::previously_built_unfenced_stable_can_later_be_fenced ... ok
+test engine::stable_building_rule_tests::stable_site_rejects_room_field_and_out_of_bounds ... ok
+test engine::stable_building_rule_tests::two_pasture_stables_double_capacity_twice_and_survive_split ... ok
+test evaluation::projection_tests::baking_uses_each_improvements_actual_food_rate ... ok
+test evaluation::projection_tests::card_end_game_bonus_affects_occupation_action_value ... ok
+test evaluation::projection_tests::card_room_discount_matches_wooden_build_cost ... ok
+test evaluation::projection_tests::conditional_vegetable_variant_depends_on_the_state ... ok
+test engine::renovation_followup_tests::d081_stays_dormant_on_room_addition_and_first_wooden_house ... ok
+test evaluation::projection_tests::fencing_projection_applies_free_wood_per_action ... ok
+test evaluation::projection_tests::cooking_animals_uses_species_specific_rates ... ok
+test evaluation::projection_tests::food_buffer_variant_lowers_food_safety_under_shortage ... ok
+test evaluation::projection_tests::food_safety_includes_edible_grain_and_next_field_harvest ... ok
+test evaluation::projection_tests::hearth_exchange_removes_fireplace_without_spending_clay ... ok
+test evaluation::projection_tests::growth_room_variant_values_rooms_and_family_higher ... ok
+test evaluation::projection_tests::projecting_a_known_occupation_uses_only_own_hand ... ok
+test evaluation::projection_tests::internal_fence_split_tracks_new_segment_and_preserves_animals ... ok
+test evaluation::projection_tests::projection_matches_conditional_worker_card_trigger_timing ... ok
+test evaluation::projection_tests::vegetable_first_variant_flips_the_seed_priority ... ok
+test evaluation::projection_tests::well_future_food_diminishes_by_last_round ... ok
+test field_ops::tests::add_crop_extends_a_matching_stack_and_fills_empty_fields ... ok
+test field_ops::tests::clear_field_empties_the_stack_and_reports_the_count ... ok
+test field_ops::tests::clear_field_leaves_field_stones_untouched ... ok
+test field_ops::tests::discard_removes_exactly_n_goods_and_rejects_shortfalls ... ok
+test field_ops::tests::move_crop_requires_two_or_more_and_an_empty_target ... ok
+test field_ops::tests::operations_are_raw_state_changes_without_unintended_deltas ... ok
+test field_ops::tests::take_crop_moves_the_stack_good_into_the_supply ... ok
+test field_ops::tests::take_crop_on_vegetables_and_empty_fields ... ok
+test field_ops::tests::unfenced_stables_count_only_unplanted_stable_cells ... ok
+test harvest::craft_option_tests::craft_processing_is_optional_even_after_all_meals_paid ... ok
+test harvest::craft_option_tests::each_owned_craft_workshop_may_process_once_per_harvest ... ok
+test harvest::craft_option_tests::invalid_workshop_reuse_and_unowned_conversion_are_rejected ... ok
+test harvest::craft_option_tests::old_feeding_plan_json_defaults_extra_crafting_to_no_processing ... ok
+test harvest::field_stack_harvest_mechanism_tests::c108_skip_flag_consumes_the_whole_harvest ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_does_not_fire_when_the_field_phase_does_not_happen ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_may_target_one_field_or_none_at_all ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_placed_goods_are_not_part_of_the_final_harvest_snapshot ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_places_one_vegetable_on_two_vegetable_fields_before_yields ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_plan_serializes_and_stays_backward_compatible ... ok
+test evaluation::projection_tests::the_hoisted_baseline_keeps_the_per_action_ranking ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_plan_validates_the_distinct_cells_and_the_cap_of_two ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_without_the_grain_is_rejected ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_rejects_a_field_without_a_standing_vegetable_crop ... ok
+test harvest::field_stack_harvest_mechanism_tests::d070_manure_without_the_printed_card_is_rejected ... ok
+test harvest::field_stack_harvest_mechanism_tests::d072_extra_field_harvests_add_one_yield_per_listed_field ... ok
+test harvest::field_stack_harvest_mechanism_tests::d072_extra_harvests_beyond_the_unfenced_stable_count_are_rejected ... ok
+test harvest::field_stack_harvest_mechanism_tests::d072_extra_harvests_without_the_printed_card_are_rejected ... ok
+test harvest::field_stack_harvest_mechanism_tests::e058_skip_without_the_printed_card_is_rejected ... ok
+test harvest::field_stack_harvest_mechanism_tests::default_plans_keep_the_standard_harvest_and_d032_bookkeeping ... ok
+test harvest::field_stack_harvest_mechanism_tests::e058_skip_yields_nothing_grants_one_food_and_keeps_feeding ... ok
+test harvest::field_stack_harvest_mechanism_tests::e073_full_harvest_field_yields_the_entire_stack ... ok
+test harvest::field_stack_harvest_mechanism_tests::harvest_skip_pending_serializes_only_when_set ... ok
+test harvest::field_stack_harvest_mechanism_tests::e112_leave_crop_yields_without_removing_the_stack ... ok
+test harvest::field_stack_harvest_mechanism_tests::mechanism_plan_fields_reject_duplicate_or_out_of_range_cells ... ok
+test harvest::harvest_feeding_tests::a062_declines_when_zero ... ok
+test harvest::harvest_feeding_tests::a062_exchanges_grain_for_food_and_points ... ok
+test harvest::field_stack_harvest_mechanism_tests::immediate_field_phase_yields_one_player_once_without_d032_bookkeeping ... ok
+test harvest::harvest_feeding_tests::a062_fails_when_not_enough_grain ... ok
+test harvest::harvest_feeding_tests::a062_fails_when_not_owned ... ok
+test harvest::harvest_feeding_tests::c041_declines_without_food ... ok
+test harvest::harvest_feeding_tests::c041_exchanges_food_for_one_vegetable ... ok
+test harvest::harvest_feeding_tests::c041_exchanges_food_for_two_different_resources ... ok
+test harvest::harvest_feeding_tests::c041_rejects_a_receive_set_the_card_does_not_print ... ok
+test harvest::harvest_feeding_tests::c041_requires_ownership ... ok
+test harvest::harvest_feeding_tests::c049_exchanges_once_per_empty_unfenced_stable ... ok
+test harvest::harvest_feeding_tests::c049_ignores_fenced_stables_and_occupied_stables ... ok
+test harvest::harvest_feeding_tests::c049_requires_ownership ... ok
+test harvest::harvest_feeding_tests::c049_is_capped_by_the_empty_unfenced_stable_count ... ok
+test harvest::harvest_feeding_tests::c049_stops_when_grain_runs_out ... ok
+test harvest::harvest_feeding_tests::c055_converts_wood_clay_stone_to_food ... ok
+test harvest::harvest_feeding_tests::c055_fails_when_not_enough_resource ... ok
+test harvest::harvest_feeding_tests::c059_fails_when_no_vegetable ... ok
+test harvest::harvest_feeding_tests::c059_cooks_vegetable_to_food ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_restores_emptied_field_grain_when_supply_missing ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_restores_field_grain_when_supply_missing ... ok
+test harvest::harvest_feeding_tests::c063_indivisible_exchange_succeeds_with_both_grains ... ok
+test harvest::harvest_feeding_tests::d012_automatic_food_gain ... ok
+test harvest::harvest_feeding_tests::d062_exchanges_grain_for_food ... ok
+test harvest::harvest_feeding_tests::d062_fails_when_not_enough_grain ... ok
+test harvest::harvest_feeding_tests::d084_converts_vegetable_to_owned_animal ... ok
+test harvest::harvest_feeding_tests::d084_fails_when_animal_type_not_owned ... ok
+test harvest::harvest_feeding_tests::d084_fails_when_no_pasture_room ... ok
+test harvest::tests::edible_breeding_pair_must_be_used_to_feed ... ok
+test harvest::tests::newborn_costs_one_food_and_is_reset_after_harvest ... ok
+test harvest::tests::plan_rejects_missing_and_repeated_sources ... ok
+test harvest::tests::priorities_can_preserve_grain_when_food_is_sufficient ... ok
+test mcts::tests::an_already_spent_budget_returns_a_legal_fallback ... ok
+test mcts::tests::elapsed_budget_falls_back_to_a_legal_move ... ok
+test mcts::tests::a_longer_budget_completes_at_least_as_many_simulations ... ok
+test mcts::tests::mcts_can_select_a_legal_move_with_private_cards ... ok
+test mcts::tests::rollout_stops_when_the_deadline_has_passed ... ok
+test mcts::tests::sample_game_distribution_digest_is_stable ... ok
+test mcts::tests::sample_game_reconstructs_card_use_limits ... ok
+test mcts::tests::sample_game_reconstructs_observation_roundtrip ... ok
+test mcts::tests::sample_game_reconstructs_well_reservations ... ok
+test mcts::tests::sample_game_restores_a_hand_larger_than_the_standard_deal ... ok
+test mcts::tests::sample_game_survives_many_played_cards_and_the_policy_simulates ... ok
+test mcts::tests::returns_legal_and_seed_reproducible_choice ... ok
+test mcts::tests::sampler_keeps_own_hand_and_never_reads_real_opponent_hand ... ok
+test mcts::tests::sampler_obeys_public_state_and_stage_boundaries ... ok
+test mcts::tests::sampler_survives_a_publicly_played_card ... ok
+test mcts::tests::score_margin_only_breaks_nearly_equal_win_rates ... ok
+test mcts::tests::search_mode_round_trips_and_rejects_unknown_names ... ok
+test mcts::tests::sampled_card_game_can_finish_a_real_rollout ... ok
+test mcts::tests::start_round_consumes_well_food_schedule ... ok
+test mcts::tests::start_round_preserves_well_and_card_limits ... ok
+test mcts::tests::time_budgeted_search_consumes_the_budget_instead_of_stopping_at_the_cap ... ok
+test mcts::tests::win_rate_tolerance_is_order_independent_and_anchored_to_best ... ok
+test mcts_puct::tests::an_already_spent_budget_returns_before_any_prior_work ... ok
+test mcts::tests::simulation_capped_searches_a_fixed_amount_and_is_reproducible ... ok
+test mcts_puct::tests::elapsed_deadline_falls_back_to_a_legal_move ... ok
+test mcts_puct::tests::heuristic_credit_sums_to_one_and_favours_the_leader ... ok
+test mcts_puct::tests::heuristic_and_terminal_modes_both_stay_legal ... ok
+test mcts_puct::tests::root_candidate_limit_keeps_the_choice_legal ... ok
+test mcts_puct::tests::shipped_default_is_the_adopted_pt6_configuration ... ok
+test mcts_puct::tests::returns_a_legal_and_reproducible_move ... ok
+test mcts_puct::tests::softmax_prior_falls_back_to_uniform ... ok
+test mcts_puct::tests::softmax_prior_is_a_distribution ... ok
+test mcts_puct::tests::terminal_credit_sums_to_one ... ok
+test pending::tests::a_failed_multi_good_payment_leaves_no_partial_deduction ... ok
+test pending::tests::a_legacy_save_without_a_stamp_still_loads ... ok
+test pending::tests::a_real_card_use_limit_is_enforced_through_the_engine ... ok
+test pending::tests::a_resolution_of_the_wrong_kind_keeps_the_decision_pending ... ok
+test pending::tests::a_tampered_pending_decision_is_rejected_on_load ... ok
+test pending::tests::an_invalid_selection_leaves_the_decision_and_the_state_unchanged ... ok
+test pending::tests::apply_rejects_a_card_interrupt_without_changing_state ... ok
+test pending::tests::card_use_limit_and_event_budget_are_enforced ... ok
+test pending::tests::cards_without_a_declared_limit_are_unlimited ... ok
+test pending::tests::choose_trigger_order_legacy_without_site_deserializes ... ok
+test pending::tests::e2e_real_card_event_pause_save_restore_resolve_resume_replay ... ok
+test pending::tests::payment_option_equality ... ok
+test pending::tests::pending_decision_rejects_a_changed_state_and_stays_pending ... ok
+test pending::tests::pending_decision_serialize_roundtrip ... ok
+test pending::tests::pending_decision_survives_save_restore_and_resumes ... ok
+test pending::tests::pending_decision_validate_resolution ... ok
+test pending::tests::phase_trigger_data_legacy_event_kind_deserializes ... ok
+test pending::tests::phase_trigger_data_missing_site_fields_default_to_worker_placed ... ok
+test pending::tests::phase_trigger_data_new_site_field_takes_precedence ... ok
+test pending::tests::phase_trigger_data_site_present_wins_over_event_kind ... ok
+test pending::tests::resolving_without_a_pending_decision_is_an_error ... ok
+test pending::tests::resume_rejects_a_space_that_is_not_available_at_resume_time ... ok
+test pending::tests::resume_rejects_another_player_s_used_space ... ok
+test pending::tests::the_event_budget_is_replenished_per_action ... ok
+test policy::c147_pending_tests::apply_for_ai_unresolvable_pause_leaves_state_and_log_untouched ... ok
+test policy::c147_pending_tests::apply_for_ai_uses_the_caller_harvest_policy_for_the_resumed_harvest ... ok
+test policy::c147_pending_tests::auto_pending_resolution_maps_only_animal_placement ... ok
+test policy::c147_pending_tests::c147_non_owner_cattle_market_does_not_pause_or_grant ... ok
+test policy::c147_pending_tests::c147_owner_other_space_does_not_pause_or_grant ... ok
+test mcts_puct::tests::simulation_capped_puct_is_seed_reproducible ... ok
+test policy::c147_pending_tests::c147_preview_harvest_resolves_placement_pause_instead_of_refusing ... ok
+test policy::c147_pending_tests::c147_preview_placement_matches_the_committed_resolution ... ok
+test policy::c147_pending_tests::c147_pending_does_not_stop_mcts_rollout ... ok
+test policy::c147_pending_tests::c147_production_pause_is_ai_resolved_and_cattle_lands ... ok
+test policy::card_choice_tests::card_choice_does_not_count_unmet_conditional_gains ... ok
+test policy::card_choice_tests::card_choice_uses_best_affordable_known_card_not_first ... ok
+test engine::audit_p2_1_exhaustive_tests::all_registry_cards_driven_through_production_paths ... ok
+test policy::card_choice_tests::no_hand_means_no_occupation_and_meeting_place_fallback ... ok
+test policy::card_choice_tests::simple_details_can_choose_existing_pasture_if_no_open_stable_site ... ok
+test registry::tests::canonical_external_ids_length ... ok
+test registry::tests::card_id_assignment_deterministic ... ok
+test registry::tests::card_id_invalid_is_zero ... ok
+test policy::c147_pending_tests::c147_production_loop_completes_and_places_cattle ... ok
+test registry::tests::card_id_raw_roundtrip ... ok
+test registry::tests::card_id_roundtrip_all_known_ids ... ok
+test registry::tests::card_set_compat_adapters ... ok
+test registry::tests::event_index_populated ... ok
+test registry::tests::future_card_addition_preserves_existing_ids ... ok
+test registry::tests::pool_digest_deterministic ... ok
+test registry::tests::pool_official_vs_experimental ... ok
+test registry::tests::registry_builder_basic ... ok
+test registry::tests::registry_digest_changes_on_mutation ... ok
+test registry::tests::registry_digest_deterministic ... ok
+test registry::tests::registry_rejects_duplicate_external_id ... ok
+test registry::tests::registry_rejects_unknown_external_id ... ok
+test registry::tests::use_limit_preserved_through_registry_to_card_set_round_trip ... ok
+test benchmark::tests::card_mcts_finishes_a_seat_swapped_benchmark ... ok
+test registry::tests::default_registry_builds ... ok
+test policy::card_choice_tests::decision_observer_does_not_change_the_game ... ok
+test spend_resource_tests::a168_does_not_trigger_on_own_play_turn_then_triggers_on_subsequent_lessons ... ok
+test spend_resource_tests::b017_does_not_trigger_on_non_wood_space_or_when_wood_under_two ... ok
+test spend_resource_tests::b017_pays_two_wood_onto_used_accumulation_space_and_plows_field ... ok
+test spend_resource_tests::a168_rejects_unaffordable_boar_or_cattle_but_allows_free_sheep ... ok
+test spend_resource_tests::b123_decline_leaves_food_and_stone_unchanged ... ok
+test validation::tests::additional_space_copse_disabled_not_pass ... ok
+test spend_resource_tests::b123_accept_pays_one_food_and_gains_stone_per_room ... ok
+test spend_resource_tests::b123_skips_pause_when_player_has_no_food_after_occupation_fee ... ok
+test validation::tests::duplicate_played_card_zero_point_declines_incremental ... ok
+test validation::tests::duplicate_played_card_nonzero_point_declines_incremental ... ok
+test validation::tests::full_validation_wraps_engine_validate ... ok
+test validation::tests::improvement_market_and_cards_decline_to_full ... ok
+test validation::tests::duplicate_played_card_declines_free_action ... ok
+test validation::tests::full_layer_contract_is_the_complete_arbiter ... ok
+test validation::tests::legal_card_play_passes_incremental ... ok
+test validation::tests::missing_used_space_is_rejected ... ok
+test spend_resource_tests::e018_requires_four_occupations_does_not_self_trigger_and_plows_on_later_minor ... ok
+test validation::tests::non_actor_supply_drift_declines ... ok
+test validation::tests::removed_major_improvement_is_never_pass ... ok
+test validation::tests::removed_used_space_is_a_definite_fail ... ok
+test validation::tests::regular_forest_space_still_passes ... ok
+test validation::tests::round_transitions_decline_to_full ... ok
+test validation::tests::search_clone_is_lightweight_and_independent ... ok
+test validation::tests::mid_round_moves_pass_incremental_and_match_full ... ok
+test validation::tests::tampered_active_player_out_of_range_fails ... ok
+test validation::tests::incremental_layer_contract_holds_over_real_games ... ok
+test validation::tests::tampered_actor_card_points_cardless_declines ... ok
+test validation::tests::tampered_actor_farm_is_never_accepted ... ok
+test validation::tests::tampered_active_player_regression_fails ... ok
+test validation::tests::tampered_actor_card_points_declines_and_full_rejects ... ok
+test validation::tests::replay_layer_contract_round_trip_consistency ... ok
+test validation::tests::tampered_card_accumulations_decline_free_action ... ok
+test validation::tests::tampered_card_set_swap_declines ... ok
+test validation::tests::tampered_card_accumulations_decline_incremental ... ok
+test validation::tests::tampered_free_action_actor_card_points_declines ... ok
+test validation::tests::tampered_non_actor_pet_declines ... ok
+test validation::tests::tampered_well_food_schedule_declines ... ok
+test validation::tests::tampered_free_action_hand_removal_declines ... ok
+test validation::tests::unrevealed_round_card_space_western_quarry_not_pass ... ok
+test validation::tests::tampered_non_actor_id_declines_and_full_rejects ... ok
+test verification::tests::completion_check_rejects_an_unfinished_game ... ok
+test verification::tests::privacy_check_rejects_a_leaked_card_in_a_card_mode_fixture ... ok
+test verification::tests::seed_range_rejects_overflow_and_zero ... ok
+test validation::tests::untampered_mid_round_still_passes ... ok
+test web::tests::a_completed_draft_game_must_not_save_without_its_observation_history ... ok
+test web::tests::a_corrupted_save_is_rejected_without_touching_the_session ... ok
+test web::tests::a_save_is_refused_while_a_draft_is_in_progress ... ok
+test web::tests::a_save_is_refused_while_a_harvest_decision_is_pending ... ok
+test web::tests::a_save_name_is_a_safe_file_name ... ok
+test web::tests::a_save_posted_verbatim_keeps_the_64_bit_seeds ... ok
+test verification::tests::observation_serialisation_has_no_hidden_keys ... ok
+test verification::tests::replay_check_rejects_a_tampered_event ... ok
+test web::tests::a_saved_match_restores_into_a_fresh_session ... ok
+test web::tests::a_tampered_save_is_rejected_by_the_engine_validation ... ok
+test web::tests::a_restored_match_finishes_and_replays ... ok
+test web::tests::draft_endpoints_fix_clockwise_direction_and_require_explicit_phase_order ... ok
+test web::tests::draft_web_auto_plays_cpu_choice_mode ... ok
+test web::tests::draft_web_exposes_selectable_baselines_and_rejects_unknown_ai ... ok
+test web::tests::draft_web_plays_full_simultaneous_and_redacts_private_data ... ok
+test web::tests::draft_web_rejected_pick_does_not_advance_cpu_or_state ... ok
+test web::tests::draft_web_rejects_incomplete_start_without_touching_the_game ... ok
+test web::tests::draft_web_separates_fixture_and_verified_pools ... ok
+test web::tests::cpu_final_placement_in_harvest_round_pauses_for_human_harvest ... ok
+test web::tests::draft_web_starts_a_game_from_the_drafted_hand_and_keeps_history ... ok
+test web::tests::draft_web_verified_pool_seeds_a_playable_card_game ... ok
+test web::tests::harvest_decisions_require_human_and_replay ... ok
+test web::tests::human_and_cpu_can_take_turns ... ok
+test web::tests::human_path_accepts_a_legal_non_default_detail_and_rejects_illegal ... ok
+test web::tests::local_api_rejects_cross_site_and_simple_form_posts ... ok
+test web::tests::manual_details_required_and_preview_does_not_commit ... ok
+test web::tests::manual_free_action_is_logged_and_replays ... ok
+test web::tests::rejects_invalid_configuration_and_move ... ok
+test web::tests::save_upload_limit_is_specific_to_the_load_endpoint ... ok
+test web::tests::complete_four_player_human_vs_cpu_match ... ok
+test web::tests::complete_two_player_verified_cards_through_manual_requests ... ok
+test web::tests::four_player_endgame_save_fits_the_bounded_load_limit ... ok
+
+test result: ok. 692 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.87s
+
+     Running unittests src/main.rs (target/debug/build/agricola-re-ai/0eac2805bee1564d/out/agricola_re_ai-0eac2805bee1564d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/ai_diagnostics.rs (target/debug/build/agricola-re-ai/fd0dc0c332778ef2/out/ai_diagnostics-fd0dc0c332778ef2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/card_pool_report.rs (target/debug/build/agricola-re-ai/35efa222c32e00f0/out/card_pool_report-35efa222c32e00f0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/dataset_split.rs (target/debug/build/agricola-re-ai/19ef38ce409361e3/out/dataset_split-19ef38ce409361e3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/decision_budget_probe.rs (target/debug/build/agricola-re-ai/44896756d3a887a5/out/decision_budget_probe-44896756d3a887a5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/episode_export.rs (target/debug/build/agricola-re-ai/f053685d2989a35e/out/episode_export-f053685d2989a35e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/episode_inspect.rs (target/debug/build/agricola-re-ai/5f8a76e7d8a81a12/out/episode_inspect-5f8a76e7d8a81a12)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/mcts_profile.rs (target/debug/build/agricola-re-ai/dc3867c918936d93/out/mcts_profile-dc3867c918936d93)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/mode_verify.rs (target/debug/build/agricola-re-ai/3cbe1e0557c6e79b/out/mode_verify-3cbe1e0557c6e79b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/paired_eval.rs (target/debug/build/agricola-re-ai/6c4ac2dda9288cb3/out/paired_eval-6c4ac2dda9288cb3)
+
+running 16 tests
+test tests::card_condition_parses_and_names_itself ... ok
+test tests::baseline_puct_defaults_track_the_candidate_configuration ... ok
+test tests::mcts_is_a_recognized_ai_name ... ok
+test tests::baseline_puct_overrides_fail_closed_on_invalid_values ... ok
+test tests::partially_frozen_baseline_puct_is_rejected ... ok
+test tests::percentiles_are_nearest_rank_and_bounded ... ok
+test tests::puct_config_id_encodes_every_frozen_parameter ... ok
+test tests::rejects_invalid_ranks ... ok
+test tests::shared_first_credit_sums_to_one ... ok
+test tests::puct_vs_puct_requires_a_distinct_baseline_configuration ... ok
+test tests::simulation_capped_uses_each_search_policys_own_count ... ok
+test tests::time_budgeted_honours_the_search_window_reserve ... ok
+test tests::time_budgeted_uses_the_shared_budget_for_both_search_policies ... ok
+test tests::verified_cards_are_rejected_outside_two_players ... ok
+test tests::time_budgeted_puct_vs_puct_with_simulations_only_difference_is_rejected ... ok
+test tests::cardless_constructor_retains_legacy_game_hash ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/perf_baseline.rs (target/debug/build/agricola-re-ai/0417f97d01b340d0/out/perf_baseline-0417f97d01b340d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/a003_a006_a007_onplay.rs (target/debug/build/agricola-re-ai/dd17a5724ce91e06/out/a003_a006_a007_onplay-dd17a5724ce91e06)
+
+running 4 tests
+test a003_with_fewer_than_three_occupations_and_zero_occupations_in_hand ... ok
+test a006_gains_matching_resources_for_owned_majors_and_zero_when_none ... ok
+test a007_gains_food_per_grain_field_and_grain_per_vegetable_field_and_zero_when_empty ... ok
+test a003_plays_one_free_occupation_from_hand_and_passes_left ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/a066_feeding_dish.rs (target/debug/build/agricola-re-ai/c0f3b9549d12f8e5/out/a066_feeding_dish-c0f3b9549d12f8e5)
+
+running 8 tests
+test a066_normal_sheep_market_grants_one_grain ... ok
+test a066_not_triggered_by_other_animal_types ... ok
+test a066_each_market_matches_its_own_animal ... ok
+test a066_not_triggered_without_animals ... ok
+test a066_only_actor_and_owner_benefit ... ok
+test a066_only_matching_space_fires ... ok
+test a066_round_card_is_sheep_market_seed0 ... ok
+test a066_engine_play_market_replay_no_double_grant ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/a068_asparagus_gift.rs (target/debug/build/agricola-re-ai/ed3338cef408a54a/out/a068_asparagus_gift-ed3338cef408a54a)
+
+running 12 tests
+test a068_counts_fences_built_this_action_not_standing_fences ... ok
+test a068_boundary_round5_with_5_fences_grants_one_vegetable ... ok
+test a068_does_not_fire_on_non_fencing_spaces ... ok
+test a068_existing_fences_do_not_block_a_full_round_build ... ok
+test a068_farm_redevelopment_without_fence_building_does_not_fire ... ok
+test a068_fires_on_farm_redevelopment_fence_building ... ok
+test a068_normal_round4_with_4_fences_grants_one_vegetable ... ok
+test a068_not_triggered_round5_with_4_fences_grants_nothing ... ok
+test a068_only_the_actor_owner_benefits ... ok
+test a068_play_precondition_requires_truly_empty_fields ... ok
+test a068_round_card_is_fencing_on_seed0_round2 ... ok
+test a068_engine_post_action_fence_count_triggers_and_replays_once ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/a104_wood_harvester.rs (target/debug/build/agricola-re-ai/ecce7d150070d99f/out/a104_wood_harvester-ecce7d150070d99f)
+
+running 10 tests
+test a104_boundary_forest4_gains_food_not_wood ... ok
+test a104_boundary_wood2_vs_wood3_and_non_wood_spaces_excluded ... ok
+test a104_engine_two_players_additional_off ... ok
+test a104_normal_forest2_copse2_gains_two_wood ... ok
+test a104_not_triggered_wood_0_or_1_gives_nothing ... ok
+test a104_owner_only_gains ... ok
+test wood_accumulation_space_counts_helper_boundaries ... ok
+test a104_engine_two_players_additional_on ... ok
+test a104_engine_three_players_additional_off ... ok
+test a104_engine_four_players_additional_off ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+
+     Running tests/a112_scythe_worker.rs (target/debug/build/agricola-re-ai/2965d0e8b2a3c71b/out/a112_scythe_worker-2965d0e8b2a3c71b)
+
+running 6 tests
+test a112_direct_harvest_reward_path_counts_growing_grain_fields ... ok
+test a112_normal_play_grants_one_grain_only_to_the_owner ... ok
+test a112_harvest_counts_only_growing_grain_fields ... ok
+test a112_zero_grain_fields_adds_no_grain ... ok
+test a112_definition_and_registry_use_the_existing_effect_vocabulary ... ok
+test a112_save_resume_and_replay_do_not_double_grant ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/a121_extralessons.rs (target/debug/build/agricola-re-ai/82824d416b65d2b2/out/a121_extralessons-82824d416b65d2b2)
+
+running 2 tests
+test a121_extra_lessons_fires_through_the_after_worker_dispatcher ... ok
+test a121_extra_lessons_fires_through_a_full_engine_action ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/a135_animal_reeve.rs (target/debug/build/agricola-re-ai/8b20e074d72b10a1/out/a135_animal_reeve-8b20e074d72b10a1)
+
+running 17 tests
+test a135_band_definition_matches_printed_table ... ok
+test a135_at_most_one_wood_row ... ok
+test a135_dispatcher_remaining_rounds_1_gains_1_wood ... ok
+test a135_dispatcher_remaining_rounds_3_gains_2_wood ... ok
+test a135_dispatcher_remaining_rounds_6_gains_3_wood ... ok
+test a135_normal_remaining_rounds_6_gains_3_wood ... ok
+test a135_dispatcher_remaining_rounds_9_gains_4_wood ... ok
+test a135_not_triggered_remaining_rounds_14_gains_nothing ... ok
+test a135_not_triggered_sheep_0_boar_0_cattle_0_gains_zero ... ok
+test a135_not_triggered_sheep_1_boar_3_cattle_3_gains_zero ... ok
+test a135_not_triggered_remaining_rounds_5_gains_nothing ... ok
+test a135_not_triggered_sheep_2_boar_3_cattle_3_gains_1_point ... ok
+test a135_scoring_all_animals_2_each_gains_1_point ... ok
+test a135_requires_three_players ... ok
+test a135_scoring_all_animals_3_each_gains_3_points ... ok
+test a135_scoring_all_animals_4_each_gains_5_points ... ok
+test a135_reachable_via_default_registry ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/a140_shovel_bearer.rs (target/debug/build/agricola-re-ai/2396c9b34b16103b/out/a140_shovel_bearer-2396c9b34b16103b)
+
+running 9 tests
+test a140_empty_other_accumulation_grants_zero ... ok
+test a140_engine_three_players_additional_off ... ok
+test a140_never_reads_the_used_side_leftover ... ok
+test a140_normal_both_directions_via_dispatch ... ok
+test a140_only_owner_and_only_matching_space_benefit ... ok
+test a140_engine_three_players_additional_on ... ok
+test a140_engine_four_players_additional_on ... ok
+test a140_engine_four_players_additional_off ... ok
+test a140_pool_eligibility_is_two_no_three_and_four_yes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+
+     Running tests/a153_b154_animal_count_bonus.rs (target/debug/build/agricola-re-ai/7db1fa3b6ac8d7f9/out/a153_b154_animal_count_bonus-7db1fa3b6ac8d7f9)
+
+running 14 tests
+test a153_boundary_exactly_five_boars_fires ... ok
+test a153_normal_fires_at_five_boars ... ok
+test b154_boundary_exactly_seven_sheep_fires ... ok
+test a153_not_triggered_at_four_boars ... ok
+test breeding_birth_triggers_a153 ... ok
+test b154_not_triggered_at_six_sheep ... ok
+test b154_normal_fires_at_seven_sheep ... ok
+test no_spurious_fire_on_non_acquisition_action ... ok
+test registry_reaches_a153_and_b154_at_four_players ... ok
+test on_play_route_does_not_spuriously_fire_at_zero_boars ... ok
+test once_per_game_blocks_re_award_after_count_drops_and_recovers ... ok
+test unit_scan_awards_when_threshold_met ... ok
+test unit_scan_does_not_award_below_threshold ... ok
+test unit_scan_idempotent_after_fire ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+     Running tests/a157_bohemian.rs (target/debug/build/agricola-re-ai/119884349717614e/out/a157_bohemian-119884349717614e)
+
+running 2 tests
+test a157_gains_food_at_round_start_when_lessons_used_last_round ... ok
+test a157_no_food_when_lessons_not_used_last_round ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ai_diagnostics.rs (target/debug/build/agricola-re-ai/1dd21f6fc436f3f8/out/ai_diagnostics-1dd21f6fc436f3f8)
+
+running 4 tests
+test rejects_unknown_policy ... ok
+test matches_canonical_play_to_end_state_hash ... ok
+test same_seed_is_byte_for_byte_reproducible ... ok
+test derived_growth_rounds_are_well_formed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.22s
+
+     Running tests/b049_scales.rs (target/debug/build/agricola-re-ai/5e39de2ce6e20524/out/b049_scales-5e39de2ce6e20524)
+
+running 12 tests
+test b049_band_definition_matches_spec ... ok
+test b049_dispatcher_improvement_unequal_grants_nothing ... ok
+test b049_dispatcher_occupation_equal_grants_food_2 ... ok
+test b049_dispatcher_improvement_equal_grants_food_2 ... ok
+test b049_dispatcher_occupation_unequal_grants_nothing ... ok
+test b049_legacy_path_negative_control ... ok
+test b049_no_regrant_on_subsequent_unrelated_action ... ok
+test b049_own_play_does_not_fire ... ok
+test b049_prereq_gating ... ok
+test b049_persist_own_play_no_grant_survives_roundtrip ... ok
+test b049_persist_equal_counts_grant_survives_roundtrip ... ok
+test b049_reachable_via_default_registry ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/b058_crack_weeder.rs (target/debug/build/agricola-re-ai/ff0f9d4f605c6460/out/b058_crack_weeder-ff0f9d4f605c6460)
+
+running 5 tests
+test b058_normal_play_grants_food_via_engine ... ok
+test b058_harvest_grants_food_per_taken_vegetable ... ok
+test b058_zero_when_no_vegetable_taken ... ok
+test b058_reachable_via_default_registry ... ok
+test b058_harvest_grant_survives_resume_without_double_count ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+     Running tests/b071_harvest_house.rs (target/debug/build/agricola-re-ai/257751a8af263458/out/b071_harvest_house-257751a8af263458)
+
+running 10 tests
+test b071_band_definition_matches_printed_shape ... ok
+test b071_boundary_round_11_three_occupations_gains_bundle ... ok
+test b071_minor_improvement_is_not_an_occupation ... ok
+test b071_boundary_round_9_three_occupations_gains_nothing ... ok
+test b071_single_play_grants_each_good_at_most_once ... ok
+test b071_normal_round_8_two_occupations_gains_bundle ... ok
+test b071_not_triggered_round_8_one_occupation_gains_nothing ... ok
+test b071_unrelated_follow_up_play_does_not_regrant ... ok
+test b071_zero_equality_round_4_no_occupations_gains_bundle ... ok
+test b071_reachable_via_default_registry ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/b073_room_gift.rs (target/debug/build/agricola-re-ai/c8bdcbc45090e009/out/b073_room_gift-c8bdcbc45090e009)
+
+running 10 tests
+test b073_band_definition_matches_printed_table ... ok
+test b073_boundary_rooms_5_gains_one_vegetable ... ok
+test b073_boundary_rooms_2_gains_one_vegetable ... ok
+test b073_normal_rooms_3_gains_one_food ... ok
+test b073_not_triggered_rooms_6_gains_nothing ... ok
+test b073_dispatcher_route_rooms_6_gains_nothing ... ok
+test b073_dispatcher_route_rooms_3_gains_one_food ... ok
+test b073_requires_three_occupations_and_reed ... ok
+test b073_rooms_4_gains_one_grain ... ok
+test b073_reachable_via_default_registry ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/b105_e006_gain_each.rs (target/debug/build/agricola-re-ai/bd78beaa34937b77/out/b105_e006_gain_each-bd78beaa34937b77)
+
+running 8 tests
+test b105_boundary_exactly_threshold_grants ... ok
+test b105_normal_grants_each_good_at_least_threshold ... ok
+test e006_normal_grants_each_and_passes_left ... ok
+test b105_save_load_and_replay ... ok
+test e006_zero_below_threshold_grants_nothing_but_passes_left ... ok
+test b105_reachable_via_default_registry ... ok
+test e006_save_load_and_replay ... ok
+test e006_reachable_via_default_registry ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/b132_estate_master.rs (target/debug/build/agricola-re-ai/41ef07ef5db18bf7/out/b132_estate_master-41ef07ef5db18bf7)
+
+running 3 tests
+test b132_not_full_farmyard ... ok
+test b132_no_vegetable ... ok
+test b132_normal_full_farmyard_two_vegetables ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/b143_clay_warden.rs (target/debug/build/agricola-re-ai/dd5a3fca878adf69/out/b143_clay_warden-dd5a3fca878adf69)
+
+running 9 tests
+test b143_3p_other_uses_hollow_owner_gains_clay_two ... ok
+test b143_4p_other_uses_hollow_owner_gains_clay_and_food ... ok
+test b143_multiple_owners_all_non_actor_gain ... ok
+test b143_only_hollow_triggers ... ok
+test b143_owner_own_hollow_use_grants_nothing ... ok
+test b143_engine_3p_normal_hollow_gain_vs_bonus ... ok
+test b143_engine_4p_normal_hollow_gain_vs_bonus ... ok
+test b143_pool_eligibility_three_and_four_yes_two_no ... ok
+test b143_engine_replay_no_double_grant ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+     Running tests/b153_dormitory_manager.rs (target/debug/build/agricola-re-ai/d41b0d4fd87577fb/out/b153_dormitory_manager-d41b0d4fd87577fb)
+
+running 10 tests
+test b153_normal_spec_case_doubles_lowest_to_eleven_and_pays_four ... ok
+test b153_doubles_only_one_of_the_tied_lowest_scores ... ok
+test b153_bonus_is_separate_from_the_ordinary_improvement_points ... ok
+test b153_raw_band_set_is_rejected_for_two_players ... ok
+test b153_registry_projection_excludes_two_and_three_players ... ok
+test b153_thresholds_five_seven_nine_eleven_pay_one_two_three_four ... ok
+test b153_two_player_game_entry_refuses_the_band_set ... ok
+test b153_reachable_via_default_registry ... ok
+test b153_engine_four_player_score_pays_owner_bonus_only ... ok
+test b153_pool_eligibility_four_yes_two_three_no ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/breeding_policy_replay.rs (target/debug/build/agricola-re-ai/0e02b634ec0f7fc6/out/breeding_policy_replay-0e02b634ec0f7fc6)
+
+running 1 test
+test external_breeding_policy_is_logged_and_replayed_for_both_modes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s
+
+     Running tests/c013_wooden_slide_hammer.rs (target/debug/build/agricola-re-ai/cb2b68ba61d95926/out/c013_wooden_slide_hammer-cb2b68ba61d95926)
+
+running 6 tests
+test c013_cost_is_one_wood ... ok
+test c013_five_rooms_first_renovation_goes_stone_with_discount ... ok
+test c013_clay_house_renovation_keeps_normal_cost ... ok
+test c013_discount_fires_only_for_first_wooden_renovation ... ok
+test c013_four_rooms_renovates_to_clay_at_full_price ... ok
+test c013_save_load_replay_is_stable ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/c019_swing_plow.rs (target/debug/build/agricola-re-ai/7178c92fb9378cc9/out/c019_swing_plow-7178c92fb9378cc9)
+
+running 11 tests
+test c019_costs_three_wood_and_requires_three_occupations ... ok
+test c019_does_not_trigger_on_other_spaces ... ok
+test c019_farmland_use_offers_at_most_two_plows ... ok
+test c019_offers_only_the_tiles_left_on_the_card ... ok
+test c019_declining_keeps_every_card_tile ... ok
+test c019_accepts_a_smaller_choice_than_the_maximum ... ok
+test c019_resolving_two_plows_consumes_two_card_tiles ... ok
+test c019_stacking_is_idempotent_per_card ... ok
+test c019_without_tiles_left_offers_nothing ... ok
+test c019_stacks_its_tiles_when_played_through_the_engine ... ok
+test c019_plow_is_resolved_by_the_one_shot_apply ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/c041_c049_harvest.rs (target/debug/build/agricola-re-ai/ef53b2c5b2fd882c/out/c041_c049_harvest-ef53b2c5b2fd882c)
+
+running 12 tests
+test c041_and_c049_plans_validate ... ok
+test c041_post_feeding_exchange_grants_two_different_resources ... ok
+test c041_is_optional ... ok
+test c041_exchange_runs_after_feeding_not_before ... ok
+test c041_post_feeding_exchange_grants_one_vegetable ... ok
+test c049_and_c041_plans_round_trip_through_json ... ok
+test c041_without_the_card_changes_nothing ... ok
+test c049_feeding_exchange_trades_one_grain_per_empty_unfenced_stable ... ok
+test c041_post_feeding_exchange_shows_up_in_the_preview ... ok
+test c049_ignores_stables_enclosed_by_fences ... ok
+test c049_is_capped_by_the_qualifying_stable_count ... ok
+test c049_is_optional ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/c140_d131_e060_vocab.rs (target/debug/build/agricola-re-ai/0228e26549bc9a3d/out/c140_d131_e060_vocab-0228e26549bc9a3d)
+
+running 8 tests
+test c140_bake_bread_replaces_minor_improvement_at_meetingplace ... ok
+test c140_bake_bread_replaces_minor_at_major_improvement_space ... ok
+test d131_bottom_row_majors_are_buildable_via_meetingplace ... ok
+test e060_substitutes_one_building_material_for_the_two_food_fee ... ok
+test c140_bake_bread_requires_the_played_card_grain_and_oven ... ok
+test e060_does_not_substitute_a_one_food_lessons_fee ... ok
+test d131_top_row_and_unaffordable_buys_stay_illegal ... ok
+test e060_substitution_is_optional_and_falls_back_when_invalid ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/c142_market_crier.rs (target/debug/build/agricola-re-ai/e1a9b5a6ff6d6d7c/out/c142_market_crier-e1a9b5a6ff6d6d7c)
+
+running 10 tests
+test c142_other_players_grain_seeds_does_not_trigger ... ok
+test c142_other_space_does_not_trigger ... ok
+test c142_confirmed_grants_bundle_to_owner_and_grain_to_others ... ok
+test c142_declined_grants_nothing_to_anyone ... ok
+test c142_public_tag ... ok
+test c142_decline_then_take_grants_exactly_once ... ok
+test c142_take_extra_creates_the_bundle_decision ... ok
+test c142_resolution_applies_exactly_once ... ok
+test c142_pending_survives_save_load_and_resolves_once ... ok
+test c142_player_count_eligibility ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/c_band_c008_c014_c047_c144.rs (target/debug/build/agricola-re-ai/8522c762fa7f061d/out/c_band_c008_c014_c047_c144-8522c762fa7f061d)
+
+running 11 tests
+test c014_requires_three_grain_fields_and_awards_one_point ... ok
+test c008_adds_one_stone_to_single_stone_field ... ok
+test c008_zero_single_good_fields_is_playable_and_passes_left ... ok
+test c014_room_reed_discount_omitted_from_json_when_zero ... ok
+test c008_adds_one_same_crop_to_single_good_fields_and_passes_left ... ok
+test c047_places_food_on_3x_planted_fields_rounds_and_grants_at_round_start ... ok
+test c014_room_building_and_renovation_require_zero_reed ... ok
+test c144_on_play_grants_one_reed_in_3p_and_zero_in_4p ... ok
+test c047_caps_at_round_14_and_handles_zero_planted_fields ... ok
+test c144_other_player_renovation_grants_one_reed_owner_renovation_grants_zero ... ok
+test c144_player_count_eligibility ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/c_deck_c082_c092_c107_c113_c138.rs (target/debug/build/agricola-re-ai/5596883cad803e8d/out/c_deck_c082_c092_c107_c113_c138-5596883cad803e8d)
+
+running 12 tests
+test c082_insufficient_food_does_not_pause_and_cost_enforced ... ok
+test c092_grows_before_first_harvest_and_feeds_newborn_same_harvest ... ok
+test c092_short_food_causes_begging_and_breeding_preview_stays_consistent ... ok
+test c092_decline_no_room_low_food_and_not_owned_guards ... ok
+test c092_final_harvest_round_14_scores_extra_family_member ... ok
+test c107_harvest_feeding_bake_uses_freshly_harvested_grain_and_a063_in_round_14 ... ok
+test c138_dispatch_guards_not_triggered_and_acquisition_bonus ... ok
+test feeding_plan_legacy_json_defaults_new_fields ... ok
+test c107_on_play_bake_triggers_a063_in_post_harvest_round_and_rejects_non_owner ... ok
+test registry_eligibility_and_pinned_basic_pool ... ok
+test c107_on_play_bake_decline_and_validation ... ok
+test c113_on_play_grain_and_end_of_harvest_vegetable_purchase ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+
+     Running tests/card_accumulation_state.rs (target/debug/build/agricola-re-ai/55385ca252e05fc2/out/card_accumulation_state-55385ca252e05fc2)
+
+running 8 tests
+test card_accumulations_field_exists_and_serializes ... ok
+test observation_includes_card_accumulations ... ok
+test empty_card_accumulations_save_excludes_field ... ok
+test state_hash_excludes_card_accumulations_integrity_includes ... ok
+test validation_rejects_invalid_card_accumulations ... ok
+test old_save_without_card_accumulations_loads ... ok
+test integrity_hash_detects_tampered_accumulations ... ok
+test card_accumulations_survive_save_load_replay ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/card_scenarios.rs (target/debug/build/agricola-re-ai/d9bb6ce82270478e/out/card_scenarios-d9bb6ce82270478e)
+
+running 28 tests
+test card_scenarios::a031_debt_security::a031_unused_spaces_exclude_rooms_fields_pastures_and_stables ... ok
+test card_scenarios::a031_debt_security::a031_requires_two_food_cost ... ok
+test card_scenarios::a031_debt_security::a031_play_via_engine_action_costs_food_and_scores_bonus ... ok
+test card_scenarios::a110_b121_scenarios::a110_clay_room_construction_gains_three_food ... ok
+test card_scenarios::a110_b121_scenarios::a110_clay_to_stone_renovation_gains_three_food ... ok
+test card_scenarios::a031_debt_security::a031_bonus_per_major_improvement_capped_by_unused_spaces ... ok
+test card_scenarios::a110_b121_scenarios::a110_wooden_room_construction_gains_no_food ... ok
+test card_scenarios::a031_debt_security::a031_zero_major_improvements_or_zero_unused_spaces_scores_zero ... ok
+test card_scenarios::a110_b121_scenarios::b121_other_players_forest_use_grants_owner_no_clay ... ok
+test card_scenarios::a110_b121_scenarios::b121_owner_gains_clay_on_forest ... ok
+test card_scenarios::a110_b121_scenarios::b121_clay_pit_bonus_starts_at_three_players ... ok
+test card_scenarios::a110_b121_scenarios::b121_owner_gains_clay_on_reed_bank ... ok
+test card_scenarios::a110_b121_scenarios::b121_unlisted_space_grants_no_clay ... ok
+test card_scenarios::b060_brewing_water::b060_late_use_caps_at_round_fourteen ... ok
+test card_scenarios::b060_brewing_water::b060_declined_pays_and_schedules_nothing ... ok
+test card_scenarios::b060_brewing_water::b060_normal_confirmed_pays_and_schedules_six_rounds ... ok
+test card_scenarios::b060_brewing_water::b060_unpayable_owner_gets_no_decision ... ok
+test card_scenarios::e146_reseller::e146_decline ... ok
+test card_scenarios::b060_brewing_water::b060_other_space_and_other_actor_never_trigger ... ok
+test card_scenarios::e146_reseller::e146_grain_cost_no_trigger ... ok
+test card_scenarios::e146_reseller::e146_food_cost ... ok
+test card_scenarios::e146_reseller::e146_hearth_exchange ... ok
+test card_scenarios::e146_reseller::e146_major_buy ... ok
+test card_scenarios::e146_reseller::e146_minor_gain ... ok
+test card_scenarios::e146_reseller::e146_once_per_game ... ok
+test card_scenarios::e146_reseller::e146_mixed_cost_partial ... ok
+test card_scenarios::e146_reseller::e146_other_player_no_trigger ... ok
+test card_scenarios::e146_reseller::e146_resume_offer ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests/ch01_band_cards.rs (target/debug/build/agricola-re-ai/59c21a3ae4b0abc2/out/ch01_band_cards-59c21a3ae4b0abc2)
+
+running 22 tests
+test b142_does_not_trigger_for_other_players ... ok
+test b142_unit_test_grain_seeds_vs_farmland ... ok
+test ch01_cards_reachable_via_default_registry ... ok
+test ch01_cards_have_unverified_review_status_in_registry ... ok
+test ch01_cards_registry_event_index_populated ... ok
+test b142_triggers_on_grain_seeds_only ... ok
+test dispatch_after_worker_a155_unrelated_space_no_trigger ... ok
+test dispatch_after_worker_a155_non_owner_no_trigger ... ok
+test dispatch_after_worker_a155_owner_triggers ... ok
+test dispatch_after_worker_b122_non_owner_no_trigger ... ok
+test dispatch_after_worker_b122_owner_triggers ... ok
+test dispatch_after_worker_b122_unrelated_space_no_trigger ... ok
+test dispatch_after_worker_b142_owner_farmland_no_trigger ... ok
+test mutation_verification::mutation_b142_space_swap_detected ... ok
+test dispatch_after_worker_b142_owner_grain_seeds ... ok
+test mutation_verification::mutation_registry_registration_detected_a155 ... ok
+test dispatch_after_worker_b144_non_owner_no_trigger ... ok
+test dispatch_after_worker_b144_owner_triggers ... ok
+test mutation_verification::mutation_registry_registration_detected_b122 ... ok
+test pool_excludes_all_ch01_cards_due_to_unverified_status ... ok
+test mutation_verification::mutation_registry_registration_detected_b142 ... ok
+test mutation_verification::mutation_registry_registration_detected_b144 ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests/ch02_b_onplay_gain.rs (target/debug/build/agricola-re-ai/5fedb54b2e7f5b5f/out/ch02_b_onplay_gain-5fedb54b2e7f5b5f)
+
+running 13 tests
+test b054_grants_exactly_two_food_on_play ... ok
+test b117_grants_one_wood_on_play ... ok
+test b054_cost_boundary_requires_the_printed_wood ... ok
+test b117_occupation_is_free_to_play ... ok
+test b151_grants_one_stone_on_play ... ok
+test b160_grants_one_grain_on_play ... ok
+test ch02_definitions_match_spec_parity ... ok
+test ch02_dispatcher_route_does_not_fire_other_cards ... ok
+test ch02_dispatcher_route_grants_the_printed_gain ... ok
+test exactly_one_chapter_card_fires_per_play ... ok
+test ch02_cards_reachable_via_default_registry ... ok
+test b151_and_b160_player_count_guard_boundary ... ok
+test ch02_pool_projection_by_player_count ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/ch02_b_onplay_simple.rs (target/debug/build/agricola-re-ai/19193a61e8dc0dd8/out/ch02_b_onplay_simple-19193a61e8dc0dd8)
+
+running 28 tests
+test b002_no_pasture_when_no_empty_cells ... ok
+test b002_adjacent_to_existing_pasture ... ok
+test b002_normal_grants_free_pasture ... ok
+test b003_no_occupation_in_hand_does_nothing ... ok
+test b003_normal_pay_2_food_play_occupation ... ok
+test b003_pass_when_no_food ... ok
+test b005_5_occupations_grants_reed ... ok
+test b005_6_occupations_grants_clay ... ok
+test b005_7_occupations_grants_wood ... ok
+test b005_8_occupations_grants_nothing ... ok
+test b005_boundary_4_occupations_grants_stone ... ok
+test b005_normal_0_to_4_occupations_grants_stone ... ok
+test b002_cost_food_2_pinned ... ok
+test b003_cost_zero_pinned ... ok
+test b008_normal_exchange_grain_for_vegetable ... ok
+test b008_not_triggered_when_no_grain ... ok
+test b009_exchange_reed_for_cattle ... ok
+test b009_normal_gain_reed ... ok
+test b008_cost_grain_1_pinned ... ok
+test b005_cost_zero_pinned ... ok
+test pass_left_requires_two_players ... ok
+test pass_left_via_engine_nonzero_points_balance ... ok
+test pass_left_via_engine_play_minor_path ... ok
+test pass_left_with_nonzero_points_subtraction ... ok
+test pass_left_zone_transition_and_card_points ... ok
+test ch02_cards_reachable_via_default_registry ... ok
+test b009_cost_zero_pinned ... ok
+test spec_cost_parity_with_verified_cards ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/ch03_afterworker_space_cards.rs (target/debug/build/agricola-re-ai/7b0bb1b56a08b696/out/ch03_afterworker_space_cards-7b0bb1b56a08b696)
+
+running 45 tests
+test a015_does_not_trigger_below_7_wood ... ok
+test a015_does_not_trigger_on_non_wood_space ... ok
+test a015_decline_leaves_farm_and_wood_untouched ... ok
+test a015_headless_apply_builds_stable_and_continues ... ok
+test a015_pending_blocks_apply_and_spaces_empty ... ok
+test a015_resolve_build_stable_actually_builds_and_pays_wood ... ok
+test a015_triggers_on_wood_space_creates_build_stable_pending ... ok
+test a018_does_not_trigger_on_non_farmland_space ... ok
+test a018_first_person_triggers_plow_pending ... ok
+test a018_decline_leaves_farm_untouched ... ok
+test a018_non_starter_does_not_trigger ... ok
+test a018_headless_apply_plows_two_fields ... ok
+test a018_once_per_game_second_use_does_not_trigger ... ok
+test a018_resolve_plow_fields_actually_plows_two_fields ... ok
+test a018_too_few_plow_sites_does_not_trigger ... ok
+test a021_build_rooms_rooms_exceed_people_triggers_family_growth_and_food ... ok
+test a021_family_growth_space_does_not_trigger ... ok
+test a021_non_build_space_does_not_trigger ... ok
+test a021_rooms_not_exceed_people_does_not_trigger ... ok
+test a023_headless_apply_plays_stone_improvement ... ok
+test a023_no_payable_stone_improvement_does_not_trigger ... ok
+test a023_non_quarry_space_does_not_trigger ... ok
+test a023_non_stone_payable_only_does_not_trigger ... ok
+test a023_quarry_triggers_improvement_action_pending ... ok
+test a023_resolve_improvement_action_plays_stone_improvement ... ok
+test a024_farmland_triggers_bake_bread_pending ... ok
+test a024_headless_apply_bakes_bread ... ok
+test a024_no_baking_improvement_does_not_trigger ... ok
+test a018_logged_once_per_game_survives_save_load_and_replay ... ok
+test a024_no_grain_does_not_trigger ... ok
+test a024_non_farmland_space_does_not_trigger ... ok
+test a024_resolve_bake_bread_actually_bakes ... ok
+test ch03_cards_are_implemented_but_not_officially_verified ... ok
+test a024_resolve_bake_bread_uses_canonical_oven_rates ... ok
+test ch03_cards_reachable_via_default_registry ... ok
+test ch03_cards_registry_event_index_populated ... ok
+test mutation_verification::mutation_a015_wood_requirement_detected ... ok
+test mutation_verification::mutation_a018_first_person_detected ... ok
+test mutation_verification::mutation_a018_once_per_game_detected ... ok
+test pool_excludes_all_ch03_cards_due_to_unverified_status ... ok
+test pending_state_hash_mismatch_is_rejected ... ok
+test mutation_verification::mutation_a021_space_binding_detected ... ok
+test two_a_deck_cards_resolve_both_pauses_headlessly ... ok
+test tampered_once_per_game_counter_is_rejected_on_load ... ok
+test a015_logged_play_survives_save_load_and_replay ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.94s
+
+     Running tests/ch03_onplay_per_count.rs (target/debug/build/agricola-re-ai/9f28f6aacd5da473/out/ch03_onplay_per_count-9f28f6aacd5da473)
+
+running 30 tests
+test b006_boundary_family_2_stone_delta_2 ... ok
+test b004_absent_from_verified_cards_and_spec_held_needs_resolution ... ok
+test b006_cost_and_prerequisite_pinned ... ok
+test b006_dispatcher_route_family_3_stone_delta_3 ... ok
+test b006_normal_family_3_stone_delta_3 ... ok
+test b006_dispatcher_route_prerequisite_unmet ... ok
+test b006_prerequisite_met_can_play ... ok
+test b006_prerequisite_unmet_cannot_play ... ok
+test b007_cost_zero_pinned ... ok
+test b007_normal_bottom_row_2_food_delta_4 ... ok
+test b007_zero_food_delta_2 ... ok
+test b007_dispatcher_route_bottom_row_2_food_delta_4 ... ok
+test b037_normal_play_grants_food_1 ... ok
+test b037_dispatcher_route_grants_food_1 ... ok
+test c004_dispatcher_route_grants_wood_per_occupation ... ok
+test c004_cost_food_1_pinned ... ok
+test c004_normal_occupations_3_wood_delta_3 ... ok
+test c004_zero_occupations_0_wood_delta_0 ... ok
+test c005_improvement_counts_played_minor_plus_major ... ok
+test c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3 ... ok
+test c005_cost_food_1_pinned ... ok
+test c005_zero_clay_delta_0 ... ok
+test d005_cost_food_1_pinned ... ok
+test d005_dispatcher_route_grants_clay_per_sown_field ... ok
+test d005_normal_sown_fields_2_clay_delta_2 ... ok
+test d005_zero_clay_delta_0 ... ok
+test b037_real_definition_pinned ... ok
+test spec_cost_prereq_parity_with_verified_cards ... ok
+test b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay ... ok
+test ch03_cards_reachable_via_default_registry ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/ch03_optional_plow_cards.rs (target/debug/build/agricola-re-ai/489a8545dbad7dbf/out/ch03_optional_plow_cards-489a8545dbad7dbf)
+
+running 9 tests
+test a091_requires_three_food_before_offering ... ok
+test a091_pays_food_only_when_the_plow_is_accepted ... ok
+test b091_is_silent_on_other_worker_spaces ... ok
+test b090_needs_grain_seeds_occupied ... ok
+test b091_plows_one_extra_field_on_day_laborer ... ok
+test e019_charges_two_food_for_the_extra_field ... ok
+test cards_are_reachable_and_carry_the_printed_shape ... ok
+test e019_is_silent_below_two_food ... ok
+test repeated_use_keeps_offering_the_plow ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/ch04_after_improvement_played.rs (target/debug/build/agricola-re-ai/9a85da4e2e8958c4/out/ch04_after_improvement_played-9a85da4e2e8958c4)
+
+running 12 tests
+test a109_apply_on_play_effects_no_supply_delta ... ok
+test a109_engine_major_improvement_play_minor_triggers ... ok
+test a109_engine_meeting_place_play_minor_choice_triggers ... ok
+test a109_not_triggered_by_family_growth_growwithminor ... ok
+test a109_only_triggers_for_improvements_played_after_it ... ok
+test a109_engine_family_growth_growwithminor_does_not_trigger ... ok
+test a109_triggers_multiple_times ... ok
+test a109_triggers_on_major_improvement_play_minor ... ok
+test a109_engine_major_improvement_play_minor_choice_triggers ... ok
+test a109_not_triggered_by_occupation_play ... ok
+test a109_triggers_on_minor_improvement_play ... ok
+test a109_reachable_via_default_registry ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/ch05_build_stable.rs (target/debug/build/agricola-re-ai/5a5779ca3fa2c007/out/ch05_build_stable-5a5779ca3fa2c007)
+
+running 10 tests
+test a001_builds_free_stable_on_fenced_one_cell_pasture ... ok
+test a001_does_not_build_outside_pasture ... ok
+test a001_does_not_build_on_multi_cell_pasture ... ok
+test c002_does_not_build_without_legal_site ... ok
+test c002_builds_one_free_stable_any_site ... ok
+test e001_builds_one_when_only_one_legal_site_remains ... ok
+test card_effects_use_typed_build_stable_variant ... ok
+test e001_builds_only_legal_sites_when_fewer_than_amount_remain ... ok
+test e001_builds_up_to_three_free_stables ... ok
+test e001_requires_fifteen_fences ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ch06_onplay_exchange.rs (target/debug/build/agricola-re-ai/b5c3bb855b461bf9/out/ch06_onplay_exchange-b5c3bb855b461bf9)
+
+running 9 tests
+test a036_cost_is_clay_not_food ... ok
+test a036_cannot_exchange_before_the_first_harvest ... ok
+test a036_capped_at_completed_harvests ... ok
+test a036_normal_exchanges_food_for_points_uncapped ... ok
+test a036_optional_declines_without_food ... ok
+test d009_exchanges_two_sheep_for_boar_and_cattle_and_passes_left ... ok
+test d009_gained_animals_land_in_real_pastures ... ok
+test d009_with_four_sheep_exchanges_twice ... ok
+test d009_without_two_sheep_is_rejected_without_state_change ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ch06_round_start_gains.rs (target/debug/build/agricola-re-ai/9076238d9fdf5ac8/out/ch06_round_start_gains-9076238d9fdf5ac8)
+
+running 14 tests
+test a090_plow_driver_handler_integration ... ok
+test a151_minstrel_handler_integration ... ok
+test a152_night_school_student_handler_integration ... ok
+test b097_scholar_handler_integration ... ok
+test b106_moral_crusader_handler_integration ... ok
+test b135_nutrition_expert_handler_integration ... ok
+test c064_corn_schnapps_distillery_handler_integration ... ok
+test round_start_cards_construct_and_are_eligible ... ok
+test round_start_cards_use_start_round_gain_vocabulary ... ok
+test round_start_dispatch_integration_2_players ... ok
+test round_start_trigger_data_structure ... ok
+test round_start_cards_in_default_registry ... ok
+test optional_round_start_effects_stay_dormant_no_pending_brick ... ok
+test b106_applies_food_gain_from_round_space_goods_only ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/ch_b102_four_player_animal.rs (target/debug/build/agricola-re-ai/2074121bbe61f72d/out/ch_b102_four_player_animal-2074121bbe61f72d)
+
+running 5 tests
+test four_players_without_room_keeps_one_sheep_as_pet ... ok
+test four_players_play_places_two_sheep_via_auto_placement ... ok
+test three_players_play_grants_reed_and_no_sheep ... ok
+test two_players_play_grants_clay_and_no_sheep ... ok
+test pool_accepts_b102_at_two_three_and_four_players ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/complex_other_player_and_timing_cards.rs (target/debug/build/agricola-re-ai/2c91b1fe910d5306/out/complex_other_player_and_timing_cards-2c91b1fe910d5306)
+
+running 11 tests
+test a128_decline_and_not_triggered_by_owner_or_unaffordable ... ok
+test a132_gift_grain_before_sow_lets_actor_sow_it_and_awards_bonus_point ... ok
+test b159_multi_field_count_helper_covers_detached_and_chained_plows ... ok
+test a132_decline_and_bake_only_and_owner_sow_do_not_grant_points ... ok
+test c112_unlocks_grain_utilization_at_zero_grain_and_buys_before_sow ... ok
+test a128_clay_and_stone_room_discounts_and_wood_full_cost ... ok
+test b159_first_field_zero_adjacent_field_food_and_round_14_grain ... ok
+test c152_pay_actor_one_food_to_play_free_occupation_with_on_play_effect ... ok
+test c152_decline_and_fishing_not_triggered_and_headless_apply_never_stalls ... ok
+test c112_triggers_on_farmland_not_forest_and_chains_with_a132 ... ok
+test registry_eligibility_matches_player_counts ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/d006_d038_band_d.rs (target/debug/build/agricola-re-ai/17d75c450710a694/out/d006_d038_band_d-17d75c450710a694)
+
+running 9 tests
+test d006_definition_and_preset_exclusion ... ok
+test d006_requires_two_occupations ... ok
+test d038_definition_and_preset_exclusion ... ok
+test d006_play_rejected_with_fewer_than_two_occupations ... ok
+test d038_end_game_scoring_one_point_per_two_cattle ... ok
+test d038_requires_two_occupations_and_one_wood ... ok
+test d038_harvest_ignores_sheep_and_boar ... ok
+test d006_play_exchanges_wood_for_stone_up_to_three_and_passes_left ... ok
+test d038_harvest_field_phase_cattle_thresholds ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/d026_e024_major_via_minor.rs (target/debug/build/agricola-re-ai/447fc63ef9122a7b/out/d026_e024_major_via_minor-447fc63ef9122a7b)
+
+running 13 tests
+test d026_allows_well_on_meeting_place ... ok
+test d026_allows_joinery_and_well_on_meeting_place ... ok
+test d026_without_card_played_rejects_major_on_meeting_place ... ok
+test d026_rejects_other_improvements_on_meeting_place ... ok
+test e024_allows_any_major_on_meeting_place ... ok
+test e024_without_card_played_rejects_major_on_meeting_place ... ok
+test e024_requires_two_occupations ... ok
+test fireplace_hearth_exchange_still_works ... ok
+test major_improvement_space_still_works_normally ... ok
+test play_minor_on_meeting_place_still_works ... ok
+test d026_registry_reachable ... ok
+test e024_registry_reachable ... ok
+test save_load_replay_preserves_major_via_minor_effect ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/d035_fodder_chamber.rs (target/debug/build/agricola-re-ai/8ca0328d429d76dc/out/d035_fodder_chamber-8ca0328d429d76dc)
+
+running 3 tests
+test d035_four_player_10_livestock_is_2_points ... ok
+test d035_two_player_14_livestock_is_2_points ... ok
+test d035_three_player_threshold_is_five ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d054_trout_pond.rs (target/debug/build/agricola-re-ai/c13729c2ee7837e8/out/d054_trout_pond-c13729c2ee7837e8)
+
+running 6 tests
+test d054_definition_matches_spec_json ... ok
+test d054_accumulation_is_not_depleted ... ok
+test d054_not_triggered_below_threshold ... ok
+test d054_gains_food_when_fishing_holds_at_least_three ... ok
+test d054_only_owner_gains ... ok
+test d054_other_space_does_not_trigger ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d063_lynchet.rs (target/debug/build/agricola-re-ai/6f198570d2055d37/out/d063_lynchet-6f198570d2055d37)
+
+running 10 tests
+test d063_legacy_harvest_field_rewards_match_the_dispatcher ... ok
+test d063_diagonal_and_row_end_not_adjacent ... ok
+test d063_empty_field_adjacent_to_house_does_not_count ... ok
+test d063_only_card_owners_fields_adjacent_to_owners_house_count ... ok
+test d063_only_fields_adjacent_to_the_house_count ... ok
+test d063_no_fields_adjacent_to_house_grants_nothing ... ok
+test d063_remaining_two_field_adjacent_to_house_does_not_count ... ok
+test d063_two_fields_adjacent_to_house_grant_two_food ... ok
+test d063_save_load_and_replay_do_not_double_grant ... ok
+test d063_definition_matches_the_spec ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/d070_band_d.rs (target/debug/build/agricola-re-ai/5a673aab304cb67a/out/d070_band_d-5a673aab304cb67a)
+
+running 11 tests
+test d070_definition_and_preset_exclusion ... ok
+test d070_manure_fields_may_not_repeat_a_field_or_exceed_two ... ok
+test d070_manure_plan_serializes_and_stays_backward_compatible ... ok
+test d070_insufficient_grain_is_rejected_loudly ... ok
+test d070_grain_field_is_not_a_manure_target ... ok
+test d070_decline_keeps_the_grain_and_changes_nothing ... ok
+test d070_manure_without_the_printed_card_is_rejected ... ok
+test d070_needs_two_fields_to_play ... ok
+test d070_passes_to_the_left_neighbors_hand ... ok
+test d070_without_the_printed_card_resolves_nothing ... ok
+test d070_pay_grain_gains_vegetable_on_two_vegetable_fields ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/d155_d133_feeding_exchanges.rs (target/debug/build/agricola-re-ai/003a11f649f6b4f7/out/d155_d133_feeding_exchanges-003a11f649f6b4f7)
+
+running 5 tests
+test d133_turns_wood_and_grain_into_a_point_and_two_food ... ok
+test the_exchange_fields_are_defaulted_for_existing_replays ... ok
+test d155_turns_one_wood_into_one_food_and_one_grain ... ok
+test d133_is_optional_and_needs_both_goods ... ok
+test d155_is_optional_and_needs_the_wood ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/d_high_count_occupations.rs (target/debug/build/agricola-re-ai/e0779f71a3de8b54/out/d_high_count_occupations-e0779f71a3de8b54)
+
+running 24 tests
+test d144_does_not_pay_on_an_unlisted_space ... ok
+test d144_gains_on_the_space_the_round_4_card_revealed ... ok
+test d144_ignores_spaces_that_are_not_the_round_4_card ... ok
+test d144_gains_one_reed_on_each_printed_space ... ok
+test d160_ignores_a_second_worker_of_the_round ... ok
+test d144_pays_nothing_without_the_round_card_list ... ok
+test d160_ignores_non_family_growth_spaces ... ok
+test d160_is_dormant_when_the_owner_takes_the_action ... ok
+test d160_pays_the_owner_when_another_players_first_worker_grows_the_family ... ok
+test d163_ignores_a_wood_room_build ... ok
+test d163_grants_two_stone_on_play ... ok
+test d163_is_dormant_on_the_owners_own_stone_build ... ok
+test d163_pays_one_stone_for_another_players_renovation_to_stone ... ok
+test d163_pays_one_stone_for_another_players_stone_room ... ok
+test d166_grants_once_for_three_stables ... ok
+test d166_ignores_a_single_stable_action ... ok
+test d166_ignores_stables_built_before_the_action ... ok
+test d166_grants_one_cattle_for_two_stables_in_one_action ... ok
+test d168_does_not_fire_past_the_fourth_stable ... ok
+test d168_grants_cattle_boar_and_sheep_for_the_2nd_3rd_and_4th_stable ... ok
+test d168_is_not_retroactive ... ok
+test d168_grants_only_the_ordinals_this_action_crossed ... ok
+test the_high_count_cards_are_registered_only_for_large_tables ... ok
+test a_four_player_catalog_projects_and_validates ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/e091_plow_builder.rs (target/debug/build/agricola-re-ai/9e0571601da99ac8/out/e091_plow_builder-9e0571601da99ac8)
+
+running 12 tests
+test e091_does_not_allow_other_majors_on_the_minor_action ... ok
+test e091_is_a_costless_zero_point_occupation_with_both_halves ... ok
+test default_policy_buys_the_plow_when_food_is_spare ... ok
+test e091_pays_one_food_to_plow_one_field_at_the_harvest ... ok
+test e091_plan_rejects_more_than_one_purchase ... ok
+test default_policy_declines_when_food_only_covers_the_meal ... ok
+test e091_builds_joinery_with_a_minor_improvement_action ... ok
+test e091_purchase_requires_the_card ... ok
+test joinery_is_not_buyable_on_meeting_place_without_e091 ... ok
+test e091_purchase_requires_the_joinery ... ok
+test e091_purchase_is_optional ... ok
+test e091_purchase_requires_the_food ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/farm_animals.rs (target/debug/build/agricola-re-ai/18c76bb0f67177e2/out/farm_animals-18c76bb0f67177e2)
+
+running 4 tests
+test animal_market_sheep_and_food_can_be_held_as_pet ... ok
+test rearranging_livestock_cannot_create_new_animals ... ok
+test livestock_in_an_unfenced_stable_moves_into_the_pasture ... ok
+test fencing_rejects_a_no_op_without_spending_a_worker ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/farm_buildings.rs (target/debug/build/agricola-re-ai/3ebe029e137b6f4b/out/farm_buildings-3ebe029e137b6f4b)
+
+running 3 tests
+test renovation_upgrades_all_rooms_and_costs_one_reed ... ok
+test build_multiple_rooms_uses_correct_material_and_reed ... ok
+test exceeding_four_stables_does_not_change_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/farm_crops.rs (target/debug/build/agricola-re-ai/20ea53575b2c9a2a/out/farm_crops-20ea53575b2c9a2a)
+
+running 2 tests
+test sow_grain_and_vegetable_exact_crop_stacks ... ok
+test sow_same_field_twice_rejected_atomically ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/final_integrity.rs (target/debug/build/agricola-re-ai/e9606b4c5e43537e/out/final_integrity-e9606b4c5e43537e)
+
+running 5 tests
+test disconnected_rooms_and_fields_are_invalid ... ok
+test every_major_improvement_exists_exactly_once ... ok
+test a_modified_early_replay_event_is_rejected_on_load ... ok
+test saving_uses_a_verifiable_initial_state_snapshot ... ok
+test full_games_save_and_replay_with_the_initial_snapshot ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/general_pasture_split.rs (target/debug/build/agricola-re-ai/1b7a42047ee3362c/out/general_pasture_split-1b7a42047ee3362c)
+
+running 2 tests
+test the_same_split_is_unavailable_with_no_wood ... ok
+test one_fence_can_split_two_connected_multi_cell_areas ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/harvest_feeding.rs (target/debug/build/agricola-re-ai/934d274af229e1bf/out/harvest_feeding-934d274af229e1bf)
+
+running 12 tests
+test a145_is_excluded_from_the_two_player_preset ... ok
+test a118_holder_completes_the_harvest_without_a_stranded_pending ... ok
+test a145_reed_waits_until_the_harvest_completes ... ok
+test a118_exchange_capped_at_two_per_harvest ... ok
+test c066_owner_may_opt_back_into_the_food_at_three_grain ... ok
+test c066_two_grain_grants_food_after_feeding ... ok
+test c066_three_grain_defaults_to_grain_instead_of_food ... ok
+test d065_one_grain_field_grants_nothing ... ok
+test only_the_six_official_rounds_have_harvest ... ok
+test d065_two_grain_fields_grants_the_printed_extra_grain ... ok
+test d065_recorded_game_replays_without_double_grant ... ok
+test full_games_apply_harvest_without_violating_invariants ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s
+
+     Running tests/harvest_policy_replay.rs (target/debug/build/agricola-re-ai/00152d9facf2ee0f/out/harvest_policy_replay-00152d9facf2ee0f)
+
+running 2 tests
+test order_validation_rejects_duplicate_sources ... ok
+test custom_harvest_policy_choices_are_recorded_and_replayed_without_policy ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.02s
+
+     Running tests/i552_base_rules.rs (target/debug/build/agricola-re-ai/fd6592330f06956d/out/i552_base_rules-fd6592330f06956d)
+
+running 5 tests
+test meeting_place_keeps_the_current_round_clockwise ... ok
+test grain_utilization_cannot_sow_and_bake_the_same_grain ... ok
+test basic_lessons_counts_only_the_acting_players_occupations ... ok
+test meeting_place_starts_the_next_round_with_the_new_token_holder ... ok
+test four_player_extra_lessons_counts_only_the_acting_players_occupations ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/improvements.rs (target/debug/build/agricola-re-ai/ffa3f245fe322e94/out/improvements-ffa3f245fe322e94)
+
+running 3 tests
+test improvement_market_contains_ten_unique_scored_cards ... ok
+test exchanging_a_fireplace_for_a_hearth_is_free ... ok
+test buying_a_fireplace_spends_clay_and_depletes_the_market ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/integration_acceptance.rs (target/debug/build/agricola-re-ai/1e7395d475b46271/out/integration_acceptance-1e7395d475b46271)
+
+running 2 tests
+test greedy_complete_game_replays_in_both_modes ... ok
+test one_hundred_seeded_games_per_mode_are_replayable ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.79s
+
+     Running tests/issue574_play_constraints.rs (target/debug/build/agricola-re-ai/95fff0e77b01c3f5/out/issue574_play_constraints-95fff0e77b01c3f5)
+
+running 27 tests
+test a020_cost_schedule_boundary ... ok
+test a020_play_window_closes_after_round5 ... ok
+test a020_round3_plays_paying_grain_only_and_plows_two_fields ... ok
+test a020_round4_food_surcharge_boundary ... ok
+test a054_gains_five_food_on_play ... ok
+test b033_boundary_zero_bonus_in_final_round ... ok
+test a054_harvest_round_end_takes_no_payment ... ok
+test b036_cost_scales_with_family_members ... ok
+test a054_pays_one_food_at_end_of_played_non_harvest_round ... ok
+test b033_grants_point_per_unstarted_round_and_forbids_renovation ... ok
+test b036_insufficient_cost_is_rejected_transactionally ... ok
+test c032_counts_purchased_major_improvements_toward_the_bound ... ok
+test a054_takes_begging_marker_when_food_is_empty ... ok
+test c032_unplayable_when_any_player_reaches_five_cards ... ok
+test b036_pays_family_scaled_cost_and_scores_four_points ... ok
+test c032_plays_under_the_limit_and_scores_three_points ... ok
+test c032_engine_rejects_when_majors_push_the_table_over_five ... ok
+test d050_play_window_closes_after_round11 ... ok
+test d037_unplayable_in_final_round_even_with_full_farm ... ok
+test d037_playable_only_when_unplayed_rounds_exceed_unused_spaces ... ok
+test e155_ban_lifts_at_round12 ... ok
+test d050_gains_six_food_and_blocks_round_12_to_14_spaces ... ok
+test e155_escape_when_all_others_grown ... ok
+test e155_blocks_family_growth_through_round11_inclusive ... ok
+test e155_round5_gains_nothing ... ok
+test e155_round4_plays_with_the_full_bundle ... ok
+test issue574_definitions_are_registry_reachable_with_expected_effects ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/issue580_action_space_trigger_cards.rs (target/debug/build/agricola-re-ai/4174085840d465ef/out/issue580_action_space_trigger_cards-4174085840d465ef)
+
+running 26 tests
+test a149_not_enough_reed_for_discounted_room_does_not_trigger ... ok
+test a115_forest_grants_sow_action ... ok
+test a149_traveling_players_grants_room_build_with_reed_discount ... ok
+test a115_no_crop_or_no_field_does_not_trigger ... ok
+test b015_wood_space_grants_single_pasture_with_free_fence ... ok
+test b087_day_laborer_grants_room_or_renovate_decision ... ok
+test b108_wood_spaces_grant_bake_bread ... ok
+test b128_major_improvement_grants_discounted_renovation ... ok
+test b128_no_renovation_possible_does_not_trigger ... ok
+test c015_pig_market_grants_build_fences_action ... ok
+test c020_farmland_plows_one_extra_field ... ok
+test c025_any_accumulation_space_grants_bake_bread ... ok
+test c028_major_improvement_grants_occupation_play_for_1_food ... ok
+test c090_grain_seeds_grants_plow ... ok
+test c091_non_first_person_does_not_trigger ... ok
+test c091_first_person_pays_food_for_extra_plow ... ok
+test c131_grain_seeds_requires_lessons_occupied ... ok
+test d016_markets_grant_stable_builds ... ok
+test d028_lessons_grants_occupation_play_for_2_food ... ok
+test d090_cultivation_paid_plow ... ok
+test d112_major_improvement_gains_grain_then_grants_sow ... ok
+test e115_seed_spaces_grant_matching_actions ... ok
+test e130_family_growth_grants_discounted_improvement_options ... ok
+test e131_last_person_only ... ok
+test e141_major_improvement_gains_vegetable_and_veg_seeds_grant_improvement ... ok
+test c020_headless_apply_resolves_granted_plow_and_continues ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/issue595_counter_direction.rs (target/debug/build/agricola-re-ai/2bed7bdc48864f84/out/issue595_counter_direction-2bed7bdc48864f84)
+
+running 8 tests
+test b021_empty_grant_is_once_per_game_across_paths ... ok
+test b021_grain_storage_takes_card_food_and_grants_family_once ... ok
+test d118_later_occupation_play_takes_one ... ok
+test c148_card_boars_count_in_boar_scoring ... ok
+test d118_own_play_stacks_six_then_takes_one ... ok
+test e056_last_player_follows_rotating_start_player ... ok
+test e056_owner_first_in_round_does_not_take ... ok
+test e056_owner_on_start_player_seat_is_not_last ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/layer0_publicstate_roundtrip.rs (target/debug/build/agricola-re-ai/acd04e2505bc4bed/out/layer0_publicstate_roundtrip-acd04e2505bc4bed)
+
+running 6 tests
+test start_round_rejects_pending_and_preserves_state_hash ... ok
+test public_state_with_aggregated_fields_round_trips_through_serde ... ok
+test state_hash_includes_well_food_schedule_for_v5_compatibility ... ok
+test observation_projection_preserves_public_state ... ok
+test use_limit_ledger_survives_save_load_as_canonical_state ... ok
+test save_load_replay_roundtrip_matches_state_hash ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/legal_invariants.rs (target/debug/build/agricola-re-ai/f1de5ae371b92acf/out/legal_invariants-f1de5ae371b92acf)
+
+running 3 tests
+test invariants_reject_mutually_exclusive_actions_and_unrevealed_spaces ... ok
+test invariants_check_pasture_boundaries_and_connectedness ... ok
+test invariants_check_duplicate_pasture_ids ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/m1.rs (target/debug/build/agricola-re-ai/551deb92080531bc/out/m1-551deb92080531bc)
+
+running 32 tests
+test duplicate_action_space_is_rejected ... ok
+test fence_geometry_and_capacity ... ok
+test free_crop_conversion_and_discard ... ok
+test action_log_metadata_and_replay_information ... ok
+test fixed_seed_sample_game_reproducibility ... ok
+test illegal_action_is_atomic ... ok
+test illegal_action_leaves_state_unchanged_bytewise ... ok
+test illegal_free_action_rejected_atomically ... ok
+test incremental_validation_rejects_illegal_actions ... ok
+test greedy_policy_works ... ok
+test intermediate_save_resume_exact ... ok
+test legacy_v5_fixture_loads_and_replays ... ok
+test legacy_v5_old_format_fixture_migrates_correctly ... ok
+test incremental_vs_full_validation_agree_on_legal_actions ... ok
+test mandatory_meeting_place_food_and_start_player ... ok
+test newborn_can_only_act_from_next_round ... ok
+test observation_excludes_private_deck_and_seeds ... ok
+test plowing_and_room_building_costs ... ok
+test sample_game_accepts_valid_observation ... ok
+test sample_game_rejects_invalid_round ... ok
+test sample_game_rejects_missing_revealed ... ok
+test sample_game_rejects_tampered_market ... ok
+test scoring_tiebreaker_and_equal_rank ... ok
+test search_clone_allocation_independent_of_registry_and_log_size ... ok
+test search_position_noninterference_with_hidden_cards ... ok
+test settings_disabled_default_and_enabled_tile_exclusion ... ok
+test stage_order_correct_for_every_seed ... ok
+test start_state_and_seed_reproducibility ... ok
+test v5_save_compatibility_load_and_continue ... ok
+test legal_action_state_hash_matches_between_apply_paths ... ok
+test full_game_replay_and_resume_both_variants ... ok
+test fixed_seed_100_games_per_setting ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.81s
+
+     Running tests/m10_card_pool.rs (target/debug/build/agricola-re-ai/91cd147339b4bf92/out/m10_card_pool-91cd147339b4bf92)
+
+running 5 tests
+test default_registry_never_promotes_a_card ... ok
+test normalized_kind_agrees_with_code_for_implemented_cards ... ok
+test implemented_ids_are_unique_and_match_the_audit_ledger ... ok
+test registry_covers_every_implemented_card_exactly_once ... ok
+test verified_pool_stays_empty_until_official_review_completes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/m11_draft.rs (target/debug/build/agricola-re-ai/52e08869686b4c0a/out/m11_draft-52e08869686b4c0a)
+
+running 8 tests
+test deal7_gives_seven_of_each_without_selection ... ok
+test choose107_selects_seven_and_discards_three_privately ... ok
+test draft_passes_clockwise_in_every_supported_player_count ... ok
+test pool_validation_rejects_duplicates_and_short_supply ... ok
+test draft77_minor_first_also_completes_both_kinds ... ok
+test draft77_picks_and_passes_both_kinds_in_two_phases ... ok
+test simultaneous_mode_transfers_only_after_all_commit_and_discards_three ... ok
+test draft_starter_is_randomized_by_seed_and_old_direction_is_rejected ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/m11_draft_ai.rs (target/debug/build/agricola-re-ai/1b9ca55c470dcb65/out/m11_draft_ai-1b9ca55c470dcb65)
+
+running 7 tests
+test card_value_prefers_declared_points_and_returns_only_offered_cards ... ok
+test decisions_do_not_change_when_only_hidden_state_changes ... ok
+test missing_catalog_falls_back_to_a_legal_pick ... ok
+test synergy_prefers_affinity_with_already_picked_cards ... ok
+test every_baseline_completes_every_mode ... ok
+test fixed_seed_reproduces_the_same_draft ... ok
+test comparison_covers_all_ais_and_seats_deterministically ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/m11_draft_game.rs (target/debug/build/agricola-re-ai/0d6fe307204f53c2/out/m11_draft_game-0d6fe307204f53c2)
+
+running 8 tests
+test explicit_hand_constructor_rejects_duplicates_and_wrong_counts ... ok
+test fixture_cards_are_not_accepted_by_the_verified_card_set ... ok
+test invalid_or_incomplete_starts_are_rejected_without_state_change ... ok
+test fixed_seed_reproduces_the_same_draft_seeded_game ... ok
+test verified_draft77_hand_is_injected_without_random_redistribution ... ok
+test fixture_draft_seeds_two_three_and_four_player_games ... ok
+test normal_random_deal_still_works_and_keeps_no_initial_hands ... ok
+test draft_seeded_game_saves_loads_and_replays_by_hash ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/m11_draft_observation.rs (target/debug/build/agricola-re-ai/1995ea315d9fb3c0/out/m11_draft_observation-1995ea315d9fb3c0)
+
+running 11 tests
+test choice_mode_rejects_bad_selections ... ok
+test hidden_information_does_not_change_another_viewers_observation ... ok
+test invalid_picks_are_rejected_without_state_change ... ok
+test corrupt_restored_draft_rejects_missing_cards_and_bad_packets ... ok
+test save_and_restore_round_trips_private_state ... ok
+test serialized_observation_never_contains_seed_or_unseen_picks ... ok
+test start_rejects_unconfirmed_or_insufficient_setups ... ok
+test fixed_seed_is_deterministic_and_seed_sensitive ... ok
+test viewer_history_records_seen_picked_and_passed_only_for_self ... ok
+test completed_observation_reports_no_remaining_picks_in_all_modes ... ok
+test replay_from_recorded_actions_matches_hash ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/m11_draft_pool_supply.rs (target/debug/build/agricola-re-ai/d6260dc6afce5900/out/m11_draft_pool_supply-d6260dc6afce5900)
+
+running 4 tests
+test four_player_production_pool_is_not_available_yet ... ok
+test fixture_ids_never_appear_in_the_verified_pool ... ok
+test implemented_two_player_pool_supports_normal_deal_and_seven_seven ... ok
+test ten_seven_production_mode_is_blocked_until_the_pool_is_large_enough ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/m12_api.rs (target/debug/build/agricola-re-ai/bbd8155e8c3888bc/out/m12_api-bbd8155e8c3888bc)
+
+running 5 tests
+test clone_is_independent ... ok
+test policy_input_whitelists_observation_and_actions_without_seed_or_log ... ok
+test verified_card_episode_keeps_opponent_hands_private ... ok
+test cardless_two_player_episode_replays_and_scores ... ok
+test four_player_episode_uses_the_same_interface ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/m12_dataset_split.rs (target/debug/build/agricola-re-ai/bcc71ebc4f6bf2fa/out/m12_dataset_split-bcc71ebc4f6bf2fa)
+
+running 51 tests
+test a_block_missing_one_seat_is_incomplete ... ok
+test a_block_without_baseline_rows_is_rejected ... ok
+test a_checks_file_with_an_unsupported_schema_is_rejected ... ok
+test a_block_without_candidate_rows_is_rejected ... ok
+test a_checks_file_that_does_not_match_the_matches_digest_fails ... ok
+test a_checks_file_without_an_attestation_stays_on_hold ... ok
+test a_checks_file_with_the_supported_schema_passes ... ok
+test a_correct_two_player_rotation_keeps_both_arms_per_block ... ok
+test a_corrupt_record_is_rejected_before_it_can_be_split ... ok
+test a_disjoint_plan_produces_three_non_empty_splits ... ok
+test a_correctly_rotated_run_passes_the_seat_and_seed_checks ... ok
+test a_duplicate_seed_in_one_dataset_is_rejected ... ok
+test a_fabricated_matches_digest_fails ... ok
+test a_missing_or_forged_test_id_cannot_open_g0 ... ok
+test a_hand_flipped_boolean_against_the_attestation_fails ... ok
+test a_mode_condition_that_does_not_match_the_dataset_is_rejected ... ok
+test a_correct_four_player_rotation_keeps_both_arms_per_block ... ok
+test a_reused_seed_is_not_a_thousand_independent_games ... ok
+test a_seed_outside_every_range_is_rejected_instead_of_defaulting ... ok
+test a_small_run_is_a_plumbing_test_and_cannot_pass ... ok
+test a_tampered_checks_file_breaks_the_declared_digest ... ok
+test a_truncated_artifact_line_is_an_error_not_a_smaller_run ... ok
+test a_thousand_games_per_arm_with_full_attestation_passes ... ok
+test a_two_player_run_using_only_seat_zero_is_not_a_full_rotation ... ok
+test an_edited_manifest_with_a_seed_in_two_splits_is_detected ... ok
+test a_seat_outside_the_player_range_is_rejected ... ok
+test an_unfinished_or_unreplayed_evaluation_fails ... ok
+test an_unknown_arm_id_fails_even_when_the_expected_rows_exist ... ok
+test an_unverified_card_mode_in_the_evidence_is_rejected ... ok
+test an_unverified_card_mode_is_rejected ... ok
+test a_four_player_run_needs_all_eight_rows_per_block ... ok
+test card_mode_spellings_are_normalised_consistently ... ok
+test duplicate_blocks_arms_and_seats_are_detected ... ok
+test attestations_without_a_bound_checks_file_are_only_hold ... ok
+test candidate_and_baseline_must_share_every_block ... ok
+test forged_small_count_attestation_cannot_satisfy_committed_requirements ... ok
+test duplicate_modes_are_rejected ... ok
+test evaluating_on_training_seeds_is_leakage_and_fails ... ok
+test g0_fails_a_dataset_with_a_corrupt_record ... ok
+test g0_is_hold_not_pass_without_evidence ... ok
+test overlapping_ranges_are_rejected ... ok
+test missing_matches_files_hold_instead_of_passing ... ok
+test the_gate_recomputes_scale_from_rows_not_from_a_declaration ... ok
+test one_block_with_two_different_seeds_is_rejected ... ok
+test an_attestation_with_a_failed_or_missing_test_fails ... ok
+test provenance_must_be_uniform_across_the_dataset ... ok
+test the_same_initial_state_in_two_splits_is_leakage ... ok
+test unverified_or_truncated_rows_are_detected ... ok
+test the_old_declaration_only_evidence_schema_cannot_pass ... ok
+test the_seed_block_offset_must_be_constant ... ok
+test training_samples_never_carry_private_state ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.76s
+
+     Running tests/m12_episode_api_bridge.rs (target/debug/build/agricola-re-ai/c9fbb82712232cae/out/m12_episode_api_bridge-c9fbb82712232cae)
+
+running 4 tests
+test recording_rejects_an_episode_that_already_advanced ... ok
+test recorded_events_replay_through_the_episode_api ... ok
+test recorded_turns_carry_only_each_actors_own_observation ... ok
+test episode_recording_matches_the_direct_engine_driver ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+
+     Running tests/m12_episode_data.rs (target/debug/build/agricola-re-ai/54c7e50b4f92a30e/out/m12_episode_data-54c7e50b4f92a30e)
+
+running 8 tests
+test jsonl_round_trips_and_reports_the_bad_line ... ok
+test draft_history_is_kept_per_viewer_only ... ok
+test dataset_report_summarizes_provenance_seed_range_and_completeness ... ok
+test dataset_report_detects_duplicate_seeds_and_corruption ... ok
+test training_samples_reject_a_corrupted_record ... ok
+test training_samples_expose_only_the_viewers_own_turns ... ok
+test recorded_self_play_verifies_and_replays_for_two_three_and_four_players ... ok
+test verify_detects_all_recorded_tampering ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+
+     Running tests/m13_decision_budget.rs (target/debug/build/agricola-re-ai/86e9ca0cdc491de7/out/m13_decision_budget-86e9ca0cdc491de7)
+
+running 11 tests
+test a_declining_detail_policy_falls_back_to_legal_details_under_a_budget ... ok
+test a_budgeted_game_finishes_and_reports_every_decision ... ok
+test a_spent_search_reserves_the_details_on_the_fallback_path ... ok
+test an_already_spent_budget_still_returns_a_legal_action ... ok
+test an_unbudgeted_decision_is_unchanged_and_unmeasured ... ok
+test an_unbudgeted_declining_detail_policy_still_fails_loudly ... ok
+test detail_generation_is_charged_to_the_same_budget ... ok
+test a_puct_opponent_is_never_affected_by_the_focus_budget ... ok
+test a_simulation_capped_game_stays_reproducible_under_the_new_loop ... ok
+test a_scope_with_no_seats_reproduces_the_unbudgeted_game_exactly ... ok
+test only_the_focus_seat_is_budgeted ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.07s
+
+     Running tests/m1_final_acceptance.rs (target/debug/build/agricola-re-ai/913627372937d485/out/m1_final_acceptance-913627372937d485)
+
+running 1 test
+test both_policies_are_replayable_for_100_seeds_in_both_modes has been running for over 60 seconds
+test both_policies_are_replayable_for_100_seeds_in_both_modes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 77.58s
+
+     Running tests/m2_evaluation.rs (target/debug/build/agricola-re-ai/106ffa5606123880/out/m2_evaluation-106ffa5606123880)
+
+running 9 tests
+test detail_aware_evaluation_uses_the_selected_action_plan ... ok
+test evaluation_and_actions_depend_only_on_public_observation ... ok
+test food_safety_rewards_covering_a_shortage ... ok
+test growth_is_more_valuable_earlier ... ok
+test evaluation_policy_plays_balanced_head_to_head_matches ... ok
+test seat_swap_preserves_equal_policy_outcomes_and_determinism ... ok
+test evaluation_ai_finishes_and_replays_both_tile_settings ... ok
+test fixed_seed_m2_strength_ladder_holds_for_both_tile_modes ... ok
+test heldout_strength_check_for_both_tile_modes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.37s
+
+     Running tests/m2_tuning.rs (target/debug/build/agricola-re-ai/bc462652064b0b02/out/m2_tuning-bc462652064b0b02)
+
+running 2 tests
+test known_seed_candidate_comparison ... ignored
+test weight_sweep ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/m4_multiplayer.rs (target/debug/build/agricola-re-ai/4a510f945780e10f/out/m4_multiplayer-4a510f945780e10f)
+
+running 5 tests
+test board_spaces_match_player_count ... ok
+test market_choice_and_accumulation_supply ... ok
+test optional_tile_is_mutually_exclusive_only ... ok
+test four_player_mcts_selects_legal_move ... ok
+test replay_and_save_restore_for_all_modes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.10s
+
+     Running tests/m5_card_actions.rs (target/debug/build/agricola-re-ai/e0cc0cba5c9c9609/out/m5_card_actions-e0cc0cba5c9c9609)
+
+running 2 tests
+test handless_game_cannot_use_lessons_or_sneak_minor ... ok
+test occupation_and_minor_replay_rollback_and_scoring ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/m5_private_hands.rs (target/debug/build/agricola-re-ai/f4dc64b731f465a5/out/m5_private_hands-f4dc64b731f465a5)
+
+running 2 tests
+test card_set_is_all_or_nothing_and_tampering_rejected ... ok
+test private_deal_is_deterministic_and_observer_scoped ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/m6_endgame_score_replay.rs (target/debug/build/agricola-re-ai/914f361cc05a362d/out/m6_endgame_score_replay-914f361cc05a362d)
+
+running 1 test
+test played_conditional_score_matches_full_match_and_replay ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/m6_verified_pool.rs (target/debug/build/agricola-re-ai/5e5c8ef82f57fa7f/out/m6_verified_pool-5e5c8ef82f57fa7f)
+
+running 3 tests
+test verified_pool_has_fourteen_unique_occupations_and_minors ... ok
+test harvest_preview_includes_conditional_card_rewards_without_committing ... ok
+test fixed_seed_cards_complete_and_preserve_hashes_and_hidden_hands ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+     Running tests/m8_detail_api_audit.rs (target/debug/build/agricola-re-ai/6e5f6658d19f4a01/out/m8_detail_api_audit-6e5f6658d19f4a01)
+
+running 18 tests
+test an_invalid_feeding_plan_is_rejected_without_finishing_the_move ... ok
+test baking_accepts_a_hearth_first_allocation_and_rejects_repeated_equipment ... ok
+test build_accepts_a_room_and_a_stable_in_one_action_on_chosen_cells ... ok
+test animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically ... ok
+test build_rejects_a_stable_on_a_room_cell_without_charging_for_the_room ... ok
+test animal_plan_accepts_pasture_stable_pet_cooking_and_discard_together ... ok
+test farm_expansion_accepts_stables_only_when_a_room_is_unaffordable ... ok
+test buying_a_hearth_by_payment_while_owning_a_fireplace_is_a_legal_choice ... ok
+test cultivation_accepts_sowing_without_plowing_and_planting_the_new_field ... ok
+test fencing_accepts_two_separate_new_pastures_in_one_action ... ok
+test fencing_rejects_overlapping_or_unaffordable_regions_atomically ... ok
+test feeding_plan_order_is_a_human_choice_the_default_policy_never_uses ... ok
+test sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips ... ok
+test sow_rejects_missing_seed_and_duplicate_targets_atomically ... ok
+test plow_accepts_any_legal_first_field_and_rejects_a_detached_second_field ... ok
+test the_detail_api_does_not_leak_private_state ... ok
+test free_actions_accept_cooking_conversion_and_rearrangement ... ok
+test non_default_details_survive_save_load_and_action_only_replay ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/m8_eval_reproducibility.rs (target/debug/build/agricola-re-ai/fe3d80f0eb25a001/out/m8_eval_reproducibility-fe3d80f0eb25a001)
+
+running 5 tests
+test different_seeds_produce_different_games ... ok
+test the_seat_rotation_uses_the_same_seed_for_both_arms ... ok
+test verified_card_games_reproduce_exactly ... ok
+test four_player_cardless_games_reproduce_exactly ... ok
+test two_player_cardless_games_reproduce_exactly ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.14s
+
+     Running tests/m8_human_hints.rs (target/debug/build/agricola-re-ai/2fee9619226ac607/out/m8_human_hints-2fee9619226ac607)
+
+running 9 tests
+test breeding_hints_list_eligible_species_and_legal_destinations ... ok
+test feeding_hints_report_owed_food_and_conversion_rates ... ok
+test free_action_hints_report_only_available_conversions ... ok
+test fence_hints_offer_a_new_pasture_adjacent_to_an_existing_one ... ok
+test fence_hints_offer_a_legal_split_of_an_empty_pasture ... ok
+test hints_are_read_only ... ok
+test every_fence_proposal_is_legal_and_multicell_is_offered ... ok
+test web_view_exposes_fence_and_free_action_hints ... ok
+test hints_ignore_the_hidden_opponent_hand ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m8_legal_detail_api.rs (target/debug/build/agricola-re-ai/db88dfbda3a99a77/out/m8_legal_detail_api-db88dfbda3a99a77)
+
+running 16 tests
+test detail_hints_list_legal_elementary_parameters ... ok
+test animal_detail_rejects_a_plan_that_exceeds_capacity ... ok
+test animal_detail_can_place_stock_where_the_default_policy_never_does ... ok
+test additional_spaces_stay_mutually_exclusive_through_available_spaces ... ok
+test detail_hints_never_include_the_opponent_hand ... ok
+test human_and_ai_paths_agree_on_the_shared_validator ... ok
+test illegal_details_are_rejected_without_changing_state ... ok
+test engine_accepts_a_legal_detail_that_simple_details_never_proposes ... ok
+test modest_family_growth_is_rejected_before_round_five ... ok
+test missing_detail_and_unrevealed_space_are_rejected ... ok
+test plow_detail_can_target_a_cell_the_default_policy_never_picks ... ok
+test plow_detail_rejects_a_room_cell_atomically ... ok
+test used_space_is_no_longer_available_and_cannot_be_reused ... ok
+test web_view_exposes_staged_detail_hints_and_available_spaces ... ok
+test sow_detail_rejects_a_duplicate_or_non_field_cell ... ok
+test sow_detail_can_choose_a_layout_the_default_policy_never_picks ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m8_mcts_fast_path.rs (target/debug/build/agricola-re-ai/aae0c17589c862ef/out/m8_mcts_fast_path-aae0c17589c862ef)
+
+running 2 tests
+test search_only_games_skip_logging_without_changing_state ... ok
+test committed_saves_restore_logging_and_omit_the_transient_flag ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m8_mcts_repro.rs (target/debug/build/agricola-re-ai/0cf9c6b41d698b3b/out/m8_mcts_repro-0cf9c6b41d698b3b)
+
+running 2 tests
+test different_seeds_produce_different_games ... ok
+test deterministic_mcts_seat_rotation_is_reproducible ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+
+     Running tests/m8_observation_noninterference.rs (target/debug/build/agricola-re-ai/503869fb1d97a3f6/out/m8_observation_noninterference-503869fb1d97a3f6)
+
+running 3 tests
+test observation_contains_only_intended_public_fields_and_own_hand ... ok
+test opponent_hand_order_and_identity_are_not_observable ... ok
+test unrevealed_round_order_and_internal_rng_are_not_observable ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m8_validate_free.rs (target/debug/build/agricola-re-ai/4063fec49b5101dc/out/m8_validate_free-4063fec49b5101dc)
+
+running 3 tests
+test validate_free_matches_crop_conversion_and_finished_rejection ... ok
+test validate_free_rejects_invalid_action_and_preserves_original ... ok
+test validate_free_accepts_legal_discard_without_mutating_game ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/mode_verification.rs (target/debug/build/agricola-re-ai/09225005535e3991/out/mode_verification-09225005535e3991)
+
+running 3 tests
+test unsupported_modes_are_rejected ... ok
+test repeated_verification_of_one_seed_is_identical ... ok
+test every_supported_mode_passes_every_check ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+
+     Running tests/occupied_pasture_split.rs (target/debug/build/agricola-re-ai/bbca45cc93f3b83a/out/occupied_pasture_split-bbca45cc93f3b83a)
+
+running 2 tests
+test occupied_split_is_not_legal_without_new_fence_resources ... ok
+test occupied_split_is_legal_and_default_details_conserve_animals ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/official_improvements.rs (target/debug/build/agricola-re-ai/7aa65bf6af1fd4b1/out/official_improvements-7aa65bf6af1fd4b1)
+
+running 5 tests
+test all_three_workshops_award_official_leftover_resource_bonus_tiers ... ok
+test buying_hearth_by_paying_cost_keeps_owned_fireplace ... ok
+test illegal_card_exchange_is_atomic ... ok
+test selecting_which_fireplace_to_exchange_is_explicit ... ok
+test each_major_improvement_uses_its_official_cost_and_score ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/p1_2_player_projection.rs (target/debug/build/agricola-re-ai/eb92ab039b2f8d8d/out/p1_2_player_projection-eb92ab039b2f8d8d)
+
+running 8 tests
+test minor_improvement_deal_minimum_boundary_is_pinned ... ok
+test raw_a155_is_rejected_by_two_player_entry ... ok
+test normal_entry_b102_grants_only_two_player_series ... ok
+test raw_b102_def_carries_all_player_series ... ok
+test two_player_preset_deals_seven_plus_seven_per_seat ... ok
+test raw_b102_both_series_fire_in_two_player_game ... ok
+test normal_entry_pool_excludes_a155_at_two_players ... ok
+test official_pool_is_empty_at_every_player_count ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests/policy_api.rs (target/debug/build/agricola-re-ai/5dc1a0b95aa523a7/out/policy_api-5dc1a0b95aa523a7)
+
+running 1 test
+test decision_strategies_receive_only_public_observations ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/random_legal_invariants.rs (target/debug/build/agricola-re-ai/236d0d9e35caad31/out/random_legal_invariants-236d0d9e35caad31)
+
+running 4 tests
+test illegal_actions_are_rejected_without_mutating_state ... ok
+test random_legal_play_is_deterministic_for_a_fixed_seed ... ok
+test random_legal_play_keeps_invariants_and_replays ... ok
+test random_legal_play_covers_major_action_types ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.97s
+
+     Running tests/renovation_details.rs (target/debug/build/agricola-re-ai/b83baf7b8077183b/out/renovation_details-b83baf7b8077183b)
+
+running 3 tests
+test house_renovation_can_pay_for_hearth_instead_of_exchanging_owned_fireplace ... ok
+test invalid_redevelopment_followup_does_not_spend_renovation_resources ... ok
+test farm_renovation_can_split_an_occupied_pasture_with_explicit_conserving_allocation ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/replay_integrity.rs (target/debug/build/agricola-re-ai/09ac119daa7e6101/out/replay_integrity-09ac119daa7e6101)
+
+running 5 tests
+test malformed_public_state_is_rejected ... ok
+test replay_rejects_mismatched_event_metadata ... ok
+test replay_fails_if_a_harvest_decision_is_missing ... ok
+test saved_state_must_match_logged_actions_and_versions ... ok
+test incremental_and_full_replay_enforce_the_same_harvest_plan_shape ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/round_additional.rs (target/debug/build/agricola-re-ai/75ffc8afc2c1f090/out/round_additional-75ffc8afc2c1f090)
+
+running 3 tests
+test modest_family_growth_requires_round_five_and_a_free_room ... ok
+test additional_mode_is_fixed_and_disabled_by_default ... ok
+test copse_accumulation_survives_use_of_other_additional_space ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rule_regressions.rs (target/debug/build/agricola-re-ai/653890c117c18d2d/out/rule_regressions-653890c117c18d2d)
+
+running 5 tests
+test field_count_scoring_follows_2016_appendix ... ok
+test animal_market_cattle_requires_food_and_is_atomic ... ok
+test stone_oven_bakes_at_most_two_grain ... ok
+test clay_oven_bakes_one_grain_per_action ... ok
+test vegetable_conversion_uses_cooking_hearth_rate ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/scoring_categories.rs (target/debug/build/agricola-re-ai/868c2815b2349559/out/scoring_categories-868c2815b2349559)
+
+running 2 tests
+test first_fields_and_animal_have_negative_zero_and_one_point ... ok
+test tiebreaker_uses_only_unspent_building_materials ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/spend_resource_foundation.rs (target/debug/build/agricola-re-ai/64c02575cd3dc2f8/out/spend_resource_foundation-64c02575cd3dc2f8)
+
+running 6 tests
+test count_kind_rooms_tracks_player_room_count ... ok
+test spend_cost_helpers_are_atomic_on_insufficient_resources ... ok
+test spend_option_is_playable_checks_both_cost_and_plow_sites ... ok
+test spend_resource_pending_default_resolution_declines_optional_and_rejects_mandatory ... ok
+test spend_cost_returns_accumulation_deposit_for_used_space ... ok
+test registry_indexes_all_four_spend_resource_cards ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/variant_action_matrix.rs (target/debug/build/agricola-re-ai/e64489e9b1b5593f/out/variant_action_matrix-e64489e9b1b5593f)
+
+running 4 tests
+test disabled_additional_tile_never_exposes_variant_actions ... ok
+test beginner_meeting_place_gains_accumulated_food_and_claims_start_player ... ok
+test resource_market_provides_stone_and_food_not_reed ... ok
+test two_player_animal_market_has_three_distinct_transactions ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/web_startup.rs (target/debug/build/agricola-re-ai/e8ab61b92b4f145a/out/web_startup-e8ab61b92b4f145a)
+
+running 3 tests
+test windows_launcher_waits_for_http_before_opening_browser ... ok
+test busy_port_reports_cause_and_remedy ... ok
+test web_server_starts_serves_and_stops ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/well_ledger_tamper.rs (target/debug/build/agricola-re-ai/a82885e59d465aa9/out/well_ledger_tamper-a82885e59d465aa9)
+
+running 2 tests
+test well_food_schedule_tampering_v5_save_not_detected_by_replay ... ok
+test card_uses_tampering_v5_save_not_detected_by_replay ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests examples/puct_search.rs (target/debug/build/agricola-re-ai/a5561b7244c58b5c/out/puct_search-a5561b7244c58b5c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
