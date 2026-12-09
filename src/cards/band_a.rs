@@ -580,6 +580,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A139 窪地のみはり (Hollow Warden): 3+p occupation. On play, immediately
+        // get a Major Improvement action to build a Fireplace. Each time you use
+        // the Hollow accumulation space, also get 1 food (BGA spec A139, p=3286).
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGrantAction {
+                    grant: crate::model::OnPlayGrant::MajorImprovementFireplaceOnly,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Hollow,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

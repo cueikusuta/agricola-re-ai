@@ -242,7 +242,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003) is an
         // instantaneous play-time effect — Before phase. The grant itself is
         // recorded and resolved after the play's effect chain finishes.
-        CardEffect::OnPlayGrantAction { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGrantAction { .. } | CardEffect::OnPlayFieldPhase => TriggerPhase::Before,
+        CardEffect::AfterWorkerGrantAction { .. }
+        | CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => TriggerPhase::After,
     }
 }
 
@@ -1551,13 +1554,16 @@ fn resolve_phase_scan(
                 // (crop yields + card effects + C006 stone collection) for the
                 // owner, then record the granted action for resolution after the
                 // play's effect chain finishes.
-                CardEffect::OnPlayGrantAction { grant } => {
+                CardEffect::OnPlayFieldPhase => {
                     crate::harvest::yield_fields_now(
                         ctx.player,
                         &crate::harvest::FieldYieldMods::default(),
                     )?;
                     crate::cards::harvest_field_rewards(ctx.card_set, ctx.player)?;
                     let _ = crate::cards::harvest_field_stones(ctx.card_set, ctx.player);
+                    EffectResult::Resolved
+                }
+                CardEffect::OnPlayGrantAction { grant } => {
                     // Record the grant for resolution after the play chain.
                     ctx.player.pending_grants.push(crate::model::PendingGrant {
                         card_id: card_id.to_string(),
@@ -1565,6 +1571,23 @@ fn resolve_phase_scan(
                     });
                     EffectResult::Resolved
                 }
+                CardEffect::AfterWorkerGrantAction {
+                    spaces,
+                    min_round,
+                    grant,
+                } => {
+                    if ctx.round >= *min_round
+                        && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+                    {
+                        ctx.player.pending_grants.push(crate::model::PendingGrant {
+                            card_id: card_id.to_string(),
+                            grant: *grant,
+                        });
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+                | CardEffect::HarvestStartOnceGrantAction { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2229,7 +2252,18 @@ fn effect_condition_holds(
         // On-play grant_action has no condition: the printed grant always
         // fires when the card is played (trigger site CardPlayed / Before
         // phase).
-        CardEffect::OnPlayGrantAction { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGrantAction { .. } | CardEffect::OnPlayFieldPhase => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::AfterWorkerGrantAction {
+            spaces, min_round, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && round >= *min_round
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3622,19 +3656,39 @@ pub fn execute_chosen_triggers(
             // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003):
             // same resolution as the second-pass arm — execute the immediate
             // field phase, then record the grant for post-play resolution.
-            CardEffect::OnPlayGrantAction { grant } => {
+            CardEffect::OnPlayFieldPhase => {
                 crate::harvest::yield_fields_now(
                     ctx.player,
                     &crate::harvest::FieldYieldMods::default(),
                 )?;
                 crate::cards::harvest_field_rewards(ctx.card_set, ctx.player)?;
                 let _ = crate::cards::harvest_field_stones(ctx.card_set, ctx.player);
+                EffectResult::Resolved
+            }
+            CardEffect::OnPlayGrantAction { grant } => {
                 ctx.player.pending_grants.push(crate::model::PendingGrant {
                     card_id: trigger.card_id.clone(),
                     grant: *grant,
                 });
                 EffectResult::Resolved
             }
+            CardEffect::AfterWorkerGrantAction {
+                spaces,
+                min_round,
+                grant,
+            } => {
+                if ctx.round >= *min_round
+                    && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+                {
+                    ctx.player.pending_grants.push(crate::model::PendingGrant {
+                        card_id: trigger.card_id.clone(),
+                        grant: *grant,
+                    });
+                }
+                EffectResult::Resolved
+            }
+            CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+            | CardEffect::HarvestStartOnceGrantAction { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -7715,50 +7769,9 @@ pub fn dispatch_play(
                 .ok_or("card points underflow on pass-left")?;
         }
     }
-    // After the play's effect chain finishes, process any on-play grant_action
-    // grants recorded in the player's pending_grants. Convert the first grant
-    // into a PendingKind::GrantAction decision for resolution in the normal
-    // action window.
-    if let Some(grant) = players[player].pending_grants.first().cloned() {
-        players[player].pending_grants.remove(0);
-        let action_type = match grant.grant {
-            crate::model::OnPlayGrant::MajorImprovement => {
-                crate::pending::GrantActionType::MajorImprovement
-            }
-            crate::model::OnPlayGrant::MinorImprovement => {
-                crate::pending::GrantActionType::MinorImprovement
-            }
-            crate::model::OnPlayGrant::MajorOrMinorImprovement => {
-                crate::pending::GrantActionType::MajorOrMinorImprovement
-            }
-            crate::model::OnPlayGrant::Renovation => crate::pending::GrantActionType::Renovation,
-            crate::model::OnPlayGrant::Sow { fields } => {
-                crate::pending::GrantActionType::Sow { fields }
-            }
-        };
-        // We need a state hash for the pending decision. Since we don't have
-        // the full Game here, use a simple hash based on player state.
-        // This is a temporary measure; the engine should call Game::take_grant_pending
-        // after dispatch_play returns.
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        players[player].id.hash(&mut hasher);
-        grant.card_id.hash(&mut hasher);
-        let state_hash_before = format!("grant-pending-{:x}", hasher.finish());
-        let kind = crate::pending::PendingKind::GrantAction {
-            source_card: grant.card_id.clone(),
-            action_type,
-        };
-        let context = serde_json::json!({ "grant_action": true, "source_card": grant.card_id });
-        *pending = Some(crate::pending::PendingDecision::new(
-            0, // Will be stamped by engine
-            player,
-            kind,
-            state_hash_before,
-            context,
-        ));
-    }
+    // Queued `on_play` `grant_action` requests stay in `players[player].pending_grants`
+    // and are drained into a stamped `PendingKind::GrantAction` decision by
+    // `Game::take_grant_pending` at the end of `apply_post_work_card_effects`.
     Ok(())
 }
 
@@ -7824,8 +7837,29 @@ fn dispatch_after_worker_any_player(
                         gain_from_owner(players, card_owner, good, *amount)?;
                         continue;
                     }
+                    CardEffect::AfterOtherPlayerWorkerGrantAction { spaces, grant }
+                        if card_owner != actor
+                            && trigger.site == EventKind::WorkerPlaced
+                            && spaces.contains(&space) =>
+                    {
+                        consume_budget(event_budget)?;
+                        check_card_use(
+                            card_uses,
+                            &card_id,
+                            EventKind::WorkerPlaced,
+                            card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX),
+                        )?;
+                        players[card_owner]
+                            .pending_grants
+                            .push(crate::model::PendingGrant {
+                                card_id: card_id.clone(),
+                                grant: *grant,
+                            });
+                        continue;
+                    }
                     CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
-                    | CardEffect::AfterOtherPlayerStoneConstructionGain { .. } => continue,
+                    | CardEffect::AfterOtherPlayerStoneConstructionGain { .. }
+                    | CardEffect::AfterOtherPlayerWorkerGrantAction { .. } => continue,
                     _ => {}
                 }
                 let effect_space = match effect {

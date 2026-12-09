@@ -692,6 +692,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         b033_mantlepiece(),
         b036_bottles(),
+        // B092 靴下編み (Little Stick Knitter): 1+p occupation. From round 5 on,
+        // each time you use the Sheep Market accumulation space, you also get a
+        // Family Growth with Room action (BGA spec B092, p=3165).
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGrantAction {
+                spaces: vec![Space::SheepMarket],
+                min_round: 5,
+                grant: crate::model::OnPlayGrant::FamilyGrowth {
+                    requires_room: true,
+                },
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

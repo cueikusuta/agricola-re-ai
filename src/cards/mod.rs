@@ -1285,6 +1285,32 @@ pub enum CardEffect {
     OnPlayGrantAction {
         grant: OnPlayGrant,
     },
+    /// On-play immediate harvest field phase (C072 収穫祭計画): yields crops,
+    /// triggers harvest-field card rewards, and collects C006 field stones.
+    /// Separated from `OnPlayGrantAction` so general on-play `grant_action`
+    /// cards (A139 / D002 / D003) do not harvest fields.
+    OnPlayFieldPhase,
+    /// After the card owner uses one of `spaces` on round `>= min_round`,
+    /// grant `grant` via the unified `PendingKind::GrantAction` pipeline
+    /// (e.g. B092 靴下編み: round 5+ Sheep Market -> Family Growth with Room).
+    AfterWorkerGrantAction {
+        spaces: Vec<Space>,
+        min_round: u8,
+        grant: OnPlayGrant,
+    },
+    /// After ANOTHER player (not the card owner) uses one of `spaces`, grant
+    /// `grant` to the card owner via `PendingKind::GrantAction`
+    /// (e.g. C151 種まきの指導者: another player uses Grain Utilization -> Sow).
+    AfterOtherPlayerWorkerGrantAction {
+        spaces: Vec<Space>,
+        grant: OnPlayGrant,
+    },
+    /// Once after playing this card, at the start of the next harvest (before
+    /// the field phase), grant `grant` to the card owner (e.g. C024 小麦畑の
+    /// ベッド: Family Growth with Room at the next harvest).
+    HarvestStartOnceGrantAction {
+        grant: OnPlayGrant,
+    },
 }
 
 /// Printed dynamic play-cost schedules (Issue #574). Appended as a separate
@@ -1673,6 +1699,12 @@ impl CardEffect {
             CardEffect::AfterStableBuildGainAnimal { .. } => "after_stable_build_gain_animal",
             CardEffect::AfterStableOrdinalGainAnimal { .. } => "after_stable_ordinal_gain_animal",
             CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
+            CardEffect::OnPlayFieldPhase => "on_play_field_phase",
+            CardEffect::AfterWorkerGrantAction { .. } => "after_worker_grant_action",
+            CardEffect::AfterOtherPlayerWorkerGrantAction { .. } => {
+                "after_other_player_worker_grant_action"
+            }
+            CardEffect::HarvestStartOnceGrantAction { .. } => "harvest_start_once_grant_action",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2446,7 +2478,11 @@ impl CardSet {
                         // On-play grant_action grants an action, not a
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
-                        CardEffect::OnPlayGrantAction { .. } => 1,
+                        CardEffect::OnPlayGrantAction { .. }
+                        | CardEffect::OnPlayFieldPhase
+                        | CardEffect::AfterWorkerGrantAction { .. }
+                        | CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+                        | CardEffect::HarvestStartOnceGrantAction { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3533,18 +3569,20 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // Cost metadata: the payment already happened in the play
             // transaction; not a resolvable effect.
             CardEffect::DynamicCost(_) => {}
-            CardEffect::OnPlayGrantAction { grant } => {
-                // C072 収穫祭計画 / A139 窪地のみはり / D002 住居計画 / D003 あぜの溝:
-                // on play, immediately execute the harvest field phase for the owner
-                // (crop yields + card effects + C006 stone collection), then grant
-                // the specified action (recorded for resolution after the play's
-                // effect chain finishes).
+            CardEffect::OnPlayFieldPhase => {
+                // C072 収穫祭計画: on play, immediately execute a harvest field
+                // phase for the owner (crop yields + card effects + C006 stones).
                 crate::harvest::yield_fields_now(
                     player,
                     &crate::harvest::FieldYieldMods::default(),
                 )?;
                 crate::cards::harvest_field_rewards(set, player)?;
                 let _ = crate::cards::harvest_field_stones(set, player);
+            }
+            CardEffect::OnPlayGrantAction { grant } => {
+                // Unified on-play `grant_action` (C072 / A139 / D002 / D003):
+                // record the granted action for resolution after the play's
+                // effect chain finishes.
                 player.pending_grants.push(crate::model::PendingGrant {
                     card_id: id.to_string(),
                     grant: *grant,
@@ -5070,7 +5108,7 @@ mod p1_2_repro_tests {
             // Empty below 3 players, so the 2-player preset is untouched.
             insert_cards(players, &verified_band_d_high_count_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 16] = [
+        let count_independent: [Vec<CardDefinition>; 17] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5081,6 +5119,7 @@ mod p1_2_repro_tests {
             verified_band_b_cards(),
             verified_band_c_cards(),
             verified_band_c_day_laborer_and_harvest_cards(),
+            verified_band_c_grant_action_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
             // on_play build_stable cards (A001/C002/E001)
@@ -5329,3 +5368,6 @@ mod card_on_counter_595_tests {
         assert_eq!(bonus, 3);
     }
 }
+
+#[cfg(test)]
+mod grant_action_tests;

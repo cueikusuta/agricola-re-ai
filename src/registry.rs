@@ -573,6 +573,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+                | crate::cards::CardEffect::HarvestStartOnceGrantAction { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalBakeBread
                 // C041's post-feeding exchange and C049's feeding exchange are
                 // plan-driven by the harvest step, not phase-scan triggers.
@@ -580,7 +581,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => continue,
                 // On-play grant_action (C072 収穫祭計画 / A139 / D002 / D003)
                 // fires at card play time.
-                crate::cards::CardEffect::OnPlayGrantAction { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGrantAction { .. }
+                | crate::cards::CardEffect::OnPlayFieldPhase => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWorkerGrantAction { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerGrantAction { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -939,7 +945,11 @@ impl CardRegistryBuilder {
                         // On-play grant_action grants an action, not a
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
-                        crate::cards::CardEffect::OnPlayGrantAction { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGrantAction { .. }
+                        | crate::cards::CardEffect::OnPlayFieldPhase
+                        | crate::cards::CardEffect::AfterWorkerGrantAction { .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+                        | crate::cards::CardEffect::HarvestStartOnceGrantAction { .. } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })
@@ -1306,6 +1316,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_c_day_laborer_and_harvest_cards(),
+        crate::cards::verified_band_c_grant_action_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

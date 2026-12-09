@@ -663,6 +663,15 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
+        // Drain any `grant_action` requests queued during this action (on-play,
+        // after-worker, or cross-player after-worker) into a stamped pending
+        // decision through the standard pause/resume pipeline.
+        if let Some(grant_decision) = self.take_grant_pending(player) {
+            return Ok((
+                Transition::Paused(Box::new(grant_decision)),
+                Some(crate::pending::ChainStep::AfterWorker),
+            ));
+        }
         Ok((Transition::Completed, None))
     }
 
