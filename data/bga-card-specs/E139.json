@@ -37,23 +37,51 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "round_number",
+          "params": {
+            "max": 13
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "round_selection": "single_future_round",
+            "amount_formula": "target_round_minus_current_round"
+          },
+          "notes": "Choose a future round space (current_round < target_round <= 14) and place (target_round - current_round) food on it. Gain that food at the start of that round."
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area",
+    "notes": "Occupation stays in played area."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "resolved",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E139-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 6.00. Goods hint: 飯. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Occupation card. BGA rating 6.00. Goods hint: 飯. Upgrade hint: none. Implemented via OnPlayPlaceFoodOnFutureRound and PendingKind::ChooseFutureRound."
   }
 }

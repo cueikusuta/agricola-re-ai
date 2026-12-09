@@ -586,6 +586,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E139 ウサギ飼い (Bunny Breeder): occupation. Choose a future round
+        // (`target_round > current_round`) and place `(target_round - current_round)`
+        // food on it; gain that food at the start of that round.
+        CardDefinition {
+            use_limit: None,
+            id: "E139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlaceFoodOnFutureRound],
+            post_play: PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

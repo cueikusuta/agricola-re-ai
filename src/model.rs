@@ -934,6 +934,10 @@ pub struct PublicState {
     /// `serde(default)` keeps pre-aggregation saves loading.
     #[serde(default)]
     pub well_food_schedule: BTreeMap<u8, Vec<usize>>,
+    /// Scheduled food placed on future round spaces by card effects (e.g., E139
+    /// Bunny Breeder): `round -> Vec<(player_id, amount)>`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_food_schedule: BTreeMap<u8, Vec<(usize, u32)>>,
     /// Per-card use counts in the current round. Card plays are public
     /// actions, so the ledger is public state. Cleared at each round
     /// boundary; `serde(default)` keeps pre-aggregation saves loading.
@@ -1348,6 +1352,7 @@ impl Game {
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
+            card_food_schedule: BTreeMap::new(),
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
@@ -1759,6 +1764,15 @@ impl Game {
             .unwrap_or_default()
         {
             self.public.players[id].supply.food += 1;
+        }
+        // Consume any card-scheduled food for this round (e.g., E139 Bunny Breeder).
+        for (id, amount) in self
+            .public
+            .card_food_schedule
+            .remove(&self.public.round)
+            .unwrap_or_default()
+        {
+            self.public.players[id].supply.food += amount;
         }
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
@@ -3102,6 +3116,20 @@ impl Game {
         resolution: &PendingResolution,
     ) -> Result<(), String> {
         match (&pending.kind, resolution) {
+            (
+                PendingKind::ChooseFutureRound { current_round, .. },
+                PendingResolution::ChooseFutureRound { round },
+            ) => {
+                let amount = u32::from(round.saturating_sub(*current_round));
+                if amount > 0 {
+                    self.public
+                        .card_food_schedule
+                        .entry(*round)
+                        .or_default()
+                        .push((pending.player, amount));
+                }
+                Ok(())
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
