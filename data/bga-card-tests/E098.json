@@ -68,7 +68,7 @@
     },
     {
       "id": "E098-later-improvement-ignored",
-      "scope": "interaction",
+      "scope": "integration",
       "setup": {
         "occupations_in_play": 0,
         "improvements_in_play": 1,

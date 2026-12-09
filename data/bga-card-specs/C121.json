@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C121 entry; on play +1 wood +2 clay; each Grain Seeds or Vegetable Seeds use -> +1 clay (not wood)"
       }
     ]
   },
@@ -70,19 +64,15 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "Immediately gain 1 wood and 2 clay on play."
+      "decision_owner": "none"
     },
     {
-      "trigger": "after_worker_space",
+      "trigger": "passive",
       "conditions": [
         {
-          "predicate": "worker_space_used",
+          "predicate": "action_space_used",
           "params": {
-            "spaces": [
-              "grain_seeds",
-              "vegetable_seeds"
-            ]
+            "space": "grain_seeds"
           }
         }
       ],
@@ -91,34 +81,63 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "clay",
+            "good": "wood",
             "amount": 1
           }
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "always",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "none",
-      "notes": "Each time after using Grain Seeds or Vegetable Seeds, gain 1 clay (triggers independently on each space in the same round)."
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "passive",
+      "conditions": [
+        {
+          "predicate": "action_space_used",
+          "params": {
+            "space": "vegetable_seeds"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "none"
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: exact trigger condition for grain/vegetable seeds spaces (name matching)",
+      "effects: whether wood gain stacks when both spaces used in same round"
+    ],
     "test_case_ids": [
       "C121-normal",
       "C121-grain-seeds",
       "C121-vegetable-seeds"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: +1 wood/+2 clay on play, and +1 clay (corrected from prior wood misreading) after each use of Grain Seeds or Vegetable Seeds. See docs/rule-decisions.md."
+    "notes": "On play: gain 1 wood and 2 clay. Each time you use Grain Seeds or Vegetable Seeds action space, gain 1 wood."
   }
 }

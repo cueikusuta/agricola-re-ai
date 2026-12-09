@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,8 +57,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 木材累積スペース使用＋猪所有条件での任意「食料1→ボーナス点1」変換操作（gain_bonus_points）が語彙に未定義",
-      "play.prerequisites: 語彙不足 — ラウンド8以降（round_at_least: 8）の標準述語適用が必要"
+      "effect details incomplete - need full card text"
     ],
     "test_case_ids": [
       "D039-cost-prereq"
@@ -72,6 +65,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 前提R8以降・コスト木1。木材累積スペース使用時に猪を1頭以上所有していれば、食料1を支払ってボーナス点1点を得られる。残課題は語彙・基盤不足のみ。"
+    "notes": "Each time you use a wood accumulation space, if you have a boar, you may pay 1 food to gain something (effect text incomplete)"
   }
 }

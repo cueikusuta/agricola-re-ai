@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -78,16 +72,14 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 家族を増やす（Wish for Children）使用時に大小進歩を任意資材1軽減で追加プレイ/建設する複合操作が語彙・エンジンに未定義"
-    ],
+    "status": "partial",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E130-normal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 家族を増やすアクション使用時、大進歩または小進歩1枚を任意の資材1つ安くプレイ/建設できる。残課題は語彙・基盤不足のみ。"
+    "implementation_status": "implemented",
+    "notes": "When using 'Want Child' space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource. Occupations stay in play area. Implemented (PR): resolved — trigger space = FamilyGrowthWithRoom (子供がほしい); the granted ImprovementAction offers one discounted variant per cost component (chosen resource -1), covering both market majors and hand minors."
   }
-}
+}

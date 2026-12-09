@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -81,7 +75,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 授業使用後（自身のプレイ時除く）に異なる品物最大2種を指定価格（小麦/石/羊/猪=食料1、牛/野菜=食料2）で購入する多選択交換操作が語彙・エンジンに未定義"
+      "effects[0].steps[0].params: building_material_choice and food cost mapping (grain/stone/sheep/boar=1 food, cattle/vegetable=2 food) need formal parameterization",
+      "effects[0].conditions: action_space_name predicate needs to be in vocabulary",
+      "effects[0].steps: simultaneous choice of up to 2 different materials needs clarification on whether multiple gains happen as one atomic step or sequential"
     ],
     "test_case_ids": [
       "D137-lesson-buy-materials",
@@ -90,6 +86,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #78314）: 授業スペース使用後（このカードを出した授業自身には非適用）、小麦・石・羊・猪（各食料1）および牛・野菜（各食料2）から異なる最大2種を購入できる。残課題は語彙・基盤不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When Lesson action space is used, may buy up to 2 different building materials. Grain/stone/sheep/boar cost 1 food; cattle/vegetable cost 2 food. Strong ban. Effect formalization needs resolution."
   }
 }

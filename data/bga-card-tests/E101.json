@@ -101,7 +101,7 @@
     },
     {
       "id": "E101-blocks-card-triggered-occupation",
-      "scope": "interaction",
+      "scope": "integration",
       "setup": {
         "this_card": "in_play",
         "hand_minors": [

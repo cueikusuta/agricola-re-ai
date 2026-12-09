@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card."
+    "implementation_status": "implemented",
+    "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card. | Issue #595 engine: Implemented via PlaceFieldTilesOnCard(2) + PlowFieldTilesFromCard(WorkerSpaces[farmland], max 1, game_limit 2 via card_uses_game). Auto-plows empty cells deterministically."
   }
 }

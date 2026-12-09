@@ -18,19 +18,19 @@
       }
     },
     {
-      "id": "E004-no-grain-field",
+      "id": "E004-declined",
       "scope": "effect_only",
       "setup": {
-        "grain_on_one_field": 0
+        "grain_on_one_field": 3
       },
       "action": {
-        "play": "E004"
+        "play": "E004",
+        "discard": 0
       },
       "expected": {
         "grain_delta": 0,
         "wood_delta": 0
-      },
-      "notes": "Mandatory effect; if no field has grain, 0 grain removed and 0 wood gained."
+      }
     }
   ]
 }

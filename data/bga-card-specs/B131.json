@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B131 entry cross-checked; returned to needs_resolution."
       }
     ]
   },
@@ -79,18 +73,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0]: Unofficial Compendium v4.1 では「この効果は『小さい進歩』アクションではない（This effect is not a 'Minor Improvement' action.）」と裁定されているが、現行仕様は grant_action(minor_improvement) としてモデル化されており、アクション扱い・他カード連鎖の扱いが未確定。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B131-forest",
       "B131-declined",
       "B131-other-space"
     ],
     "checked_by": "BGA wiki cross-check (JA and EN pages)",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Grants one Minor Improvement action after using a wood accumulation space (A096 precedent). The wiki notes the timing is debated and this grants the action rather than allowing a free play; modeled as grant_action. Third-party BGA wiki check only; not official Lookout verification."
+    "checked_on": "2026-11-14",
+    "implementation_status": "implemented",
+    "notes": "Grants one Minor Improvement action after using a wood accumulation space (A096 precedent). The wiki notes the timing is debated and this grants the action rather than allowing a free play; modeled as grant_action. Third-party BGA wiki check only; not official Lookout verification. Implemented (PR): after_worker_space on forest/copse/grove grants an ImprovementAction whose options are the playable hand minor improvements."
   }
-}
+}

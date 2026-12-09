@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B150 entry: ERRATA once per turn (not once per round), permanent."
       }
     ]
   },
@@ -56,34 +50,37 @@
       ],
       "steps": [
         {
-          "operation": "spend_resource",
-          "target": "owner",
-          "params": {
-            "good": "food",
-            "amount": 1
-          }
-        },
-        {
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "use_other_space_with_same_person",
-            "even_occupied": false,
-            "spaces": [
-              "farm_expansion",
-              "major_improvement"
-            ],
-            "max_per_turn": 1
+            "kind": "choice",
+            "options": [
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "food",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "action_space_use",
+                    "amount": 1
+                  }
+                ]
+              }
+            ]
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
-      "duration": "permanent",
+      "frequency": "once_per_round",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "After using Farm Expansion or Major Improvement, if the other is empty: pay 1 food to move the same worker and use that space. Max once per turn (ERRATA)."
+      "notes": "After using Farm Expansion or Major Improvement, if the other is empty: pay food 1 to move the same worker and use that space. Once per round max."
     }
   ],
   "post_play": {
@@ -92,12 +89,9 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [
-      "B150-normal",
-      "B150-not-triggered"
-    ],
+    "test_case_ids": ["B150-normal", "B150-not-triggered"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
     "notes": "Farm Expansion/Major Improvement used: pay food 1 to use the other empty space with same worker. Once per round max. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

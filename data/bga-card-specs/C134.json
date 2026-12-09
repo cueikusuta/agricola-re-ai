@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C134 entry; effect semantics confirmed"
       }
     ]
   },
@@ -72,15 +66,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: count source 'farmyard spaces (including rooms) containing at least 1 cattle' is not in docs/bga-card-effect-vocabulary.md (rule semantics confirmed in docs/rule-decisions.md)"
+      "effects: exact definition of 'farm space' (pasture tiles, rooms, both?)",
+      "effects: whether multiple cattle in one space gives multiple points",
+      "effects: whether this includes cattle on the Lover card (C127) or similar"
     ],
     "test_case_ids": [
       "C134-normal",
       "C134-scoring"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). Kept needs_resolution due to missing count source."
+    "notes": "At scoring: 1 bonus point per farm space (including rooms) containing at least 1 cattle. Not available in 2-player games."
   }
 }

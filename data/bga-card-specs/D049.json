@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,7 +57,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 職業プレイのコスト支払い直前トリガー（before_occupation_cost_payment）が語彙・エンジンに未定義"
+      "maximum times per game",
+      "whether it triggers on all occupations including this one"
     ],
     "test_case_ids": [
       "D049-cost-prereq"
@@ -71,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 回数上限なし。以降に職業をプレイするたび（このカード自身は小進歩のため対象外）、その職業コストを支払う直前に食料3を得る。残課題はコスト支払い直前トリガーの基盤不足のみ。"
+    "notes": "Each time you play an occupation, immediately before paying its cost, gain 3 food."
   }
 }

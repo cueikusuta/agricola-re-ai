@@ -40,24 +40,46 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
-      "conditions": [],
-      "steps": [
+      "trigger": "on_harvest",
+      "conditions": [
         {
-          "operation": "other",
-          "target": "owner",
+          "predicate": "resource_count_of_owner_at_least",
           "params": {
-            "action": "Each harvest when stock has 5+ wood: may discard wood down to 5 to take Build Stable or Build Wood Room action, paying normal cost."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "good": "wood",
+            "count": 5
+          }
         }
       ],
-      "optional": false,
-      "frequency": "continuous",
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": "excess_above_5"
+          },
+          "notes": "Discard wood down to exactly 5 (the printed 「5枚になるまで捨て」)."
+        },
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "options": [
+              "build_stable",
+              "build_wood_room"
+            ],
+            "payment": "normal_cost"
+          },
+          "notes": "Then take Build Stable or Build Wood Room at normal cost. The choice is the owner's, and the action must be paid for normally (the discarded wood is not a discount)."
+        }
+      ],
+      "optional": true,
+      "frequency": "per_harvest",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "収穫のたび、木材が5枚以上あるなら、このカードを使って木材を5枚になるまで捨て、通常コストを支払って「厩の建設」か「木の部屋の建設」を行える。Printed text confirmed against https://agricola.cloudfree.jp/?p=2792 and the BGA client; the spec's earlier open questions (timing, decision owner, normal cost) are all answered by the printed text. NOT IMPLEMENTED: see review.notes."
     }
   ],
   "post_play": {
@@ -67,18 +89,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: harvest-time trigger with stock wood condition and discard-down-to-5 needs precise timing and resource manipulation",
-      "effects: choice between Build Stable and Build Wood Room needs decision_owner",
-      "effects: normal cost still paid in addition to wood discard"
+      "implementation: the harvest runs (field phase -> feeding exchanges -> feed -> breeding) with no decision window for the owner to answer between phases; HarvestFeedingOptionalExchange is declared but dormant and cannot carry a full Build action",
+      "implementation: the follow-up needs a real action choice (Build Stable vs Build Wood Room at normal cost), i.e. a new PendingKind that resumes into engine work",
+      "implementation: a 'discard down to N' primitive does not exist in the supply/shared vocabulary"
     ],
     "test_case_ids": [
       "D129-harvest-stock-5-wood-build-stable",
       "D129-harvest-stock-5-wood-build-wood-room",
       "D129-discard-down-to-5"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation. At each harvest, if stock has >=5 wood, may discard wood down to exactly 5 to take Build Stable or Build Wood Room action (paying normal cost). Status: needs_resolution due to harvest trigger with conditional discard formalization."
+    "notes": "TEXT RESOLVED, IMPLEMENTATION BLOCKED. Printed text (confirmed): each harvest, if the owner has 5+ wood, they may discard wood down to 5 and then take Build Stable or Build Wood Room at normal cost. Sources: https://agricola.cloudfree.jp/?p=2792 (JA) and the BGA card list (EN). Not implemented because the harvest has no owner decision window and the effect needs a full action (with its own cost payment) to resume into. Files exactly what mechanism is missing; no approximation was added to the engine."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C129 entry; effect semantics confirmed"
       }
     ]
   },
@@ -77,10 +71,7 @@
           "params": {
             "kind": "use_action_space_even_if_occupied",
             "space": "urgent_child_wish",
-            "rounds": [
-              12,
-              13
-            ]
+            "rounds": [12, 13]
           }
         }
       ],
@@ -99,15 +90,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: ignore_occupation restricted to 'first person another player placed on Urgent Wish for Children' lacks per-space occupant-count predicate (rule semantics confirmed in docs/rule-decisions.md)"
+      "effects: exact name of 'Urgent Child Wish' action space in BGA",
+      "effects: whether 'first person' means first worker placed that round or first family member",
+      "effects: interaction with other space-sharing effects"
     ],
     "test_case_ids": [
       "C129-normal",
       "C129-urgent-child-wish"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1 & BGA #98231: allows using Urgent Wish for Children (R12-13) if occupied by only the first person another player placed (not 2nd+). Kept needs_resolution due to missing predicate."
+    "notes": "On play: pay 2 food for Family Growth without room. Can use Urgent Child Wish space (rounds 12-13) even if occupied by another player's first person. Not available in 2-player games."
   }
 }
