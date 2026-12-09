@@ -1,38 +1,38 @@
     Updating crates.io index
  Downloading crates ...
-  Downloaded cpufeatures v0.2.17
-  Downloaded block-buffer v0.10.4
   Downloaded crypto-common v0.1.7
-  Downloaded digest v0.10.7
+  Downloaded block-buffer v0.10.4
   Downloaded cfg-if v1.0.5
-  Downloaded rand_chacha v0.3.1
-  Downloaded version_check v0.9.5
-  Downloaded itoa v1.0.18
-  Downloaded thiserror-impl v1.0.69
-  Downloaded quote v1.0.47
-  Downloaded rand_core v0.6.4
-  Downloaded sha2 v0.10.9
-  Downloaded generic-array v0.14.7
-  Downloaded ppv-lite86 v0.2.21
-  Downloaded thiserror v1.0.69
-  Downloaded zmij v1.0.23
-  Downloaded unicode-ident v1.0.27
-  Downloaded serde_core v1.0.229
-  Downloaded getrandom v0.2.17
+  Downloaded cpufeatures v0.2.17
+  Downloaded digest v0.10.7
   Downloaded serde_derive v1.0.229
+  Downloaded sha2 v0.10.9
   Downloaded proc-macro2 v1.0.107
+  Downloaded syn v3.0.9
+  Downloaded generic-array v0.14.7
+  Downloaded rand_core v0.6.4
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded rand_chacha v0.3.1
+  Downloaded typenum v1.20.1
+  Downloaded syn v2.0.119
+  Downloaded getrandom v0.2.17
+  Downloaded serde_core v1.0.229
+  Downloaded libc v0.2.191
+  Downloaded zerocopy v0.8.63
+  Downloaded memchr v2.8.3
+  Downloaded quote v1.0.47
   Downloaded rand v0.8.8
   Downloaded serde v1.0.229
-  Downloaded memchr v2.8.3
-  Downloaded typenum v1.20.1
+  Downloaded thiserror-impl v1.0.69
+  Downloaded thiserror v1.0.69
+  Downloaded version_check v0.9.5
   Downloaded serde_json v1.0.154
-  Downloaded syn v2.0.119
-  Downloaded zerocopy v0.8.63
-  Downloaded syn v3.0.9
-  Downloaded libc v0.2.191
+  Downloaded zmij v1.0.23
+  Downloaded itoa v1.0.18
+  Downloaded unicode-ident v1.0.27
    Compiling proc-macro2 v1.0.107
-   Compiling unicode-ident v1.0.27
    Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
    Compiling version_check v0.9.5
    Compiling libc v0.2.191
    Compiling generic-array v0.14.7
@@ -40,37 +40,25 @@
     Checking typenum v1.20.1
    Compiling zerocopy v0.8.63
     Checking cfg-if v1.0.5
-   Compiling syn v3.0.9
    Compiling serde v1.0.229
+   Compiling syn v3.0.9
     Checking getrandom v0.2.17
    Compiling zmij v1.0.23
     Checking rand_core v0.6.4
-    Checking block-buffer v0.10.4
-    Checking crypto-common v0.1.7
    Compiling syn v2.0.119
-   Compiling thiserror v1.0.69
+    Checking crypto-common v0.1.7
+    Checking block-buffer v0.10.4
    Compiling serde_json v1.0.154
+   Compiling thiserror v1.0.69
     Checking digest v0.10.7
+    Checking itoa v1.0.18
     Checking cpufeatures v0.2.17
     Checking memchr v2.8.3
    Compiling serde_derive v1.0.229
-    Checking itoa v1.0.18
-    Checking sha2 v0.10.9
    Compiling thiserror-impl v1.0.69
+    Checking sha2 v0.10.9
     Checking ppv-lite86 v0.2.21
     Checking rand_chacha v0.3.1
     Checking rand v0.8.8
     Checking agricola-re-ai v0.1.0 (/home/runner/work/agricola-re-ai/agricola-re-ai)
-error: very complex type used. Consider factoring parts into `type` definitions
-    --> src/card_events.rs:6789:6
-     |
-6789 | ) -> Result<Option<(String, Vec<(Good, u32)>)>, String> {
-     |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-     |
-     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
-     = note: `-D clippy::type-complexity` implied by `-D warnings`
-     = help: to override `-D warnings` add `#[allow(clippy::type_complexity)]`
-
-error: could not compile `agricola-re-ai` (lib) due to 1 previous error
-warning: build failed, waiting for other jobs to finish...
-error: could not compile `agricola-re-ai` (lib test) due to 1 previous error
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.85s
