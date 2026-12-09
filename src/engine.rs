@@ -1582,7 +1582,10 @@ impl Game {
             )?;
             return Ok(transition);
         }
-        next.execute_work(player, &action)?;
+        // C160 先行騎手: 「使用する前に」 — the newest revealed space pays its
+        // before-use grain ahead of the space's own action (never in the
+        // post-work scan, which would pay it after the action resolved).
+        next.execute_work_with_before_use_gain(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
@@ -1940,7 +1943,7 @@ impl Game {
         }
         let mut next = self.clone();
         let id = next.public.active_player;
-        next.execute_work(id, action)?;
+        next.execute_work_with_before_use_gain(id, action)?;
         let (transition, _) =
             next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
         let mut transition = transition;
@@ -2490,7 +2493,47 @@ impl Game {
         }
         Ok(())
     }
-    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    /// C160 先行騎手 (Outrider): 「最も新しく公開された
+    /// アクションスペースを使用する前に、小麦1を得る」. Paid at the head of
+    /// the worker action and ahead of `execute_work`, so the printed "before"
+    /// timing is literal and observable: grain published this way is already
+    /// in the supply when the space's own action needs it (sowing, baking).
+    ///
+    /// Every caller applies the action to a working clone and discards the
+    /// clone on `Err`, so a failed gain (supply overflow) leaves the game
+    /// byte-for-byte unchanged. The gain is deterministic and mandatory, so it
+    /// never creates a pending decision and never enters the pause chain.
+    /// Returns the number of cards that paid (0 when the space is not the
+    /// newest revealed one, or when nobody at the table owns the card). The
+    /// count is only used by tests; callers on the hot path ignore it.
+    pub(crate) fn apply_before_space_gain(&mut self, id: usize, space: Space) -> Result<usize> {
+        if !self.card_set.enabled() {
+            return Ok(0);
+        }
+        let revealed = self.public.revealed.clone();
+        crate::card_events::apply_before_space_gain(
+            &self.card_set,
+            &mut self.public.players[id],
+            space,
+            &revealed,
+        )
+    }
+
+    /// The worker action proper: C160's before-use gain, then the space's own
+    /// action. `execute_work` stays private to this module, so every caller
+    /// (the committed path in `apply_with_plans_impl`, `preview_harvest`, and
+    /// the pre-work resume in `model.rs`) goes through this one entry and can
+    /// never skip the before-use step.
+    pub(crate) fn execute_work_with_before_use_gain(
+        &mut self,
+        id: usize,
+        act: &Action,
+    ) -> Result<()> {
+        self.apply_before_space_gain(id, act.space)?;
+        self.execute_work(id, act)
+    }
+
+    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         // D050 対外援助: the owner may not use the round-12/13/14 action
@@ -6584,6 +6627,388 @@ mod grow_with_minor_regression_tests {
         assert_eq!(game.public.players[0].newborns, 1);
     }
 }
+
+#[cfg(test)]
+mod c160_before_newest_space_gain_tests {
+    //! C160 先行騎手 (Outrider): the printed 「使用する前に」 timing means the
+    //! grain must be in hand BEFORE the newest revealed space's own action
+    //! resolves. The ordering is only observable when that action consumes the
+    //! grain it just gained, so the cases below sow more grain than the player
+    //! owned. They drive the real `Game::apply` path; the fixture is four seats
+    //! because the card is printed 4+.
+    use super::*;
+    use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, CardSet};
+    use crate::model::{Config, RoundCard, Tile};
+
+    /// C160 plus inert fillers: `CardSet::validate` requires seven cards of
+    /// each kind for four seats.
+    fn c160_set() -> CardSet {
+        let mut definitions = vec![CardDefinition {
+            use_limit: None,
+            id: "C160".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeNewestSpaceGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }];
+        for (prefix, kind) in [
+            ("FILLER_OCC_", CardKind::Occupation),
+            ("FILLER_MINOR_", CardKind::MinorImprovement),
+        ] {
+            for i in 0..28 {
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: format!("{prefix}{i}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+            }
+        }
+        CardSet { definitions }
+    }
+
+    /// Move `card_id` from any card zone into `player`'s played area, so the
+    /// location invariant keeps seeing exactly one location per card. C160
+    /// prints zero points, so the card-score cache needs no adjustment.
+    fn place_played(game: &mut Game, player: usize, card_id: &str) {
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != card_id);
+        }
+        game.cards.undealt.retain(|id| id != card_id);
+        for p in &mut game.public.players {
+            p.played_cards.retain(|id| id != card_id);
+        }
+        game.public.players[player]
+            .played_cards
+            .push(card_id.to_owned());
+    }
+
+    /// Four-seat fixture in `round` with `revealed` as the public round cards.
+    /// The hidden deck holds the remaining cards, so the round-deck multiset
+    /// and `Game::validate` stay satisfied. Seat 0 owns C160 and starts with
+    /// `grain` grain; farm cells 0 and 1 are empty fields, so one action can
+    /// sow two grain.
+    fn fixture(round: u8, revealed: Vec<RoundCard>, grain: u32) -> Game {
+        assert_eq!(revealed.len(), round as usize, "revealed must match round");
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            c160_set(),
+        )
+        .expect("four-seat C160 fixture must build");
+        let mut hidden: Vec<RoundCard> = RoundCard::ALL
+            .into_iter()
+            .filter(|card| !revealed.contains(card))
+            .collect();
+        // `start_round` pops the LAST card, so the deck must stay in reverse
+        // stage order for the next reveal to belong to the next stage.
+        hidden.sort_by_key(|card| std::cmp::Reverse(card.stage()));
+        game.hidden_round_deck = hidden;
+        game.public.revealed = revealed;
+        game.public.round = round;
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        for player in &mut game.public.players {
+            player.supply.food = 5;
+        }
+        place_played(&mut game, 0, "C160");
+        game.public.players[0].supply.grain = grain;
+        // Fields at 6 and 11 are orthogonally adjacent to each other and to
+        // the starting room group (0/5), so the farm stays a legal connected
+        // layout (validate_player_state requires connected rooms and fields).
+        for cell in [6, 11] {
+            game.public.players[0].farm[cell].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        // Moving C160 from a hand into the played area is a mid-game event, so
+        // the setup-only 7+7 distribution no longer applies; the running
+        // invariants (one location per card + cached card score) must still
+        // hold.
+        game.cards
+            .validate_in_game(game.card_set.as_ref(), &game.public.players)
+            .expect("fixture must keep the running card invariants");
+        game
+    }
+
+    fn give_fireplace(game: &mut Game, player: usize) {
+        let fireplace = Improvement::Fireplace2;
+        game.public.players[player].improvements.push(fireplace);
+        if let Some(position) = game
+            .public
+            .improvement_market
+            .iter()
+            .position(|imp| *imp == fireplace)
+        {
+            game.public.improvement_market.remove(position);
+        }
+    }
+
+    fn two_grain_sow() -> Detail {
+        Detail::SowDetailed {
+            plantings: vec![
+                Plant {
+                    cell: 6,
+                    crop: Crop::Grain,
+                },
+                Plant {
+                    cell: 11,
+                    crop: Crop::Grain,
+                },
+            ],
+            baking: vec![],
+        }
+    }
+
+    #[test]
+    fn before_use_grain_pays_for_a_sow_that_needs_two_grain() {
+        // One grain in hand, two empty fields, and the newest revealed space
+        // is Grain Utilization: only the grain gained BEFORE the space
+        // resolves lets both sowings succeed.
+        let mut game = fixture(1, vec![RoundCard::GrainUtilization], 1);
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: two_grain_sow(),
+        })
+        .expect("the before-use grain must fund the second sowing");
+        for cell in [6, 11] {
+            assert!(
+                matches!(
+                    game.public.players[0].farm[cell].tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 3
+                    }
+                ),
+                "cell {cell} must be planted with grain"
+            );
+        }
+        assert_eq!(game.public.players[0].supply.grain, 0);
+    }
+
+    #[test]
+    fn without_the_card_the_same_sow_is_rejected() {
+        // Control: identical state and action, no C160, so the second sowing
+        // cannot be paid and the transaction is refused untouched.
+        let mut game = fixture(1, vec![RoundCard::GrainUtilization], 1);
+        game.public.players[0].played_cards.clear();
+        let before = game.state_hash();
+        assert!(
+            game.apply(Action {
+                space: Space::GrainUtilization,
+                detail: two_grain_sow(),
+            })
+            .is_err(),
+            "sowing two grain with one grain in hand must fail"
+        );
+        assert_eq!(
+            game.state_hash(),
+            before,
+            "a rejected action must not touch the game"
+        );
+    }
+
+    #[test]
+    fn a_space_that_is_not_the_newest_revealed_one_pays_no_grain() {
+        // Round 2 reveals Fencing, which becomes the newest space, so the
+        // round-1 space is no longer newest and the two-grain sow keeps only
+        // the one grain in hand.
+        let mut game = fixture(2, vec![RoundCard::GrainUtilization, RoundCard::Fencing], 1);
+        let before = game.state_hash();
+        assert!(
+            game.apply(Action {
+                space: Space::GrainUtilization,
+                detail: two_grain_sow(),
+            })
+            .is_err(),
+            "an older revealed space must not publish grain"
+        );
+        assert_eq!(game.state_hash(), before);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+    }
+
+    #[test]
+    fn only_the_owner_is_paid_and_every_use_pays_again() {
+        // Round 2's newest space is Fencing. A player without C160 gains
+        // nothing; the owner collects on each use, and the older round-1 space
+        // stays silent.
+        let mut game = fixture(2, vec![RoundCard::GrainUtilization, RoundCard::Fencing], 0);
+        assert_eq!(
+            game.apply_before_space_gain(1, Space::Fencing).unwrap(),
+            0,
+            "a player without C160 gains nothing"
+        );
+        assert_eq!(game.public.players[1].supply.grain, 0);
+        assert_eq!(
+            game.apply_before_space_gain(0, Space::Fencing).unwrap(),
+            1,
+            "the owner gains one grain"
+        );
+        assert_eq!(
+            game.apply_before_space_gain(0, Space::Fencing).unwrap(),
+            1,
+            "every later use of the newest space pays again"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 2);
+        assert_eq!(
+            game.apply_before_space_gain(0, Space::GrainUtilization)
+                .unwrap(),
+            0,
+            "the older revealed space pays nothing"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 2);
+    }
+
+    #[test]
+    fn harvest_preview_includes_the_before_use_grain_without_committing() {
+        // `preview_harvest` runs the same worker path on a clone, so the gain
+        // must appear there and leave the real game untouched. Round 4 is a
+        // harvest round; seat 0 has one grain, a fireplace and one placement
+        // left, so baking 2 grain is only possible when C160 pays first.
+        let mut game = fixture(
+            4,
+            vec![
+                RoundCard::MajorImprovement,
+                RoundCard::Fencing,
+                RoundCard::SheepMarket,
+                RoundCard::GrainUtilization,
+            ],
+            1,
+        );
+        give_fireplace(&mut game, 0);
+        game.public.work_quota = vec![1; 4];
+        // Everyone else has placed; seat 0 has one worker left.
+        game.public.workers_placed = vec![0, 1, 1, 1];
+        assert!(game.will_harvest_after_work());
+
+        let before = game.state_hash();
+        let preview = game
+            .preview_harvest(
+                &Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::SowDetailed {
+                        plantings: vec![],
+                        baking: vec![BakeAllocation {
+                            improvement: Improvement::Fireplace2,
+                            grain: 2,
+                        }],
+                    },
+                },
+                None,
+            )
+            .expect("the final placement of a harvest round is previewable");
+        assert_eq!(
+            preview.players[0].supply.grain, 0,
+            "one grain in hand plus the before-use grain are both baked"
+        );
+        assert_eq!(
+            preview.players[0].supply.food, 9,
+            "5 stored food + 4 from baking two grain (preview stops before feeding)"
+        );
+        assert_eq!(game.state_hash(), before, "previewing must not commit");
+        assert_eq!(
+            game.public.players[0].supply.grain, 1,
+            "the real game keeps its grain"
+        );
+    }
+
+    /// C160 must still pay when another pre-work card (C112 脱穀者) pauses the
+    /// action first: the resume re-enters `execute_work` directly through
+    /// `resume_before_work`, so a missing call there would silently drop the
+    /// grain. The paid grain is spent by the same sow, which makes the loss
+    /// observable instead of a hidden supply difference.
+    #[test]
+    fn a_pre_work_pause_resume_still_pays_the_before_use_grain() {
+        // Zero grain in hand: C112's bought grain and C160's before-use grain
+        // are exactly the two the two-field sow needs, so dropping C160's
+        // payment makes the sow unpayable and the resume fail loudly.
+        let mut game = fixture(1, vec![RoundCard::GrainUtilization], 0);
+        game.card_set = std::sync::Arc::new({
+            let mut set = game.card_set.as_ref().clone();
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: "C112".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::BeforeWorkerSpaceOptionalExchange {
+                    spaces: vec![Space::GrainUtilization, Space::Farmland, Space::Cultivation],
+                    pay_good: Good::Food,
+                    pay_amount: 1,
+                    gain_good: Good::Grain,
+                    gain_amount: 1,
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            set
+        });
+        game.public.players[0].played_cards.push("C112".to_owned());
+        game.public.players[0].supply.food = 3;
+
+        let transition = game
+            .apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: two_grain_sow(),
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .expect("C112 raises a pre-work decision, not an error");
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "C112 must pause before the space resolves"
+        );
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "nothing is paid until the pre-work chain finishes"
+        );
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::BeforeWorkerExchange {
+            take: true,
+        })
+        .expect("taking C112's exchange resumes the action");
+
+        for cell in [6, 11] {
+            assert!(
+                matches!(
+                    game.public.players[0].farm[cell].tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 3
+                    }
+                ),
+                "cell {cell} must be planted: without C160's grain the sow is unpayable"
+            );
+        }
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "C112's grain and C160's grain are both sown"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "1 food paid for C112"
+        );
+    }
+}
+
 #[cfg(test)]
 mod m6_bake_detection_tests {
     use super::*;

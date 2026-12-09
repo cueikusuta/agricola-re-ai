@@ -1336,6 +1336,26 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// C160 先行騎手 (Outrider): immediately BEFORE the owner uses the action
+    /// space that the most recently revealed round card opened, gain `amount`
+    /// of `good` from the general supply. "Most recently revealed" is the
+    /// last entry of the public revealed-round list, so it advances with the
+    /// round and every later round has its own newest space; the same space
+    /// keeps paying whenever it is used again while it is still the newest.
+    ///
+    /// Timing: the printed 「使用する前に」 is honoured literally. The engine
+    /// runs this gain at the head of the worker action, before the space's
+    /// own action resolves, so a grain published this way is already in the
+    /// supply when that action needs grain (sowing, baking). It is therefore
+    /// OBSERVABLE, not cosmetic: the engine must keep this call ahead of
+    /// `execute_work`. The gain is deterministic and mandatory (no player
+    /// choice), so it never creates a pending decision and never touches the
+    /// pause/resume chain. Appended at the enum tail so existing serialized
+    /// effects keep their exact shape.
+    BeforeNewestSpaceGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1923,6 +1943,7 @@ impl CardEffect {
             CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                 "before_other_player_sow_gift_for_points"
             }
+            CardEffect::BeforeNewestSpaceGain { .. } => "before_newest_space_gain",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2721,6 +2742,9 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        // C160: a fixed per-use resource gain, bounded like the
+                        // other direct gains.
+                        CardEffect::BeforeNewestSpaceGain { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })

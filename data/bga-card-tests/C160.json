@@ -5,14 +5,127 @@
     {
       "id": "C160-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "round": 1,
+        "revealed": [
+          "grain_utilization"
+        ]
+      },
+      "action": {
+        "use_action_space": {
+          "name": "grain_utilization"
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "grain": 1
+        }
+      },
+      "notes": "Using the round-1 card's space. Gain 1 grain before the space resolves."
+    },
+    {
+      "id": "C160-not-newest-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 2,
+        "revealed": [
+          "grain_utilization",
+          "fencing"
+        ]
+      },
+      "action": {
+        "use_action_space": {
+          "name": "grain_utilization"
+        }
+      },
+      "expected": {
+        "owner_resources": {}
+      },
+      "notes": "Round 2 revealed Fencing, so Grain Utilization is no longer the newest space. No grain."
+    },
+    {
+      "id": "C160-repeat-each-round",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 2,
+        "revealed": [
+          "grain_utilization",
+          "fencing"
+        ]
+      },
+      "action": {
+        "use_action_space": {
+          "name": "fencing"
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "grain": 1
+        }
+      },
+      "notes": "The newest space of the next round pays the same owner again; the effect is per use, not once per game."
+    },
+    {
+      "id": "C160-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_owner_seat": 0,
+        "active_seat": 1,
+        "round": 2,
+        "revealed": [
+          "grain_utilization",
+          "fencing"
+        ]
+      },
+      "action": {
+        "use_action_space": {
+          "name": "fencing"
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "grain": 1
+        }
+      },
+      "notes": "Another player uses the newest space. Only the card's owner gains the grain; the acting player gains nothing."
+    },
+    {
+      "id": "C160-basic-space-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 1,
+        "revealed": [
+          "grain_utilization"
+        ]
+      },
+      "action": {
+        "use_action_space": {
+          "name": "forest"
+        }
+      },
+      "expected": {
+        "owner_resources": {}
+      },
+      "notes": "Forest is a basic space no round card opened. No grain."
+    },
+    {
+      "id": "C160-four-player-only",
+      "scope": "legal_play",
+      "setup": {
+        "players": 2
+      },
       "action": {
         "play": "C160"
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "playable": false
       },
-      "notes": "Fail-closed: effect details need resolution before executable test can be written."
+      "notes": "Printed 4+ restriction: the card is not dealt or playable at 2 or 3 players."
     }
   ]
 }
