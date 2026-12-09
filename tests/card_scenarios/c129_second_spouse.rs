@@ -8,7 +8,7 @@
 //! C129-with-a026).
 //!
 //! C129 is an occupation (cost 0, 0 points, 3+ players) whose ongoing passive
-//! lets the owner use Urgent Wish for Children (`ModestFamilyGrowth`, rounds
+//! lets the owner use Urgent Wish for Children (`FamilyGrowthNoRoom`, rounds
 //! 12-13) even when it is occupied by exactly one other player's FIRST person
 //! placed that round, provided the owner has no person there and no 2nd/3rd+
 //! person occupies it.
@@ -30,10 +30,11 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::card_set_for_game;
-use agricola_re_ai::model::Space;
+use agricola_re_ai::engine::Detail;
+use agricola_re_ai::model::{RoundCard, Space};
 
 /// Space under test: Urgent Wish for Children.
-const URGENT_WISH: Space = Space::ModestFamilyGrowth;
+const URGENT_WISH: Space = Space::FamilyGrowthNoRoom;
 /// Basic Wish for Children (covered by A026, not C129).
 const BASIC_WISH: Space = Space::FamilyGrowthWithRoom;
 
@@ -75,11 +76,16 @@ fn urgent_is_legal(s: &Scenario) -> bool {
 fn c129_round_12_other_first_person_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
+    s.reveal_round_card(RoundCard::FamilyGrowthNoRoom);
     occupy_urgent_by_p1_first(&mut s);
     assert!(
         urgent_is_legal(&s),
         "round 12: C129 owner may share Urgent Wish for Children"
     );
+    let family_before = s.player(0).family;
+    s.must_apply(URGENT_WISH, Detail::None);
+    assert_eq!(s.player(0).family, family_before + 1);
+    assert_eq!(s.game.public.space_occupants.get(&URGENT_WISH), Some(&2));
 }
 
 /// Round 13: inside rounds 12-13, so C129 permits sharing.
@@ -100,10 +106,7 @@ fn c129_round_11_not_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 11);
     occupy_urgent_by_p1_first(&mut s);
-    assert!(
-        !urgent_is_legal(&s),
-        "round 11 is outside rounds 12-13"
-    );
+    assert!(!urgent_is_legal(&s), "round 11 is outside rounds 12-13");
 }
 
 /// Round 14 is outside rounds 12-13, so C129 does not permit sharing.
@@ -112,10 +115,7 @@ fn c129_round_14_not_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 14);
     occupy_urgent_by_p1_first(&mut s);
-    assert!(
-        !urgent_is_legal(&s),
-        "round 14 is outside rounds 12-13"
-    );
+    assert!(!urgent_is_legal(&s), "round 14 is outside rounds 12-13");
 }
 
 /// An unoccupied Urgent Wish for Children space is usable by the base rule;
@@ -124,6 +124,7 @@ fn c129_round_14_not_allowed() {
 fn c129_unoccupied_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
+    s.reveal_round_card(RoundCard::FamilyGrowthNoRoom);
     // URGENT_WISH is neither used nor occupied.
     assert!(
         urgent_is_legal(&s),
@@ -137,7 +138,7 @@ fn c129_unoccupied_allowed() {
 fn c129_own_occupant_not_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
-    commit_occupant(s, URGENT_WISH, 0); // P0 (the owner) occupies it
+    commit_occupant(&mut s, URGENT_WISH, 0); // P0 (the owner) occupies it
     assert!(
         !urgent_is_legal(&s),
         "owner's own occupant blocks C129 sharing"
@@ -150,7 +151,7 @@ fn c129_own_occupant_not_allowed() {
 fn c129_other_second_person_not_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
-    commit_occupant(s, URGENT_WISH, 1);
+    commit_occupant(&mut s, URGENT_WISH, 1);
     s.game.public.workers_placed[1] = 2; // P1's 2nd person, not the first
     assert!(
         !urgent_is_legal(&s),
@@ -163,9 +164,7 @@ fn c129_other_second_person_not_allowed() {
 #[test]
 fn c129_card_not_played_not_allowed() {
     let mut s = Scenario::new(3);
-    s.set_round(12)
-        .set_family(0, 1)
-        .set_rooms(0, 3);
+    s.set_round(12).set_family(0, 1).set_rooms(0, 3);
     s.game.public.active_player = 0;
     occupy_urgent_by_p1_first(&mut s);
     // No C129 played.
@@ -188,7 +187,7 @@ fn c129_other_wish_space_not_allowed() {
     );
 }
 
-/// A026 covers FamilyGrowthWithRoom only and C129 covers ModestFamilyGrowth
+/// A026 covers FamilyGrowthWithRoom only and C129 covers FamilyGrowthNoRoom
 /// only; the two sharing rules are independent and C129 still permits Urgent
 /// Wish for Children sharing.
 #[test]
@@ -197,10 +196,7 @@ fn c129_with_a026_still_allows_urgent() {
     c129_owner_setup(&mut s, 12);
     s.place_played_card(0, "A026");
     occupy_urgent_by_p1_first(&mut s);
-    assert!(
-        urgent_is_legal(&s),
-        "C129 sharing is independent of A026"
-    );
+    assert!(urgent_is_legal(&s), "C129 sharing is independent of A026");
 }
 
 /// C129 is eligible only at 3-4 players (deck C 127-147 rule), so it is not

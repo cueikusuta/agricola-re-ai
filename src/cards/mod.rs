@@ -2037,7 +2037,7 @@ pub enum PassiveRule {
         unless_all_others_grown: bool,
     },
     /// C129 二人目の配偶者 (Second Spouse): the owner may use the Urgent Wish
-    /// for Children space (ModestFamilyGrowth, rounds 12-13) even when it is
+    /// for Children space (FamilyGrowthNoRoom, rounds 12-13) even when it is
     /// occupied by exactly one other player's FIRST person placed that round,
     /// provided the owner has no person there and no 2nd/3rd+ person occupies
     /// it. Read live from played card definitions by the engine's action gates

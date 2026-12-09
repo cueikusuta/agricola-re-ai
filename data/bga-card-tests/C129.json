@@ -236,7 +236,7 @@
       "expected": {
         "action_allowed": true
       },
-      "notes": "A026 covers FamilyGrowthWithRoom only and C129 covers ModestFamilyGrowth only; the two sharing rules are independent and C129 still permits Urgent Wish for Children sharing."
+      "notes": "A026 covers FamilyGrowthWithRoom only and C129 covers FamilyGrowthNoRoom only; the two sharing rules are independent and C129 still permits Urgent Wish for Children sharing."
     }
   ]
 }

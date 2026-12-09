@@ -2891,44 +2891,46 @@ pub fn verified_multiplayer_passive_cards(players: usize) -> Vec<CardDefinition>
     if players < 3 {
         return vec![];
     }
-    vec![CardDefinition {
-        use_limit: None,
-        id: "A143".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::StoneDiscount(1),
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    },
-    // C129 二人目の配偶者 (Second Spouse): occupation, cost 0, 0 points, 3+
-    // players. Ongoing: may use the Urgent Wish for Children space
-    // (ModestFamilyGrowth, rounds 12-13) even when occupied by exactly one
-    // other player's first person of the round, provided the owner has no
-    // person there. Implemented as PassiveRule::SecondSpouseUrgentWishForChildren
-    // consulted by engine `passive_shared_space_allowed`.
-    CardDefinition {
-        use_limit: None,
-        id: "C129".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::SecondSpouseUrgentWishForChildren,
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "A143".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::StoneDiscount(1),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C129 二人目の配偶者 (Second Spouse): occupation, cost 0, 0 points, 3+
+        // players. Ongoing: may use the Urgent Wish for Children space
+        // (ModestFamilyGrowth, rounds 12-13) even when occupied by exactly one
+        // other player's first person of the round, provided the owner has no
+        // person there. Implemented as PassiveRule::SecondSpouseUrgentWishForChildren
+        // consulted by engine `passive_shared_space_allowed`.
+        CardDefinition {
+            use_limit: None,
+            id: "C129".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SecondSpouseUrgentWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 #[cfg(test)]
 mod m6_extra_passive_tests {
