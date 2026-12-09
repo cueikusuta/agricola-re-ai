@@ -649,6 +649,44 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
+        // players only (Consul Dirigens number range: eligible_2 = no,
+        // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
+        // (3/6/9 remaining rounds -> 2/3/4 wood) is three
+        // `OnPlayGainIfRemainingRounds` rows; exactly one row can match the
+        // owner's remaining-rounds count, so one play grants at most one wood
+        // amount. At final scoring, every player tied for the highest
+        // single-pasture livestock capacity gains 3 bonus points; that rule
+        // compares the whole player table and is resolved by
+        // `highest_capacity_cross_player_bonuses`.
+        card(
+            "C136",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                },
+            ],
+        ),
     ]
 }
 

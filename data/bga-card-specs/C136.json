@@ -40,21 +40,24 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 3
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 2
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         }
       ],
@@ -64,66 +67,10 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: if 3+ rounds remaining, gain 2 wood"
+      "notes": "On play: exactly one row of the printed table resolves (3/6/9 remaining rounds -> 2/3/4 wood); any other remaining-rounds count grants nothing."
     },
     {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "On play: if 6+ rounds remaining, gain additional 1 wood (total 3)"
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "On play: if 9+ rounds remaining, gain additional 1 wood (total 4)"
-    },
-    {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
@@ -139,23 +86,18 @@
       "optional": false,
       "frequency": "once_at_scoring",
       "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, player(s) with highest animal capacity gain 3 bonus points"
+      "notes": "At scoring, the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points each (tied players share; the maximum is compared over the whole player table)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' at time of play",
-      "effects: whether wood gains are 2/3/4 for 3+/6+/9+ rounds remaining",
-      "effects: exact definition of 'animal capacity' (pastures + stables + other?)",
-      "effects: tie-breaking for highest capacity"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C136-normal",
       "C136-early-play",
@@ -164,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: gain wood based on rounds remaining (2/3/4 for 3+/6+/9+ rounds). At scoring: player(s) with highest animal capacity gain 3 bonus points. Not available in 2-player games."
+    "implementation_status": "implemented",
+    "notes": "On play: exactly one row of the printed table (3/6/9 remaining rounds -> 2/3/4 wood) resolves. At scoring: the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points (tied players share). Not available in 2-player games."
   }
 }
