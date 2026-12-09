@@ -2093,6 +2093,14 @@ pub enum PassiveRule {
         until_round: u8,
         unless_all_others_grown: bool,
     },
+    /// C125 夜間労働者 (Nightworker): at the start of each work phase the
+    /// owner may place one person on an accumulation space for a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, before the phase's regular placements. The engine offers
+    /// the placement through
+    /// `PendingKind::BeforeWorkPhaseWorkerPlacement` at the tail of
+    /// `Game::start_round`; nothing is stored on the player at play time.
+    BeforeWorkPhaseWorkerPlacement,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3743,6 +3751,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::AllowMajorViaMinorBottomRow => {}
                 PassiveRule::ReplaceMinorActionWithBakeBread => {}
                 PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+                PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -5349,7 +5358,7 @@ mod p1_2_repro_tests {
                 &verified_complex_other_player_and_timing_cards(players),
             );
         }
-        let count_independent: [Vec<CardDefinition>; 16] = [
+        let count_independent: [Vec<CardDefinition>; 17] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5360,6 +5369,8 @@ mod p1_2_repro_tests {
             verified_band_b_cards(),
             verified_band_c_cards(),
             verified_band_c_day_laborer_and_harvest_cards(),
+            // C125 夜間労働者 (Nightworker): before-work-phase placement chapter.
+            verified_band_c_placement_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
             // on_play build_stable cards (A001/C002/E001)

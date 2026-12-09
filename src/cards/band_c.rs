@@ -788,6 +788,30 @@ pub fn verified_band_c_day_laborer_and_harvest_cards() -> Vec<CardDefinition> {
         },
     ]
 }
+
+/// C125 夜間労働者 (Nightworker): occupation, no cost, 0 points
+/// (agricola.cloudfree.jp ?p=2964, cross-checked against the base ledger).
+/// Printed: at the start of each work phase the owner may place one person
+/// on an accumulation space for a building material absent from the owner's
+/// personal supply, before that phase's regular placements. The effect is
+/// the passive `BeforeWorkPhaseWorkerPlacement`; the engine creates the
+/// offer at the tail of `Game::start_round` and resolves it through
+/// `PendingKind::BeforeWorkPhaseWorkerPlacement`. Kept in its own chapter
+/// builder so existing tests tied to `verified_band_c_cards()` and the
+/// pinned two-player preset stay untouched.
+pub fn verified_band_c_placement_cards() -> Vec<CardDefinition> {
+    vec![CardDefinition {
+        use_limit: None,
+        id: "C125".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::Passive {
+            rule: PassiveRule::BeforeWorkPhaseWorkerPlacement,
+        }],
+        post_play: PostPlayDestination::PlayedArea,
+    }]
+}
 #[cfg(test)]
 mod verified_band_c_tests {
     use super::super::*;

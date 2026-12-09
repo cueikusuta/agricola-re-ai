@@ -1791,6 +1791,12 @@ impl Game {
                 Transition::Completed
             });
         }
+        // C125 夜間労働者 (Nightworker): at the start of each work phase the
+        // owner may place one person on a building-material accumulation
+        // space before the phase's regular placements. The offer is created
+        // after the round-start dispatch (which never pauses) so it is the
+        // round's first decision; both action tails surface it as a pause.
+        self.offer_before_work_phase_placement()?;
         Ok(())
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -2865,6 +2871,14 @@ impl Game {
         // `resolve_pending_and_resume` (with the paused hash as `after`), not
         // here: only that frame still holds the paused hash and it must be
         // logged before the `pending_resolution` event to keep the chain valid.
+        // C125 夜間労働者 (Nightworker): `next_worker_or_round` above may have
+        // opened a new round whose start offers the optional night placement.
+        // Surface it as a pause (same propagation rule as `commit_second_pause`)
+        // instead of completing with the decision silently stored.
+        if let Some(pending) = next.pending.clone() {
+            *self = next;
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
         *self = next;
         Ok(Transition::Completed)
     }
@@ -4046,6 +4060,22 @@ impl Game {
                     .checked_add(*bonus_points)
                     .ok_or("bonus_points overflow")?;
                 Ok(())
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // C125 夜間労働者 (Nightworker): `None` declines the optional
+                // (printed "may") placement and changes nothing. An accepted
+                // placement re-checks the offered option here and applies the
+                // take-and-place in the engine helper.
+                let Some(space) = space else {
+                    return Ok(());
+                };
+                if !options.contains(space) {
+                    return Err("space is not an offered night placement".into());
+                }
+                self.apply_before_work_phase_worker_placement(pending.player, *space)
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

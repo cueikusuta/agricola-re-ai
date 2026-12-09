@@ -90,6 +90,34 @@
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
 | `forbid_round_spaces` | `rounds`。指定ラウンドのアクションスペースをゲーム終了まで使用禁止にする継続効果。スペースはそのラウンドのカードが公開されて初めて存在するため、公開後に出てくる（D050 で使用）|
 | `forbid_family_growth` | `until_round`, `unless`。`until_round` を含むラウンドまで所有者の家族の増員を禁止する継続効果。`unless: all_other_players_grew_family` で、他のプレイヤー全員が既に増員済みなら禁止が解ける（E155 で使用）|
+| `place_worker_on_accumulation_space` | `building_materials_not_in_supply`。各作業フェイズ開始時に、自分の在庫に建築資材がない場合、その資材の累積スペースへ人物1人を追加配置できる任意効果（C125 で使用）。詳細は 2026-12-09 追補を参照 |
+
+## 2026-12-09追補：C125 夜間労働者の追加語彙
+
+C125 夜間労働者 (Nightworker) の「各作業フェイズ開始時」の任意配置効果を表現する語彙を追加した。
+
+### 印刷テキストの確定解釈（仕様 JSON の未解決項目の解決）
+- **建築資材**（building material）: 木材 (wood)・粘土 (clay)・葦 (reed)・石材 (stone) の4種。食料は含まない。
+- **「在庫にない」**: 所有者のパーソナルサプライ内の当該資材の個数が 0 であること。1つでも持っていれば、その資材の累積スペースは選択肢に入らない。
+- **タイミング**: 各作業フェイズ（work phase）の開始時に発動し、そのフェイズの通常配置より前に行う。配置後は開始プレイヤーから通常の手番が続行される。
+- **人物の会計**: 追加配置した人物は通常の労働者数（work quota）を消費する。1ラウンドにつき人物1人まで（カードの効果は1回の配置を許可する）。
+
+### `operation: other` の kind（`place_worker_on_accumulation_space`）
+| フィールド | 意味 |
+|---|---|
+| `building_materials_not_in_supply` | 対象資材の集合。C125 は木材・粘土・葦・石材の4種（`Good::is_building_material`） |
+| 選択対象 | 在庫が 0 の資材の累積スペースのうち、未使用・未占有・公開済みで、追加スペース相互排除グループの制約に触れないもの |
+| 任意性 | 任意（印刷の "may"）。辞退で状態は変化しない |
+
+### Rust 実装への写像（`src/cards/mod.rs` / `src/pending.rs` / `src/engine.rs` / `src/model.rs`）
+| 語彙 | Rust |
+|---|---|
+| 継続効果 | `PassiveRule::BeforeWorkPhaseWorkerPlacement`（プレイ済みカード走査で参照） |
+| 提示 | `Game::start_round` の末尾で `PendingKind::BeforeWorkPhaseWorkerPlacement { source_card, options }` を作成（`Continuation::None`） |
+| 解決 | `PendingResolution::BeforeWorkPhaseWorkerPlacement { space: Option<Space> }`。`None` は辞退 |
+| ヘッドレス規定 | `default_resolution` は辞退を返す（B016 の任意効果と同じ規約）。AI の明示解決は `resolve_pending` / `resolve_pending_and_resume` を使う |
+
+適用カード: `C125` 夜間労働者 (Nightworker, 職業, コスト0, 0点)。
 
 ## 数量式（`amount` / `points` に入る式木）
 

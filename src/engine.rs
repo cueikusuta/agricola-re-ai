@@ -1194,6 +1194,95 @@ impl Game {
         self.public.workers_placed[player] += 1;
     }
 
+    /// C125 夜間労働者 (Nightworker): accumulation spaces eligible for the
+    /// owner's optional before-work-phase placement — free-to-enter
+    /// accumulation spaces of a building material (wood/clay/reed/stone)
+    /// whose count in the owner's personal supply is 0. Food accumulations
+    /// are excluded (`Good::is_building_material`), and the same
+    /// revealed/unused/mutual-exclusion filter `available_spaces` uses keeps
+    /// unrevealed and occupied spaces out. Returns an empty list when the
+    /// owner has no free worker left in this work phase.
+    pub(crate) fn before_work_phase_worker_options(&self, owner: usize) -> Vec<Space> {
+        if self.public.finished || self.pending.is_some() {
+            return vec![];
+        }
+        let placed = self.public.workers_placed.get(owner).copied().unwrap_or(0);
+        let quota = self.public.work_quota.get(owner).copied().unwrap_or(0);
+        if placed >= quota {
+            return vec![];
+        }
+        let players = self.config.players;
+        self.available_spaces_for_resume()
+            .into_iter()
+            .filter(|&space| {
+                let Some((good, _)) = space.accumulation_for(players) else {
+                    return false;
+                };
+                good.is_building_material()
+                    && self.public.players[owner].supply.get(good) == 0
+                    && !self.round_space_banned_for(owner, space)
+            })
+            .collect()
+    }
+
+    /// C125 夜間労働者 (Nightworker): create the optional night-placement
+    /// offer at the start of a work phase, for the first eligible owner in
+    /// seat order. Does nothing when no owner qualifies (card not played,
+    /// no free worker, or every building material already counted in the
+    /// owner's personal supply) or when a decision is already stored.
+    pub(crate) fn offer_before_work_phase_placement(&mut self) -> Result<()> {
+        if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
+            return Ok(());
+        }
+        for owner in 0..self.public.players.len() {
+            if !self.player_has_passive(
+                owner,
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement,
+            ) {
+                continue;
+            }
+            let options = self.before_work_phase_worker_options(owner);
+            if options.is_empty() {
+                continue;
+            }
+            let decision_id = self.next_decision_id;
+            self.next_decision_id += 1;
+            self.pending = Some(crate::pending::PendingDecision::new(
+                decision_id,
+                owner,
+                crate::pending::PendingKind::BeforeWorkPhaseWorkerPlacement {
+                    source_card: "C125".to_string(),
+                    options,
+                },
+                self.state_hash(),
+                serde_json::json!({ "type": "before_work_phase_placement", "owner": owner }),
+            ));
+            return Ok(());
+        }
+        Ok(())
+    }
+
+    /// C125 夜間労働者: apply an accepted night placement — move the space's
+    /// whole accumulation into the owner's personal supply and place one
+    /// person there against the normal worker quota. The printed text has
+    /// the game continue from the start player afterwards, so
+    /// `active_player` is deliberately left untouched. (Level-1 scope: the
+    /// placement is a rules placement, not a regular worker action, so
+    /// after-worker card triggers do not fire on it.)
+    pub(crate) fn apply_before_work_phase_worker_placement(
+        &mut self,
+        owner: usize,
+        space: Space,
+    ) -> Result<()> {
+        let Some((good, _)) = space.accumulation_for(self.config.players) else {
+            return Err("night placement space is not an accumulation space".into());
+        };
+        let n = self.public.accumulations.remove(&space).unwrap_or(0);
+        self.public.players[owner].supply.gain(good, n);
+        self.commit_worker_placement(owner, space);
+        Ok(())
+    }
+
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
     /// (first non-accumulating single-occupant space, once per round) or A026
     /// Sleeping Corner (the Wish-for-Children space with one occupant).
@@ -1732,6 +1821,37 @@ impl Game {
             });
         }
         *self = next;
+        // C125 夜間労働者 (Nightworker): `next_worker_or_round` may have
+        // opened a new round whose start offers the optional night
+        // placement. A pause-aware caller gets the decision surfaced; the
+        // one-shot API resolves the offer's deterministic default (decline)
+        // inline, the same way the headless loop above resolves paused card
+        // effects. A resumed completion can open a second offer the same
+        // way, so keep resolving while pauses carry defaults.
+        if self.pending.is_some() {
+            if allow_pause {
+                let pending = self.pending.clone().expect("checked above");
+                return Ok(Transition::Paused(Box::new(pending)));
+            }
+            let mut transition = Transition::Completed;
+            for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                let Some(pending) = self.pending.clone() else {
+                    return Ok(transition);
+                };
+                let Some(default) = pending.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an \
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                };
+                transition = self.resolve_pending_and_resume(default)?;
+                if !matches!(transition, Transition::Paused(_)) {
+                    return Ok(transition);
+                }
+            }
+            return Err("headless default resolution did not converge".into());
+        }
         Ok(Transition::Completed)
     }
 
