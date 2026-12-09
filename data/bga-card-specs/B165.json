@@ -115,7 +115,7 @@
     "test_case_ids": ["B165-discard-1", "B165-discard-3", "B165-discard-4"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Before harvest: discard grain 1/3/4 from separate fields => gain boar 1/2/3. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }
