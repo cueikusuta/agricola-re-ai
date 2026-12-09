@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -43,21 +37,63 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_action_use",
+      "conditions": [
+        {
+          "predicate": "actor_is_other_player",
+          "params": {}
+        },
+        {
+          "predicate": "owner_action_ordinal_is_first_in_round",
+          "params": {
+            "ordinal": 1
+          }
+        },
+        {
+          "predicate": "action_space_used_by_actor_in",
+          "params": {
+            "spaces": [
+              "family_growth_with_room",
+              "modest_family_growth",
+              "family_growth_no_room"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          },
+          "notes": "Granted to the CARD OWNER, not the acting player."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "他のプレイヤーがそのラウンド最初の人物で「子を産む」アクションを行ったとき、麦1を得る。Implemented as CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain, resolved by the any-player scan. The first-person test reads the public work ledger before the engine commits the placement (workers_placed[actor] == 0 at dispatch time)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの「1人目の人物」による家族を増やすアクション使用トリガー（other_player_first_worker_family_growth）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D160-other-player-family-growth"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーがそのラウンドの1人目の人物で「家族を増やす」アクションを使用したとき、所有者は小麦1を得る。残課題は配置順付き他プレイヤートリガーの基盤不足のみ。"
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only (deck-D 148-168 rule). Trigger: ANOTHER player's FIRST person of the round taking a family-growth action -> the owner gains 1 grain. The three family-growth spaces are Family Growth with Room, Urgent Wish for Children and (The) Wish for Children. Implemented via the new cross-player effect; tests cover the positive case, a second worker of the round, a non-growth space, and the owner's own growth."
   }
 }

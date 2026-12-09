@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_cumulative_space",
-          "params": { "resource": "wood" }
+          "params": {
+            "resource": "wood"
+          }
         }
       ],
       "steps": [
@@ -75,7 +77,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each wood cumulative space use grants extra Bake Bread action."
+    "implementation_status": "implemented",
+    "notes": "Verified against BGA wiki card page. Each wood cumulative space use grants extra Bake Bread action. Implemented (PR): after_worker_space on forest/copse/grove grants a BakeBread pending (shared A024 mechanism)."
   }
-}
+}

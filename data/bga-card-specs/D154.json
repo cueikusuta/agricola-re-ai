@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 石改築コスト2石軽減（discount_cost）および終了時の他プレイヤーの石の家軒数×1ボーナス点（other_players_stone_house_count）が語彙・エンジンに未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D154-renovation-discount",
@@ -59,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 石の家への改築コストが石2軽減される。終了時、石の家に住む他プレイヤー1人につきボーナス1点。残課題は語彙・基盤不足のみ。"
+    "notes": "Renovation discount and end-game VP per other player in stone house. Implementation details unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

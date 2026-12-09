@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -52,7 +46,7 @@
           "predicate": "worker_space_used",
           "params": {
             "spaces": [
-              "farmland",
+              "plow_land",
               "cultivation"
             ]
           }
@@ -60,18 +54,34 @@
       ],
       "steps": [
         {
-          "operation": "spend_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "food",
-            "amount": 1
-          }
-        },
-        {
-          "operation": "plow_field",
-          "target": "owner",
-          "params": {
-            "amount": 1
+            "kind": "choice",
+            "options": [
+              {
+                "action": "extra_plow",
+                "effect": {
+                  "operation": "exchange",
+                  "params": {
+                    "give": {
+                      "good": "food",
+                      "amount": 1
+                    },
+                    "receive": {
+                      "operation": "plow_field",
+                      "params": {
+                        "amount": 1
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "action": "decline",
+                "effect": null
+              }
+            ]
           }
         }
       ],
@@ -88,7 +98,7 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "bga_checked",
+    "status": "partial",
     "unresolved_fields": [],
     "test_case_ids": [
       "D090-use-plow-land-pay-food-plow",
@@ -98,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. After using Farmland or Cultivation, may pay 1 food to plow 1 additional field. Verified against Compendium v4.1."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: none. Effect: After using plow land or cultivation space, may pay 1 food to plow 1 additional field. Stage外: single site space use / plowing. Stays in play area. Implemented (PR): resolved — spaces = farmland/cultivation (engine vocabulary); after_worker_space grants an optional PlowFields(1) pending charged 1 food on acceptance."
   }
-}
+}

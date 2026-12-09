@@ -5,9 +5,15 @@
     {
       "id": "A131-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "owned": [
+          "joinery",
+          "pottery",
+          "basketmakers_workshop"
+        ]
+      },
       "action": {
-        "build_improvement": "joinery"
+        "use_card": true
       },
       "expected": {
         "free_occupations": 2
@@ -16,9 +22,14 @@
     {
       "id": "A131-incomplete",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "owned": [
+          "joinery",
+          "pottery"
+        ]
+      },
       "action": {
-        "build_improvement": "fireplace"
+        "use_card": true
       },
       "expected": {
         "free_occupations": 0

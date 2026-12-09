@@ -33,7 +33,6 @@ M8-3の初期1000試合は**各候補AIにつき1000**の意味。4人 × 250 se
 ## 3. データ分散・座席とseedの一意性
 
 1. 評価条件を `condition_id = SHA256(players, ruleset, deck_version, opponent_profile, budget, engine_version)` で固定。各ジョブが取り扱うseedブロックを `block_index in [0, total_blocks)` とする。
-   この式はM8-3の旧方式に適用する。行スキーマ2の対戦評価では [対戦AI評価設計 §5.2](ai-evaluation-design.md#52-実行マニフェストrun-manifestjson行スキーマ2) の `condition_parts` を使う。
 2. `block_seed = seed_start + block_index`（算術オーバーフローは失敗）、シャード `shard_id = block_index % shards`。すべての `arm × seat (0..players-1)` を**同一seedブロック内**で実行。ペア/4席の組をシャード境界で分割しない。
 3. 全4席で候補AIを1回ずつ配置し、残席の相手AIを固定。基準AIにも**同じseed×seat条件**を与え、独立の別シードを引かない。相手座席が同条件で比較可能になるよう、必要なら配置順も固定する。
 4. 一意キー `(condition_id, block_index, arm_id, candidate_seat)`、再試行も同じキー・同じseed。集約時にキーの重複・欠落・条件違いをチェック。リトライによる二重計上は禁止。

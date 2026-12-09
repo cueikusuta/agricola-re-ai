@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A131 entry: Each time after you build Joinery, Pottery, or Basketmaker's Workshop, you can play up to 2 occupations without paying an occupation cost."
       }
     ]
   },
@@ -48,13 +42,21 @@
       "trigger": "after_improvement",
       "conditions": [
         {
-          "predicate": "improvement_built_in",
+          "predicate": "has_improvement",
           "params": {
-            "kinds": [
-              "joinery",
-              "pottery",
-              "basketmakers_workshop"
-            ]
+            "kind": "joinery"
+          }
+        },
+        {
+          "predicate": "has_improvement",
+          "params": {
+            "kind": "pottery"
+          }
+        },
+        {
+          "predicate": "has_improvement",
+          "params": {
+            "kind": "basketmakers_workshop"
           }
         }
       ],
@@ -88,7 +90,7 @@
       "A131-incomplete"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
     "notes": "After building Joinery, Pottery and Basketmaker's Workshop: up to 2 free occupations."
   }

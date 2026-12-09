@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -43,21 +37,49 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_action_build_stable",
+      "conditions": [
+        {
+          "predicate": "stables_built_by_this_action_at_least",
+          "params": {
+            "count": 2
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "animal": "cattle",
+            "amount": 1
+          },
+          "notes": "Placed through the shared animal-placement path (capacity first, overflow discarded)."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "同じ手番中に厩2以上を建設するたび、追加で牛1を得る。Implemented as CardEffect::AfterStableBuildGainAnimal{min_stables_built: 2}; the delta is measured against the pre-action Player snapshot, so standing stables never pay."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 同一手番中に厩を2つ以上建設した条件トリガー（stables_built_this_turn >= 2）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D166-build-2-stables-same-turn"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 同じ手番中に厩を2つ以上建てるたび、牛1を得る。残課題は同一手番内建設数カウントの基盤不足のみ。"
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. 「同じ手番中に厩2以上を建設するたび、追加で牛1を得る」 (agricola.cloudfree.jp ?p=2755; the same text appears in the BGA forum banlist discussion). One grant per action that reaches 2 stables, not one per stable (that pattern is D168). Tests: two stables -> 1 cattle, one stable -> nothing, three stables -> still 1, standing stables -> nothing."
   }
 }

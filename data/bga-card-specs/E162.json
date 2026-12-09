@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -109,10 +103,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 所有者の個人ストックからカード上への食料保管移動（move_food_supply_to_card）および引き出し機構が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E162-move",
       "E162-discard",
@@ -121,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: カード上に移す食料は所有者の個人ストックから移動する。残課題はカード上食料保管基盤不足のみ。"
+    "implementation_status": "implemented",
+    "notes": "Round start: move 1 food onto the card or discard 1 food from it; doing either grants 1 building resource of a type not currently held. Status: needs_resolution due to the missing-type selection and the food source ambiguity. Third-party BGA wiki cross-check only; not official Lookout verification. | Issue #595 engine: Both resolved: food moved onto the card comes from the owner stock; the not-owned building material is chosen deterministically as the first of wood/clay/reed/stone with count 0. If the owner has no food in stock, 1 food is discarded from the card instead; if neither is possible, nothing happens and no reward is granted."
   }
 }

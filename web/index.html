@@ -566,6 +566,10 @@ function cardEffectLabel(effect){
  if(t==="AfterAnimalAcquisitionBonusPoints")return "家畜取得後："+good(v.animal)+v.threshold+"頭以上で"+v.points+"点"+(v.food?"・食料"+v.food+"個":"");
  if(t==="EndGameBonus"){const [k]=enumValue(v.rule);const r={pasture_area:"牧場面積",house_material:"家の材質",unfenced_stables:"柵の外の厩",improvement_count:"進歩枚数",spare_pasture_capacity:"牧場の空き容量",later_occupations:"後から出した職業"};return "終了時の追加得点："+(r[k]||"条件あり");}
  if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
+ if(t==="CardFieldTiles")return "使用時：畑タイル"+v.tiles+"枚をこのカードに置く";
+ if(t==="AfterWorkerPlowCardTiles")return space((v.spaces||[])[0])+"使用後：カード上のタイルから最大"+v.max_per_use+"枚を耕す（任意）";
+ if(t==="HarvestFeedingGrainPerEmptyStable")return "収穫の給餌：柵の外の空き厩1つにつき"+good("grain")+v.grain+"→食料"+v.food_per_stable+"（任意）";
+ if(t==="AfterFeedingOptionalExchange")return "給餌後に食料1で資源2種または野菜1と交換（任意）";
  return "効果あり";
 }
 function cardSummary(id){
@@ -1062,6 +1066,13 @@ function showOrder(){list.replaceChildren();for(let i=0;i<feedOrder.length;i++){
 showOrder();add("繁殖用の2匹を優先して残す","preserve","checkbox",true);
 const section=document.createElement("div");section.className="chips";$("fields").append(section);
 for(const id of ["joinery","pottery","basketry"]){const label=document.createElement("label");const c=document.createElement("input");c.type="checkbox";c.id="craft_"+id;label.append(c,document.createTextNode("追加で"+improvements[id]+"を使用"));section.append(label);}
+harvestFeedingCards();}
+function ownsCard(id){return (state.public?.players?.[0]?.played_cards||[]).includes(id);}
+function harvestFeedingCards(){
+if(ownsCard("C049")){const n=(state.harvest.preview?.players?.[0]?.farm||[]).filter(c=>c.stable&&c.stable_animal===null&&c.tile==="Empty").length;
+add("C049 ビール屋台: 麦1→食料5 の回数（柵なし空き厩"+n+"）","c049_buys","number",0);}
+const c041=state.card_definitions.find(c=>c.id==="C041");if(ownsCard("C041")&&c041){const exchange=c041.effects.find(e=>e.after_feeding_optional_exchange);const options=(exchange?.after_feeding_optional_exchange?.receive_options||[]);
+select("C041 農産店: 食料1と交換する組み合わせ","c041_receive",[["","交換しない"]].concat(options.map(option=>[option.join("+"),option.map(good=>goods[good]||good).join("+")])),"");}
 }
 function breedingFields(){
 const p=state.harvest.preview.players[0];const eligible=Object.keys(animals).filter(x=>countAnimal(p,x)>=2);
@@ -1072,7 +1083,10 @@ $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換
 function countAnimal(p,species){return p.pastures.filter(x=>x.animal===species).reduce((a,x)=>a+x.quantity,0)+p.farm.filter(x=>x.stable_animal===species).length+(p.pet===species?1:0);}
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
 function harvestPayload(){
-if(mode==="feeding")return {feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id))}};
+if(mode==="feeding"){const plan={priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id))};
+if(ownsCard("C049"))plan.c049_buys=num("c049_buys");
+if(ownsCard("C041")){const receive=val("c041_receive");if(receive)plan.c041_receive=receive.split("+");}
+return {feeding:plan};}
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;

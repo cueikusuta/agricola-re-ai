@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,7 +57,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 全員使用可能なカード上アクションスペース生成（public_action_space）および帰宅フェイズ直前の未使用スペースへの再配置アクション（relocate_worker_before_return_home）が語彙・エンジンに未定義"
+      "full action space effect",
+      "whether it stays as permanent action space"
     ],
     "test_case_ids": [
       "D051-cost-prereq"
@@ -71,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #140636）: 全プレイヤーが使用できる永続アクションスペース。使用者は即座に食料1を得て、帰宅フェイズ直前にこのカード上の人物で空いているアクションスペースを1つ使用できる。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "This card is an action space usable by all players. The player who uses this space immediately gains 1 food. During return home phase..."
   }
 }

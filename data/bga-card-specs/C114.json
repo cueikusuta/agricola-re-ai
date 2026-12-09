@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C114 entry: place 1 stone / 2 clay on the accumulation space."
       }
     ]
   },
@@ -51,8 +45,7 @@
           "predicate": "worker_space_used",
           "params": {
             "spaces": [
-              "clay_pit",
-              "hollow"
+              "clay_pit"
             ]
           }
         }
@@ -73,8 +66,7 @@
                 "good": "grain",
                 "amount": 2
               }
-            ],
-            "return_to": "accumulation_space"
+            ]
           }
         }
       ],
@@ -114,8 +106,7 @@
                 "good": "vegetable",
                 "amount": 1
               }
-            ],
-            "return_to": "accumulation_space"
+            ]
           }
         }
       ],
@@ -138,7 +129,7 @@
       "C114-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-23",
     "implementation_status": "not_started",
     "notes": "Each time after you use a clay/stone accumulation space, you can place 1 stone/2 clay from your supply on the space to get 2 grain/1 vegetable, respectively."
   }

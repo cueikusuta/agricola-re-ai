@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 D118 entry: When you play this card, immediately place 6 wood on it. Immediately after each time you play a card from your hand (including this one), you get 1 wood from this card."
       }
     ]
   },
@@ -75,35 +69,7 @@
         {
           "predicate": "improvement_played_from_hand",
           "params": {
-            "include_this_card": false
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "take_top_good_from_card",
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "Immediately after each time you play a minor improvement from hand, take 1 wood from this card."
-    },
-    {
-      "trigger": "after_occupation",
-      "conditions": [
-        {
-          "predicate": "occupation_played_from_hand",
-          "params": {
+            "via_major_or_minor_action": true,
             "include_this_card": true
           }
         }
@@ -121,11 +87,11 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "permanent",
+      "duration": "instant",
       "snapshot": "after_event",
-      "order": 2,
+      "order": 1,
       "decision_owner": "none",
-      "notes": "Immediately after each time you play an occupation from hand (including this card), take 1 wood from this card."
+      "notes": "Each time a card is played from hand (occupation or improvement, including this card), take 1 wood from this card."
     }
   ],
   "post_play": {
@@ -141,8 +107,8 @@
       "D118-stock-exhausted"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 6 wood on card. After playing any card from hand (minor improvement or occupation, including D118 itself): take 1 wood from card. Stack depletes after 6 cards played."
+    "checked_on": "2026-11-20",
+    "implementation_status": "implemented",
+    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 6 wood on card. after_improvement (including occupations via improvement_played_from_hand): take 1 wood from card. Stack depletes after 6 cards played. | Issue #595 engine: Implemented via PlaceGoodsOnCard(wood 6, from supply) + TakeGoodsFromCard(AfterCardPlayedAny) fired from the play dispatcher scans (occupations, minors) and the ClayConstruction scan (market purchases), including this card itself."
   }
 }
