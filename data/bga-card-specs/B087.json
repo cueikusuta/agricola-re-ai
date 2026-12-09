@@ -74,7 +74,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each time you use the Day Laborer action space, you may build 1 room or renovate (paying the cost)."
+    "implementation_status": "implemented",
+    "notes": "Each time you use the Day Laborer action space, you may build 1 room or renovate (paying the cost). Implemented (PR): after_worker_space on day_laborer grants a BuildRoomOrRenovate pending (full printed costs; optional)."
   }
-}
+}

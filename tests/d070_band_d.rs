@@ -152,7 +152,7 @@ fn d070_definition_and_preset_exclusion() {
         card.effects,
         vec![
             CardEffect::Prerequisite {
-                rule: agricola_re_ai::cards::CardRequirement::MinimumFieldCount(2),
+                rule: agricola_re_ai::cards::CardRequirement::MinimumFields(2),
             },
             CardEffect::PostPlayPassLeft,
         ]
@@ -170,17 +170,17 @@ fn d070_needs_two_fields_to_play() {
     let set = band_d_set();
     let card = set.definition("D070").unwrap();
     let mut p = Player::new(0, 0);
-    assert!(!can_play(&set, card, &p, 0), "no field yet");
+    assert!(!can_play(&set, card, &p, 0, 1), "no field yet");
     p.farm[2].tile = Tile::Field {
         crop: None,
         remaining: 0,
     };
-    assert!(!can_play(&set, card, &p, 0), "one field is not enough");
+    assert!(!can_play(&set, card, &p, 0, 1), "one field is not enough");
     p.farm[3].tile = Tile::Field {
         crop: Some(Crop::Grain),
         remaining: 1,
     };
-    assert!(can_play(&set, card, &p, 0), "two fields admit the play");
+    assert!(can_play(&set, card, &p, 0, 1), "two fields admit the play");
 }
 
 #[test]

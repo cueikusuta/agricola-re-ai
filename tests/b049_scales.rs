@@ -198,17 +198,20 @@ fn b049_prereq_gating() {
     let mut player = b049_player(&[]);
     player.supply.set(Good::Wood, 1);
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 0, 0),
         "0 occupations satisfies MaximumOccupations(0)"
     );
     player.played_cards.push("occ1".to_owned());
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 0, 0),
         "1 occupation violates MaximumOccupations(0)"
     );
     let mut poor = b049_player(&[]);
     poor.supply.set(Good::Wood, 0);
-    assert!(!can_play(&set, card, &poor, 0), "1 wood cost is required");
+    assert!(
+        !can_play(&set, card, &poor, 0, 0),
+        "1 wood cost is required"
+    );
 }
 
 #[test]
