@@ -289,6 +289,14 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E147 家畜追い立て人 (Animal Driver): at the start of each harvest,
+    /// gain exactly one animal selected by the highest fenced-stable threshold
+    /// reached (1 -> sheep, 2 -> boar, 3+ -> cattle). The animal is placed
+    /// using the same deterministic accommodation policy as other automatic
+    /// card gains; the thresholds are deliberately non-cumulative.
+    HarvestStartGainAnimalByFencedStables {
+        tiers: Vec<(u8, Animal)>,
+    },
     /// C083 若牛 (Early Cattle): on play, gain `amount` of `animal` (cattle).
     /// The player must provide an AnimalPlan for placement.
     OnPlayGainAnimal {
@@ -1775,6 +1783,9 @@ impl CardEffect {
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
+            CardEffect::HarvestStartGainAnimalByFencedStables { .. } => {
+                "harvest_start_gain_animal_by_fenced_stables"
+            }
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
             CardEffect::AfterWorkerSpaceOptionalPlow { .. } => "after_worker_space_optional_plow",
@@ -2566,6 +2577,7 @@ impl CardSet {
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
+                        CardEffect::HarvestStartGainAnimalByFencedStables { .. } => 1,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
                             ..

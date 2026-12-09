@@ -161,7 +161,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
-        CardEffect::HarvestStartGain { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartGain { .. }
+        | CardEffect::HarvestStartGainAnimalByFencedStables { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
@@ -1362,6 +1363,9 @@ fn resolve_phase_scan(
                 CardEffect::HarvestStartGain { good, amount } => {
                     handle_harvest_start_gain(ctx, player, good, *amount)?
                 }
+                CardEffect::HarvestStartGainAnimalByFencedStables { tiers } => {
+                    handle_harvest_start_gain_animal_by_fenced_stables(ctx, tiers)?
+                }
                 // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
                 CardEffect::StartRoundPlowFieldIfHouse {
                     house,
@@ -1865,7 +1869,10 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
-        CardEffect::HarvestStartGain { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::HarvestStartGain { .. }
+        | CardEffect::HarvestStartGainAnimalByFencedStables { .. } => {
+            trigger.site == EventKind::Harvest
+        },
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);
@@ -3478,6 +3485,9 @@ pub fn execute_chosen_triggers(
             )?,
             CardEffect::HarvestStartGain { good, amount } => {
                 handle_harvest_start_gain(ctx, player, good, *amount)?
+            }
+            CardEffect::HarvestStartGainAnimalByFencedStables { tiers } => {
+                handle_harvest_start_gain_animal_by_fenced_stables(ctx, tiers)?
             }
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             CardEffect::StartRoundPlowFieldIfHouse {
@@ -6456,6 +6466,34 @@ fn handle_harvest_start_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// E147: use the highest threshold reached by stables inside fenced pastures,
+/// then automatically place one matching animal using the standard card-gain
+/// accommodation policy. This is non-cumulative: only one tier can apply.
+fn handle_harvest_start_gain_animal_by_fenced_stables(
+    ctx: &mut DispatchContext<'_>,
+    tiers: &[(u8, Animal)],
+) -> Result<EffectResult, String> {
+    let fenced_stables = ctx
+        .player
+        .farm
+        .iter()
+        .filter(|cell| cell.stable && matches!(cell.tile, Tile::Pasture { .. }))
+        .count() as u8;
+    let Some((_, animal)) = tiers
+        .iter()
+        .filter(|(threshold, _)| fenced_stables >= *threshold)
+        .max_by_key(|(threshold, _)| *threshold)
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+
+    let plan = auto_animal_plan(ctx.player, *animal, 1);
+    crate::engine::place_animals(ctx.player, &plan, 1)
+        .map_err(|e| format!("harvest-start animal placement failed: {e}"))?;
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
     Ok(EffectResult::Resolved)
 }
 

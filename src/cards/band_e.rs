@@ -249,6 +249,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::EntrepreneurRoundStartExchange],
             post_play: PostPlayDestination::PlayedArea,
         },
+        // E147 家畜追い立て人 (Animal Driver): at each harvest start,
+        // gain one animal based on fenced stables: 1 -> sheep, 2 -> boar,
+        // 3+ -> cattle. Only the highest applicable tier grants an animal.
+        CardDefinition {
+            use_limit: None,
+            id: "E147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartGainAnimalByFencedStables {
+                tiers: vec![
+                    (1, Animal::Sheep),
+                    (2, Animal::Boar),
+                    (3, Animal::Cattle),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),

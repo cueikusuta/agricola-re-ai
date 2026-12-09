@@ -14,9 +14,82 @@
       "expected": {
         "play_legal": true,
         "cost_paid": [],
-        "printed_points": 0
+        "printed_points": 0,
+        "destination": "played_area"
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "The occupation is played for free and remains in the played area."
+    },
+    {
+      "id": "E147-no-fenced-stables",
+      "scope": "effect_only",
+      "setup": {
+        "fenced_stables": 0
+      },
+      "action": {
+        "harvest_start": true
+      },
+      "expected": {
+        "animal_gained": null
+      }
+    },
+    {
+      "id": "E147-one-fenced-stable",
+      "scope": "effect_only",
+      "setup": {
+        "fenced_stables": 1
+      },
+      "action": {
+        "harvest_start": true
+      },
+      "expected": {
+        "animal_gained": "sheep",
+        "amount": 1
+      }
+    },
+    {
+      "id": "E147-two-fenced-stables",
+      "scope": "effect_only",
+      "setup": {
+        "fenced_stables": 2
+      },
+      "action": {
+        "harvest_start": true
+      },
+      "expected": {
+        "animal_gained": "wild_boar",
+        "amount": 1,
+        "sheep_gained": false
+      }
+    },
+    {
+      "id": "E147-three-or-more-fenced-stables",
+      "scope": "effect_only",
+      "setup": {
+        "fenced_stables": 3
+      },
+      "action": {
+        "harvest_start": true
+      },
+      "expected": {
+        "animal_gained": "cattle",
+        "amount": 1
+      }
+    },
+    {
+      "id": "E147-unfenced-stable-excluded",
+      "scope": "effect_only",
+      "setup": {
+        "fenced_stables": 2,
+        "unfenced_stables": 1
+      },
+      "action": {
+        "harvest_start": true
+      },
+      "expected": {
+        "animal_gained": "wild_boar",
+        "amount": 1
+      },
+      "notes": "Unfenced stables do not count toward the printed thresholds."
     }
   ]
 }

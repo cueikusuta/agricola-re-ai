@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2606",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki card page; checked against the card image and printed effect summary"
       },
       {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E147), secondary cross-check"
       }
     ]
   },
@@ -37,23 +37,69 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [
+        {
+          "predicate": "fenced_stable_count",
+          "params": {
+            "n": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_animal_by_fenced_stables",
+            "tiers": [
+              {
+                "fenced_stables": "1",
+                "animal": "sheep",
+                "amount": 1
+              },
+              {
+                "fenced_stables": "2",
+                "animal": "wild_boar",
+                "amount": 1
+              },
+              {
+                "fenced_stables": "3+",
+                "animal": "cattle",
+                "amount": 1
+              }
+            ],
+            "cumulative": false
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E147-play"
+      "E147-play",
+      "E147-no-fenced-stables",
+      "E147-one-fenced-stable",
+      "E147-two-fenced-stables",
+      "E147-three-or-more-fenced-stables",
+      "E147-unfenced-stable-excluded"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 5.50. Goods hint: 羊猪牛. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "At each harvest start, the highest threshold applies: 1 fenced stable grants 1 sheep; 2 grant 1 wild boar; 3 or more grant 1 cattle. The thresholds are not cumulative. Only stables located on fenced-pasture tiles count."
   }
 }
