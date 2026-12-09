@@ -10,7 +10,7 @@
 //! - B077 粘土層の窪地: using Day Laborer also gains 3 clay (play needs at
 //!   least 3 played occupations).
 //! - A080 石ばさみ: using either quarry also gains 1 stone.
-//! - A088 森の開拓者: each fence-building action has 3 fence segments free.
+//! - A088 生け垣管理人: each fence-building action has 3 fence segments free.
 //! - A032 かいば桶: end-of-game bonus by total pasture area
 //!   (6/7/8/10 squares -> 1/2/3/4 points).
 //! - A098 厩建築士: 1 point per unfenced stable at game end.
@@ -314,7 +314,7 @@ fn a080_clay_pit_and_other_actor_do_not_trigger() {
 }
 
 // ---------------------------------------------------------------------------
-// A088 森の開拓者
+// A088 生け垣管理人
 // ---------------------------------------------------------------------------
 
 #[test]
