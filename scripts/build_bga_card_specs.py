@@ -471,23 +471,31 @@ CARDS = {
             "effects": [
                 effect("after_improvement", [gain("food", 1)],
                        freq="every_use", dur="permanent",
-                       notes="includes playing this card"),
+                       notes="Each time the owner builds a major or minor improvement, including this card itself, gain 1 food. Owner only; other players' improvements do not trigger."),
             ],
-            "status": "partial",
-            "unresolved": [
-                "bga.eligibility",
-                "play.cost",
-                "play.prerequisites",
-                "play.printed_points",
-                "effects.0.engine_mapping",
-            ],
-            "notes": "Cost and effect from secondary sources (BGA Wiki, ReedStoneFood Compendium) only. Official printed card confirmation needed for cost '1W 1C' (both required vs. choice), effect scope, and printed points. Issue #91 discusses payment resources and improved effect scope; not officially resolved. Cannot enter distribution pool until player eligibility confirmed (fail-closed).",
+            "status": "bga_checked",
+            "unresolved": [],
+            "checked_by": "Printed card text + BGA Wiki + Unofficial Compendium v4.1 cross-check",
+            "checked_on": "2026-12-09",
+            "notes": "Cost 1 wood and 1 clay (both required, not a choice), no prerequisite, 0 points, and eligibility 2/3/4 yes confirmed by the printed Japanese text (AgricolaDB), BGA Wiki and Compendium v4.1 (Cost 1W 1C). Effect is 1 food after each own improvement built, including this card. Official verification (verified) remains a separate axis (Issue #91).",
             "extra_references": [
                 {
                     "url": "https://www.reedstonefood.com/agricola/compendium",
                     "language": "en",
                     "checked_on": "2026-11-09",
                     "note": "ReedStoneFood Compendium (secondary source); confirms cost '1W 1C' (both wood and clay required) and effect '1 food per improvement played'",
+                },
+                {
+                    "url": "https://db.agricolajp.dev/AG2/card/A055/",
+                    "language": "ja",
+                    "checked_on": "2026-12-09",
+                    "note": "AgricolaDB transcription of the official Japanese card text (2016 Revised Edition); cost wood 1 + clay 1 and self-inclusive effect wording",
+                },
+                {
+                    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                    "language": "en",
+                    "checked_on": "2026-12-09",
+                    "note": "Unofficial Compendium v4.1 A055 entry; Cost 1W 1C and English printed text (including this one)",
                 },
             ],
             "tests": [
