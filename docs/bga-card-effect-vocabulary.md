@@ -288,7 +288,8 @@
 | `build_stable_alternate_cost` | `pay_good, pay_amount, once_per_build`。厩建設時に指定資源で代替支払い（1回の建設アクションで1棟まで）。C056 で使用。 |
 
 ### 未解決・保留
-- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは語彙未定義のため `needs_resolution` のまま。フリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）が定義されるまで実装禁止。
+- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは語彙未定義のため `needs_resolution` のまま。フリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）が定義されるまで**自動発動は禁止**。
+- `C018`（2026-12-09 Update）: 上記の枠内で、効果自体はエンジン語彙で表現してある。`CardEffect::FieldClearAndPlow { requires_cultivated_fields, fields_to_clear, plow_amount }`（band_c.rs、休眠バリアント。フェーズスキャンの `effect_condition_holds` は常に false = 自動発動なし）と、明示ルート `card_events::apply_field_clear_and_plow`（畑スタック全廃棄は仕組みカード t_27ddfef5 の `field_ops::clear_field`、耕す作業はエンジン既存の plow 語彙）の2本建て。テスト契約 `C018-normal` / `C018-boundary` / `C018-timing-pending`（自動実行ブロック）を満たす。いつでもトリガーの自動発動はフリーアクションAPIの定義まで禁止のまま。
 - `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の厩返却コスト、柵支払い、after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。
 
 ## 2026-11-22追補：ラウンド開始時獲得カード7枚（A090/A151/A152/B097/B106/B135/C064）

@@ -632,6 +632,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
         ),
         c032_abort_oriel(),
+        // C018 回転鋤 (Roll-Over Plow): minor improvement, cost 2 wood, 0
+        // points. Printed effect: いつでも、栽培中の畑が3つ以上あれば、そのうちの
+        // 1つの畑の品物を全て捨てて、畑1を耕す。 The "any time" free-action
+        // trigger is not in the vocabulary (fail-closed: the spec keeps
+        // review.status = needs_resolution and the C018-timing-pending
+        // contract blocks automatic execution until the free-action API is
+        // specified), so the definition carries the dormant
+        // `FieldClearAndPlow` effect (never fired by the phase scan) and the
+        // executable route is the explicit, condition-checked handler
+        // `card_events::apply_field_clear_and_plow` — the t_27ddfef5
+        // mechanism primitive `field_ops::clear_field` for the discard plus
+        // the engine's ordinary plow vocabulary. Like the other entries
+        // here, this band card stays OUT of `verified_basic_card_set`.
+        card(
+            "C018",
+            minor,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::FieldClearAndPlow {
+                requires_cultivated_fields: 3,
+                fields_to_clear: 1,
+                plow_amount: 1,
+            }],
+        ),
     ]
 }
 
@@ -915,7 +938,7 @@ mod verified_band_c_tests {
     #[test]
     fn band_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["C076", "C106", "C111", "C116", "C017"] {
+        for id in ["C076", "C106", "C111", "C116", "C017", "C018"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -1413,6 +1436,159 @@ mod verified_band_c_tests {
             0,
         );
         assert!(result.is_err(), "C017 should fail with >3 fields");
+    }
+
+    // ---- C018 回転鋤 (Roll-Over Plow) ----
+
+    #[test]
+    fn c018_costs_two_wood_with_zero_points() {
+        let set = set();
+        let card = set.definition("C018").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 0);
+        // The "any time" trigger stays fail-closed: the definition is the
+        // dormant FieldClearAndPlow effect, never fired by the phase scan.
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::FieldClearAndPlow {
+                requires_cultivated_fields: 3,
+                fields_to_clear: 1,
+                plow_amount: 1,
+            }]
+        );
+        assert_eq!(
+            card.effects[0].public_tag(),
+            "field_clear_and_plow",
+            "the dormant effect keeps its stable public tag"
+        );
+    }
+
+    /// Contract case C018-normal: 3 cultivated fields, one holding grain 2;
+    /// the printed effect discards the whole stack and plows 1 field.
+    #[test]
+    fn c018_normal_clears_one_field_and_plows_one() {
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C018".into());
+        p.farm[1].tile = field(Some(Crop::Grain), 2);
+        p.farm[2].tile = field(Some(Crop::Vegetable), 1);
+        p.farm[3].tile = field(Some(Crop::Grain), 1);
+        // farm[4] stays the one empty space the contract provides.
+        let (discarded, plowed) =
+            crate::card_events::apply_field_clear_and_plow(&mut p, 1, 4, 3, 1).unwrap();
+        assert_eq!(discarded, 2, "the grain-2 stack is discarded whole");
+        assert_eq!(plowed, 1, "one field space is plowed");
+        assert_eq!(p.farm[1].tile, field(None, 0), "cleared field stays plowed");
+        assert_eq!(
+            p.farm[4].tile,
+            field(None, 0),
+            "the empty space became a field"
+        );
+        assert_eq!(p.fields(), 4);
+        assert_eq!(p.supply.grain, 0, "discards never enter the supply");
+        // Untouched fields keep their stacks.
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Vegetable), 1));
+        assert_eq!(p.farm[3].tile, field(Some(Crop::Grain), 1));
+    }
+
+    /// Contract case C018-boundary: with only two cultivated fields the
+    /// effect may not be used, and the farm stays untouched.
+    #[test]
+    fn c018_boundary_two_cultivated_fields_effect_not_allowed() {
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C018".into());
+        p.farm[1].tile = field(Some(Crop::Grain), 2);
+        p.farm[2].tile = field(Some(Crop::Vegetable), 1);
+        assert_eq!(crate::card_events::cultivated_field_count(&p), 2);
+        let result = crate::card_events::apply_field_clear_and_plow(&mut p, 1, 3, 3, 1);
+        assert!(
+            result.is_err(),
+            "fewer than three cultivated fields: effect may not be used"
+        );
+        assert_eq!(p.farm[1].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Vegetable), 1));
+        assert_eq!(p.farm[3].tile, Tile::Empty, "no plow happened");
+    }
+
+    /// Contract case C018-timing-pending: the anytime free-action API is not
+    /// specified, so no dispatch executes the effect automatically — the
+    /// crops still stand between worker placements, no decision is queued,
+    /// and the explicit handler route stays available for the future API.
+    #[test]
+    fn c018_timing_pending_never_fires_from_a_worker_placement() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C018").0,
+        )
+        .unwrap();
+        // Seat 0 plays C018 (cost 2 wood).
+        game.public.players[0].supply.wood = 2;
+        let play = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C018".into(),
+            },
+        };
+        game.validate_action(&play).unwrap();
+        game.apply(play).unwrap();
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "C018"));
+        // Three cultivated fields with standing stacks (rooms stay at 0/5).
+        {
+            let p = &mut game.public.players[0];
+            p.farm[1].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 2,
+            };
+            p.farm[2].tile = Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            };
+            p.farm[3].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+        }
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 2
+            },
+            "no automatic discard between worker placements"
+        );
+        assert_eq!(
+            p.farm[4].tile,
+            Tile::Empty,
+            "no automatic plow between worker placements"
+        );
+        assert!(
+            game.pending.is_none(),
+            "the dormant effect never raises a decision"
+        );
+        // The explicit route remains usable for the future free-action API.
+        let (discarded, plowed) =
+            crate::card_events::apply_field_clear_and_plow(&mut game.public.players[0], 1, 4, 3, 1)
+                .unwrap();
+        assert_eq!((discarded, plowed), (2, 1));
     }
 
     /// Pad the verified band-C pool up to the validated deck size (7 cards

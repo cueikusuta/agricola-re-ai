@@ -578,6 +578,10 @@ impl CardRegistryBuilder {
                 // plan-driven by the harvest step, not phase-scan triggers.
                 | crate::cards::CardEffect::AfterFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::HarvestFeedingGrainPerEmptyStable { .. } => continue,
+                // C018 回転鋤: the "any time" trigger has no event site, so
+                // the card is never a static event candidate; the effect is
+                // executed by the explicit free-action route only.
+                | crate::cards::CardEffect::FieldClearAndPlow { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -863,6 +867,12 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::RoundEndPayOrBegging { amount, .. } => *amount,
                         crate::cards::CardEffect::DynamicCost(_) => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        // C018 回転鋤: the plow count is the effect's
+                        // resource-shaped parameter (the discard removes a
+                        // field stack instead of granting a good).
+                        crate::cards::CardEffect::FieldClearAndPlow { plow_amount, .. } => {
+                            *plow_amount
+                        }
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()

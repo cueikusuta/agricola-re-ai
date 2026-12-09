@@ -2866,6 +2866,7 @@ CARDS = {
             },
             "C018": {
                 "post": "played_area",
+                "implementation_status": "implemented",
                 "effects": [
                     effect("passive",
                            [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1)],
@@ -2873,7 +2874,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="live_state",
                            notes="At any time (wiki: いつでも) with at least 3 cultivated fields: discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition.")
                 ],
-                "notes": "Cost: 2 wood. Passive effect (wiki: いつでも - any time): with 3+ cultivated fields, discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。",
+                "notes": "Cost: 2 wood. Implemented in src/cards/band_c.rs as the dormant CardEffect::FieldClearAndPlow definition (passive every_use/optional, cultivated_fields_at_least 3) plus the explicit handler card_events::apply_field_clear_and_plow (field_ops::clear_field discard + the engine's plow vocabulary). The 'anytime' trigger is still not in the vocabulary: the effect is never fired automatically (C018-timing-pending keeps automatic execution blocked) and review.status stays needs_resolution until the free-action API (hand boundary, consecutive execution, cancellation, replay hash) is specified. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。",
                 "tests": [
                     case("C018-normal", {"cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1}, {"discard_field": 0, "plow": 1},
                          {"fields_plowed": 1, "grain_removed": 2}),
