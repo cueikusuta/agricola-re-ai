@@ -597,6 +597,13 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E146 転売人: the major-build half fires from the
+                // clay-construction After scan; the minor-play half runs
+                // through the engine's post-work hook and bypasses this
+                // index entirely.
+                crate::cards::CardEffect::AfterImprovementGainPrintedCost => {
+                    EventKind::ClayConstruction
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -956,6 +963,10 @@ impl CardRegistryBuilder {
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
                         crate::cards::CardEffect::OnPlayGrantAction { .. } => 1,
+                        // E146 転売人 gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other dynamic gains.
+                        crate::cards::CardEffect::AfterImprovementGainPrintedCost => 1,
                         crate::cards::CardEffect::SpendResource { options, .. } => {
                             options.len().max(1) as u32
                         }

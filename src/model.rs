@@ -2294,6 +2294,41 @@ impl Game {
             crate::pending::ChainStep::AfterWorkerOtherPlayers,
         ];
         let paused_before_post_work = resume.step == crate::pending::ChainStep::BeforePostWork;
+        // E146 転売人 (Reseller): a minor-improvement play that paused on the
+        // card's own on-play decision (a `SpendResource` offer queued by
+        // `dispatch_play`) resumed here without ever reaching the engine's
+        // fresh post-work hook, so run the same offer now. Idempotent: an
+        // offer that already happened — accepted or declined — consumed the
+        // game-long use, so this run returns `None` and the chain continues
+        // into the ordinary steps below.
+        if paused_before_post_work {
+            let decision =
+                crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                    &completion.action.detail,
+                    &mut players,
+                    player,
+                    &card_set,
+                    &mut card_uses_game,
+                    &mut event_budget,
+                    round,
+                )?;
+            if let Some(decision) = decision {
+                next.public.players = players;
+                next.cards = cards;
+                next.public.improvement_market = improvement_market;
+                next.public.well_food_schedule = well_food_schedule;
+                next.event_budget = event_budget;
+                next.public.card_uses = card_uses;
+                next.public.card_uses_game = card_uses_game;
+                return self.commit_second_pause(
+                    next,
+                    &decision,
+                    player,
+                    crate::pending::ChainStep::BeforePostWork,
+                    &completion,
+                );
+            }
+        }
         let start_index = if paused_before_post_work {
             0
         } else {
@@ -3110,6 +3145,23 @@ impl Game {
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(chosen.good, next);
+                Ok(())
+            }
+            // E146 転売人 (Reseller): accepting gains every offered printed-
+            // cost component from the general supply; declining changes
+            // nothing (the once-per-game use was consumed when the offer was
+            // created). The goods come from the general supply, so a
+            // confirmed gain can never fail for lack of payment.
+            (
+                PendingKind::AfterImprovementPrintedCostGain { gains, .. },
+                PendingResolution::AfterImprovementPrintedCostGain { confirmed },
+            ) => {
+                if *confirmed {
+                    let player = &mut self.public.players[pending.player];
+                    for (good, amount) in gains {
+                        player.supply.gain(*good, *amount);
+                    }
+                }
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {

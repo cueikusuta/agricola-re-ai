@@ -633,6 +633,45 @@ impl Game {
                 Some(crate::pending::ChainStep::BeforePostWork),
             ));
         }
+        // E146 転売人 (Reseller): the once-per-game offer immediately after
+        // playing a minor improvement from hand — PlayMinor /
+        // PlayMinorChoice / GrowWithMinor (Family Growth's "after growth,
+        // play a minor improvement" is an official path). Runs after the
+        // play's own decisions (a SpendResource / GrantAction pause above
+        // resolves first) and before AfterHarvestBake, matching the printed
+        // timing "immediately after playing". The offer consumes the
+        // game-long use immediately (A018 convention: the ledger increment
+        // is part of the committed pause hash), and the typed decision
+        // pauses at BeforePostWork so the resume continues the ordinary
+        // post-work chain — the same contract dispatch_play's SpendResource
+        // offers use, so one-shot callers resolve it through
+        // `default_resolution` (accept) and pause-allowed callers present
+        // it to the player. Major builds are offered by the
+        // clay-construction scan below instead. When the play's own
+        // on-play decision paused first, `resume_post_work` runs the same
+        // helper on the BeforePostWork resume instead (idempotent through
+        // the use ledger).
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                &mut self.public.card_uses_game,
+                &mut self.event_budget,
+                self.public.round,
+            )?
+        {
+            self.pending = Some(decision);
+            let pending = self
+                .pending
+                .clone()
+                .expect("E146 printed-cost offer was just stored");
+            return Ok((
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::BeforePostWork),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
@@ -655,14 +694,18 @@ impl Game {
                 return Ok((result, Some(crate::pending::ChainStep::AfterHarvestBake)));
             }
         }
-        // Clay-construction trigger: `previous` is the pre-action player, so a
-        // longer improvements list means this action bought one.
-        let bought = if previous.improvements.len() < self.public.players[player].improvements.len()
-        {
-            self.public.players[player].improvements.last().copied()
-        } else {
-            None
-        };
+        // Clay-construction trigger: the improvement this action added,
+        // found by set difference against the pre-action snapshot. A plain
+        // purchase appends one card, but the Fireplace exchange swaps one
+        // card for another (list length unchanged) and a renovation can add
+        // its bonus improvement, so compare membership instead of lengths.
+        // `None` still dispatches (so the budget/limits apply), but
+        // improvement-gated effects cannot fire.
+        let bought = self.public.players[player]
+            .improvements
+            .iter()
+            .copied()
+            .find(|&i| !previous.improvements.contains(&i));
         let result = crate::card_events::dispatch_after_clay_construction(
             &self.card_set,
             player,

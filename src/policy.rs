@@ -667,7 +667,11 @@ fn card_priority(
                                 // valued through the action spaces it enables,
                                 // not as a direct resource gain.
                                 | CardEffect::OnPlayGrantAction { .. }
-                                | CardEffect::SpendResource { .. } => 0,
+                                | CardEffect::SpendResource { .. }
+                                // E146 転売人: a one-shot optional gain of a
+                                // future improvement's printed cost — no
+                                // fixed amount for the heuristic to price.
+                                | CardEffect::AfterImprovementGainPrintedCost => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -1586,6 +1590,13 @@ pub fn auto_pending_resolution(
         | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
             pending.kind.default_resolution()
         }
+        // E146 転売人 (Reseller): accept the printed-cost offer. The
+        // once-per-game use is consumed when the offer is created, so an AI
+        // that declined would only waste the card; the goods come from the
+        // general supply, which never hurts the owner.
+        crate::pending::PendingKind::AfterImprovementPrintedCostGain { .. } => Some(
+            crate::pending::PendingResolution::AfterImprovementPrintedCostGain { confirmed: true },
+        ),
         _ => None,
     }
 }

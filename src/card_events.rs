@@ -128,6 +128,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B049 天秤 — After phase (fired by dispatch_play's two dedicated
         // after-play scans)
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
+        // E146 転売人: immediately after an improvement is played or built —
+        // After phase (the minor-play half is offered by the engine's
+        // post-work hook, the major-build half by the clay-construction
+        // scan below).
+        CardEffect::AfterImprovementGainPrintedCost => TriggerPhase::After,
         // Clay construction purchase — After phase
         CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
@@ -789,6 +794,11 @@ fn resolve_phase_scan(
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
+                // E146 転売人: offer the printed cost of the just-built major
+                // improvement (typed decision; see the handler).
+                CardEffect::AfterImprovementGainPrintedCost => {
+                    handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+                }
                 CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
                 // B049 天秤: never fires via the generic phase scan;
                 // dispatch_play's two after-play scans own it.
@@ -1930,6 +1940,16 @@ fn effect_condition_holds(
                         || (prev.house == House::Clay && player.house == House::Stone)
                 })
         }
+        // E146 転売人: the generic-scan half fires only for a major
+        // improvement build — the clay-construction event carries the
+        // purchased improvement for Detail::Buy and BuyWithMode (including
+        // the Fireplace-to-Cooking-Hearth exchange), while renovation and
+        // bonus-stable arms leave it None. The scan runs for the actor's
+        // own cards only, so the owner is always the builder. Minor plays
+        // are offered separately by the engine's post-work hook.
+        CardEffect::AfterImprovementGainPrintedCost => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
         // D081 屋根梯子 / B016 解体ハンマー: a renovation is the clay
         // construction event that moved the house off its previous material
         // (Wood -> Clay or Clay -> Stone; `engine::renovate` is the only
@@ -2890,6 +2910,11 @@ pub fn execute_chosen_triggers(
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
+            // E146 転売人: offer the printed cost of the just-built major
+            // improvement when the player chose this trigger's position.
+            CardEffect::AfterImprovementGainPrintedCost => {
+                handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+            }
             CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
             // Issue #595 card-on-counter foundation (unified handlers).
             CardEffect::PlaceGoodsOnCard { .. }
@@ -6734,6 +6759,232 @@ fn handle_start_round_gain_if_no_harvest_and_animals(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// What a taken E146 offer carries: the source card id plus the confirmed
+/// printed-cost components granted from the general supply.
+pub(crate) type PrintedCostOffer = (String, Vec<(Good, u32)>);
+
+/// Confirmed printable components of a printed improvement cost (E146
+/// 転卖人 / Reseller).
+///
+/// Building resources (wood, clay, reed, stone) and food are gainable from
+/// the general supply. Grain, vegetable and animal components are withheld:
+/// the printed-cost handling of crop and animal costs is still marked
+/// unresolved in the E146 spec record (PR #859), and animals are not even
+/// part of `CardDefinition::cost` (they travel as prerequisites). A cost
+/// whose confirmed set is empty (e.g. a grain-only minor) yields no offer
+/// and never consumes the once-per-game use; a mixed cost yields only the
+/// confirmed part (partial gain, recorded as the conservative reading).
+pub(crate) fn confirmed_printed_cost_gains(cost: &[(Good, u32)]) -> Vec<(Good, u32)> {
+    cost.iter()
+        .copied()
+        .filter(|(good, _)| {
+            matches!(
+                good,
+                Good::Wood | Good::Clay | Good::Reed | Good::Stone | Good::Food
+            )
+        })
+        .collect()
+}
+
+/// E146 転売人 (Reseller): gate the once-per-game use and take the offer.
+///
+/// Shared by every trigger path — the generic clay-construction scan
+/// (major builds), the engine's post-work hook (minor plays) and the
+/// no-pause executor fallback. Returns `Ok(None)` when no offer can be
+/// made: E146 is not among the owner's played cards, its game-long use is
+/// already consumed, or the triggering improvement's printed cost has no
+/// confirmed component (an empty gain set never fires and never consumes
+/// the use).
+///
+/// When an offer IS taken the use is consumed immediately: the ledger
+/// increment then becomes part of any committed pause's hash (the A018
+/// convention at `handle_after_worker_space_plow_fields`), so a declined
+/// offer still spends the game-long use and save/replay stays exact.
+pub(crate) fn take_after_improvement_printed_cost_offer(
+    owner: &mut Player,
+    card_set: &CardSet,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    event_budget: &mut u32,
+    cost: &[(Good, u32)],
+) -> Result<Option<PrintedCostOffer>, String> {
+    let gains = confirmed_printed_cost_gains(cost);
+    if gains.is_empty() {
+        return Ok(None);
+    }
+    // Locate the owner's E146 copy (at most one per game). The triggering
+    // improvement is never E146 itself — E146 is an occupation.
+    let source_card = owner
+        .played_cards
+        .iter()
+        .find(|id| {
+            card_set
+                .definition(id)
+                .map(|card| {
+                    card.effects
+                        .iter()
+                        .any(|e| matches!(e, CardEffect::AfterImprovementGainPrintedCost))
+                })
+                .unwrap_or(false)
+        })
+        .cloned();
+    let Some(source_card) = source_card else {
+        return Ok(None);
+    };
+    let used = card_uses_game.get(&source_card).copied().unwrap_or(0);
+    if used >= 1 {
+        return Ok(None);
+    }
+    consume_budget(event_budget)?;
+    *card_uses_game.entry(source_card.clone()).or_insert(0) += 1;
+    Ok(Some((source_card, gains)))
+}
+
+/// E146 転売人 (Reseller): wrap a taken offer into the typed decision that
+/// pauses the chain. Used by every pause-permitted context; the no-pause
+/// contexts take the goods directly instead (see the handler).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_after_improvement_printed_cost_pending(
+    owner: &mut Player,
+    card_set: &CardSet,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    event_budget: &mut u32,
+    player: usize,
+    round: u8,
+    improvement: &str,
+    cost: &[(Good, u32)],
+) -> Result<Option<PendingDecision>, String> {
+    let Some((source_card, gains)) = take_after_improvement_printed_cost_offer(
+        owner,
+        card_set,
+        card_uses_game,
+        event_budget,
+        cost,
+    )?
+    else {
+        return Ok(None);
+    };
+    let context = serde_json::json!({
+        "type": "after_improvement_printed_cost_gain",
+        "card": source_card,
+        "owner": player,
+        "round": round,
+        "improvement": improvement,
+        // Chain position for the resume machinery: the offer sits before the
+        // post-work chain (BeforePostWork), where the position is only a
+        // structural requirement — `commit_second_pause` refuses a pending
+        // without one, and `commit_pause_decision` would default to exactly
+        // these values anyway. The clay-construction scan overwrites all
+        // three keys with its real resume position when it stamps its own
+        // pending.
+        "card_index": 0,
+        "effect_index": 0,
+        "phase": "Interrupt",
+    });
+    let kind = crate::pending::PendingKind::AfterImprovementPrintedCostGain {
+        source_card,
+        improvement: improvement.to_string(),
+        gains,
+    };
+    Ok(Some(PendingDecision::new(
+        0, // decision id and state hash are stamped on commit
+        player,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
+/// E146 転売人: offer the printed cost of a just-played minor improvement
+/// for a worker action's detail, if that detail is a minor-improvement
+/// play. Shared by the engine's fresh post-work hook and the
+/// `BeforePostWork` resume path (a play that paused on its own on-play
+/// decision never reaches the fresh hook). Idempotent through the
+/// game-long use ledger: an offer that already happened — accepted or
+/// declined — consumed the use, so the second run returns `Ok(None)`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn maybe_offer_after_improvement_printed_cost_for_action(
+    detail: &crate::engine::Detail,
+    players: &mut [Player],
+    player: usize,
+    card_set: &CardSet,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    event_budget: &mut u32,
+    round: u8,
+) -> Result<Option<PendingDecision>, String> {
+    let new_card_id = match detail {
+        crate::engine::Detail::PlayMinor { card_id }
+        | crate::engine::Detail::PlayMinorChoice { card_id, .. }
+        | crate::engine::Detail::GrowWithMinor { card_id } => card_id.as_str(),
+        _ => return Ok(None),
+    };
+    let definition = card_set.definition(new_card_id);
+    if !definition.is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement) {
+        return Ok(None);
+    }
+    let cost = definition.map(|card| card.cost.clone()).unwrap_or_default();
+    build_after_improvement_printed_cost_pending(
+        &mut players[player],
+        card_set,
+        card_uses_game,
+        event_budget,
+        player,
+        round,
+        new_card_id,
+        &cost,
+    )
+}
+
+/// E146 転売人 generic-scan handler: after a major improvement build, offer
+/// the owner the improvement's confirmed printed cost from the general
+/// supply. `effect_condition_holds` already guaranteed the clay-
+/// construction site with a purchased improvement, so a missing
+/// improvement here only means the trigger data was rebuilt without one.
+///
+/// When a pause is permitted the offer becomes a typed decision; inside a
+/// chosen-order executor (or any other `pause_permitted == false` context,
+/// where a second decision cannot be represented) the goods are taken
+/// directly — accepting is the dominant choice because the once-per-game
+/// use is consumed at offer time, so declining would only waste it, which
+/// is exactly what the headless and AI defaults resolve to anyway.
+fn handle_after_improvement_printed_cost_gain(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(improvement) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    let cost = improvement.cost();
+    if ctx.pause_permitted {
+        let decision = build_after_improvement_printed_cost_pending(
+            ctx.player,
+            ctx.card_set,
+            ctx.card_uses_game,
+            ctx.event_budget,
+            player,
+            ctx.round,
+            improvement.id(),
+            &cost,
+        )?;
+        return Ok(match decision {
+            Some(decision) => EffectResult::Pending(decision),
+            None => EffectResult::Resolved,
+        });
+    }
+    if let Some((_source, gains)) = take_after_improvement_printed_cost_offer(
+        ctx.player,
+        ctx.card_set,
+        ctx.card_uses_game,
+        ctx.event_budget,
+        &cost,
+    )? {
+        for (good, amount) in gains {
+            ctx.player.supply.gain(good, amount);
+        }
     }
     Ok(EffectResult::Resolved)
 }

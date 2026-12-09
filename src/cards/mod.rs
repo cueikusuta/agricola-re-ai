@@ -1336,6 +1336,27 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// E146 転売人 (Reseller): once per game, immediately after the owner
+    /// plays a minor improvement from hand or builds a major improvement
+    /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
+    /// gain that improvement's printed cost from the general supply.
+    ///
+    /// The offered goods are derived at trigger time from the improvement's
+    /// printed cost, so the variant carries no fields. Only the cost
+    /// components confirmed by source comparison are offered (building
+    /// resources wood/clay/reed/stone and food); grain, vegetable and animal
+    /// cost components stay withheld while their printed-cost handling
+    /// remains unresolved in the spec (PR #859 record), and an improvement
+    /// whose printed cost has no confirmed component never triggers. The
+    /// once-per-game use is consumed when the offer is created (A018
+    /// convention: the increment is part of the committed pause hash), and
+    /// the decision itself goes through
+    /// `PendingKind::AfterImprovementPrintedCostGain`. Two engine paths fire
+    /// it: the minor-play hook in `engine::apply_post_work_card_effects` and
+    /// the `EventKind::ClayConstruction` After scan for major builds.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    AfterImprovementGainPrintedCost,
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1938,6 +1959,7 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
+            CardEffect::AfterImprovementGainPrintedCost => "after_improvement_gain_printed_cost",
         }
     }
 }
@@ -2699,6 +2721,11 @@ impl CardSet {
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
                         CardEffect::OnPlayGrantAction { .. } => 1,
+                        // E146 転売人: gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other non-resource effects
+                        // (0 would fail the sanity range below).
+                        CardEffect::AfterImprovementGainPrintedCost => 1,
                         CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|o| match o.reward {
