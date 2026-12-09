@@ -597,6 +597,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // C160 先行騎手: the before-use gain runs at the head of the
+                // owner's own worker placement.
+                crate::cards::CardEffect::BeforeNewestSpaceGain { .. } => EventKind::WorkerPlaced,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -977,6 +980,8 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        // C160 先行騎手: a fixed per-use resource gain.
+                        crate::cards::CardEffect::BeforeNewestSpaceGain { amount, .. } => *amount,
                                             };
                                             amount == 0 || amount > 30
                 })

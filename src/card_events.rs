@@ -253,6 +253,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        // C160 先行騎手: 「使用する前に」 is satisfied by a gain the engine runs
+        // ahead of the space's own action (see `Game::apply_before_space_gain`),
+        // so the generic Before scan must stay a no-op instead of paying the
+        // grain a second time inside the same placement.
+        CardEffect::BeforeNewestSpaceGain { .. } => TriggerPhase::Before,
     }
 }
 
@@ -732,6 +737,9 @@ fn resolve_phase_scan(
                 // scan; `harvest::FeedingPlan::e091_plow_buys` executes it
                 // inside Game::harvest (plan-driven, like A118's purchase).
                 CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
+                // C160 先行騎手: paid by `apply_before_space_gain` ahead of the
+                // space's own action, never from this scan.
+                CardEffect::BeforeNewestSpaceGain { .. } => EffectResult::Resolved,
                 // C019 耕運鋤, on-play half: stack the printed tiles on the card.
                 CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
                     handle_card_field_tiles(ctx, card_id, *tiles)?
@@ -2284,6 +2292,9 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        // C160 先行騎手 is paid by `apply_before_space_gain` before the space
+        // resolves; the phase scan must never pay it again.
+        CardEffect::BeforeNewestSpaceGain { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3712,6 +3723,9 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
             | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            // C160 先行騎手: paid by `apply_before_space_gain` ahead of the
+            // space's own action, never from this scan (see `effect_phase`).
+            CardEffect::BeforeNewestSpaceGain { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -6907,6 +6921,64 @@ fn handle_after_worker_gain_if_space_revealed_in_round(
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
+}
+
+/// `true` when `space` is the space the most recently revealed round card
+/// opened, i.e. the newest entry of the public revealed-round list. An empty
+/// list (no round card revealed yet) has no newest space. Public information
+/// only: `PublicState::revealed` holds one card per round in round order.
+pub fn is_newest_revealed_space(
+    revealed_round_cards: &[crate::model::RoundCard],
+    space: Space,
+) -> bool {
+    revealed_round_cards
+        .last()
+        .is_some_and(|card| card.reveals(space))
+}
+
+/// C160 先行騎手 (Outrider): the owner's mandatory grain for using the newest
+/// revealed action space 「使用する前に」. Called by the engine at the head of
+/// the worker action (before the space's own action resolves), so the grain
+/// is already in the supply when that action needs it.
+///
+/// Only the acting player's own cards are scanned: the printed card watches
+/// the owner's own use. The gain is a single fixed amount per card and is
+/// mandatory, so the caller can apply it atomically: on a supply overflow
+/// nothing has been granted and the caller's `?` leaves the game unchanged
+/// (the engine's transactional clone discards it). The position is the card's
+/// own place in `played_cards`, so an effect that arrives later in the list
+/// (from another card) cannot fire twice for the same placement.
+///
+/// Returns the number of cards that paid.
+pub fn apply_before_space_gain(
+    card_set: &CardSet,
+    player: &mut Player,
+    space: Space,
+    revealed_round_cards: &[crate::model::RoundCard],
+) -> Result<usize, String> {
+    if !is_newest_revealed_space(revealed_round_cards, space) {
+        return Ok(0);
+    }
+    let played_cards = player.played_cards.clone();
+    let mut fired = 0usize;
+    for id in played_cards {
+        let Some(card) = card_set.definition(&id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::BeforeNewestSpaceGain { good, amount } = effect else {
+                continue;
+            };
+            let next = player
+                .supply
+                .get(*good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(*good, next);
+            fired += 1;
+        }
+    }
+    Ok(fired)
 }
 
 /// Number of own stables this worker action added, measured against the

@@ -1112,6 +1112,11 @@ fn card_priority(
                                     amount,
                                     ..
                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                // C160 先行騎手: same optimistic per-remaining-
+                                // round weight as the after-worker gains above.
+                                CardEffect::BeforeNewestSpaceGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                }
                                 CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
                                     good,
                                     amount,

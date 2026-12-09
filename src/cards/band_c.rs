@@ -554,6 +554,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C160 先行騎手 (Outrider): occupation, free, 0 points, 4 players only.
+        // Immediately before using the action space the most recently revealed
+        // round card opened, gain 1 grain; the trigger is per use, so it pays
+        // again on every later use of the space that is currently newest
+        // (agricola.cloudfree.jp ?p=2929). The gain is paid by the engine ahead
+        // of the space's own action (CardEffect::BeforeNewestSpaceGain).
+        card(
+            "C160",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeNewestSpaceGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+        ),
         // C031 書斎 (Writing Chamber): minor improvement, cost 2 wood, 0 points,
         // no prerequisite; at scoring, bonus points equal to total negative
         // points up to 7 (agricola.cloudfree.jp ?p=3058).
@@ -797,6 +817,82 @@ mod verified_band_c_tests {
         CardSet {
             definitions: verified_band_c_cards(),
         }
+    }
+
+    #[test]
+    fn c160_is_the_four_player_guard_plus_one_grain() {
+        let card = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C160")
+            .expect("C160 must be in the band-C builder");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(card.effects.len(), 2);
+        assert!(matches!(
+            card.effects[0],
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        ));
+        assert!(matches!(
+            card.effects[1],
+            CardEffect::BeforeNewestSpaceGain {
+                good: Good::Grain,
+                amount: 1
+            }
+        ));
+    }
+
+    #[test]
+    fn c160_projection_keeps_the_gain_at_four_seats_only() {
+        let only_c160 = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C160")
+            .expect("C160 present");
+        let set = CardSet {
+            definitions: vec![only_c160],
+        };
+        // Four seats: the guard and the gain both survive projection.
+        let four = set.projected_for_players(4).expect("projects at four seats");
+        let card = four.definition("C160").expect("C160 kept");
+        assert_eq!(card.effects.len(), 2);
+        assert!(matches!(
+            card.effects[1],
+            CardEffect::BeforeNewestSpaceGain {
+                good: Good::Grain,
+                amount: 1
+            }
+        ));
+        // Two seats: the guarded segment is dropped, leaving only the
+        // whole-card requirement (the grammar keeps a trailing run that covers
+        // no effect), so no two-seat game ever publishes a dead gain.
+        let two = set.projected_for_players(2).expect("projects at two seats");
+        let card = two.definition("C160").expect("the requirement stays");
+        assert_eq!(card.effects.len(), 1);
+        assert!(matches!(
+            card.effects[0],
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        ));
+        assert!(!card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::BeforeNewestSpaceGain { .. })));
+        // The registry derives eligibility from the guard, so the experimental
+        // pool only ever offers C160 at four seats.
+        use crate::card_pool::Eligibility;
+        let registry = crate::registry::build_default_registry().expect("registry builds");
+        let entry = registry.get_by_external("C160").expect("C160 registered");
+        assert_eq!(
+            entry.review.eligibility_at(4),
+            Some(Eligibility::Yes),
+            "four seats is the printed player count"
+        );
+        assert_eq!(entry.review.eligibility_at(3), Some(Eligibility::No));
+        assert_eq!(entry.review.eligibility_at(2), Some(Eligibility::No));
     }
 
     fn field(crop: Option<Crop>, remaining: u8) -> Tile {

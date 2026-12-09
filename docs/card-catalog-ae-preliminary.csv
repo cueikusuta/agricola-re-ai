@@ -494,7 +494,7 @@
 "C157","C","職業","資源分析者","Resource Analyzer","ラウンド効果","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C158","C","職業","森林活動家","Forest Campaigner","条件・選択","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C159","C","職業","漁師の友人","Fisherman's Friend","ラウンド効果／条件・選択","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
-"C160","C","職業","先行騎手","Outrider","ラウンド効果","4","盤面・手動の詳細選択が必要","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
+"C160","C","職業","先行騎手","Outrider","ラウンド効果","4","盤面・手動の詳細選択が必要","NO","コード内に定義あり・2人戦プリセット外","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C161","C","職業","芋掘り","Potato Digger","即時獲得／畑・種まき","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C162","C","職業","森林所有者","Forest Owner","他プレイヤー／条件・選択","5","相手・手札・譲渡などの横断処理","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C163","C","職業","素材運び","Material Deliveryman","条件・選択","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
