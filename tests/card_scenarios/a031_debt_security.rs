@@ -35,10 +35,8 @@ use agricola_re_ai::model::{Good, Improvement, Space, Tile};
 /// Fill empty cells (other than the first `keep_unused` empty cells) with
 /// fields so that exactly `keep_unused` empty, stable-free spaces remain.
 fn set_unused_spaces(s: &mut Scenario, player: usize, keep_unused: usize) {
-    let farm_len = s.game.public.players[player].farm.len();
     let mut empty_seen = 0usize;
-    for i in 0..farm_len {
-        let cell = &s.game.public.players[player].farm[i];
+    for cell in &mut s.game.public.players[player].farm {
         let is_empty = matches!(cell.tile, Tile::Empty) && !cell.stable;
         if !is_empty {
             continue;
@@ -46,7 +44,7 @@ fn set_unused_spaces(s: &mut Scenario, player: usize, keep_unused: usize) {
         if empty_seen < keep_unused {
             empty_seen += 1;
         } else {
-            s.game.public.players[player].farm[i].tile = Tile::Field {
+            cell.tile = Tile::Field {
                 crop: None,
                 remaining: 0,
             };
@@ -68,7 +66,7 @@ fn set_unused_spaces(s: &mut Scenario, player: usize, keep_unused: usize) {
 #[test]
 fn a031_bonus_per_major_improvement_capped_by_unused_spaces() {
     // Normal: 3 major improvements, 5 unused spaces -> bonus 3 (not capped).
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::ClayOven);
@@ -78,7 +76,7 @@ fn a031_bonus_per_major_improvement_capped_by_unused_spaces() {
     assert_eq!(score.categories.get("card_bonus"), Some(&3));
 
     // Capped: 5 major improvements, 2 unused spaces -> bonus 2.
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::Hearth4);
@@ -90,7 +88,7 @@ fn a031_bonus_per_major_improvement_capped_by_unused_spaces() {
     assert_eq!(score.categories.get("card_bonus"), Some(&2));
 
     // Equal boundary: 3 major improvements, 3 unused spaces -> bonus 3.
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::ClayOven);
@@ -107,14 +105,14 @@ fn a031_bonus_per_major_improvement_capped_by_unused_spaces() {
 #[test]
 fn a031_zero_major_improvements_or_zero_unused_spaces_scores_zero() {
     // No major improvements, plenty of unused spaces -> 0.
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     set_unused_spaces(&mut s, 0, 13); // all default empty cells remain unused
     let score = s.score(0);
     assert_eq!(score.categories.get("card_bonus"), Some(&0));
 
     // Major improvements present, but no unused farmyard spaces -> 0.
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::Well);
@@ -124,7 +122,7 @@ fn a031_zero_major_improvements_or_zero_unused_spaces_scores_zero() {
 
     // Minor improvements in the played area are not major improvements and do
     // not count toward this bonus.
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.place_played_card(0, "A062"); // another minor improvement, not a major
     set_unused_spaces(&mut s, 0, 10);
@@ -137,7 +135,7 @@ fn a031_zero_major_improvements_or_zero_unused_spaces_scores_zero() {
 /// a farmyard space used, so they reduce the cap.
 #[test]
 fn a031_unused_spaces_exclude_rooms_fields_pastures_and_stables() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.place_played_card(0, "A031");
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::Hearth4);
@@ -152,12 +150,10 @@ fn a031_unused_spaces_exclude_rooms_fields_pastures_and_stables() {
     s.set_stable(0, 3);
     // Leave cell 4 and cell 6 as empty with no stable (unused).
     // Turn all other empty-no-stable cells into fields so only 4 and 6 remain.
-    let farm_len = s.game.public.players[0].farm.len();
-    for i in 0..farm_len {
-        let cell = &s.game.public.players[0].farm[i];
+    for (i, cell) in s.game.public.players[0].farm.iter_mut().enumerate() {
         let is_empty_no_stable = matches!(cell.tile, Tile::Empty) && !cell.stable;
         if is_empty_no_stable && i != 4 && i != 6 {
-            s.game.public.players[0].farm[i].tile = Tile::Field {
+            cell.tile = Tile::Field {
                 crop: None,
                 remaining: 0,
             };
@@ -180,7 +176,7 @@ fn a031_unused_spaces_exclude_rooms_fields_pastures_and_stables() {
 /// includes the bonus (major improvements capped by unused farmyard spaces).
 #[test]
 fn a031_play_via_engine_action_costs_food_and_scores_bonus() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 2);
     s.add_major(0, Improvement::Fireplace2);
     s.add_major(0, Improvement::Well);
@@ -210,19 +206,17 @@ fn a031_play_via_engine_action_costs_food_and_scores_bonus() {
 /// not played.
 #[test]
 fn a031_requires_two_food_cost() {
-    let mut s = Scenario::with_full_catalog(2);
+    let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 1);
     s.give_hand_card(0, "A031");
 
-    let err = s
-        .apply(
-            Space::MajorImprovement,
-            Detail::PlayMinor {
-                card_id: "A031".into(),
-            },
-        )
-        .expect_err("1 food must not be enough to pay the 2-food cost");
-    let _ = err;
+    s.apply(
+        Space::MajorImprovement,
+        Detail::PlayMinor {
+            card_id: "A031".into(),
+        },
+    )
+    .expect_err("1 food must not be enough to pay the 2-food cost");
     assert!(
         !s.player(0).played_cards.iter().any(|id| id == "A031"),
         "card must not be played when cost cannot be paid"
