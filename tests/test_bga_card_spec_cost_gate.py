@@ -9,7 +9,9 @@ These tests verify that the validation correctly enforces:
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -20,37 +22,45 @@ class CostGateIntegrationTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.root = Path(__file__).resolve().parents[1]
-        self.script = self.root / "scripts" / "validate_bga_card_specs.py"
         self.specs_dir = self.root / "data" / "bga-card-specs"
         self.tests_dir = self.root / "data" / "bga-card-tests"
         self.base_ledger = self.root / "data" / "bga-card-base-ledger.csv"
 
-    def _run_validator(self) -> tuple[int, str]:
+    def _run_validator(self, root=None) -> tuple[int, str]:
         """Run the validator and return (exit_code, stdout)."""
+        root = root or self.root
         result = subprocess.run(
-            [sys.executable, str(self.script)],
+            [sys.executable, str(root / "scripts" / "validate_bga_card_specs.py")],
             capture_output=True,
             text=True,
-            cwd=self.root,
+            cwd=root,
         )
         return result.returncode, result.stdout + result.stderr
 
-    def _modify_spec_cost(self, card_id: str, new_cost) -> dict:
-        """Temporarily modify a spec's cost and return original for restoration."""
-        spec_path = self.specs_dir / f"{card_id}.json"
-        with spec_path.open("r", encoding="utf-8") as f:
-            original = json.load(f)
-        modified = json.loads(json.dumps(original))  # deep copy
-        modified["play"]["cost"] = new_cost
-        with spec_path.open("w", encoding="utf-8") as f:
-            json.dump(modified, f, ensure_ascii=False, indent=2)
-        return original
+    def _validate_cost(self, card_id, cost):
+        """Validate one changed spec against the real ledgers in a private fixture."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in (
+                "scripts/validate_bga_card_specs.py", "scripts/validate_json_schema.py",
+                "schemas/bga-card-spec.schema.json", "schemas/bga-card-test.schema.json",
+                "docs/card-catalog-ae-preliminary.csv", "data/bga-card-base-ledger.csv",
+            ):
+                destination = root / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(self.root / relative, destination)
 
-    def _restore_spec(self, card_id: str, original: dict) -> None:
-        """Restore a spec to its original state."""
-        spec_path = self.specs_dir / f"{card_id}.json"
-        with spec_path.open("w", encoding="utf-8") as f:
-            json.dump(original, f, ensure_ascii=False, indent=2)
+            filename = f"{card_id}.json"
+            contract = self.tests_dir / filename
+            if contract.exists():
+                (root / "data/bga-card-tests").mkdir()
+                shutil.copyfile(contract, root / "data/bga-card-tests" / filename)
+            spec = json.loads((self.specs_dir / filename).read_text(encoding="utf-8"))
+            spec["play"]["cost"] = cost
+            specs = root / "data/bga-card-specs"
+            specs.mkdir()
+            (specs / filename).write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+            return self._run_validator(root)
 
     def test_existing_specs_all_pass(self) -> None:
         """All existing 527 specs should pass validation."""
@@ -74,13 +84,9 @@ class CostGateIntegrationTests(unittest.TestCase):
         self.assertTrue(free_cards, "Should have at least one free card with spec")
 
         card_id = free_cards[0]  # e.g., A088
-        original = self._modify_spec_cost(card_id, [{"good": "stone", "amount": 99}])
-        try:
-            exit_code, output = self._run_validator()
-            self.assertNotEqual(exit_code, 0, "Free card with wrong cost should fail")
-            self.assertIn("cost differs from the base ledger", output)
-        finally:
-            self._restore_spec(card_id, original)
+        exit_code, output = self._validate_cost(card_id, [{"good": "stone", "amount": 99}])
+        self.assertNotEqual(exit_code, 0, "Free card with wrong cost should fail")
+        self.assertIn("cost differs from the base ledger", output)
 
     def test_free_card_with_empty_cost_passes(self) -> None:
         """Free card with correct empty cost should pass (baseline)."""
@@ -102,13 +108,9 @@ class CostGateIntegrationTests(unittest.TestCase):
         card_id, base_cost = paid_cards[0]
         # Create a wrong cost (different good)
         wrong_cost = [{"good": "stone", "amount": 99}]
-        original = self._modify_spec_cost(card_id, wrong_cost)
-        try:
-            exit_code, output = self._run_validator()
-            self.assertNotEqual(exit_code, 0, f"Paid card {card_id} with wrong cost should fail")
-            self.assertIn("cost differs from the base ledger", output)
-        finally:
-            self._restore_spec(card_id, original)
+        exit_code, output = self._validate_cost(card_id, wrong_cost)
+        self.assertNotEqual(exit_code, 0, f"Paid card {card_id} with wrong cost should fail")
+        self.assertIn("cost differs from the base ledger", output)
 
     def test_paid_card_with_wrong_amount_fails(self) -> None:
         """Paid card with correct good but wrong amount must fail."""
@@ -128,13 +130,9 @@ class CostGateIntegrationTests(unittest.TestCase):
         card_id, good = paid_cards[0]
         # Use same good but wrong amount (99 instead of actual)
         wrong_cost = [{"good": good, "amount": 99}]
-        original = self._modify_spec_cost(card_id, wrong_cost)
-        try:
-            exit_code, output = self._run_validator()
-            self.assertNotEqual(exit_code, 0, f"Paid card {card_id} with wrong amount should fail")
-            self.assertIn("cost differs from the base ledger", output)
-        finally:
-            self._restore_spec(card_id, original)
+        exit_code, output = self._validate_cost(card_id, wrong_cost)
+        self.assertNotEqual(exit_code, 0, f"Paid card {card_id} with wrong amount should fail")
+        self.assertIn("cost differs from the base ledger", output)
 
     def test_unknown_base_cost_skips_validation(self) -> None:
         """Base cost 'unknown' must skip validation (any spec cost passes)."""
@@ -150,12 +148,8 @@ class CostGateIntegrationTests(unittest.TestCase):
             self.skipTest("No cards with base cost 'unknown' have specs")
 
         card_id = unknown_cards[0]
-        original = self._modify_spec_cost(card_id, [{"good": "stone", "amount": 99}])
-        try:
-            exit_code, output = self._run_validator()
-            self.assertEqual(exit_code, 0, f"Unknown base cost should skip validation for {card_id}")
-        finally:
-            self._restore_spec(card_id, original)
+        exit_code, output = self._validate_cost(card_id, [{"good": "stone", "amount": 99}])
+        self.assertEqual(exit_code, 0, f"Unknown base cost should skip validation for {card_id}")
 
     def test_none_spec_cost_skips_validation(self) -> None:
         """Spec cost None must skip validation (preserves existing behavior)."""
@@ -164,24 +158,10 @@ class CostGateIntegrationTests(unittest.TestCase):
         self.assertTrue(cards_with_specs, "Should have specs")
         card_id = cards_with_specs[0].stem
 
-        original = self._modify_spec_cost(card_id, None)
-        try:
-            exit_code, output = self._run_validator()
-            # None spec cost should skip validation - this is existing behavior
-            # The test passes if validation doesn't crash on None cost
-            # Note: other validations might fail, but cost validation should be skipped
-            # We just verify the cost validation doesn't raise an error
-            import json as json_lib
-            try:
-                result = json_lib.loads(output)
-                # Check that cost validation error is not present
-                cost_errors = [e for e in result.get("errors", []) if "cost differs from the base ledger" in e]
-                self.assertEqual(cost_errors, [], f"None spec cost should skip cost validation: {cost_errors}")
-            except json_lib.JSONDecodeError:
-                # If output isn't JSON, just verify no crash
-                pass
-        finally:
-            self._restore_spec(card_id, original)
+        exit_code, output = self._validate_cost(card_id, None)
+        result = json.loads(output)
+        cost_errors = [e for e in result["errors"] if "cost differs from the base ledger" in e]
+        self.assertEqual(cost_errors, [])
 
 
 if __name__ == "__main__":
