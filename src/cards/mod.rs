@@ -23,6 +23,7 @@ mod band_b;
 mod band_c;
 mod band_d;
 mod band_e;
+mod complex_interactions;
 mod presets;
 
 pub use action_space_trigger_cards::*;
@@ -32,6 +33,7 @@ pub use band_b::*;
 pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
+pub use complex_interactions::*;
 pub use presets::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1294,6 +1296,46 @@ pub enum CardEffect {
         optional: bool,
         options: Vec<SpendOption>,
     },
+    /// B159 農家の大将: for each field tile another player places next to an
+    /// existing field tile, the card owner gains `amount` of `default_good`
+    /// (or `round_14_good` in round 14) from the general supply.
+    AfterOtherPlayerAdjacentFieldGain {
+        default_good: Good,
+        round_14_good: Good,
+        amount: u32,
+    },
+    /// A128 岸辺の建築士: each time another player uses `space`, the card owner
+    /// may build 1 room (discounting clay rooms by `clay_discount` and stone
+    /// rooms by `stone_discount`).
+    AfterOtherPlayerWorkerBuildRoomDiscount {
+        space: Space,
+        clay_discount: u32,
+        stone_discount: u32,
+    },
+    /// C152 人形使い: each time another player uses `space`, the card owner may
+    /// pay `food_to_actor` food to that player to immediately play an occupation
+    /// from hand without paying an occupation cost.
+    AfterOtherPlayerWorkerPayToPlayFreeOccupation {
+        space: Space,
+        food_to_actor: u32,
+    },
+    /// C112 脱穀者: immediately before the owner uses any space in `spaces`,
+    /// they may pay `pay_amount` of `pay_good` to gain `gain_amount` of `gain_good`.
+    BeforeWorkerSpaceOptionalExchange {
+        spaces: Vec<Space>,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// A132 居酒屋の店主: immediately before another player takes an
+    /// unconditional Sow action, the card owner may give them `amount` of `good`
+    /// from supply to gain `bonus_points` bonus points.
+    BeforeOtherPlayerSowGiftForPoints {
+        good: Good,
+        amount: u32,
+        bonus_points: i32,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1866,6 +1908,21 @@ impl CardEffect {
             CardEffect::AfterStableOrdinalGainAnimal { .. } => "after_stable_ordinal_gain_animal",
             CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
             CardEffect::SpendResource { .. } => "spend_resource",
+            CardEffect::AfterOtherPlayerAdjacentFieldGain { .. } => {
+                "after_other_player_adjacent_field_gain"
+            }
+            CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. } => {
+                "after_other_player_worker_build_room_discount"
+            }
+            CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. } => {
+                "after_other_player_worker_pay_to_play_free_occupation"
+            }
+            CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => {
+                "before_worker_space_optional_exchange"
+            }
+            CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
+                "before_other_player_sow_gift_for_points"
+            }
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2654,6 +2711,16 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(0),
+                        CardEffect::AfterOtherPlayerAdjacentFieldGain { amount, .. } => *amount,
+                        CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. } => 1,
+                        CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation {
+                            food_to_actor,
+                            ..
+                        } => *food_to_actor,
+                        CardEffect::BeforeWorkerSpaceOptionalExchange { gain_amount, .. } => {
+                            *gain_amount
+                        }
+                        CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5277,6 +5344,10 @@ mod p1_2_repro_tests {
             // D133/D155/D160/D163/D166/D168: the 3+/4+ player D-deck set.
             // Empty below 3 players, so the 2-player preset is untouched.
             insert_cards(players, &verified_band_d_high_count_cards(players));
+            insert_cards(
+                players,
+                &verified_complex_other_player_and_timing_cards(players),
+            );
         }
         let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
