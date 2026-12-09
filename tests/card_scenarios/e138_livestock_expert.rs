@@ -130,9 +130,13 @@ fn e138_round12_boundary_plays_without_effect() {
 
     // Round 14 also grants nothing.
     let mut s14 = Scenario::new(2);
-    s14.set_round(14)
-        .give_hand_card(0, "E138")
-        .add_pasture(0, 0, vec![2, 3], Some(Animal::Cattle), 2);
+    s14.set_round(14).give_hand_card(0, "E138").add_pasture(
+        0,
+        0,
+        vec![2, 3],
+        Some(Animal::Cattle),
+        2,
+    );
     s14.play_occupation("E138")
         .expect("playing E138 in round 14 succeeds");
     assert_eq!(s14.player(0).animal_count(Animal::Cattle), 2);
