@@ -596,6 +596,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
                 | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                     EventKind::WorkerPlaced
+                }
                 // E146 転売人: the major-build half fires from the
                 // clay-construction After scan; the minor-play half runs
                 // through the engine's post-work hook and bypasses this

@@ -404,6 +404,7 @@ pub enum PendingKind {
         good: Good,
         amount: u32,
         bonus_points: i32,
+    },
     /// E146 転売人 (Reseller): the once-per-game offer to gain the printed
     /// cost of the improvement that was just played or built, from the
     /// general supply. `gains` lists the confirmed printable components
@@ -595,6 +596,7 @@ pub enum PendingResolution {
     /// resource to the sowing player for bonus points.
     BeforeOtherPlayerSowGift {
         give: bool,
+    },
     /// Resolution for [`PendingKind::AfterImprovementPrintedCostGain`]:
     /// `confirmed: true` gains every offered component from the general
     /// supply; `confirmed: false` declines. The once-per-game use is
@@ -708,6 +710,7 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
             // E146 転売人: take the offered printed cost. The once-per-game
             // use is consumed when the offer is created (declining would
             // waste it), and the goods come from the general supply, so the
@@ -1093,6 +1096,7 @@ impl PendingDecision {
             (
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
+            ) => Ok(()),
             // E146 転売人: either confirmation is structurally valid; the
             // decision carries no selectable options to range-check.
             (
