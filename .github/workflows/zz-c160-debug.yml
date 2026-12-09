@@ -1,0 +1,31 @@
+name: ZZ C160 debug (temporary)
+
+# TEMPORARY: prints the exact compiler / rustfmt diagnostics for the C160 PR on
+# a machine that has the Rust toolchain this sandbox lacks. Deleted once the
+# PR is green.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zz-c160-debug-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    name: C160 diagnostics
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: zz-c160-debug
+      - name: rustfmt check (exact diffs)
+        run: cargo fmt --all -- --check || true
+      - name: cargo check (all targets)
+        run: cargo check --locked --all-targets --all-features 2>&1 | tail -120
+      - name: clippy (all targets)
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tail -120
