@@ -201,6 +201,18 @@ pub enum PendingKind {
         /// Total amount of animals to place.
         amount: u32,
     },
+    /// E139 ウサギ飼い (Bunny Breeder): choose a future round (`min_round..=max_round`)
+    /// to place `(target_round - current_round)` food on.
+    ChooseFutureRound {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Round when the card was played.
+        current_round: u8,
+        /// Minimum selectable future round (`current_round + 1`).
+        min_round: u8,
+        /// Maximum selectable future round (`14`).
+        max_round: u8,
+    },
     /// A015 Carpenter's Axe: choose where to build a stable (costs 1 wood).
     BuildStable {
         /// Source card ID (always "A015").
@@ -487,6 +499,10 @@ pub enum PendingResolution {
     ChooseAnimalPlacement {
         plan: crate::engine::AnimalPlan,
     },
+    /// E139: chosen future round (`min_round..=max_round`).
+    ChooseFutureRound {
+        round: u8,
+    },
     /// A015: chosen site index to build a stable, or `None` to decline the
     /// optional effect (spec A015 is `optional: true`).
     BuildStable {
@@ -760,6 +776,22 @@ impl PendingDecision {
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
             ) => Ok(()),
+            (
+                PendingKind::ChooseFutureRound {
+                    min_round,
+                    max_round,
+                    ..
+                },
+                PendingResolution::ChooseFutureRound { round },
+            ) => {
+                if round >= min_round && round <= max_round {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "chosen future round {round} outside [{min_round}, {max_round}]"
+                    ))
+                }
+            }
             (
                 PendingKind::BuildStable { valid_sites, .. },
                 PendingResolution::BuildStable { site_index },

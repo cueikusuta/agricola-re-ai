@@ -75,6 +75,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // never routes them.
         CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfRoundAtMost { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPlaceFoodOnFutureRound => TriggerPhase::Before,
         CardEffect::RoundEndPayOrBegging { .. } => TriggerPhase::Before,
         CardEffect::DynamicCost(_) => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
@@ -781,6 +782,9 @@ fn resolve_phase_scan(
                     goods,
                     animals,
                 } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+                CardEffect::OnPlayPlaceFoodOnFutureRound => {
+                    handle_on_play_place_food_on_future_round(ctx)?
+                }
                 // A054's payment fires from the engine's round transition and
                 // dynamic costs are payment metadata: neither reaches a phase
                 // scan (effect_condition_holds routes neither).
@@ -2041,6 +2045,7 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
             trigger.site == EventKind::CardPlayed && round <= *max_round
         }
+        CardEffect::OnPlayPlaceFoodOnFutureRound => trigger.site == EventKind::CardPlayed,
         // A054's payment fires from the engine's round transition; dynamic
         // costs are payment metadata. Neither is ever phase-dispatched.
         CardEffect::RoundEndPayOrBegging { .. } => false,
@@ -2883,6 +2888,9 @@ pub fn execute_chosen_triggers(
                 goods,
                 animals,
             } => handle_on_play_gain_if_round_at_most(ctx, *max_round, goods, animals)?,
+            CardEffect::OnPlayPlaceFoodOnFutureRound => {
+                handle_on_play_place_food_on_future_round(ctx)?
+            }
             // Fired from the engine's round transition / payment path, never
             // dispatched here (see effect_condition_holds).
             CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
@@ -4297,6 +4305,30 @@ fn handle_on_play_gain_if_round_at_most(
         crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
     }
     Ok(EffectResult::Resolved)
+}
+
+/// E139 ウサギ飼い (Bunny Breeder): choose a future round (`current_round < target <= 14`)
+/// and schedule `(target - current_round)` food to be gained at the start of that round.
+/// In round 14 there is no future round, so the effect is a no-op.
+fn handle_on_play_place_food_on_future_round(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    if ctx.round >= 14 || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    *ctx.pending = Some(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        PendingKind::ChooseFutureRound {
+            source_card: "E139".to_owned(),
+            current_round: ctx.round,
+            min_round: ctx.round + 1,
+            max_round: 14,
+        },
+        0,
+        serde_json::json!({}),
+    ));
+    Ok(EffectResult::Paused)
 }
 
 /// B071 収穫小屋 (Harvest House): on play, when the number of completed

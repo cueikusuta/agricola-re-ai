@@ -1260,6 +1260,10 @@ pub enum CardEffect {
         goods: Vec<(Good, u32)>,
         animals: Vec<(Animal, u32)>,
     },
+    /// E139 ウサギ飼い (Bunny Breeder): choose a future round (`> current_round`)
+    /// and place `(target_round - current_round)` food on it; gain that food at
+    /// the start of that round.
+    OnPlayPlaceFoodOnFutureRound,
     /// A054 信用貸し (Credit): at the end of each round that does not end
     /// with a harvest, pay `amount` of `good` or take one begging marker per
     /// unit that cannot be paid. Fired by the engine's round transition
@@ -1936,6 +1940,7 @@ impl CardEffect {
                 "on_play_gain_points_per_rounds_left"
             }
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
+            CardEffect::OnPlayPlaceFoodOnFutureRound => "on_play_place_food_on_future_round",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
         }
@@ -3803,6 +3808,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // play dispatcher's Before phase only (D007 contract).
             CardEffect::OnPlayGainPointsPerRoundsLeft { .. } => {}
             CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
+            CardEffect::OnPlayPlaceFoodOnFutureRound => {}
             // A054: fired by the engine's round transition, never at play time.
             CardEffect::RoundEndPayOrBegging { .. } => {}
             // Cost metadata: the payment already happened in the play
