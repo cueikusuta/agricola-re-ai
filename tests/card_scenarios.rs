@@ -9,11 +9,12 @@
 //! `scripts/validate_bga_card_specs.py` and `scripts/build_bga_card_specs.py`
 //! can detect cards migrated out of `data/bga-card-tests/`.
 //!
-//! Restored after the PR #548 rollback in trimmed form: only the modules this
-//! PR ships are declared. The other bands rejoin as their owning PRs land
-//! (open PRs #775/#780 and others carry their own band modules).
+//! Restored after the PR #548 rollback in trimmed form: only the modules
+//! present on this branch are declared. Other bands rejoin as their owning
+//! PRs land.
 
 mod card_scenarios {
+    mod a031_debt_security;
     mod b060_brewing_water;
     pub mod harness;
 }
