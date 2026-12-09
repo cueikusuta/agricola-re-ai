@@ -419,3 +419,18 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 
 ### 仕様不一致により今回見送ったカードに関する記録
 - `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。
+
+## 2026-12-09追補：E146 転売人（Reseller）の追加語彙とRust実装
+
+本節は E146（転売人）の仕様JSONで使用する語彙を定義する。E146 は Rust エンジンで実装済みであり、下のマッピングが実装状態を記述する。
+
+### 新しい `operation: other` の kind
+| kind | params・意味 |
+|---|---|
+| `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
+
+### Rustマッピングと発火経路（E146）
+- 効果＝`CardEffect::AfterImprovementGainPrintedCost`（フィールドなし。提供資源は発火時に対象進歩の `Improvement::cost()` から導出）。決定＝`PendingKind::AfterImprovementPrintedCostGain { source_card, improvement, gains }` と `PendingResolution::AfterImprovementPrintedCostGain { confirmed }`。
+- 大進歩の建設＝`card_events::dispatch_after_clay_construction` の汎用 After スキャン（条件 `site == ClayConstruction && improvement.is_some()`）。小進歩のプレイ＝`engine::apply_post_work_card_effects` の専用フック（`Detail::PlayMinor` / `PlayMinorChoice` / `GrowWithMinor`、家族成長後の小進歩も含む）。
+- ゲーム中1回の利用はオファー作成時に `public.card_uses_game["E146"]` へ記録する（辞退も消費）。ヘッドレス経路の既定解決（`PendingKind::default_resolution`）とAI経路の自動解決（`policy::auto_pending_resolution`）は受諾。
+- コスト成分の扱い（仕様の未解決項目への保守的回答）：建築資材（木・レンガ・葦・石）と食料のみを提供し、小麦・野菜・家畜の成分は保留する。該当成分のみの進歩は発火せず利用も消費しない。混在コストは確認分のみ部分提供する。

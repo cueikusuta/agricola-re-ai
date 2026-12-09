@@ -17,6 +17,215 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E146-minor-gain",
+      "scope": "effect_only",
+      "setup": {
+        "round": 3,
+        "e146_played": true,
+        "wood": 4
+      },
+      "action": {
+        "play_minor": "A015"
+      },
+      "expected": {
+        "offer_kind": "after_improvement_printed_cost_gain",
+        "offer_gains": [["wood", 1]],
+        "wood_after": 4,
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "A015 大工の手斧 costs 1 wood; the one-shot apply resolves the offer through the headless default (accept), so payment and printed-cost gain cancel and the once-per-game use is consumed at offer time."
+    },
+    {
+      "id": "E146-decline",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "e146_played": true,
+        "clay": 5
+      },
+      "action": {
+        "build_major": "Fireplace2",
+        "confirm": false
+      },
+      "expected": {
+        "offer_kind": "after_improvement_printed_cost_gain",
+        "offer_gains": [["clay", 2]],
+        "clay_after": 5,
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "Declining grants nothing, but the once-per-game use is consumed when the offer is created (A018 convention), so a later improvement never offers again."
+    },
+    {
+      "id": "E146-once-per-game",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "e146_played": true,
+        "clay": 8
+      },
+      "action": {
+        "build_major": "Fireplace2",
+        "confirm": true,
+        "then_build_major": "Well"
+      },
+      "expected": {
+        "first_offer_gains": [["clay", 2]],
+        "second_offer": null,
+        "clay_after": 8,
+        "game_use_count": 1
+      },
+      "notes": "After the first accepted offer the game-long ledger entry stands; the second major build completes without any offer."
+    },
+    {
+      "id": "E146-major-buy",
+      "scope": "effect_only",
+      "setup": {
+        "round": 1,
+        "major_improvement_space_revealed": true,
+        "e146_played": true,
+        "clay": 6
+      },
+      "action": {
+        "build_major": "Fireplace2"
+      },
+      "expected": {
+        "clay_after": 6,
+        "owns": ["Fireplace2"],
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "End-to-end Detail::Buy: the clay-construction scan offers the printed2 clay; the no-pause context auto-takes it, so payment and gain cancel."
+    },
+    {
+      "id": "E146-hearth-exchange",
+      "scope": "effect_only",
+      "setup": {
+        "round": 1,
+        "major_improvement_space_revealed": true,
+        "e146_played": true,
+        "owns": ["Fireplace3"],
+        "clay": 0
+      },
+      "action": {
+        "build_major": "Hearth5",
+        "exchange": "Fireplace3"
+      },
+      "expected": {
+        "clay_after": 5,
+        "owns": ["Hearth5"],
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "Wiki-confirmed exchange trigger (かまど→5レンガ調理場で5レンガ): the improvement list swaps one card for another, so the bought-improvement detection compares membership, not list length."
+    },
+    {
+      "id": "E146-food-cost",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e146_played": true,
+        "wood": 10,
+        "food": 5
+      },
+      "action": {
+        "play_minor": "B010"
+      },
+      "expected": {
+        "offer_gains": [["wood", 3], ["food", 3]],
+        "wood_after": 10,
+        "food_after": 5,
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "B010 移動住宅 costs 3 wood + 3 food; food cost components are gained from the general supply (BGA wiki ?p=2607)."
+    },
+    {
+      "id": "E146-grain-cost-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e146_played": true,
+        "grain": 1
+      },
+      "action": {
+        "play_minor": "B008"
+      },
+      "expected": {
+        "offer": null,
+        "game_use_consumed": false,
+        "pending_cleared": true
+      },
+      "notes": "B008's printed cost is1 grain only; crop cost components stay withheld while their printed-cost handling is unresolved, so nothing is offered and the use stays unconsumed."
+    },
+    {
+      "id": "E146-mixed-cost-partial",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e146_played": true,
+        "stone": 5,
+        "vegetable": 3
+      },
+      "action": {
+        "play_minor": "C059"
+      },
+      "expected": {
+        "offer_gains": [["stone", 2]],
+        "stone_after": 5,
+        "vegetable_after": 2,
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "C059 costs 2 stone + 1 vegetable; only the confirmed stone part is offered (partial gain), the vegetable part is paid but not offered back."
+    },
+    {
+      "id": "E146-resume-offer",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "e146_played": true,
+        "e018_played": true,
+        "occupations_played": 4,
+        "wood": 4,
+        "food": 2
+      },
+      "action": {
+        "play_minor": "A015"
+      },
+      "expected": {
+        "offer_gains": [["wood", 1]],
+        "wood_after": 4,
+        "game_use_consumed": true,
+        "pending_cleared": true
+      },
+      "notes": "A015's own play first pauses on E018's optional food-for-plow SpendResource; the BeforePostWork resume runs the same idempotent E146 helper, so the offer still arrives (decline E018 by default, accept E146)."
+    },
+    {
+      "id": "E146-other-player-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2,
+        "major_improvement_space_revealed": true,
+        "e146_played_by": 1,
+        "wood": 4,
+        "clay": 6
+      },
+      "action": {
+        "actor": 0,
+        "play_minor": "A015",
+        "then_build_major": "Fireplace2"
+      },
+      "expected": {
+        "wood_after": 3,
+        "clay_after": 4,
+        "game_use_consumed": false,
+        "pending_cleared": true
+      },
+      "notes": "E146 belongs to player 1; player 0's minor play and major purchase pay their costs normally and never offer or consume player 1's game-long use."
     }
   ]
 }

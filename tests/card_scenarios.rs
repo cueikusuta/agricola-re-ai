@@ -15,5 +15,6 @@
 
 mod card_scenarios {
     mod b060_brewing_water;
+    mod e146_reseller;
     pub mod harness;
 }
