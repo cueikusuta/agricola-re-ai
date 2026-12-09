@@ -140,5 +140,8 @@ fn b121_clay_pit_bonus_starts_at_three_players() {
     three_player.place_played_card(0, "B121");
     let three_player_clay_before = three_player.good(0, Good::Clay);
     three_player.must_apply(Space::ClayPit, Detail::None);
-    assert_eq!(three_player.good(0, Good::Clay), three_player_clay_before + 1);
+    assert_eq!(
+        three_player.good(0, Good::Clay),
+        three_player_clay_before + 1
+    );
 }
