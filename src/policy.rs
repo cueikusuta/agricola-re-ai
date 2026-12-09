@@ -879,6 +879,14 @@ fn card_priority(
                                     // Unconditional harvest-start gain (E061).
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainAnimalByFencedStables { tiers } => {
+                                    let value = tiers
+                                        .iter()
+                                        .map(|(_, animal)| card_animal_value(*animal))
+                                        .max()
+                                        .unwrap_or(0);
+                                    value * horizon / 4
+                                }
                                 CardEffect::HarvestStartGainIfFields { good, amount, .. } => {
                                                                     // Conditional on field count; optimistic half-weight
                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2

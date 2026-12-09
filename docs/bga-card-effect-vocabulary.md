@@ -85,6 +85,7 @@
 | `run_field_phase` | `only_owner`。畑フェイズを即座に実行 |
 | `place_reed_for_point` | `max`。葦を置いて得点（上限あり） |
 | `disable_one_stable_pasture` | 厩つき牧場1つを使えなくする |
+| `gain_animal_by_fenced_stables` | `tiers` と `cumulative`。柵内の厩数に応じて家畜を得る。`cumulative: false` では到達した最も高い閾値を1つだけ適用（E147） |
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
