@@ -15,5 +15,6 @@
 
 mod card_scenarios {
     mod b060_brewing_water;
+    mod e144_wares_salesman;
     pub mod harness;
 }

@@ -586,6 +586,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E144 セールスマン (Wares Salesman): no cost or prerequisites,
+        // 0 printed points. A dedicated any-player dispatcher handles its
+        // after-play/build trigger and optional building-material choice.
+        CardDefinition {
+            use_limit: None,
+            id: "E144".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyPlayerCardPlayedGainWares],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

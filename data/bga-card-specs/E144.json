@@ -20,14 +20,38 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2609",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA card wiki E144 page: printed effect, qualifying A–E card list, and one-of choice for multi-material converters"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list row cross-checks E144 identity and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1, E144 entry (0 printed points)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=168281",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #168281 developer ruling confirms E054 Contraband triggers E144 and the owner selects one building material plus one reed"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=197486",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #197486 confirms a mixed food-and-points converter (Beer Tent Operator) triggers E144"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=113482",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #113482 confirms E039 Paintbrush and Pottery trigger E144"
       }
     ]
   },
@@ -35,26 +59,71 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": null
+    "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_card_played_or_built",
+      "conditions": [
+        {
+          "predicate": "any_player",
+          "params": {}
+        },
+        {
+          "predicate": "card_converts_building_resource_to_food",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_corresponding_building_resource",
+            "amount": 1,
+            "choice_when_multiple": true
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Whenever any player (including the owner) plays an occupation or minor improvement, or builds a major improvement, that can convert a building material to food, the owner gains exactly one eligible building material and one reed. This includes conditional/action-linked conversions and mixed food-plus-points/crop rewards. When multiple building-material types are eligible, the owner chooses exactly one."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination",
-      "play.printed_points"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E144-play"
+      "E144-play",
+      "E144-self-play",
+      "E144-nested-occupation-play",
+      "E144-other-player-multi-material",
+      "E144-conditional-converter",
+      "E144-mixed-reward",
+      "E144-major-improvement",
+      "E144-card-effect-major-build",
+      "E144-no-converter",
+      "E144-multiple-owners-queue",
+      "E144-pending-postwork-resume"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 8.00. Goods hint: 木材レンガ葦石. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Effect and printed points reconciled with PR #859, the current BGA card wiki, Compendium v4.1, and the cited BGA bug rulings. The 24 listed A–E converters were checked against their printed descriptions; conditional/action-linked and mixed-reward converters are included. C054 Market Stall (grain plus fence to food) was excluded because fences are not building materials, despite a legacy model approximation that represents a fence as wood. Engine coverage is explicit by card ID for the verified list, with structural matching for future typed exchange effects."
   }
 }

@@ -11,12 +11,14 @@
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
-use crate::cards::{CardEffect, CardSet};
+use crate::cards::{CardDefinition, CardEffect, CardSet};
 use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
-use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
+use crate::pending::{
+    ChainPosition, DeferredDecision, PendingDecision, PendingKind, Transition,
+};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Phase in which a card effect triggers. Determines resolution order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -123,6 +125,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
+        CardEffect::AfterAnyPlayerCardPlayedGainWares => TriggerPhase::After,
         // Improvement played from hand — After phase (fired by dispatch_play's after-play scan)
         CardEffect::AfterImprovementPlayedGain { .. } => TriggerPhase::After,
         // B049 天秤 — After phase (fired by dispatch_play's two dedicated
@@ -784,7 +787,8 @@ fn resolve_phase_scan(
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
-                CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+                CardEffect::AfterOccupationGain { .. }
+                | CardEffect::AfterAnyPlayerCardPlayedGainWares => EffectResult::Resolved,
                 // B049 天秤: never fires via the generic phase scan;
                 // dispatch_play's two after-play scans own it.
                 CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -1905,7 +1909,8 @@ fn effect_condition_holds(
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
-        CardEffect::AfterOccupationGain { .. } => false,
+        CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterAnyPlayerCardPlayedGainWares => false,
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
@@ -2875,7 +2880,8 @@ pub fn execute_chosen_triggers(
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
-            CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+            CardEffect::AfterOccupationGain { .. }
+            | CardEffect::AfterAnyPlayerCardPlayedGainWares => EffectResult::Resolved,
             // Issue #595 card-on-counter foundation (unified handlers).
             CardEffect::PlaceGoodsOnCard { .. }
             | CardEffect::PlaceFieldTilesOnCard { .. }
@@ -7576,6 +7582,15 @@ pub fn dispatch_play(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // Some on-play effects (B003/A003) immediately play an occupation from the
+    // actor's hand without recursively entering dispatch_play. Snapshot the
+    // played zone so the cross-player E144 event can be emitted for those cards
+    // once this dispatch releases its single-player mutable borrow.
+    let played_before_dispatch = players[player]
+        .played_cards
+        .iter()
+        .cloned()
+        .collect::<BTreeSet<_>>();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -7986,6 +8001,42 @@ pub fn dispatch_play(
             context,
         ));
     }
+
+    // E144 is a cross-player event, not an owner-only effect in the play
+    // phase scan. The card has already moved to its post-play zone and every
+    // earlier play trigger has resolved before this scan runs.
+    drop(ctx);
+    let nested_played_cards = players[player]
+        .played_cards
+        .iter()
+        .filter(|id| {
+            id.as_str() != new_card_id && !played_before_dispatch.contains(*id)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    dispatch_wares_salesman_after_card_play(
+        card_set,
+        new_card_id,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )?;
+    // B003/A003's deterministic in-hand occupation play is a second
+    // CardPlayed event nested inside the outer play. E144 must see each such
+    // event too; dispatch them in the same order the new cards entered play.
+    for nested_card_id in nested_played_cards {
+        dispatch_wares_salesman_after_card_play(
+            card_set,
+            &nested_card_id,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
+    }
     Ok(())
 }
 
@@ -8372,10 +8423,11 @@ pub fn dispatch_start_round(
         "round start player out of range"
     );
     let actor = all_players[start_player].id;
-    for (player, p_ref) in players.iter_mut().enumerate() {
+    for player in 0..players.len() {
+        let improvements_before = players[player].improvements.len();
         let mut ctx = DispatchContext {
             card_set,
-            player: p_ref,
+            player: &mut players[player],
             cards,
             improvement_market,
             well_food_schedule,
@@ -8419,10 +8471,57 @@ pub fn dispatch_start_round(
             &all_players,
             false, // start-round: not post-work chain
         )?;
+        drop(ctx);
+
+        // E027 can build a major improvement as a round-start card effect,
+        // outside the normal clay-construction post-work dispatcher. Treat
+        // each improvement added during this player's round-start resolution
+        // as a build event so E144 still sees it.
+        let built_improvements = players[player]
+            .improvements
+            .iter()
+            .skip(improvements_before)
+            .copied()
+            .collect::<Vec<_>>();
+        for improvement in built_improvements {
+            dispatch_wares_salesman_after_major_build(
+                card_set,
+                player,
+                Some(improvement),
+                players,
+                event_budget,
+                card_uses,
+                card_use_limits,
+                pending,
+            )?;
+        }
+
         // Then the interrupt phase for this player. A pause here returns
         // immediately (mid-start-round); the round-start path stays typed:
         // the caller records the error rather than committing a partial
         // start_round, per Issue #268 scope (post-work chain only).
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            well_food_schedule,
+            round,
+            start_player: actor,
+            used_spaces,
+            accumulations: Some(accumulations),
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            last_person_of_round: false,
+        };
         if let Transition::Paused(p) = resolve_phase(
             &mut ctx,
             player,
@@ -8435,6 +8534,420 @@ pub fn dispatch_start_round(
         }
     }
     Ok(Transition::Completed)
+}
+
+/// The four building materials used by the Wares Salesman rule, in stable
+/// choice order.
+const BUILDING_MATERIALS: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+
+/// Add one material when an effect has a positive food reward for it.
+fn add_food_conversion_material(
+    materials: &mut BTreeSet<Good>,
+    cost: Good,
+    reward: Good,
+    amount: u32,
+) {
+    if amount > 0 && reward == Good::Food && cost.is_building_material() {
+        materials.insert(cost);
+    }
+}
+
+/// Add the building materials that an effect can spend to receive food.
+/// This is intentionally based on printed effect structure, not whether its
+/// condition is true or the owner can currently pay: conditional and
+/// action-linked converters still qualify when the card is played.
+fn collect_food_conversion_materials(effect: &CardEffect, materials: &mut BTreeSet<Good>) {
+    match effect {
+        CardEffect::HarvestFieldOptionalExchange {
+            cost,
+            cost_amount,
+            gain,
+            gain_amount,
+        } => add_food_conversion_material(
+            materials,
+            *cost,
+            *gain,
+            (*gain_amount).min(*cost_amount),
+        ),
+        CardEffect::AfterHarvestOptionalExchange {
+            cost_good,
+            cost_amount,
+            gain_good,
+            gain_amount,
+        } => add_food_conversion_material(
+            materials,
+            *cost_good,
+            *gain_good,
+            (*gain_amount).min(*cost_amount),
+        ),
+        CardEffect::HarvestFeedingOptionalExchange { options } => {
+            for option in options {
+                if option.receive_food > 0 {
+                    for (good, amount) in &option.give {
+                        if *amount > 0 && good.is_building_material() {
+                            materials.insert(*good);
+                        }
+                    }
+                }
+            }
+        }
+        CardEffect::OnPlayExchange {
+            give,
+            receive,
+            ..
+        } => {
+            let receives_food = receive
+                .iter()
+                .any(|resource| {
+                    matches!(resource, &crate::cards::ExchangeResource::Good(Good::Food))
+                });
+            if receives_food {
+                for resource in give {
+                    if let crate::cards::ExchangeResource::Good(good) = resource {
+                        add_food_conversion_material(materials, *good, Good::Food, 1);
+                    }
+                }
+            }
+        }
+        CardEffect::OnPlayExchangeGain {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+        } => add_food_conversion_material(
+            materials,
+            *give,
+            *receive,
+            (*receive_amount).min(*give_amount),
+        ),
+        CardEffect::AfterWorkerOptionalBundleExchange { cost, gain, .. } => {
+            if gain.iter().any(|(good, amount)| *good == Good::Food && *amount > 0) {
+                for (good, amount) in cost {
+                    if *amount > 0 && good.is_building_material() {
+                        materials.insert(*good);
+                    }
+                }
+            }
+        }
+        CardEffect::AfterWorkerChoiceExchange { options, .. } => {
+            for option in options {
+                if let crate::cards::WorkerChoiceReward::Good {
+                    good: Good::Food,
+                    amount,
+                } = option.gain
+                {
+                    if amount > 0 {
+                        for (good, cost) in &option.cost {
+                            if *cost > 0 && good.is_building_material() {
+                                materials.insert(*good);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        CardEffect::SpendResource { options, .. } => {
+            for option in options {
+                let receives_food = match option.reward {
+                    crate::cards::SpendReward::Good {
+                        good: Good::Food,
+                        amount,
+                    }
+                    | crate::cards::SpendReward::GoodPerCount {
+                        good: Good::Food,
+                        amount_per_unit: amount,
+                        ..
+                    } => amount > 0,
+                    _ => false,
+                };
+                if receives_food {
+                    for cost in &option.costs {
+                        if cost.amount > 0 && cost.good.is_building_material() {
+                            materials.insert(cost.good);
+                        }
+                    }
+                }
+            }
+        }
+        CardEffect::AfterWorkerPayToScheduleFood {
+            pay_good,
+            pay_amount,
+            rounds,
+            ..
+        } => {
+            if *pay_amount > 0 && *rounds > 0 && pay_good.is_building_material() {
+                materials.insert(*pay_good);
+            }
+        }
+        CardEffect::AfterFeedingOptionalExchange {
+            give,
+            receive_options,
+        } => {
+            if receive_options
+                .iter()
+                .any(|option| option.contains(&Good::Food))
+            {
+                for (good, amount) in give {
+                    if *amount > 0 && good.is_building_material() {
+                        materials.insert(*good);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The 24 A–E converters on the BGA Wares Salesman list cross-checked for PR
+/// #859. Entries are explicit because some printed effects are
+/// conditional/action-linked or represented by a custom, not-a-resource-swap
+/// effect variant; their eligible material set must not depend on whether
+/// that effect happened to be modeled in the engine. See
+/// `docs/e144-candidate-audit.md` for the printed-text audit and the known
+/// non-converter that would otherwise be a false positive in a legacy model.
+const E144_PRINTED_CONVERTERS: &[(&str, &[Good])] = &[
+    ("A034", &[Good::Wood]),             // Loppers: wood + fence -> food + point
+    ("A040", &[Good::Clay]),             // Potter's Yard: clay -> food
+    ("A048", &[Good::Wood]),             // Shaving Horse: conditional wood -> food
+    ("A056", &[Good::Wood]),             // Basket: wood -> food
+    ("A108", &[Good::Wood]),             // Mushroom Collector: wood -> food
+    ("A138", &[Good::Wood]),             // Harpooner: action-linked wood -> food
+    ("A159", &[Good::Wood]),             // Joiner of the Sea: opponent wood -> food
+    ("B042", &[Good::Wood]),             // Forest Inn: variable wood -> wood + food
+    ("B053", &[Good::Wood, Good::Stone]),// Sculpture Course: choose wood or stone
+    ("B109", &[Good::Wood]),             // Paper Maker: conditional wood -> food
+    ("C055", &[Good::Wood, Good::Clay, Good::Stone]), // Studio: three exchanges
+    ("C139", &[Good::Reed]),             // Basketmaker's Wife: reed -> food
+    ("C153", &[Good::Wood]),             // Pattern Maker: wood -> food + grain + point
+    ("D046", &[Good::Reed]),             // Pellet Press: reed -> future food
+    ("D060", &[Good::Clay]),             // Large Pottery: clay -> food
+    ("D107", &[Good::Clay]),             // Bellfounder: clay -> food OR points
+    ("D108", &[Good::Stone]),            // Stone Carver: stone -> food
+    ("D133", &[Good::Wood]),             // Beer Tent Operator: wood + grain -> food + point
+    ("D155", &[Good::Wood]),             // Ebonist: wood -> food + grain
+    ("E039", &[Good::Clay]),             // Paintbrush: clay -> food OR point
+    ("E054", &BUILDING_MATERIALS),       // Contraband: conditional, any building material
+    ("E106", &BUILDING_MATERIALS),       // Emergency Seller: choose a building material
+    ("E109", &[Good::Reed]),             // Braid Maker: reed -> food
+    ("E153", &[Good::Stone]),            // Stone Sculptor: stone -> food + point
+];
+
+/// Return the printed building-material types which a played card can turn
+/// into food. The official BGA list is authoritative for current cards; the
+/// typed-effect scan also handles future/custom definitions with the same
+/// structured exchange semantics.
+fn wares_salesman_materials(card: &CardDefinition) -> Vec<Good> {
+    // C054 露店 (Market Stall) pays a grain and a fence for food. An older
+    // card-spec approximation encoded the fence as wood, which would make a
+    // generic typed-effect scan falsely qualify it. Fences are not building
+    // materials, so keep this printed-text exception until the effect model
+    // can represent fence payments directly.
+    if card.id == "C054" {
+        return Vec::new();
+    }
+
+    let mut materials = BTreeSet::new();
+    if let Some((_, listed)) = E144_PRINTED_CONVERTERS
+        .iter()
+        .find(|(card_id, _)| *card_id == card.id.as_str())
+    {
+        materials.extend(listed.iter().copied());
+    } else {
+        for effect in &card.effects {
+            collect_food_conversion_materials(effect, &mut materials);
+        }
+    }
+    BUILDING_MATERIALS
+        .into_iter()
+        .filter(|good| materials.contains(good))
+        .collect()
+}
+
+fn major_improvement_food_conversion_material(
+    improvement: crate::model::Improvement,
+) -> Option<Good> {
+    match improvement {
+        crate::model::Improvement::Joinery => Some(Good::Wood),
+        crate::model::Improvement::Pottery => Some(Good::Clay),
+        crate::model::Improvement::Basketry => Some(Good::Reed),
+        _ => None,
+    }
+}
+
+fn gain_wares_salesman_reward(player: &mut Player, material: Good) -> Result<(), String> {
+    if !material.is_building_material() {
+        return Err("Wares Salesman selected a non-building resource".into());
+    }
+    let mut supply = player.supply.clone();
+    let material_total = supply
+        .get(material)
+        .checked_add(1)
+        .ok_or("resource overflow")?;
+    supply.set(material, material_total);
+    supply.reed = supply.reed.checked_add(1).ok_or("resource overflow")?;
+    player.supply = supply;
+    Ok(())
+}
+
+/// Fire E144 for a card-play or major-improvement-build event. The choice is
+/// made by each Wares Salesman owner, even when another player caused the
+/// event. If a different choice is already pending, queue E144 after it rather
+/// than discarding either effect.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_wares_salesman(
+    card_set: &CardSet,
+    triggering_card_id: &str,
+    materials: &[Good],
+    event_kind: EventKind,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    resume_after_clay_card_count: Option<usize>,
+) -> Result<(), String> {
+    if materials.is_empty() {
+        return Ok(());
+    }
+    let choices = BUILDING_MATERIALS
+        .into_iter()
+        .filter(|good| materials.contains(good))
+        .collect::<Vec<_>>();
+    if choices.is_empty() {
+        return Ok(());
+    }
+
+    for owner in 0..players.len() {
+        let salesman_cards = players[owner]
+            .played_cards
+            .iter()
+            .filter(|card_id| {
+                card_set.definition(card_id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(effect, CardEffect::AfterAnyPlayerCardPlayedGainWares)
+                    })
+                })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        for salesman_id in salesman_cards {
+            consume_budget(event_budget)?;
+            let limit = card_use_limits
+                .get(&salesman_id)
+                .copied()
+                .unwrap_or(u32::MAX);
+            check_card_use(card_uses, &salesman_id, event_kind, limit)?;
+            if choices.len() == 1 {
+                gain_wares_salesman_reward(&mut players[owner], choices[0])?;
+                continue;
+            }
+
+            let kind = PendingKind::ChooseGain {
+                source_card: salesman_id,
+                options: choices
+                    .iter()
+                    .copied()
+                    .map(|good| crate::pending::GainOption { good, amount: 1 })
+                    .collect(),
+            };
+            let mut context = serde_json::json!({
+                "e144_wares_salesman": true,
+                "triggering_card_id": triggering_card_id,
+            });
+            if let Some(existing) = pending.as_mut() {
+                crate::pending::append_deferred_decision(
+                    existing,
+                    DeferredDecision {
+                        player: owner,
+                        kind,
+                        context,
+                    },
+                )?;
+            } else {
+                if let Some(card_count) = resume_after_clay_card_count {
+                    context["phase"] = serde_json::json!("Interrupt");
+                    context["card_index"] = serde_json::json!(card_count);
+                    context["effect_index"] = serde_json::json!(0);
+                }
+                *pending = Some(PendingDecision::new(
+                    0,
+                    owner,
+                    kind,
+                    String::new(),
+                    context,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn dispatch_wares_salesman_after_card_play(
+    card_set: &CardSet,
+    triggering_card_id: &str,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    let Some(card) = card_set.definition(triggering_card_id) else {
+        return Ok(());
+    };
+    if !matches!(
+        card.kind,
+        crate::cards::CardKind::Occupation | crate::cards::CardKind::MinorImprovement
+    ) {
+        return Ok(());
+    }
+    let materials = wares_salesman_materials(card);
+    dispatch_wares_salesman(
+        card_set,
+        triggering_card_id,
+        &materials,
+        EventKind::CardPlayed,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        None,
+    )
+}
+
+pub(crate) fn dispatch_wares_salesman_after_major_build(
+    card_set: &CardSet,
+    actor: usize,
+    improvement: Option<crate::model::Improvement>,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    let Some(improvement) = improvement else {
+        return Ok(());
+    };
+    let Some(material) = major_improvement_food_conversion_material(improvement) else {
+        return Ok(());
+    };
+    let resume_card_count = players
+        .get(actor)
+        .ok_or("invalid actor for Wares Salesman build trigger")?
+        .played_cards
+        .len();
+    dispatch_wares_salesman(
+        card_set,
+        improvement.id(),
+        &[material],
+        EventKind::ClayConstruction,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        Some(resume_card_count),
+    )
 }
 
 /// Dispatch AfterClayConstruction phase when a major improvement is purchased.
@@ -8503,17 +9016,40 @@ pub fn dispatch_after_clay_construction(
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
-    // the engine — propagate instead of discarding.
-    if let Transition::Paused(p) = resolve_phase(
+    // the engine — propagate instead of discarding. E144 is deferred behind
+    // this existing choice so its owner can choose a material afterward.
+    let after_transition = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::After,
         &trigger,
         &all_players,
         allow_choose_trigger_order_pause,
-    )? {
-        return Ok(Transition::Paused(p));
+    )?;
+    if let Transition::Paused(paused) = after_transition {
+        // `resolve_phase` can return a ChooseTriggerOrder decision without
+        // placing it in the context's pending slot. Install that exact pause
+        // before the E144 scan so any material choice is deferred behind it.
+        *pending = Some(*paused);
+        drop(ctx);
+        dispatch_wares_salesman_after_major_build(
+            card_set,
+            player,
+            improvement,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
+        return Ok(Transition::Paused(Box::new(
+            pending
+                .clone()
+                .ok_or("After phase paused without a pending decision")?,
+        )));
     }
+    drop(ctx);
+
     // C144 葦屋根の改装業者: scan non-actor players for AfterOtherRenovationGain
     // after the actor's own After phase completes.
     dispatch_after_renovation_other_players(
@@ -8553,17 +9089,52 @@ pub fn dispatch_after_clay_construction(
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
     // order they choose; a choice-requiring effect stops the chain).
-    if let Transition::Paused(p) = resolve_phase(
+    let interrupt_transition = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::Interrupt,
         &trigger,
         &all_players,
         allow_choose_trigger_order_pause,
-    )? {
-        return Ok(Transition::Paused(p));
+    )?;
+    if let Transition::Paused(paused) = interrupt_transition {
+        // Preserve the interrupt decision exactly as returned before adding
+        // E144's deferred material choice to its serialized context.
+        *pending = Some(*paused);
+        drop(ctx);
+        dispatch_wares_salesman_after_major_build(
+            card_set,
+            player,
+            improvement,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            pending,
+        )?;
+        return Ok(Transition::Paused(Box::new(
+            pending
+                .clone()
+                .ok_or("Interrupt phase paused without a pending decision")?,
+        )));
     }
-    Ok(Transition::Completed)
+    drop(ctx);
+
+    dispatch_wares_salesman_after_major_build(
+        card_set,
+        player,
+        improvement,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )?;
+    if let Some(pending) = pending.clone() {
+        Ok(Transition::Paused(Box::new(pending)))
+    } else {
+        Ok(Transition::Completed)
+    }
 }
 
 /// Dispatch `CardEffect::AfterOtherRenovationGain` (C144 葦屋根の改装業者) to
@@ -9391,6 +9962,135 @@ mod tests {
             undealt: vec![],
         };
         (set, players, cards)
+    }
+
+    #[test]
+    fn e144_printed_converter_matrix_matches_the_audited_list() {
+        let expected = vec![
+            ("A034", vec![Good::Wood]),
+            ("A040", vec![Good::Clay]),
+            ("A048", vec![Good::Wood]),
+            ("A056", vec![Good::Wood]),
+            ("A108", vec![Good::Wood]),
+            ("A138", vec![Good::Wood]),
+            ("A159", vec![Good::Wood]),
+            ("B042", vec![Good::Wood]),
+            ("B053", vec![Good::Wood, Good::Stone]),
+            ("B109", vec![Good::Wood]),
+            ("C055", vec![Good::Wood, Good::Clay, Good::Stone]),
+            ("C139", vec![Good::Reed]),
+            ("C153", vec![Good::Wood]),
+            ("D046", vec![Good::Reed]),
+            ("D060", vec![Good::Clay]),
+            ("D107", vec![Good::Clay]),
+            ("D108", vec![Good::Stone]),
+            ("D133", vec![Good::Wood]),
+            ("D155", vec![Good::Wood]),
+            ("E039", vec![Good::Clay]),
+            ("E054", vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone]),
+            ("E106", vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone]),
+            ("E109", vec![Good::Reed]),
+            ("E153", vec![Good::Stone]),
+        ];
+        let ids = E144_PRINTED_CONVERTERS
+            .iter()
+            .map(|(id, _)| *id)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(E144_PRINTED_CONVERTERS.len(), 24);
+        assert_eq!(ids.len(), expected.len(), "candidate IDs must be unique");
+
+        for (id, materials) in expected {
+            let card = CardDefinition {
+                id: id.to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+                use_limit: None,
+            };
+            assert_eq!(wares_salesman_materials(&card), materials, "{id}");
+        }
+    }
+
+    #[test]
+    fn e144_major_improvement_converter_materials_are_exact() {
+        assert_eq!(
+            major_improvement_food_conversion_material(crate::model::Improvement::Joinery),
+            Some(Good::Wood)
+        );
+        assert_eq!(
+            major_improvement_food_conversion_material(crate::model::Improvement::Pottery),
+            Some(Good::Clay)
+        );
+        assert_eq!(
+            major_improvement_food_conversion_material(crate::model::Improvement::Basketry),
+            Some(Good::Reed)
+        );
+        assert_eq!(
+            major_improvement_food_conversion_material(crate::model::Improvement::ClayOven),
+            None
+        );
+    }
+
+    #[test]
+    fn e144_c054_legacy_wood_approximation_is_not_a_converter() {
+        let card = CardDefinition {
+            id: "C054".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![crate::cards::FeedingExchangeOption {
+                    give: vec![(Good::Grain, 1), (Good::Wood, 1)],
+                    take_field_grain: false,
+                    receive_food: 5,
+                    receive_points: 0,
+                    receive_animal: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        assert!(wares_salesman_materials(&card).is_empty());
+    }
+
+    #[test]
+    fn e144_typed_exchange_scan_recognizes_custom_material_to_food_effect() {
+        let card = CardDefinition {
+            id: "CUSTOM-MATERIAL-FOOD".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayExchangeGain {
+                give: Good::Stone,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        assert_eq!(wares_salesman_materials(&card), vec![Good::Stone]);
+    }
+
+    #[test]
+    fn e144_scheduled_food_effect_requires_a_building_material_payment() {
+        let card = CardDefinition {
+            id: "CUSTOM-SCHEDULED-FOOD".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPayToScheduleFood {
+                space: Space::Fishing,
+                pay_good: Good::Stone,
+                pay_amount: 1,
+                rounds: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            use_limit: None,
+        };
+        assert_eq!(wares_salesman_materials(&card), vec![Good::Stone]);
     }
 
     #[test]

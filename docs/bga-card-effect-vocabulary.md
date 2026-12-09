@@ -26,6 +26,7 @@
 | `after_fence_build` | 柵の建設後 | 所有者 |
 | `after_sow` | 「種をまく」アクション後 | 所有者 |
 | `after_occupation` | 職業カードを出した後 | 所有者 |
+| `after_card_played_or_built` | いずれかのプレイヤーが職業・小進歩をプレイ、または大進歩を建設した直後 | `any_player` 条件で所有者以外のイベントも含める |
 | `after_animal_acquisition` | 家畜を取得した後 | 所有者 |
 | `when_buying` | 進歩・部屋・改築の支払い時（割引の適用） | 所有者 |
 | `end_scoring` | 最終得点計算時 | 所有者（他プレイヤーに及ぶ場合は `target`） |
@@ -62,6 +63,7 @@
 | kind | 用途 |
 |---|---|
 | `choice` | `options` から1つを選ぶ。選択者は `decision_owner` |
+| `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`。直前にプレイ／建設されたカードの食料変換対象と同じ建築資材を得る。複数種類ならその中から `choice_when_multiple: true` で1種類を選ぶ（E144） |
 | `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限。任意で `granularity`（例: `per_fence_segment`）、`mixed_payment_allowed`、`owner_choice` を付し、置換の単位・混合可否・所有者の選択可否を明示する（A016 で使用） |
 | `ignore_occupation` | `space`, `occupied_by_others`, `except_space`。占有されていても使える権限 |
 | `forbid_renovation` | 以後の改築を禁止する継続効果 |
@@ -120,6 +122,7 @@
 |---|---|---|
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
+| `card_converts_building_resource_to_food` | — | 対象カードの効果で建築資材（木材・レンガ・葦・石）を食料へ変換できる。条件付き／行動連動型や、食料と得点・作物などの複合報酬も含む |
 | `other_player_only` | — | 所有者以外のプレイヤーに限定 |
 | `house_is` | `house`（`wood` / `clay` / `stone` または配列） | 家の材質 |
 | `room_count` | `n` | 部屋数がちょうど `n` |

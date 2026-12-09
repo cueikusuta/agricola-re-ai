@@ -674,6 +674,10 @@ fn card_priority(
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E144 triggers on qualifying card plays and major
+                                // improvements by any player; estimate a few
+                                // material-plus-reed rewards over the horizon.
+                                CardEffect::AfterAnyPlayerCardPlayedGainWares => horizon * 3,
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
                                                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }

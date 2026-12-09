@@ -1294,6 +1294,14 @@ pub enum CardEffect {
         optional: bool,
         options: Vec<SpendOption>,
     },
+    /// E144 セールスマン (Wares Salesman): after any player plays or builds
+    /// a card that can convert a building material into food, the owner gains
+    /// one matching material and one reed. If the triggering card converts
+    /// multiple building-material types, the owner chooses one; the dedicated
+    /// play/build dispatcher resolves that choice so other players' cards can
+    /// trigger it too. Appended at the enum tail to preserve existing saved
+    /// effect representations.
+    AfterAnyPlayerCardPlayedGainWares,
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1881,6 +1889,9 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
+            CardEffect::AfterAnyPlayerCardPlayedGainWares => {
+                "after_any_player_card_played_gain_wares"
+            }
         }
     }
 }
@@ -2432,7 +2443,8 @@ impl CardSet {
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
                         | CardEffect::HarvestFieldPayFoodToPlow
-                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | CardEffect::AfterAnyPlayerCardPlayedGainWares => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
