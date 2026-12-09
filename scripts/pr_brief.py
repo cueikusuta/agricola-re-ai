@@ -30,20 +30,36 @@ def run_gh(args: list[str]) -> tuple[int, str, str]:
 
 def summarize_checks(rollup: list[dict] | None) -> tuple[str, list[dict]]:
     if not rollup:
-        return "none", []
+        return "none | CI required: missing", []
     counts: Counter[str] = Counter()
     notable: list[dict] = []
+    required_states: set[str] = set()
     for item in rollup:
         state = (item.get("conclusion") or item.get("state") or item.get("status") or "UNKNOWN").upper()
-        if state in ("SUCCESS", "NEUTRAL", "SKIPPED"):
-            counts["pass"] += 1
-        elif state in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"):
-            counts["fail"] += 1
-            notable.append(item)
+        if state == "SUCCESS":
+            result = "pass"
+        elif state == "SKIPPED":
+            result = "skip"
+        elif state == "NEUTRAL":
+            result = "neutral"
+        elif state in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"):
+            result = "fail"
         else:
-            counts["pend"] += 1
+            result = "pending"
+        counts[result] += 1
+        is_required = (item.get("name") or item.get("context")) == "CI required"
+        if is_required:
+            required_states.add(result)
+        if result in ("fail", "pending") or (is_required and result != "pass"):
             notable.append(item)
-    summary = f"P:{counts['pass']} F:{counts['fail']} W:{counts['pend']}"
+    required = next(
+        (state for state in ("fail", "pending", "skip", "neutral", "pass") if state in required_states),
+        "missing",
+    )
+    summary = (
+        f"P:{counts['pass']} F:{counts['fail']} W:{counts['pending']} "
+        f"S:{counts['skip']} N:{counts['neutral']} | CI required: {required}"
+    )
     return summary, notable
 
 
@@ -68,7 +84,7 @@ def list_prs(limit: int, state: str) -> int:
     if not prs:
         print(f"No {state} PRs.")
         return 0
-    print(f"#PR   | Merge     | Review          | Checks          | Branch -> Base | Title")
+    print("#PR   | Merge     | Review          | Checks (P=pass F=fail W=waiting S=skip N=neutral) | Branch -> Base | Title")
     print("-" * 100)
     for pr in prs:
         num = pr.get("number")
