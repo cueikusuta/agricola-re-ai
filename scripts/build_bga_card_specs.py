@@ -235,6 +235,7 @@ CARDS = {
     "A002": {
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
+        "implementation_status": "implemented",
         "notes": "Plow 1 field, then pass the card to the left neighbour's hand.",
         "tests": [
             case("A002-normal", {"fields": 2}, {"play": "A002"},
@@ -4013,12 +4014,12 @@ CARDS = {
     "A141": {
         "post": "played_area",
         "effects": [
-            effect("round_end", [gain("vegetable", 1)],
+            effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
                          cond("space_occupied", space="grain_seeds")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "At the start of each returning-home phase: 1 vegetable if both Day Laborer and Grain Seeds are occupied.",
+        "notes": "At the start of each returning-home phase (trigger: returning_home_phase): 1 vegetable if both Day Laborer and Grain Seeds are occupied.",
         "tests": [
             case("A141-normal", {"day_laborer_occupied": True, "grain_seeds_occupied": True},
                  {"run_round": True}, {"vegetable_delta": 1}),
