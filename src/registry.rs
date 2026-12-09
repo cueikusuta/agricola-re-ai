@@ -1348,6 +1348,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_c_day_laborer_and_harvest_cards(),
+        // C125 夜間労働者 (Nightworker): before-work-phase placement offer
+        // chapter (the offer is created at the tail of `Game::start_round`).
+        crate::cards::verified_band_c_placement_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

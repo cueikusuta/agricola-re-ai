@@ -47,11 +47,21 @@
           "target": "owner",
           "params": {
             "kind": "place_worker_on_accumulation_space",
-            "restriction": "building_materials_not_in_supply"
+            "restriction": "building_materials_not_in_supply",
+            "building_materials": [
+              "wood",
+              "clay",
+              "reed",
+              "stone"
+            ],
+            "supply_condition": "count_is_zero",
+            "timing": "before_each_work_phase_before_regular_placement",
+            "placement": "one_person_counts_against_normal_worker_quota",
+            "continue_from": "start_player"
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "per_phase",
       "duration": "permanent",
       "snapshot": "live_state",
@@ -64,21 +74,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact list of 'building materials' (wood, clay, reed, stone?)",
-      "effects: whether 'not in your supply' means 0 count or just limited",
-      "effects: timing relative to normal worker placement order",
-      "effects: whether this placement counts against normal worker limits"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C125-normal",
       "C125-wood-accumulation",
       "C125-clay-accumulation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Before each Work Phase, may place 1 person on an accumulation space for a building material not in your supply. Then normal placement proceeds from start player."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Before each Work Phase, may place 1 person on an accumulation space for a building material not in your supply. Then normal placement proceeds from start player. 2026-12-09 re-checked against the BGA wiki page and the four unresolved fields were resolved: building materials are wood/clay/reed/stone; 'not in your supply' means the personal stock count of that material is 0; the placement happens at the start of the work phase before the regular placements and the game then continues from the start player; the placed person counts against the normal worker quota. Effects params record these resolutions and `optional` is true for the printed 'may'."
   }
 }

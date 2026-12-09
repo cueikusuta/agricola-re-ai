@@ -4462,6 +4462,9 @@ fn handle_passive(
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         // C014 わら葺き屋根: each room construction pays `n` less reed.
         crate::cards::PassiveRule::RoomReedDiscount(n) => p.room_reed_discount += n,
+        // C125 夜間労働者: the placement offer is created by the engine's
+        // round-start path and read live through played-card scans.
+        crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
     }
     Ok(EffectResult::Resolved)
 }
@@ -9439,6 +9442,9 @@ pub mod legacy {
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
+                    // C125 夜間労働者: the offer is created by the engine's
+                    // round-start path and read live through played-card scans.
+                    crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 },
                 _ => {}
             }

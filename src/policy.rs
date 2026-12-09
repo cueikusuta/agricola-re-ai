@@ -1586,6 +1586,13 @@ pub fn auto_pending_resolution(
         | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
             pending.kind.default_resolution()
         }
+        // C125 夜間労働者 (Nightworker): the AI declines the optional night
+        // placement here (the same deterministic answer the headless default
+        // gives). A resumed completion can open this offer mid-loop, so the
+        // resolver must be able to answer it instead of stalling the action.
+        crate::pending::PendingKind::BeforeWorkPhaseWorkerPlacement { .. } => {
+            Some(crate::pending::PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
+        }
         _ => None,
     }
 }
