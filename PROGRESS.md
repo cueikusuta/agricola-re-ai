@@ -2,6 +2,15 @@
 
 複数タスクが同じブランチを共有しないよう、節ごとにブランチ名で区切る。
 
+## arena/fe2618c3-agricola-re-ai — 実装済み10枚のRustシナリオテスト追加（2026-12-09）
+
+- **目的**: 実装済み（`data/bga-card-specs/` の `review.implementation_status` が `implemented`）かつ `tests/` 配下にRustのシナリオテストが1件も無いカードのうち10枚へ、実エンジン経由のシナリオテストを追加する。カード実装そのものは変更しない。
+- **対象10枚**: A032 かいば桶／A067 穀物スコップ／A080 石ばさみ／A088 森の開拓者／A098 厩建築士／A116 木こり／A119 薪集め／B077 粘土層の窪地／B098 有機農業者／B099 家庭教師。
+- **選定の除外**: 開いているPR・Issueの見出しにカードIDが出るものは、実装・仕様修正の進行中とみなして除外した。仕様修正・監査・台帳同期の本文でのみ言及されるものは、シナリオテスト追加とは作業が重ならないため対象に残した（B098／B099 は仕様JSONの語彙統一、A088 は監査記録のみ）。
+- **追加ファイル**: `tests/card_scenarios/preset_gain_and_scoring_cards.rs`（`tests/card_scenarios.rs` へモジュール登録）。使用時獲得6枚は `card_events::dispatch_after_worker` と `Game::apply`（カード無しの対照ゲームとの差分）で、終了時得点4枚は `score_with_cards` の `card_bonus` で検証する。
+- **境界条件**: 対象外スペース・他プレイヤーの使用・前提（B077は職業3枚）・牧場面積のしきい値（5/6/7/8/9/10）・柵の無料区間3本の上限・牧場余剰容量3の境界（3は加点、2以下は不加点）・B099のプレイ順序。
+- **現在地**: テスト追加とローカルで実行可能なPythonゲートまで完了。Rustのコンパイル・テストはGitHub Actions（`ci.yml`）で確認する（このサンドボックスにRustツールチェーンが無いため）。
+
 ## data/deepai-ledger-status-sync-9 — 台帳と仕様JSONの実装状況 9枚突合（2026-12-03）
 
 - **目的**: `data/bga-card-base-ledger.csv` が `not_started` のままの A015 / A018 / A023 / A024 / A025 / A026 / A085 / A087 / A118 について、コード内のID記載を「定義」「配線」「テスト・コメント等の言及」に分類し、台帳と `data/bga-card-specs/<ID>.json` の `review.implementation_status` を実態へ合わせる。
