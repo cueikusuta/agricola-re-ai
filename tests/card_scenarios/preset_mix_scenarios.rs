@@ -1,7 +1,7 @@
 //! Scenario tests for ten implemented cards that had no Rust scenario test.
 //!
-//! Cards: A008 食材かご / A012 水飲み場 / A038 家主 / A078 漁師 / A125 建築家 /
-//! B013 森林番人 / B061 三つの畑 / C076 森の精 / D020 大工 / E051 漁具.
+//! Cards: A008 食材かご / A012 水飲み場 / A038 羊の毛布 / A078 カヌー / A125 聖職者 /
+//! B013 家具職人小屋 / B061 三圃式農業 / C076 木材荷車 / D020 折り返し鋤 / E051 鯨油.
 //!
 //! Every scenario drives the real engine (`Game::apply`, `Game::start_round`,
 //! `harvest`, `score_with_cards`) through the shared `Scenario` harness in
@@ -20,7 +20,7 @@ use super::harness::Scenario;
 use agricola_re_ai::cards::CardKind;
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Animal, Crop, Good, House, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Good, House, Space};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -201,7 +201,7 @@ fn a012_over_capacity_sheep_are_still_rejected() {
 }
 
 // ---------------------------------------------------------------------------
-// A038 家主 (House Master): end-game bonus by house material (wood 3 / clay 2 /
+// A038 羊の毛布 (Wool Blankets): end-game bonus by house material (wood 3 / clay 2 /
 // stone 0); playable only with at least 5 sheep.
 // ---------------------------------------------------------------------------
 
@@ -275,7 +275,7 @@ fn a038_other_species_do_not_unlock_the_card() {
 }
 
 // ---------------------------------------------------------------------------
-// A078 漁師 (Fisherman): after the owner uses Fishing, gain 1 food and 1 reed
+// A078 カヌー (Canoe): after the owner uses Fishing, gain 1 food and 1 reed
 // on top of the space's own yield.
 // ---------------------------------------------------------------------------
 
@@ -356,7 +356,7 @@ fn a078_other_players_fishing_use_grants_the_owner_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// A125 建築家 (Builder): on play, a clay house with exactly 2 rooms gains
+// A125 聖職者 (Priest): on play, a clay house with exactly 2 rooms gains
 // 3 clay + 2 reed + 2 stone.
 // ---------------------------------------------------------------------------
 
@@ -408,7 +408,7 @@ fn a125_two_room_wooden_house_gains_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// B013 森林番人 (Forest Warden): a room in a wooden house costs 2 wood instead
+// B013 家具職人小屋 (Carpenter's Parlor): a room in a wooden house costs 2 wood instead
 // of 5.
 // ---------------------------------------------------------------------------
 
@@ -513,7 +513,7 @@ fn b013_one_wood_is_not_enough_for_the_discounted_room() {
 }
 
 // ---------------------------------------------------------------------------
-// B061 三つの畑 (Three Fields): at each harvest field phase, with at least one
+// B061 三圃式農業 (Three-Field Rotation): at each harvest field phase, with at least one
 // grain field, one vegetable field and one empty field, gain 3 food.
 // ---------------------------------------------------------------------------
 
@@ -622,7 +622,7 @@ fn b061_without_the_card_no_bonus() {
 }
 
 // ---------------------------------------------------------------------------
-// C076 森の精 (Wood Spirit): after the owner uses Forest, Copse or Grove, gain
+// C076 木材荷車 (Wood Cart): after the owner uses Forest, Copse or Grove, gain
 // 2 wood on top of the space's own yield.
 // ---------------------------------------------------------------------------
 
@@ -703,7 +703,7 @@ fn c076_other_players_forest_use_grants_the_owner_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// D020 大工 (Carpenter): cost 3 wood, needs 2 occupations, places 2 field tiles
+// D020 折り返し鋤 (Turnwrest Plow): cost 3 wood, needs 2 occupations, places 2 field tiles
 // on the card; using Farmland (or Cultivation) may additionally plow up to 2
 // fields from the card.
 // ---------------------------------------------------------------------------
@@ -755,7 +755,7 @@ fn d020_without_the_card_farmland_plows_one_field() {
 }
 
 // ---------------------------------------------------------------------------
-// E051 漁具 (Fishing Gear): after the owner uses Fishing, 1 food from the
+// E051 鯨油 (Whale Oil): after the owner uses Fishing, 1 food from the
 // general supply goes onto the card; when the owner plays an occupation, all
 // food on the card moves to the owner.
 // ---------------------------------------------------------------------------
@@ -838,9 +838,7 @@ fn e051_occupation_play_moves_all_card_food_to_the_owner() {
     );
 }
 
-/// E051-boundary: an unrelated space puts nothing on the card, and a playing of
-/// a minor improvement does not empty it either (the trigger is an occupation
-/// play).
+/// E051-boundary: an unrelated space leaves the card's stored food in place.
 #[test]
 fn e051_unrelated_actions_leave_the_card_alone() {
     let mut s = Scenario::new(2);
@@ -849,30 +847,21 @@ fn e051_unrelated_actions_leave_the_card_alone() {
 
     s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
     assert_eq!(s.goods_on_card(0, "E051", Good::Food), 2);
+}
 
-    // A minor improvement is not an occupation play.
-    let minor = s
-        .game
-        .card_set
-        .definitions
-        .iter()
-        .find(|d| {
-            d.kind == CardKind::MinorImprovement
-                && d.cost.is_empty()
-                && d.effects.is_empty()
-                && !s.hand(0).iter().any(|h| h == &d.id)
-        })
-        .map(|d| d.id.clone());
-    if let Some(minor) = minor {
-        s.give_hand_card(0, minor.as_str());
-        s.play_minor(minor.as_str())
-            .expect("the plain minor must be playable");
-        assert_eq!(
-            s.goods_on_card(0, "E051", Good::Food),
-            2,
-            "a minor improvement does not empty the card"
-        );
-    }
+/// E051-boundary: the owner's minor improvement play does not claim the food.
+#[test]
+fn e051_minor_improvement_play_leaves_the_card_alone() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "E051");
+    s.set_goods_on_card(0, "E051", Good::Food, 2);
+    s.set_good(0, Good::Food, 2);
+    s.give_hand_card(0, "A031");
+
+    s.play_minor("A031").expect("A031 must be playable");
+
+    assert!(s.player(0).played_cards.iter().any(|id| id == "A031"));
+    assert_eq!(s.goods_on_card(0, "E051", Good::Food), 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -893,5 +882,4 @@ fn all_ten_cards_are_in_the_card_set_used_by_the_scenarios() {
             "{id} must be in the card set"
         );
     }
-    let _ = RoundCard::MajorImprovement;
 }
