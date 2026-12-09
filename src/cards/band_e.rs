@@ -558,6 +558,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         e155_visionary(),
+        // E018 種子図鑑 (Seed Almanac) — minor improvement (Req: 4 Occs, Cost: 1 reed, 0 VP):
+        // Each time after you play a minor improvement after this one, you can
+        // pay 1 food to plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "E018".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(4),
+                },
+                CardEffect::SpendResource {
+                    trigger: crate::cards::SpendTrigger::AfterMinorImprovementPlayed,
+                    optional: true,
+                    options: vec![crate::cards::SpendOption {
+                        costs: vec![crate::cards::ResourceSpend {
+                            good: Good::Food,
+                            amount: 1,
+                            destination: crate::cards::SpendDestination::Supply,
+                        }],
+                        reward: crate::cards::SpendReward::PlowField { amount: 1 },
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

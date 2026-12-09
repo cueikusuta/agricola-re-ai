@@ -51,6 +51,7 @@ pub struct ChainPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
+    BeforePostWork,
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
@@ -321,6 +322,24 @@ pub enum PendingKind {
         /// The type of action granted.
         action_type: GrantActionType,
     },
+    /// Unified `operation: spend_resource` decision: the owner may choose one
+    /// of `options` (paying its resource costs and receiving its reward), or
+    /// decline (`option_index: None`) when `optional` is true.
+    SpendResource {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Offered spend options (cost + reward).
+        options: Vec<crate::cards::SpendOption>,
+        /// Whether declining (`option_index: None`) is permitted.
+        optional: bool,
+        /// Triggering space (used when a cost returns goods to an accumulation
+        /// space, e.g. B017 Forest Plow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trigger_space: Option<crate::model::Space>,
+        /// Legal farmyard site indices when any option rewards `PlowField`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        valid_plow_sites: Vec<usize>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -464,6 +483,20 @@ pub enum PendingResolution {
     GrantAction {
         chosen_action: GrantActionResolution,
     },
+    /// Resolution for [`PendingKind::SpendResource`].
+    SpendResource {
+        /// Chosen option index into `PendingKind::SpendResource::options`, or
+        /// `None` to decline when `optional == true`.
+        option_index: Option<usize>,
+        /// Positions into `valid_plow_sites` when the chosen option rewards
+        /// `SpendReward::PlowField`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        plow_site_indices: Vec<usize>,
+        /// Optional explicit `AnimalPlan` when the chosen option rewards
+        /// `SpendReward::Animal` (defaults to `auto_animal_plan` when `None`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -548,6 +581,17 @@ impl PendingKind {
                     chosen_action: chosen,
                 })
             }
+            // Unified spend_resource: on the one-shot headless path, decline
+            // optional offers so MCTS/AI never stall; mandatory offers require
+            // explicit resolution.
+            Self::SpendResource { optional: true, .. } => Some(PendingResolution::SpendResource {
+                option_index: None,
+                plow_site_indices: Vec::new(),
+                animal_plan: None,
+            }),
+            Self::SpendResource {
+                optional: false, ..
+            } => None,
             _ => None,
         }
     }
@@ -811,6 +855,90 @@ impl PendingDecision {
                     _ => Err("chosen action does not match granted action type".into()),
                 }
             }
+            (
+                PendingKind::SpendResource {
+                    options,
+                    optional,
+                    valid_plow_sites,
+                    ..
+                },
+                PendingResolution::SpendResource {
+                    option_index,
+                    plow_site_indices,
+                    animal_plan,
+                },
+            ) => match option_index {
+                None => {
+                    if !*optional {
+                        return Err("cannot decline mandatory spend_resource decision".into());
+                    }
+                    if !plow_site_indices.is_empty() || animal_plan.is_some() {
+                        return Err(
+                            "declined spend_resource must not include plow sites or animal plan"
+                                .into(),
+                        );
+                    }
+                    Ok(())
+                }
+                Some(idx) => {
+                    let Some(chosen) = options.get(*idx) else {
+                        return Err("spend_resource option index out of range".into());
+                    };
+                    match chosen.reward {
+                        crate::cards::SpendReward::PlowField { amount } => {
+                            if animal_plan.is_some() {
+                                return Err(
+                                    "animal_plan is not allowed for a plow spend_resource option"
+                                        .into(),
+                                );
+                            }
+                            if plow_site_indices.len() != amount as usize {
+                                return Err(format!(
+                                    "spend_resource plow requires exactly {amount} site(s)"
+                                ));
+                            }
+                            let mut seen = std::collections::BTreeSet::new();
+                            for &pos in plow_site_indices {
+                                if pos >= valid_plow_sites.len() {
+                                    return Err(
+                                        "spend_resource plow site index out of range".into()
+                                    );
+                                }
+                                if !seen.insert(pos) {
+                                    return Err("duplicate spend_resource plow site index".into());
+                                }
+                            }
+                            Ok(())
+                        }
+                        crate::cards::SpendReward::Animal { animal, .. } => {
+                            if !plow_site_indices.is_empty() {
+                                return Err(
+                                    "plow_site_indices not allowed for an animal spend_resource option"
+                                        .into(),
+                                );
+                            }
+                            if let Some(plan) = animal_plan {
+                                if plan.animal != animal {
+                                    return Err(
+                                        "spend_resource animal_plan species mismatch".into()
+                                    );
+                                }
+                            }
+                            Ok(())
+                        }
+                        crate::cards::SpendReward::Good { .. }
+                        | crate::cards::SpendReward::GoodPerCount { .. } => {
+                            if !plow_site_indices.is_empty() || animal_plan.is_some() {
+                                return Err(
+                                    "good spend_resource option must not include plow sites or animal plan"
+                                        .into(),
+                                );
+                            }
+                            Ok(())
+                        }
+                    }
+                }
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

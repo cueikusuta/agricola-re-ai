@@ -381,3 +381,41 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 | D165 猪追い | 家畜の累積スペースを使用するたび、そのスペースの左右いずれか（JA wiki は上下）に隣接するアクションスペースを占有していれば猪1を追加で得る。 | 盤面座標が存在しない。`Space` は行/列を持たない列挙で、`src/`・`data/` にレイアウト表も無いため「左右隣接」を決定できない。所有者の占有判定側は `PublicState::space_occupant_owner` で既に可能。 |
 
 両カードとも仕様 JSON は `review.status=needs_resolution` を維持し、`unresolved_fields` に不足機構を列挙している（推測実装は行っていない）。
+
+## 2026-12-08追補：`operation: spend_resource` 共通基盤と適用カード4枚（A168 / B017 / B123 / E018）
+
+`scripts/analyze_card_unlocks.py` の未実装語彙ランキング第2位（影響29枚・単独アンロック8枚）であった `operation: spend_resource`（任意または必須の資源支払いと引き換えに報酬・アクションを得る効果）を、カード固有の特例ではなく再利用可能な共通基盤として実装した。
+
+### 追加したデータ型と `CardEffect` バリアント（`src/cards/mod.rs`）
+| 型 / バリアント | 主なフィールド | 役割 |
+|---|---|---|
+| `CardEffect::SpendResource` | `trigger: SpendTrigger`, `optional: bool`, `options: Vec<SpendOption>` | 資源支払い→報酬/行動の汎用効果。1枚の効果に複数の支払い選択肢（例: 羊0食料 / 猪1食料 / 牛2食料）を持たせられる。 |
+| `SpendTrigger` | `OnPlay` / `AfterWorkerSpaces { spaces }` / `AfterMinorImprovementPlayed` | 発火契機。カード使用時、指定アクションスペース使用後、または別の小進歩使用後に発火する。 |
+| `SpendOption` | `costs: Vec<ResourceSpend>`, `reward: SpendReward` | 1つの支払い選択肢と対応する報酬の組。支払いコストが空（0食料など）の選択肢も許容する。 |
+| `ResourceSpend` | `good: Good`, `amount: u32`, `destination: SpendDestination` | 支払う資源種別・数量・支払い先。 |
+| `SpendDestination` | `Supply` / `UsedAccumulationSpace` | 通常のサプライ返却に加え、`B017 森林鋤` のように「使用した累積スペースへ戻して次の利用者に残す」支払い先を表現する。 |
+| `SpendReward` | `Good` / `GoodPerCount { count_kind, amount_per_count }` / `Animal { animal, amount, requires_capacity }` / `PlowField { amount }` | 固定資源獲得、件数比例資源獲得（部屋数など）、家畜獲得、畑の耕作を統一的に扱う。 |
+| `CountKind::Rooms` | — | 所有者の現在の部屋数（`player.rooms()`）を参照する件数種別（`B123 屋根付け` で使用）。 |
+
+### Pending 契約と再開チェイン（`src/pending.rs` / `src/engine.rs` / `src/model.rs` / `src/card_events.rs`）
+- `PendingKind::SpendResource` / `PendingResolution::SpendResource { chosen_option, plow_sites }`:
+  - `chosen_option: None` は任意効果の辞退を表す（`optional == false` では拒否）。
+  - 選択された選択肢の支払い可能性・耕作座標の妥当性（重複禁止・`valid_plow_sites` 内・必要数一致）を `validate_resolution` とコミット時の両方で厳格に検証し、残高不足や不正座標時は状態を変更せず `Err` で拒否する。
+  - `SpendDestination::UsedAccumulationSpace` は支払い実行時に `PublicState::accumulations[trigger_space]` へ加算する。
+  - 既存のワンショット実行経路（`allow_pause == false` の `Game::apply` 等）では、`default_resolution` が任意効果に対して安全な辞退を返す。
+- `ChainStep::BeforePostWork`:
+  - カードプレイ直後（`dispatch_play` 末尾）に `OnPlay` や `AfterMinorImprovementPlayed` が `PendingKind::SpendResource` を発生させた場合、`apply_post_work_card_effects` の先頭で一時停止し、解決後に `AfterHarvestBake -> AfterClayConstruction -> AfterWorker` の残りを順番に再開する。
+- 自ターン不発ガード:
+  - `A168 動物訓練士` のような `AfterWorkerSpaces` 効果は、`trigger.previous_player` のプレイ済みカード一覧に既に含まれていたカードのみ発火する（自身がプレイされたターンには発火しない）。
+  - `E018 種子図鑑` の `AfterMinorImprovementPlayed` は `played_card_id != owner_card_id` を検証し、自分自身のプレイでは発火しない。
+
+### 今回適用した検証済みカード（4枚）
+| ID | カード名（英名） | 種別・前提・コスト | 印刷テキスト確認済み効果 |
+|---|---|---|---|
+| `B123` | 屋根付け (Roof Ballaster) | 職業 / 2〜4人 / 0 / 0点 | プレイ直後に食料1を払うことで、自分の部屋1つにつき石材1を得る（任意）。 |
+| `A168` | 動物訓練士 (Animal Teacher) | 職業 / 4人専用 (`MinimumPlayers(4)`) / 0 / 0点 | 以降、「授業」系アクションスペース（`Lessons` / `ExtraLessons`）を使用するたび、0/1/2食料で羊1/猪1/牛1を購入できる（任意）。 |
+| `B017` | 森林鋤 (Forest Plow) | 小進歩 / 2〜4人 / 木1 / 0点 | 木材累積スペース（`Forest` / `Copse` / `Grove`）を使用するたび、木2をその累積スペースに置いて畑1を耕せる（任意）。 |
+| `E018` | 種子図鑑 (Seed Almanac) | 小進歩 / 2〜4人 / 前提: 職業4枚 / 葦1 / 0点 | 以降、小進歩をプレイするたび、食料1を払って畑1を耕せる（任意）。 |
+
+### 仕様不一致により今回見送ったカードに関する記録
+- `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。

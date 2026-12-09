@@ -78,6 +78,7 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "modify_capacity",
         "build_stable",
         "exchange",
+        "spend_resource",
         "other",  # Checked further via other.kind.
     }
 )
