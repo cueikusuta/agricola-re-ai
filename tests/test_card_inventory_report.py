@@ -46,7 +46,7 @@ class LedgerShapeTests(unittest.TestCase):
     def test_the_real_ledger_separates_implemented_from_unimplemented(self):
         report = inventory(load_rows(LEDGER))
         totals = report["totals"]
-        self.assertEqual(totals["implemented_total"], 34)
+        self.assertEqual(totals["implemented_total"], 35)  # C154 双子の研究者 (2026-12-09) で +1
         self.assertEqual(
             totals["implemented_total"] + totals["unimplemented_total"], 840)
         # Every ledger row is classified exactly once.
@@ -62,7 +62,7 @@ class LedgerShapeTests(unittest.TestCase):
     def test_implemented_share_is_reported_per_type(self):
         report = inventory(load_rows(LEDGER))
         share = report["implemented_share_by_type"]
-        self.assertAlmostEqual(share["職業"], 18 / 420)
+        self.assertAlmostEqual(share["職業"], 19 / 420)  # C154 双子の研究者で +1
         self.assertAlmostEqual(share["小進歩"], 16 / 416)
         self.assertEqual(share["multi_type"], 0.0)
 
@@ -196,7 +196,7 @@ class VerificationQueueTests(unittest.TestCase):
     def test_the_real_ledger_queue_is_large_and_unverified(self):
         rows = load_rows(LEDGER)
         queue = verification_queue(rows)
-        self.assertEqual(len(queue), 559)
+        self.assertEqual(len(queue), 558)  # C154 双子の研究者が実装済に移動
         self.assertTrue(all(entry["official_review_required"] for entry in queue))
         self.assertTrue(all(not entry["distributable_now"] for entry in queue))
         self.assertTrue(all(
