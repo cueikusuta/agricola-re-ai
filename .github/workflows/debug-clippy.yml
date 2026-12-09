@@ -1,7 +1,12 @@
 name: Debug clippy log
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - arena/db50286f-agricola-re-ai
+    paths-ignore:
+      - clippy-debug.log
+      - nextest-debug.log
 
 jobs:
   clippy-log:
@@ -10,19 +15,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
-      - name: Run clippy and commit the log
+      - name: Run clippy
         shell: bash
         run: |
-          set -o pipefail
           cargo clippy --locked --all-targets --all-features -- -D warnings > clippy-debug.log 2>&1 || true
-          {
-            echo "## clippy debug"
-            echo '```'
-            grep -E "^(error|warning)(\[|:)" -A 8 clippy-debug.log | head -300
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run tests
+        shell: bash
+        run: |
+          cargo test --locked --all-targets > nextest-debug.log 2>&1 || true
+      - name: Commit logs
+        shell: bash
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add clippy-debug.log
-          git commit -m "debug: clippy log from CI" || exit 0
+          git add clippy-debug.log nextest-debug.log
+          git commit -m "debug: clippy and nextest logs from CI" || exit 0
           git push origin "HEAD:${GITHUB_REF_NAME}"
