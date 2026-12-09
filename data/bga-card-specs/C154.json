@@ -38,21 +38,67 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "accumulation_matches_sibling_same_good_count",
+          "params": {
+            "non_empty": true,
+            "match_mode": "at_least_one_other_space",
+            "compare_actual_placed_goods": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "amount": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Printed EN: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food. Human decisions 2026-12-08: (1) any one equal-count pair triggers, a three-way tie qualifies too; (2) the goods type and count actually placed BEFORE the take are compared (snapshot: before_event), not a nominal expectation. Engine encoding: CardEffect::AfterWorkerAccumulationPairBuyPoints feeding an optional PendingKind::SpendResource with SpendReward::Points."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effect: ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる。 - full effect semantics not yet encoded in established vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C154-normal"
+      "C154-normal",
+      "C154-decline",
+      "C154-offer-created",
+      "C154-no-pair",
+      "C154-empty-pair",
+      "C154-three-way-tie",
+      "C154-pre-take-snapshot",
+      "C154-type-mismatch",
+      "C154-other-player",
+      "C154-non-accumulation-space",
+      "C154-zero-food"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる。"
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の PendingKind::SpendResource（SpendReward::Points）。"
   }
 }

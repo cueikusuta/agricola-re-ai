@@ -197,6 +197,7 @@ fn b015_wood_space_grants_single_pasture_with_free_fence() {
         false,
         Some(previous),
         None,
+        None,
         &[],
         false,
     )
@@ -380,6 +381,7 @@ fn c091_non_first_person_does_not_trigger() {
         &e.limits,
         &mut e.pending,
         false,
+        None,
         None,
         None,
         &[],
@@ -569,6 +571,7 @@ fn e131_last_person_only() {
         &e.limits,
         &mut e.pending,
         false,
+        None,
         None,
         None,
         &[],

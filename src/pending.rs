@@ -98,6 +98,14 @@ pub struct WorkCompletion {
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
+    /// C154 双子の研究者: the used accumulation space's goods count BEFORE
+    /// this action's take, captured by the engine before `execute_work`.
+    /// `None` for non-accumulation actions, dispatch paths that cannot
+    /// supply it, and pre-existing saves; the resumed AfterWorker trigger
+    /// re-stamps `PhaseTriggerData` from this so the pair comparison sees
+    /// the same pre-take evidence as the original scan.
+    #[serde(default)]
+    pub accumulation_before_take: Option<u32>,
 }
 
 /// What to execute after the decision resolves (Issue #268 typed
@@ -927,7 +935,8 @@ impl PendingDecision {
                             Ok(())
                         }
                         crate::cards::SpendReward::Good { .. }
-                        | crate::cards::SpendReward::GoodPerCount { .. } => {
+                        | crate::cards::SpendReward::GoodPerCount { .. }
+                        | crate::cards::SpendReward::Points { .. } => {
                             if !plow_site_indices.is_empty() || animal_plan.is_some() {
                                 return Err(
                                     "good spend_resource option must not include plow sites or animal plan"
@@ -2060,6 +2069,7 @@ mod tests {
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
+                    accumulation_before_take: None,
                 }),
             },
         });
@@ -2149,6 +2159,7 @@ mod tests {
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
+                    accumulation_before_take: None,
                 }),
             },
         });

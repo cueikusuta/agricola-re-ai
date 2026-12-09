@@ -111,6 +111,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
+        // C154 双子の研究者: after-worker accumulation pair offer — After phase.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => TriggerPhase::After,
         // Round start — After phase (happens after round begins)
         CardEffect::StartRoundGain { .. } => TriggerPhase::After,
         CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => TriggerPhase::After,
@@ -585,6 +587,7 @@ fn resolve_phase_scan(
             actor_workers_placed: trigger_data.actor_workers_placed,
             house_after: trigger_data.house_after,
             rooms_after: trigger_data.rooms_after,
+            accumulation_before_take: None,
         };
 
         // Collect all players for snapshot
@@ -1551,6 +1554,18 @@ fn resolve_phase_scan(
                 // exchange stay dormant in the scan.
                 | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
                 | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+                // C154 双子の研究者: optional pay-1-food-for-1-point offer
+                // once a same-good accumulation sibling held an equal count
+                // before this use's take.
+                CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+                    handle_after_worker_accumulation_pair_buy_points(
+                        ctx,
+                        card_id,
+                        *cost,
+                        *points,
+                        trigger_data,
+                    )?
+                }
                 CardEffect::SpendResource {
                     trigger,
                     optional,
@@ -1749,6 +1764,15 @@ pub struct PhaseTriggerData {
     /// The actor's room count AFTER the action (D163 stone-room builds).
     #[serde(skip)]
     pub rooms_after: Option<u32>,
+    /// C154 双子の研究者: the used accumulation space's goods count BEFORE
+    /// this action's take, captured by the engine before `execute_work`.
+    /// The pair comparison needs the pre-take evidence because the take
+    /// itself may empty the space. `None` on dispatch paths that cannot
+    /// supply it (direct probes, non-accumulation spaces), keeping the
+    /// effect dormant instead of guessing; serialized only when `Some`, so
+    /// saves and state hashes without it stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accumulation_before_take: Option<u32>,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1767,6 +1791,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             event_kind: Option<EventKind>,
             revealed_round_cards: Option<Vec<crate::model::RoundCard>>,
             c066_take_food_instead: Option<bool>,
+            #[serde(default)]
+            accumulation_before_take: Option<u32>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1788,6 +1814,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            accumulation_before_take: h.accumulation_before_take,
         })
     }
 }
@@ -2269,6 +2296,12 @@ fn effect_condition_holds(
             crate::cards::SpendTrigger::OnPlay
             | crate::cards::SpendTrigger::AfterMinorImprovementPlayed => false,
         },
+        // C154: fires when the owner places on any accumulation space; the
+        // dynamic pair/snapshot evidence is re-checked in the handler.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s.accumulation().is_some())
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2771,6 +2804,7 @@ pub fn handle_card_counter_manual(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
     let _ = &trigger;
     handle_card_counter(ctx, 0, card_id, effect, false)?;
@@ -3658,6 +3692,15 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterWorkerPlowCardTiles { .. }
             | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
             | CardEffect::AfterFeedingOptionalExchange { .. } => EffectResult::Resolved,
+            CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+                handle_after_worker_accumulation_pair_buy_points(
+                    ctx,
+                    &trigger.card_id,
+                    *cost,
+                    *points,
+                    trigger_data,
+                )?
+            }
             CardEffect::SpendResource {
                 trigger: spend_trigger,
                 optional,
@@ -5446,6 +5489,73 @@ fn handle_spend_resource_after_worker(
         card_id,
         optional,
         options,
+        Some(space),
+    ) else {
+        return Ok(EffectResult::Resolved);
+    };
+    Ok(EffectResult::Pending(decision))
+}
+
+/// C154 双子の研究者 (Twin Researcher): after the owner uses an accumulation
+/// space, if at least one OTHER accumulation space for the same type of good
+/// held exactly the same number of goods BEFORE this use's take, offer the
+/// printed deal — pay `cost`, buy `points` bonus points (optional; declining
+/// pays nothing). Every precondition that cannot be proven from the dispatch
+/// context resolves as a no-op instead of guessing: a missing pre-take
+/// snapshot, an empty space, or no equal-count sibling.
+fn handle_after_worker_accumulation_pair_buy_points(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    cost: (crate::model::Good, u32),
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some((good, _)) = space.accumulation() else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Pre-take evidence is mandatory: without it the pair count cannot be
+    // judged, so the offer stays dormant rather than comparing post-take
+    // (possibly emptied) counts. `non_empty` follows the human decision of
+    // 2026-12-08: an all-zero pair never qualifies.
+    let Some(before) = trigger.accumulation_before_take else {
+        return Ok(EffectResult::Resolved);
+    };
+    if before == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    // Human decision 2026-12-08: at least ONE other accumulation space of
+    // the same good held exactly `before` goods before this use — an equal
+    // three-way count qualifies as well. Counts come from the live public
+    // map: sibling spaces are untouched by this action's own take.
+    let Some(accumulations) = ctx.accumulations else {
+        return Ok(EffectResult::Resolved);
+    };
+    let has_equal_sibling = accumulations.iter().any(|(other, &count)| {
+        *other != space && other.accumulation().is_some_and(|(g, _)| g == good) && count == before
+    });
+    if !has_equal_sibling {
+        return Ok(EffectResult::Resolved);
+    }
+    let option = crate::cards::SpendOption {
+        costs: vec![crate::cards::ResourceSpend {
+            good: cost.0,
+            amount: cost.1,
+            destination: crate::cards::SpendDestination::Supply,
+        }],
+        reward: crate::cards::SpendReward::Points { amount: points },
+    };
+    let Some(decision) = build_spend_resource_decision(
+        ctx.player,
+        ctx.card_owner,
+        card_id,
+        true,
+        std::slice::from_ref(&option),
         Some(space),
     ) else {
         return Ok(EffectResult::Resolved);
@@ -7616,6 +7726,7 @@ pub fn dispatch_play(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -8183,6 +8294,8 @@ pub fn dispatch_after_worker(
         pending,
         allow_choose_trigger_order_pause,
         None,
+        // No pre-take snapshot: the C154 pair offer stays dormant.
+        None,
         // No pre-action snapshot: the stable-build rewards stay dormant.
         None,
         // No round-card list: D144's stage arm stays dormant.
@@ -8216,6 +8329,10 @@ pub fn dispatch_after_worker_with_previous(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     previous_player: Option<Player>,
+    // C154 双子の研究者: the used accumulation space's goods count BEFORE
+    // this action's take, captured by the engine before `execute_work`.
+    // `None` on callers that cannot supply it keeps the pair offer dormant.
+    accumulation_before_take: Option<u32>,
     // The actor's placement ordinal for this round BEFORE this placement is
     // committed (D160 助産師's 「最初の人物で」 condition) and the round's
     // revealed round cards (D144's 「ラウンド4のアクションスペース」 condition).
@@ -8244,6 +8361,7 @@ pub fn dispatch_after_worker_with_previous(
         revealed_round_cards: revealed_round_cards.to_vec(),
         c066_take_food_instead: false,
         actor_workers_placed,
+        accumulation_before_take,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase. A pause here
@@ -8409,6 +8527,7 @@ pub fn dispatch_start_round(
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            accumulation_before_take: None,
         };
 
         resolve_phase(
@@ -8500,6 +8619,7 @@ pub fn dispatch_after_clay_construction(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -8671,6 +8791,7 @@ pub fn dispatch_harvest_field(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
 
     resolve_phase(
@@ -8762,6 +8883,7 @@ pub fn dispatch_after_harvest_complete(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
 
     resolve_phase(
@@ -8843,6 +8965,7 @@ pub fn dispatch_after_harvest_bake(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        accumulation_before_take: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -15530,6 +15653,7 @@ mod a052_throwing_axe_tests {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            accumulation_before_take: None,
         };
         resolve_phase(
             &mut ctx,
@@ -15593,6 +15717,7 @@ mod e026_e087_round_gate_tests {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            accumulation_before_take: None,
         };
         let player = Player::new(0, 0);
         effect_condition_holds(

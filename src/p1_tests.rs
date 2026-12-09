@@ -27,6 +27,7 @@ use crate::engine::{Action, Detail};
                 harvest_plans: None,
                 breeding_plans: None,
                 logged_before: String::new(),
+                accumulation_before_take: None,
             });
             let resume = PostWorkResume {
                 step: ChainStep::AfterWorker,
@@ -148,6 +149,7 @@ use crate::engine::{Action, Detail};
             harvest_plans: None,
             breeding_plans: None,
             logged_before: String::new(),
+            accumulation_before_take: None,
         });
         let resume = PostWorkResume {
             step: ChainStep::AfterWorker,
@@ -891,6 +893,7 @@ fn p1_2_atomicity_extended_error_paths() {
             harvest_plans: None,
             breeding_plans: None,
             logged_before: String::new(),
+            accumulation_before_take: None,
         });
         let resume = PostWorkResume {
             step: ChainStep::AfterWorker,
@@ -1014,6 +1017,7 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
         harvest_plans: Some(vec![FeedingPlan::default(); 5]),
         breeding_plans: None,
         logged_before: String::new(),
+        accumulation_before_take: None,
     });
     let resume = PostWorkResume {
         step: ChainStep::AfterWorker,

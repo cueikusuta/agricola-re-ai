@@ -556,6 +556,7 @@ impl Game {
         action: &Action,
         previous: &Player,
         allow_pause: bool,
+        accumulation_before_take: Option<u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
@@ -649,6 +650,8 @@ impl Game {
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             Some(previous.clone()),
+            // C154: pre-take goods count of the used accumulation space.
+            accumulation_before_take,
             // D160 助産師 reads the actor's placement ordinal BEFORE the engine
             // commits this placement (`commit_worker_placement` runs after the
             // post-work chain), so `0` here means "first person of the round".
@@ -1385,12 +1388,19 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        // C154 双子の研究者: capture the used accumulation space's goods
+        // count BEFORE `execute_work` runs the action's take, so the
+        // after-worker pair comparison sees the pre-take evidence.
+        // `None` for non-accumulation spaces (the map has no entry).
+        let accumulation_before_take: Option<u32> =
+            next.public.accumulations.get(&action.space).copied();
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
             &self.public.players[player],
             allow_pause,
+            accumulation_before_take,
         )?;
         match card_transition {
             Transition::Completed => {}
@@ -1423,6 +1433,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
+                    accumulation_before_take,
                 )?;
                 // Resolve the default and run its continuation. The resumed
                 // chain may pause again on another default-resolvable decision
@@ -1456,6 +1467,7 @@ impl Game {
                     pause_step,
                     before,
                     record,
+                    accumulation_before_take,
                 )?;
                 return Ok(transition);
             }
@@ -1557,6 +1569,7 @@ impl Game {
         pause_step: Option<crate::pending::ChainStep>,
         before: String,
         record: bool,
+        accumulation_before_take: Option<u32>,
     ) -> Result<Transition> {
         // P1-3 FIX (origin/main): capture the pre-action player BEFORE the
         // commit, so the ClayConstruction trigger on resume sees the player
@@ -1624,6 +1637,7 @@ impl Game {
             } else {
                 String::new()
             },
+            accumulation_before_take,
         });
         pending.continuation = crate::pending::Continuation::PostWork {
             player,
@@ -1682,9 +1696,17 @@ impl Game {
         }
         let mut next = self.clone();
         let id = next.public.active_player;
+        // C154: same pre-take capture as `apply_with_plans_impl`.
+        let accumulation_before_take: Option<u32> =
+            next.public.accumulations.get(&action.space).copied();
         next.execute_work(id, action)?;
-        let (transition, _) =
-            next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
+        let (transition, _) = next.apply_post_work_card_effects(
+            id,
+            action,
+            &self.public.players[id],
+            false,
+            accumulation_before_take,
+        )?;
         let mut transition = transition;
         let mut committed_placement = false;
         while let Transition::Paused(ref pending) = transition {
@@ -1841,6 +1863,7 @@ impl Game {
                 actor_workers_placed: None,
                 house_after: None,
                 rooms_after: None,
+                accumulation_before_take: None,
             };
             match paused_phase {
                 crate::card_events::TriggerPhase::After => {

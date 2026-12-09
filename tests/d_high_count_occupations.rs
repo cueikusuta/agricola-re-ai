@@ -98,6 +98,7 @@ fn dispatch(
         &mut pending,
         false,
         previous,
+        None,
         actor_workers_placed,
         revealed,
         false,

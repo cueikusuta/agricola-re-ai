@@ -386,6 +386,19 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
+    /// C154 双子の研究者 (Twin Researcher): each time the owner uses one of
+    /// the two accumulation spaces for the same type of good that hold
+    /// exactly the same number of goods, the owner may pay `cost` to buy
+    /// `points` bonus points. The pair comparison reads the pre-take count
+    /// (`PhaseTriggerData::accumulation_before_take`), so a take that
+    /// empties the space still compares against the count before it.
+    AfterWorkerAccumulationPairBuyPoints {
+        /// Payment charged only when the owner accepts, e.g.
+        /// `(Good::Food, 1)`; declining pays nothing.
+        cost: (Good, u32),
+        /// Bonus points bought per accepted use (printed: 1).
+        points: u32,
+    },
     /// A023 採石事業所 (Stone Company): after the owner uses Western Quarry or
     /// Eastern Quarry, grant an Improvement action that must spend at least 1 stone.
     AfterWorkerSpaceImprovementAction {
@@ -1344,6 +1357,10 @@ pub enum SpendReward {
     },
     /// Plow `amount` farmyard fields (player selects legal sites).
     PlowField { amount: u32 },
+    /// Gain `amount` bonus points (C154 双子の研究者: buy 1 bonus point for
+    /// 1 food). Effect-granted points live in `Player::bonus_points`, never
+    /// in `card_points` (the printed-points invariant).
+    Points { amount: u32 },
 }
 
 /// One selectable option in a [`CardEffect::SpendResource`] offer.
@@ -1460,7 +1477,8 @@ pub fn spend_option_is_playable(
         }
         SpendReward::Good { .. }
         | SpendReward::GoodPerCount { .. }
-        | SpendReward::Animal { .. } => true,
+        | SpendReward::Animal { .. }
+        | SpendReward::Points { .. } => true,
     }
 }
 
@@ -1753,6 +1771,9 @@ impl CardEffect {
                 "after_worker_space_play_occupation"
             }
             CardEffect::AfterWorkerSpaceBuildFences { .. } => "after_worker_space_build_fences",
+            CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+                "after_worker_accumulation_pair_buy_points"
+            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -2638,6 +2659,9 @@ impl CardSet {
                         CardEffect::AfterWorkerChoiceExchange { options, .. } => {
                             choice_exchange_max_amount(options)
                         }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        CardEffect::AfterWorkerAccumulationPairBuyPoints { points, .. } => *points,
                         // On-play grant_action grants an action, not a
                         // resource amount; the sanity check reports the
                         // neutral unit like the other non-resource effects.
@@ -2651,6 +2675,7 @@ impl CardSet {
                                 } => amount_per_unit,
                                 SpendReward::Animal { amount, .. } => amount,
                                 SpendReward::PlowField { amount } => amount,
+                                SpendReward::Points { amount } => amount,
                             })
                             .max()
                             .unwrap_or(0),
@@ -5277,6 +5302,8 @@ mod p1_2_repro_tests {
             // D133/D155/D160/D163/D166/D168: the 3+/4+ player D-deck set.
             // Empty below 3 players, so the 2-player preset is untouched.
             insert_cards(players, &verified_band_d_high_count_cards(players));
+            // C154: the 4+ player C-deck occupation (empty below 4).
+            insert_cards(players, &verified_band_c_high_count_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),

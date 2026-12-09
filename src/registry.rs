@@ -417,7 +417,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => {
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. }
+                | crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -856,6 +857,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
                             ..
                         } => 1,
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points,
+                            ..
+                        } => *points,
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         // Issue #574 variants
@@ -1305,6 +1312,13 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_band_d_high_count_cards(players),
+        );
+        // C154: the 4+ player C-deck occupation, gated by table size the
+        // same way (MinimumPlayers(4) projects to a dead card below 4).
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_c_high_count_cards(players),
         );
     }
 

@@ -638,7 +638,10 @@ fn card_priority(
                                 // valued through the action spaces it enables,
                                 // not as a direct resource gain.
                                 | CardEffect::OnPlayGrantAction { .. }
-                                | CardEffect::SpendResource { .. } => 0,
+                                | CardEffect::SpendResource { .. }
+                                // C154: the optional point purchase is a
+                                // post-work decision, not a play-time gain.
+                                | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

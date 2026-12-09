@@ -2327,6 +2327,7 @@ impl Game {
                             actor_workers_placed: None,
                             house_after: None,
                             rooms_after: None,
+                            accumulation_before_take: None,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2474,6 +2475,7 @@ impl Game {
                         actor_workers_placed: None,
                         house_after: None,
                         rooms_after: None,
+                        accumulation_before_take: None,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2639,6 +2641,10 @@ impl Game {
                         actor_workers_placed: None,
                         house_after: None,
                         rooms_after: None,
+                        // C154: re-stamp the pre-take count frozen in the
+                        // completion so the resumed pair check sees the same
+                        // evidence as the original scan.
+                        accumulation_before_take: completion.accumulation_before_take,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3465,6 +3471,19 @@ impl Game {
                             &self.card_set,
                             &mut candidate,
                         )?;
+                    }
+                    crate::cards::SpendReward::Points { amount } => {
+                        if !plow_site_indices.is_empty() || animal_plan.is_some() {
+                            return Err(
+                                "point spend_resource option must not include plow sites or animal plan"
+                                    .into(),
+                            );
+                        }
+                        let next = candidate
+                            .bonus_points
+                            .checked_add(amount as i32)
+                            .ok_or("point overflow")?;
+                        candidate.bonus_points = next;
                     }
                     crate::cards::SpendReward::PlowField { amount } => {
                         if plow_site_indices.len() != amount as usize {
