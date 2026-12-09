@@ -55,6 +55,21 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// Interactive triggers owned by players OTHER than the acting worker
+    /// (e.g., A128 岸辺の建築士, C152 人形使い), evaluated after `AfterWorker`.
+    AfterWorkerOtherPlayers,
+}
+
+/// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
+/// will run next after the current pre-work pending decision resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeforeWorkStage {
+    /// Acting player's own pre-work triggers (e.g., C112 脱穀者).
+    Actor,
+    /// Other players' pre-work triggers (e.g., A132 居酒屋の店主), scanned in
+    /// seat order starting from `next_owner`.
+    OtherPlayers,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -115,6 +130,15 @@ pub enum Continuation {
     PostWork {
         player: usize,
         resume: PostWorkResume,
+        completion: Box<WorkCompletion>,
+    },
+    /// Resume a work action that paused BEFORE `execute_work` (e.g. C112 脱穀者
+    /// or A132 居酒屋の店主). Once remaining pre-work offers finish, `execute_work`
+    /// and the full post-work chain run.
+    BeforeWork {
+        player: usize,
+        stage: BeforeWorkStage,
+        next_owner: usize,
         completion: Box<WorkCompletion>,
     },
 }
@@ -340,6 +364,46 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         valid_plow_sites: Vec<usize>,
     },
+    /// A128 岸辺の建築士: another player used Reed Bank; the card owner may
+    /// build 1 room with clay/stone discount (or decline with `room_site: None`).
+    BuildRoomDiscountAction {
+        source_card: String,
+        valid_room_sites: Vec<usize>,
+        clay_discount: u32,
+        stone_discount: u32,
+    },
+    /// C152 人形使い: another player used Traveling Players; the card owner may
+    /// pay `food_to_actor` food to `actor` to play one of `playable_occupations`
+    /// at 0 occupation cost (or decline with `card_id: None`).
+    PayActorPlayFreeOccupation {
+        source_card: String,
+        actor: usize,
+        food_to_actor: u32,
+        playable_occupations: Vec<String>,
+    },
+    /// C112 脱穀者: immediately before using Grain Utilization, Farmland, or
+    /// Cultivation, the actor may pay `pay_amount` of `pay_good` to gain
+    /// `gain_amount` of `gain_good`.
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        /// Headless one-shot `apply` default: true only when the actor needs
+        /// the bought grain to execute Grain Utilization with 0 grain in hand.
+        #[serde(default)]
+        auto_take: bool,
+    },
+    /// A132 居酒屋の店主: immediately before `actor` takes an unconditional Sow
+    /// action, the card owner may give `amount` of `good` to `actor` for
+    /// `bonus_points` bonus points.
+    BeforeOtherPlayerSowGift {
+        source_card: String,
+        actor: usize,
+        good: Good,
+        amount: u32,
+        bonus_points: i32,
     /// E146 転売人 (Reseller): the once-per-game offer to gain the printed
     /// cost of the improvement that was just played or built, from the
     /// general supply. `gains` lists the confirmed printable components
@@ -512,6 +576,25 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animal_plan: Option<crate::engine::AnimalPlan>,
     },
+    /// Resolution for `BuildRoomDiscountAction` (A128): index into
+    /// `valid_room_sites`, or `None` to decline.
+    BuildRoomDiscountAction {
+        room_site: Option<usize>,
+    },
+    /// Resolution for `PayActorPlayFreeOccupation` (C152): card ID to play
+    /// from hand, or `None` to decline.
+    PayActorPlayFreeOccupation {
+        card_id: Option<String>,
+    },
+    /// Resolution for `BeforeWorkerExchange` (C112): whether to perform the
+    /// exchange before the action space executes.
+    BeforeWorkerExchange {
+        take: bool,
+    },
+    /// Resolution for `BeforeOtherPlayerSowGift` (A132): whether to give the
+    /// resource to the sowing player for bonus points.
+    BeforeOtherPlayerSowGift {
+        give: bool,
     /// Resolution for [`PendingKind::AfterImprovementPrintedCostGain`]:
     /// `confirmed: true` gains every offered component from the general
     /// supply; `confirmed: false` declines. The once-per-game use is
@@ -614,6 +697,17 @@ impl PendingKind {
             Self::SpendResource {
                 optional: false, ..
             } => None,
+            Self::BuildRoomDiscountAction { .. } => {
+                Some(PendingResolution::BuildRoomDiscountAction { room_site: None })
+            }
+            Self::PayActorPlayFreeOccupation { .. } => {
+                Some(PendingResolution::PayActorPlayFreeOccupation { card_id: None })
+            }
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            Self::BeforeOtherPlayerSowGift { .. } => {
+                Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
             // E146 転売人: take the offered printed cost. The once-per-game
             // use is consumed when the offer is created (declining would
             // waste it), and the goods come from the general supply, so the
@@ -969,6 +1063,36 @@ impl PendingDecision {
                     }
                 }
             },
+            (
+                PendingKind::BuildRoomDiscountAction {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomDiscountAction { room_site },
+            ) => match room_site {
+                None => Ok(()),
+                Some(idx) if *idx < valid_room_sites.len() => Ok(()),
+                Some(_) => Err("build_room_discount_action room_site out of range".into()),
+            },
+            (
+                PendingKind::PayActorPlayFreeOccupation {
+                    playable_occupations,
+                    ..
+                },
+                PendingResolution::PayActorPlayFreeOccupation { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if playable_occupations.iter().any(|c| c == id) => Ok(()),
+                Some(_) => {
+                    Err("pay_actor_play_free_occupation card_id not in playable_occupations".into())
+                }
+            },
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            ) => Ok(()),
+            (
+                PendingKind::BeforeOtherPlayerSowGift { .. },
+                PendingResolution::BeforeOtherPlayerSowGift { .. },
             // E146 転売人: either confirmation is structurally valid; the
             // decision carries no selectable options to range-check.
             (

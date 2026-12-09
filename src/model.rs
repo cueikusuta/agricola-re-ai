@@ -1972,7 +1972,11 @@ impl Game {
         // decision is complete — a replay would then run the continuation and
         // diverge (poststate hash mismatch). Only `resolve_pending_and_resume`
         // can complete a PostWork decision, and it records `from_resume: true`.
-        if let crate::pending::Continuation::PostWork { .. } = pending.continuation {
+        if matches!(
+            pending.continuation,
+            crate::pending::Continuation::PostWork { .. }
+                | crate::pending::Continuation::BeforeWork { .. }
+        ) {
             return Err(
                 "paused work action requires resolve_pending_and_resume, not resolve_pending"
                     .into(),
@@ -2065,7 +2069,8 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
-                    crate::pending::ChainStep::AfterWorker => {
+                    crate::pending::ChainStep::AfterWorker
+                    | crate::pending::ChainStep::AfterWorkerOtherPlayers => {
                         crate::registry::EventKind::WorkerPlaced
                     }
                 }
@@ -2125,6 +2130,17 @@ impl Game {
                     "resume cannot use space {space:?}: not available at resume time"
                 ));
             }
+        } else if let crate::pending::Continuation::BeforeWork {
+            player, completion, ..
+        } = &pending.continuation
+        {
+            let space = completion.action.space;
+            let available = self.available_spaces_for_resume();
+            if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
+                return Err(format!(
+                    "resume cannot use space {space:?}: not available at resume time"
+                ));
+            }
         }
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
@@ -2163,6 +2179,18 @@ impl Game {
                     Ok(t) => t,
                 }
             }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                completion,
+            } => match self.resume_before_work(player, stage, next_owner, *completion, policy) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -2263,6 +2291,7 @@ impl Game {
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
+            crate::pending::ChainStep::AfterWorkerOtherPlayers,
         ];
         let paused_before_post_work = resume.step == crate::pending::ChainStep::BeforePostWork;
         // E146 転売人 (Reseller): a minor-improvement play that paused on the
@@ -2759,6 +2788,42 @@ impl Game {
                         return Err(format!("unexpected pause during resume: {p:?}"));
                     }
                 }
+                crate::pending::ChainStep::AfterWorkerOtherPlayers => {
+                    let start_owner = if is_paused_step {
+                        resume.after.card_index + 1
+                    } else {
+                        0
+                    };
+                    let other_transition =
+                        crate::card_events::dispatch_after_worker_other_players_interactive(
+                            &card_set,
+                            player,
+                            completion.action.space,
+                            &cards,
+                            &players,
+                            round,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &card_use_limits,
+                            start_owner,
+                        )?;
+                    if let Transition::Paused(p) = other_transition {
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            &p,
+                            player,
+                            crate::pending::ChainStep::AfterWorkerOtherPlayers,
+                            &completion,
+                        );
+                    }
+                }
             }
         }
 
@@ -2839,6 +2904,165 @@ impl Game {
         Ok(Transition::Completed)
     }
 
+    /// Resume a work action that paused BEFORE `execute_work` (C112 脱穀者 /
+    /// A132 居酒屋の店主). Finishes any remaining pre-work offers, then runs
+    /// `execute_work`, post-work card effects, worker bookkeeping, and harvest.
+    fn resume_before_work(
+        &mut self,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition, String> {
+        let space = completion.action.space;
+        let available = self.available_spaces();
+        if !available.contains(&space) && !self.passive_shared_space_allowed(player, space) {
+            return Err(format!(
+                "resume cannot use space {space:?}: not available at resume time"
+            ));
+        }
+        let mut next = self.clone();
+        // Check if another pre-work offer remains (e.g. C112 resolved -> A132,
+        // or a second A132 owner in seat order).
+        if let Some((mut p, next_stage, next_next_owner)) =
+            crate::card_events::dispatch_before_work_step(
+                &next.card_set,
+                player,
+                &completion.action,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                stage,
+                next_owner,
+            )?
+        {
+            let decision_id = next.next_decision_id;
+            next.next_decision_id += 1;
+            p.id = decision_id;
+            p.state_hash_before = next.state_hash();
+            p.continuation = crate::pending::Continuation::BeforeWork {
+                player,
+                stage: next_stage,
+                next_owner: next_next_owner,
+                completion: Box::new(completion),
+            };
+            next.pending = Some(p.clone());
+            *self = next;
+            return Ok(Transition::Paused(Box::new(p)));
+        }
+
+        // All pre-work offers resolved: capture pre-work snapshot (after
+        // pre-work exchanges/gifts), execute the work action, and run post-work.
+        let previous_player = next.public.players[player].clone();
+        next.execute_work(player, &completion.action)?;
+        let (card_transition, pause_step) =
+            next.apply_post_work_card_effects(player, &completion.action, &previous_player, true)?;
+        if let Transition::Paused(mut p) = card_transition {
+            let decision_id = next.next_decision_id;
+            next.next_decision_id += 1;
+            let after = p
+                .context
+                .get("card_index")
+                .and_then(|v| v.as_u64())
+                .and_then(|ci| {
+                    p.context
+                        .get("effect_index")
+                        .and_then(|v| v.as_u64())
+                        .map(|ei| crate::pending::ChainPosition {
+                            card_index: ci as usize,
+                            effect_index: ei as usize,
+                        })
+                })
+                .unwrap_or(crate::pending::ChainPosition {
+                    card_index: 0,
+                    effect_index: 0,
+                });
+            let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+            let pause_phase = p
+                .context
+                .get("phase")
+                .and_then(|v| v.as_str())
+                .map(|s| match s {
+                    "After" => crate::card_events::TriggerPhase::After,
+                    _ => crate::card_events::TriggerPhase::Interrupt,
+                })
+                .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
+            let mut next_completion = completion;
+            next_completion.previous_player = previous_player;
+            p.id = decision_id;
+            p.state_hash_before = next.state_hash();
+            p.continuation = crate::pending::Continuation::PostWork {
+                player,
+                resume: crate::pending::PostWorkResume {
+                    step,
+                    phase: pause_phase,
+                    after,
+                    space_applied: false,
+                },
+                completion: Box::new(next_completion),
+            };
+            next.pending = Some((*p).clone());
+            *self = next;
+            return Ok(Transition::Paused(p));
+        }
+
+        next.consume_bassinet_share(player, completion.action.space);
+        next.commit_worker_placement(player, completion.action.space);
+        let will_harvest = next.public.workers_placed == next.public.work_quota
+            && HARVEST_ROUNDS.contains(&next.public.round);
+        let harvest_plans = if will_harvest {
+            let plans = if let Some(value) = completion.harvest_plans {
+                value
+            } else {
+                let mut preview = next.clone();
+                preview.harvest_fields()?;
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != next.public.players.len() {
+                return Err("feeding plan count mismatch".into());
+            }
+            for plan in &plans {
+                plan.validate()?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        let breeding_plans = if will_harvest {
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
+            let mut preview = next.clone();
+            preview.apply_pre_harvest_family_growth(feeding_ref)?;
+            preview.harvest_fields()?;
+            preview.apply_harvest_feeding_bakes(feeding_ref)?;
+            let no_skips = vec![false; preview.public.players.len()];
+            preview.feed_after_fields(feeding_ref, &no_skips)?;
+            let plans = if let Some(value) = completion.breeding_plans {
+                value
+            } else {
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_breeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != preview.public.players.len() {
+                return Err("breeding plan count mismatch".into());
+            }
+            for (p, plan) in preview.public.players.iter().zip(&plans) {
+                plan.apply(&mut p.clone())?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        crate::validation::check_incremental_or_full(&next, self)?;
+        *self = next;
+        Ok(Transition::Completed)
+    }
+
     /// Commit a second pause during `resume_post_work` (Round 2 P0-1/P2):
     /// freeze the partially-resumed state, build the continuation carrying
     /// the explicit `space_applied: true` resume state (the action's
@@ -2888,7 +3112,7 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            player,
+            player: p.player,
             kind: p.kind.clone(),
             state_hash_before: logged_before,
             context: p.context.clone(),
@@ -3281,6 +3505,7 @@ impl Game {
                 if site_indices.is_empty() {
                     return Ok(());
                 }
+                let prev_farm = self.public.players[pending.player].farm.clone();
                 let player = &mut self.public.players[pending.player];
                 if *food_cost > 0 {
                     player
@@ -3314,6 +3539,16 @@ impl Game {
                 if let Some(left) = player.card_field_tiles.get_mut(source_card.as_str()) {
                     *left = left.saturating_sub(site_indices.len() as u32);
                 }
+                crate::card_events::dispatch_after_other_player_adjacent_fields(
+                    &self.card_set,
+                    pending.player,
+                    &prev_farm,
+                    &mut self.public.players,
+                    self.public.round,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                )?;
                 Ok(())
             }
             (
@@ -3541,7 +3776,20 @@ impl Game {
                         }
                     }
                 }
+                let prev_farm = self.public.players[pending.player].farm.clone();
                 self.public.players[pending.player] = candidate;
+                if matches!(chosen.reward, crate::cards::SpendReward::PlowField { .. }) {
+                    crate::card_events::dispatch_after_other_player_adjacent_fields(
+                        &self.card_set,
+                        pending.player,
+                        &prev_farm,
+                        &mut self.public.players,
+                        self.public.round,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                    )?;
+                }
                 for (space, amount) in deposits {
                     let entry = self.public.accumulations.entry(space).or_insert(0);
                     *entry = entry.checked_add(amount).ok_or("accumulation overflow")?;
@@ -3722,6 +3970,134 @@ impl Game {
                     .map_err(|e| format!("granted fence build failed: {e}"));
                 player.free_fence_wood = original_free;
                 result
+            }
+            (
+                PendingKind::BuildRoomDiscountAction {
+                    valid_room_sites,
+                    clay_discount,
+                    stone_discount,
+                    ..
+                },
+                PendingResolution::BuildRoomDiscountAction { room_site },
+            ) => {
+                let Some(&pos) = room_site.as_ref() else {
+                    return Ok(());
+                };
+                let site = valid_room_sites[pos];
+                let player = &mut self.public.players[pending.player];
+                crate::engine::build_room_with_house_discount(
+                    player,
+                    site,
+                    *clay_discount,
+                    *stone_discount,
+                )
+                .map_err(|e| format!("discounted room build failed: {e}"))
+            }
+            (
+                PendingKind::PayActorPlayFreeOccupation {
+                    actor,
+                    food_to_actor,
+                    ..
+                },
+                PendingResolution::PayActorPlayFreeOccupation { card_id },
+            ) => {
+                let Some(card_id) = card_id else {
+                    return Ok(());
+                };
+                let owner = pending.player;
+                self.public.players[owner]
+                    .supply
+                    .pay(crate::model::Good::Food, *food_to_actor)
+                    .map_err(|e| format!("puppeteer food payment failed: {e}"))?;
+                self.public.players[*actor].supply.food = self.public.players[*actor]
+                    .supply
+                    .food
+                    .checked_add(*food_to_actor)
+                    .ok_or("food overflow")?;
+                let points = self
+                    .card_set
+                    .definition(card_id)
+                    .map(|card| card.points)
+                    .unwrap_or(0);
+                {
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::play_from_hand(&mut ctx, owner, card_id)
+                        .map_err(|e| format!("puppeteer occupation move failed: {e}"))?;
+                }
+                crate::cards::update_card_points_on_play(&mut self.public.players[owner], points)?;
+                let mut on_play_pending = None;
+                crate::card_events::dispatch_play(
+                    &self.card_set,
+                    owner,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.improvement_market,
+                    &mut self.public.well_food_schedule,
+                    self.public.round,
+                    &self.public.used,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut on_play_pending,
+                    false,
+                )?;
+                Ok(())
+            }
+            (
+                PendingKind::BeforeWorkerExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                    ..
+                },
+                PendingResolution::BeforeWorkerExchange { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                player.supply.pay(*pay_good, *pay_amount)?;
+                let next_val = player
+                    .supply
+                    .get(*gain_good)
+                    .checked_add(*gain_amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*gain_good, next_val);
+                Ok(())
+            }
+            (
+                PendingKind::BeforeOtherPlayerSowGift {
+                    actor,
+                    good,
+                    amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::BeforeOtherPlayerSowGift { give },
+            ) => {
+                if !*give {
+                    return Ok(());
+                }
+                let owner = pending.player;
+                self.public.players[owner].supply.pay(*good, *amount)?;
+                let next_val = self.public.players[*actor]
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                self.public.players[*actor].supply.set(*good, next_val);
+                self.public.players[owner].bonus_points = self.public.players[owner]
+                    .bonus_points
+                    .checked_add(*bonus_points)
+                    .ok_or("bonus_points overflow")?;
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
