@@ -594,8 +594,17 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
+                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
+                crate::cards::CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. } => {
+                    EventKind::Harvest
                 }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
@@ -977,6 +986,26 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::ReturningHomePayGrainForPointsAndOthersFood {
+                            grain_cost,
+                            ..
+                        } => *grain_cost,
+                        crate::cards::CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood {
+                            grain_cost,
+                            ..
+                        } => *grain_cost,
+                        crate::cards::CardEffect::AfterOtherPlayerAccumulationBuyFromSupply {
+                            food_to_actor,
+                            ..
+                        } => *food_to_actor,
+                        crate::cards::CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood {
+                            veg_food,
+                            ..
+                        } => *veg_food,
+                        crate::cards::CardEffect::AfterOtherPlayerSpaceGiftGoodForFood {
+                            gift_amount,
+                            ..
+                        } => *gift_amount,
                                             };
                                             amount == 0 || amount > 30
                 })
@@ -1335,6 +1364,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_complex_other_player_and_timing_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_complex_other_player_and_timing_cards_batch2(players),
         );
     }
 

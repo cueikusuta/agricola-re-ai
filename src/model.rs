@@ -550,6 +550,30 @@ impl Player {
         self.pastures.retain(|p| p.quantity > 0);
         Ok(())
     }
+    /// Remove a single animal of `kind` from anywhere on the player's farm
+    /// (pastures, pet slot, or unfenced stable), preserving fenced pastures.
+    pub fn remove_one_animal_anywhere(&mut self, kind: Animal) -> Result<(), String> {
+        for pasture in &mut self.pastures {
+            if pasture.animal == Some(kind) && pasture.quantity > 0 {
+                pasture.quantity -= 1;
+                if pasture.quantity == 0 {
+                    pasture.animal = None;
+                }
+                return Ok(());
+            }
+        }
+        if self.pet == Some(kind) {
+            self.pet = None;
+            return Ok(());
+        }
+        for cell in &mut self.farm {
+            if cell.stable_animal == Some(kind) {
+                cell.stable_animal = None;
+                return Ok(());
+            }
+        }
+        Err("not enough animals to remove".into())
+    }
     pub fn pasture_capacity(&self, p: &Pasture) -> u32 {
         let stables = p.cells.iter().filter(|&&i| self.farm[i].stable).count();
         (2 * p.cells.len() as u32)
@@ -1976,6 +2000,7 @@ impl Game {
             pending.continuation,
             crate::pending::Continuation::PostWork { .. }
                 | crate::pending::Continuation::BeforeWork { .. }
+                | crate::pending::Continuation::ReturningHome { .. }
         ) {
             return Err(
                 "paused work action requires resolve_pending_and_resume, not resolve_pending"
@@ -2185,6 +2210,16 @@ impl Game {
                 next_owner,
                 completion,
             } => match self.resume_before_work(player, stage, next_owner, *completion, policy) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
+            crate::pending::Continuation::ReturningHome {
+                next_owner,
+                completion,
+            } => match self.resume_returning_home(next_owner, *completion, policy) {
                 Err(err) => {
                     *self = state_snapshot;
                     return Err(err);
@@ -2754,10 +2789,10 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterWorkerOtherPlayers => {
-                    let start_owner = if is_paused_step {
-                        resume.after.card_index + 1
+                    let (start_owner, start_card_idx) = if is_paused_step {
+                        (resume.after.card_index, resume.after.effect_index + 1)
                     } else {
-                        0
+                        (0, 0)
                     };
                     let other_transition =
                         crate::card_events::dispatch_after_worker_other_players_interactive(
@@ -2771,6 +2806,7 @@ impl Game {
                             &mut card_uses,
                             &card_use_limits,
                             start_owner,
+                            start_card_idx,
                         )?;
                     if let Transition::Paused(p) = other_transition {
                         next.public.players = players;
@@ -2802,6 +2838,32 @@ impl Game {
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
 
+        // Returning-home interactive triggers (A029 ビールベンチ): if this
+        // resumed worker placement finished the work phase, check returning-home
+        // cards BEFORE harvest / round advancement.
+        if next.public.workers_placed == next.public.work_quota {
+            if let Some((mut p, next_owner)) = crate::card_events::dispatch_returning_home_step(
+                &next.card_set,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                0,
+            )? {
+                let decision_id = next.next_decision_id;
+                next.next_decision_id += 1;
+                p.id = decision_id;
+                p.state_hash_before = next.state_hash();
+                p.continuation = crate::pending::Continuation::ReturningHome {
+                    next_owner,
+                    completion: Box::new(completion),
+                };
+                next.pending = Some(p.clone());
+                *self = next;
+                return Ok(Transition::Paused(Box::new(p)));
+            }
+        }
+
         // Feeding/breeding plans from the original action (or generated now
         // through the policy the resolver was given).
         let harvest_plans = if will_harvest {
@@ -2829,6 +2891,8 @@ impl Game {
             let mut preview = next.clone();
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
+            let no_field_skips = vec![false; preview.public.players.len()];
+            preview.apply_harvest_field_end_cards(feeding_ref, &no_field_skips)?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
             let no_skips = vec![false; preview.public.players.len()];
             preview.feed_after_fields(feeding_ref, &no_skips)?;
@@ -2865,6 +2929,92 @@ impl Game {
         // `resolve_pending_and_resume` (with the paused hash as `after`), not
         // here: only that frame still holds the paused hash and it must be
         // logged before the `pending_resolution` event to keep the chain valid.
+        *self = next;
+        Ok(Transition::Completed)
+    }
+
+    /// Resume the returning-home phase after a returning-home pending decision
+    /// (A029 ビールベンチ). Scans remaining owners in seat order, then runs
+    /// harvest (if a harvest round) and round advancement.
+    fn resume_returning_home(
+        &mut self,
+        next_owner: usize,
+        completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition, String> {
+        let mut next = self.clone();
+        if let Some((mut p, next_next_owner)) = crate::card_events::dispatch_returning_home_step(
+            &next.card_set,
+            &next.public.players,
+            &mut next.event_budget,
+            &mut next.public.card_uses,
+            &next.card_use_limits,
+            next_owner,
+        )? {
+            let decision_id = next.next_decision_id;
+            next.next_decision_id += 1;
+            p.id = decision_id;
+            p.state_hash_before = next.state_hash();
+            p.continuation = crate::pending::Continuation::ReturningHome {
+                next_owner: next_next_owner,
+                completion: Box::new(completion),
+            };
+            next.pending = Some(p.clone());
+            *self = next;
+            return Ok(Transition::Paused(Box::new(p)));
+        }
+
+        let will_harvest = next.public.workers_placed == next.public.work_quota
+            && crate::model::HARVEST_ROUNDS.contains(&next.public.round);
+        let harvest_plans = if will_harvest {
+            let plans = if let Some(value) = completion.harvest_plans {
+                value
+            } else {
+                let mut preview = next.clone();
+                preview.harvest_fields()?;
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != next.public.players.len() {
+                return Err("feeding plan count mismatch".into());
+            }
+            for plan in &plans {
+                plan.validate()?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        let breeding_plans = if will_harvest {
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
+            let mut preview = next.clone();
+            preview.apply_pre_harvest_family_growth(feeding_ref)?;
+            preview.harvest_fields()?;
+            let no_field_skips = vec![false; preview.public.players.len()];
+            preview.apply_harvest_field_end_cards(feeding_ref, &no_field_skips)?;
+            preview.apply_harvest_feeding_bakes(feeding_ref)?;
+            let no_skips = vec![false; preview.public.players.len()];
+            preview.feed_after_fields(feeding_ref, &no_skips)?;
+            let plans = if let Some(value) = completion.breeding_plans {
+                value
+            } else {
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_breeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != preview.public.players.len() {
+                return Err("breeding plan count mismatch".into());
+            }
+            for (player, plan) in preview.public.players.iter().zip(&plans) {
+                plan.apply(&mut player.clone())?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        crate::validation::check_incremental_resume_completion_or_full(&next, self)?;
         *self = next;
         Ok(Transition::Completed)
     }
@@ -3002,6 +3152,8 @@ impl Game {
             let mut preview = next.clone();
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
+            let no_field_skips = vec![false; preview.public.players.len()];
+            preview.apply_harvest_field_end_cards(feeding_ref, &no_field_skips)?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
             let no_skips = vec![false; preview.public.players.len()];
             preview.feed_after_fields(feeding_ref, &no_skips)?;
@@ -4045,6 +4197,159 @@ impl Game {
                     .bonus_points
                     .checked_add(*bonus_points)
                     .ok_or("bonus_points overflow")?;
+                Ok(())
+            }
+            (
+                PendingKind::ReturningHomePayGrainForPoints {
+                    grain_cost,
+                    bonus_points,
+                    other_players_food,
+                    ..
+                },
+                PendingResolution::ReturningHomePayGrainForPoints { pay },
+            ) => {
+                if !*pay {
+                    return Ok(());
+                }
+                let owner = pending.player;
+                self.public.players[owner]
+                    .supply
+                    .pay(Good::Grain, *grain_cost)?;
+                self.public.players[owner].bonus_points = self.public.players[owner]
+                    .bonus_points
+                    .checked_add(*bonus_points)
+                    .ok_or("bonus_points overflow")?;
+                for other in 0..self.public.players.len() {
+                    if other != owner {
+                        self.public.players[other]
+                            .supply
+                            .gain(Good::Food, *other_players_food);
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuyOtherAccumulationGood {
+                    actor,
+                    space,
+                    food_to_actor,
+                    ..
+                },
+                PendingResolution::BuyOtherAccumulationGood { buy, animal_plan },
+            ) => {
+                if !*buy {
+                    return Ok(());
+                }
+                let owner = pending.player;
+                self.public.players[owner]
+                    .supply
+                    .pay(Good::Food, *food_to_actor)?;
+                self.public.players[*actor]
+                    .supply
+                    .gain(Good::Food, *food_to_actor);
+                match space {
+                    Space::ReedBank => {
+                        self.public.players[owner].supply.gain(Good::Reed, 1);
+                    }
+                    Space::WesternQuarry | Space::EasternQuarry => {
+                        self.public.players[owner].supply.gain(Good::Stone, 1);
+                    }
+                    Space::SheepMarket | Space::PigMarket => {
+                        let animal = if *space == Space::SheepMarket {
+                            Animal::Sheep
+                        } else {
+                            Animal::Boar
+                        };
+                        let plan = match animal_plan {
+                            Some(p) => {
+                                if p.animal != animal {
+                                    return Err(
+                                        "animal_plan species does not match accumulation space"
+                                            .into(),
+                                    );
+                                }
+                                p.clone()
+                            }
+                            None => crate::card_events::auto_animal_plan(
+                                &self.public.players[owner],
+                                animal,
+                                1,
+                            ),
+                        };
+                        crate::engine::place_animals(&mut self.public.players[owner], &plan, 1)
+                            .map_err(|e| format!("A156 animal placement failed: {e}"))?;
+                        if self.card_set.enabled() {
+                            crate::card_events::award_animal_acquisition_bonuses(
+                                &self.card_set,
+                                &mut self.public.players[owner],
+                            )?;
+                        }
+                    }
+                    _ => {
+                        return Err("unsupported accumulation space for BuyOtherAccumulationGood"
+                            .into());
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::CulinaryArtistExchange {
+                    grain_food,
+                    sheep_food,
+                    veg_food,
+                    ..
+                },
+                PendingResolution::CulinaryArtistExchange { choice },
+            ) => {
+                let Some(opt) = choice else {
+                    return Ok(());
+                };
+                let owner = pending.player;
+                match opt {
+                    crate::pending::CulinaryArtistOption::Grain => {
+                        self.public.players[owner].supply.pay(Good::Grain, 1)?;
+                        self.public.players[owner]
+                            .supply
+                            .gain(Good::Food, *grain_food);
+                    }
+                    crate::pending::CulinaryArtistOption::Sheep => {
+                        self.public.players[owner].remove_one_animal_anywhere(Animal::Sheep)?;
+                        self.public.players[owner]
+                            .supply
+                            .gain(Good::Food, *sheep_food);
+                    }
+                    crate::pending::CulinaryArtistOption::Vegetable => {
+                        self.public.players[owner].supply.pay(Good::Vegetable, 1)?;
+                        self.public.players[owner]
+                            .supply
+                            .gain(Good::Food, *veg_food);
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::GiftGoodToActorForFood {
+                    actor,
+                    gift_good,
+                    gift_amount,
+                    food_reward,
+                    ..
+                },
+                PendingResolution::GiftGoodToActorForFood { give },
+            ) => {
+                if !*give {
+                    return Ok(());
+                }
+                let owner = pending.player;
+                self.public.players[owner]
+                    .supply
+                    .pay(*gift_good, *gift_amount)?;
+                self.public.players[*actor]
+                    .supply
+                    .gain(*gift_good, *gift_amount);
+                self.public.players[owner]
+                    .supply
+                    .gain(Good::Food, *food_reward);
                 Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

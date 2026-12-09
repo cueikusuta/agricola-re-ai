@@ -10,21 +10,37 @@
         "wood": 1
       },
       "action": {
-        "trade": true
+        "give": true
       },
       "expected": {
-        "wood_delta": 1,
-        "food_delta": -2
+        "wood_delta": -1,
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "A159-reed-bank",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "wood": 1
+      },
+      "action": {
+        "give": true
+      },
+      "expected": {
+        "wood_delta": -1,
+        "food_delta": 3
       }
     },
     {
       "id": "A159-declined",
       "scope": "effect_only",
       "setup": {
+        "other_player_uses": "fishing",
         "wood": 1
       },
       "action": {
-        "trade": false
+        "give": false
       },
       "expected": {
         "wood_delta": 0

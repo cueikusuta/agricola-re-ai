@@ -178,6 +178,11 @@ pub struct FeedingPlan {
     /// one the owner cannot pay for — resolves to nothing.
     #[serde(default)]
     pub c041_receive: Option<Vec<Good>>,
+    /// C029 ビアテーブル (Beer Table): at the end of the field phase of each
+    /// harvest, pay 1 grain from supply to gain 2 bonus points; each other
+    /// player then gains 1 food. Default `false` declines.
+    #[serde(default)]
+    pub c029_beer_table: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -206,6 +211,7 @@ impl Default for FeedingPlan {
             d070_manure_fields: vec![],
             c049_buys: 0,
             c041_receive: None,
+            c029_beer_table: false,
         }
     }
 }
@@ -560,6 +566,44 @@ impl Game {
     /// breeding decisions from the actual post-feeding public state.
     /// `skip` marks players whose harvest is skipped entirely (C108 居候
     /// route): they are not fed and owe nothing.
+    /// Execute end-of-field-phase optional card effects (C029 ビアテーブル):
+    /// runs after all fields have yielded grain and before feeding, so newly
+    /// harvested grain can be paid and the 1 food granted to other players is
+    /// available for feeding in the same harvest.
+    pub(crate) fn apply_harvest_field_end_cards(
+        &mut self,
+        plans: &[FeedingPlan],
+        field_skipped: &[bool],
+    ) -> Result<()> {
+        let player_count = self.public.players.len();
+        for (id, plan) in plans.iter().enumerate() {
+            if !plan.c029_beer_table || field_skipped[id] {
+                continue;
+            }
+            let owns_c029 = self.public.players[id]
+                .played_cards
+                .iter()
+                .any(|c| c == "C029");
+            if !owns_c029 {
+                return Err("c029 beer table requires the printed card".into());
+            }
+            if self.public.players[id].supply.grain < 1 {
+                return Err("c029 beer table requires 1 grain in supply".into());
+            }
+            self.public.players[id].supply.pay(Good::Grain, 1)?;
+            self.public.players[id].bonus_points = self.public.players[id]
+                .bonus_points
+                .checked_add(2)
+                .ok_or("bonus_points overflow")?;
+            for other in 0..player_count {
+                if other != id {
+                    self.public.players[other].supply.gain(Good::Food, 1);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn feed_after_fields(&mut self, plans: &[FeedingPlan], skip: &[bool]) -> Result<()> {
         if plans.len() != self.public.players.len() || skip.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
@@ -833,6 +877,16 @@ impl Game {
         for (id, mods) in mods.iter().enumerate() {
             self.field_phase_for_player(id, mods)?;
         }
+        // C029 ビアテーブル (Beer Table): at the end of the field phase of each
+        // harvest (after fields yield grain and before the feeding phase), the
+        // owner may pay 1 grain from supply for 2 bonus points; each other
+        // player then gains 1 food (usable in this same harvest's feeding phase).
+        let field_skipped: Vec<bool> = whole_harvest_skipped
+            .iter()
+            .zip(&field_phase_skipped)
+            .map(|(&w, &f)| w || f)
+            .collect();
+        self.apply_harvest_field_end_cards(feeding, &field_skipped)?;
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
         // dispatcher granted the printed fixed wood. The plan count is
         // validated (<= 2) and bounded by the food actually available. A

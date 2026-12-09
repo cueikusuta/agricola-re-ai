@@ -1336,6 +1336,48 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// A029 ビールベンチ (Ale-Benches): in the returning home phase of each round,
+    /// the owner may pay `grain_cost` grain from supply to gain `bonus_points`
+    /// bonus points; if they do, each other player gains `other_players_food` food.
+    ReturningHomePayGrainForPointsAndOthersFood {
+        grain_cost: u32,
+        bonus_points: i32,
+        other_players_food: u32,
+    },
+    /// C029 ビアテーブル (Beer Table): at the end of the field phase of each
+    /// harvest, the owner may pay `grain_cost` grain from supply to gain
+    /// `bonus_points` bonus points; if they do, each other player gains
+    /// `other_players_food` food. Selected via `FeedingPlan::c029_beer_table`.
+    HarvestFieldEndPayGrainForPointsAndOthersFood {
+        grain_cost: u32,
+        bonus_points: i32,
+        other_players_food: u32,
+    },
+    /// A156 買い付け人 (Buyer): each time another player uses one of `spaces`
+    /// (reed, stone, sheep, or wild boar accumulation spaces), the owner may
+    /// give them `food_to_actor` food to gain 1 of the respective good/animal
+    /// from the general supply.
+    AfterOtherPlayerAccumulationBuyFromSupply {
+        spaces: Vec<Space>,
+        food_to_actor: u32,
+    },
+    /// A158 台所の芸術家 (Culinary Artist): each time another player uses
+    /// `space` (Traveling Players), the owner may exchange 1 grain / 1 sheep /
+    /// 1 vegetable for `grain_food` / `sheep_food` / `veg_food` food.
+    AfterOtherPlayerSpaceMultiChoiceToFood {
+        space: Space,
+        grain_food: u32,
+        sheep_food: u32,
+        veg_food: u32,
+    },
+    /// A159 海の指物師 (Joiner of the Sea): each time another player uses one
+    /// of the spaces in `space_rewards`, the owner may give them `gift_amount`
+    /// of `gift_good` to gain the matching food amount from the general supply.
+    AfterOtherPlayerSpaceGiftGoodForFood {
+        space_rewards: Vec<(Space, u32)>,
+        gift_good: Good,
+        gift_amount: u32,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -1923,6 +1965,21 @@ impl CardEffect {
             CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                 "before_other_player_sow_gift_for_points"
             }
+            CardEffect::ReturningHomePayGrainForPointsAndOthersFood { .. } => {
+                "returning_home_pay_grain_for_points_and_others_food"
+            }
+            CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood { .. } => {
+                "harvest_field_end_pay_grain_for_points_and_others_food"
+            }
+            CardEffect::AfterOtherPlayerAccumulationBuyFromSupply { .. } => {
+                "after_other_player_accumulation_buy_from_supply"
+            }
+            CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { .. } => {
+                "after_other_player_space_multi_choice_to_food"
+            }
+            CardEffect::AfterOtherPlayerSpaceGiftGoodForFood { .. } => {
+                "after_other_player_space_gift_good_for_food"
+            }
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2240,6 +2297,13 @@ pub enum CardRequirement {
     /// unplayable there); unused farmyard spaces reuse the scoring
     /// definition (empty cells without a stable). Needs the game round.
     UnplayedRoundsExceedUnusedFarmyardSpaces,
+    /// C029 ビアテーブル (Beer Table): player's supply holds at most `number`
+    /// of `good` (e.g., `MaximumGood { good: Good::Grain, number: 0 }` = no
+    /// grain in supply; grain planted on fields is not in supply).
+    MaximumGood {
+        good: Good,
+        number: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2721,6 +2785,24 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::ReturningHomePayGrainForPointsAndOthersFood {
+                            grain_cost,
+                            ..
+                        } => *grain_cost,
+                        CardEffect::HarvestFieldEndPayGrainForPointsAndOthersFood {
+                            grain_cost,
+                            ..
+                        } => *grain_cost,
+                        CardEffect::AfterOtherPlayerAccumulationBuyFromSupply {
+                            food_to_actor,
+                            ..
+                        } => *food_to_actor,
+                        CardEffect::AfterOtherPlayerSpaceMultiChoiceToFood { veg_food, .. } => {
+                            *veg_food
+                        }
+                        CardEffect::AfterOtherPlayerSpaceGiftGoodForFood {
+                            gift_amount, ..
+                        } => *gift_amount,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3360,6 +3442,7 @@ pub fn can_play(
             // Cross-player bound: judged with the full table by
             // `cards_playable` / `handle_prerequisite`.
             CardRequirement::MaxCardsInPlayAnyPlayer(_) => true,
+            CardRequirement::MaximumGood { good, number } => player.supply.get(*good) <= *number,
         }
     })
 }
@@ -5347,6 +5430,10 @@ mod p1_2_repro_tests {
             insert_cards(
                 players,
                 &verified_complex_other_player_and_timing_cards(players),
+            );
+            insert_cards(
+                players,
+                &verified_complex_other_player_and_timing_cards_batch2(players),
             );
         }
         let count_independent: [Vec<CardDefinition>; 16] = [
