@@ -852,7 +852,6 @@ impl Game {
         has_empty_field || has_bake_imp
     }
 
-    /// Spaces that exist on the board for the current mode/round, before the
     /// D127 稼ぎ頭 (Hardworking Man): returns true when `player` owns a played
     /// card with `PersonalActionSpaceHardworkingMan { space }` AND every other
     /// player has strictly more rooms than `player`.

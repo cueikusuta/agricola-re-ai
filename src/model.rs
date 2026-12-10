@@ -1131,6 +1131,7 @@ impl PublicState {
             available.insert(Space::Lessons);
             if players >= 3 {
                 available.insert(Space::ExtraLessons);
+                available.insert(Space::HardworkingMan);
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
@@ -4408,6 +4409,7 @@ pub fn validate_search_public(
         available.insert(Space::Lessons);
         if players >= 3 {
             available.insert(Space::ExtraLessons);
+            available.insert(Space::HardworkingMan);
         }
     }
     available.extend(public.revealed.iter().copied().map(Space::from));
