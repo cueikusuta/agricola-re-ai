@@ -6,16 +6,16 @@
       "id": "A069-normal",
       "scope": "effect_only",
       "setup": {
-        "round": 3
+        "round": 5
       },
       "action": {
         "play": "A069"
       },
       "expected": {
         "marked_rounds": [
-          7,
-          10,
-          12
+          9,
+          12,
+          14
         ]
       }
     },
@@ -30,9 +30,7 @@
       },
       "expected": {
         "marked_rounds": [
-          12,
-          15,
-          17
+          12
         ]
       }
     }

@@ -140,6 +140,93 @@ fn deliveries_for(g: &Game, player: usize) -> BTreeMap<u8, Vec<RoundSpaceItem>> 
 }
 
 #[test]
+fn a069_large_greenhouse_checks_occupations_and_schedules_offsets() {
+    for (round, expected_rounds) in [(5, vec![9, 12, 14]), (8, vec![12])] {
+        let mut g = new_game_with_hand(&["A069", "B125", "D120"], round);
+        g.public.players[0].supply.wood = 2;
+        mark_played_from_hand(&mut g, "B125");
+        assert!(g
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A069".into(),
+                },
+            })
+            .is_err());
+        assert_eq!(g.public.players[0].supply.wood, 2);
+        assert!(deliveries_for(&g, 0).is_empty());
+        mark_played_from_hand(&mut g, "D120");
+        play_minor(&mut g, "A069");
+        assert_eq!(g.public.players[0].supply.wood, 0);
+        assert_deliveries(&g, Good::Vegetable, expected_rounds);
+    }
+}
+
+#[test]
+fn d057_wholesale_market_pays_cost_and_schedules_only_remaining_rounds() {
+    for (round, expected_rounds) in [(11, vec![12, 13, 14]), (14, vec![])] {
+        let mut g = new_game_with_hand(&["D057"], round);
+        g.public.players[0].supply.wood = 1;
+        g.public.players[0].supply.vegetable = 2;
+        play_minor(&mut g, "D057");
+        assert_eq!(g.public.players[0].supply.wood, 0);
+        assert_eq!(g.public.players[0].supply.vegetable, 0);
+        assert_deliveries(&g, Good::Food, expected_rounds);
+    }
+}
+
+#[test]
+fn d078_reed_pond_checks_occupations_and_caps_next_three_rounds() {
+    for (round, expected_rounds) in [(5, vec![6, 7, 8]), (13, vec![14])] {
+        let mut g = new_game_with_hand(&["D078", "B125", "D120", "A120"], round);
+        mark_played_from_hand(&mut g, "B125");
+        mark_played_from_hand(&mut g, "D120");
+        assert!(g
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "D078".into(),
+                },
+            })
+            .is_err());
+        assert!(deliveries_for(&g, 0).is_empty());
+        mark_played_from_hand(&mut g, "A120");
+        play_minor(&mut g, "D078");
+        assert_deliveries(&g, Good::Reed, expected_rounds);
+
+        g.start_round().expect("advance to the first delivery");
+        assert_eq!(g.public.players[0].supply.reed, 1);
+        assert_eq!(g.public.players[1].supply.reed, 0);
+        assert!(!g.public.round_space_deliveries.contains_key(&(round + 1)));
+    }
+}
+
+fn assert_deliveries(g: &Game, good: Good, rounds: Vec<u8>) {
+    let item = RoundSpaceItem::Good { good, amount: 1 };
+    let expected = rounds
+        .into_iter()
+        .map(|round| (round, vec![item]))
+        .collect();
+    assert_eq!(deliveries_for(g, 0), expected);
+    assert!(deliveries_for(g, 1).is_empty());
+    g.validate().expect("valid after playing a delivery card");
+}
+
+#[test]
+fn new_round_delivery_cards_are_in_the_experimental_pool() {
+    use agricola_re_ai::registry::{build_default_registry, card_set_from_pool, CardPool};
+
+    let registry = build_default_registry().unwrap();
+    for players in 2..=4 {
+        let pool = CardPool::new(&registry, players, true);
+        let cards = card_set_from_pool(&registry, &pool);
+        for (id, points) in [("A069", 0), ("D057", 3), ("D078", 0)] {
+            assert_eq!(cards.definition(id).unwrap().points, points);
+        }
+    }
+}
+
+#[test]
 fn schedule_resolver_covers_all_variants_and_round_14_cap() {
     let mut p = Player::new(0, 0);
     // 3 fences and 2 stables for dynamic schedule tests.
