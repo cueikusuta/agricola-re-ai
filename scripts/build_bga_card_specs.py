@@ -194,6 +194,7 @@ PREREQ = {
     "B006": [cond("occupation_count", n=1)],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
+    "B045": [cond("vegetable_field_count", n=2)],
     "B073": [cond("occupation_count", n=3)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
@@ -3735,6 +3736,43 @@ CARDS = {
                  {"marked_rounds": [12]}),
         ],
     },
+    "B045": {
+        "post": "played_area",
+        "implementation_status": "implemented",
+        "checked_on": "2026-11-14",
+        "references_checked_on": "2026-11-14",
+        "effects": [
+            effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=3)]),
+        ],
+        "notes": "Requires two fields currently holding vegetables. Reserve 1 food per round for the next 3 rounds.",
+        "tests": [
+            case("B045-normal", {"vegetable_fields": 2, "round": 6}, {"play": "B045"},
+                 {"rounds_with_food": 3}),
+            case("B045-prereq-fail", {"vegetable_fields": 1, "stone_fields": 1}, {"play": "B045"},
+                 {"play_allowed": False}),
+            case("B045-late", {"vegetable_fields": 2, "round": 13}, {"play": "B045"},
+                 {"rounds_with_food": 1}),
+        ],
+    },
+    "B164": {
+        "post": "played_area",
+        "implementation_status": "implemented",
+        "checked_on": "2026-11-14",
+        "references_checked_on": "2026-11-14",
+        "effects": [
+            effect("on_play", [special("place_on_round_spaces", good="sheep", amount=1,
+                                       offsets=[2, 5, 8, 10])]),
+        ],
+        "notes": "Reserve 1 sheep for rounds 2, 5, 8 and 10 rounds after playing, up to round 14.",
+        "tests": [
+            case("B164-normal", {"players": 4, "round": 1}, {"play": "B164"},
+                 {"sheep_placed_on_rounds": [3, 6, 9, 11]}),
+            case("B164-late", {"players": 4, "round": 12}, {"play": "B164"},
+                 {"sheep_placed_on_rounds": [14]}),
+            case("B164-player-count", {"players": 3}, {"build_card_pool": "experimental"},
+                 {"includes_B164": False}),
+        ],
+    },
     "A115": {
         "post": "played_area",
         "implementation_status": "implemented",
@@ -4672,6 +4710,7 @@ def parse_cost(raw: str):
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
     entry = CARDS[card_id]
+    references_checked_on = entry.get("references_checked_on", CHECKED_ON)
     play = {
         "action": row["action"],
         "cost": parse_cost(row["cost"]),
@@ -4714,13 +4753,13 @@ def build_spec(row: dict) -> dict:
                     {
                         "url": row["source_url"],
                         "language": "ja",
-                        "checked_on": CHECKED_ON,
+                        "checked_on": references_checked_on,
                         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect",
                     },
                     {
                         "url": EN_LIST,
                         "language": "en",
-                        "checked_on": CHECKED_ON,
+                        "checked_on": references_checked_on,
                         "note": "English list page row used to cross-check the card id and name",
                     },
                 ]

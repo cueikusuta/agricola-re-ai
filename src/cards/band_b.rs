@@ -1,9 +1,10 @@
 //! B-deck band card definitions.
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
-    CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    CountKind, HarvestFieldRule, PostPlayDestination, RoundSpacePlacementTrigger,
+    RoundSpaceSchedule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Crop, Good, House, RoundSpaceItem, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -483,6 +484,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            id: "B045".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldsWithCrop {
+                        crop: Crop::Vegetable,
+                        number: 2,
+                    },
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::NextRounds {
+                        count: 3,
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B049 天秤 (Scales): cost 1 wood; prerequisite: no occupations
         // played; each time an occupation or improvement is placed after
         // this card, if the improvements in front and the occupations
@@ -611,6 +639,37 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "B164".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::Offsets(
+                        [2, 5, 8, 10]
+                            .into_iter()
+                            .map(|offset| {
+                                (
+                                    offset,
+                                    RoundSpaceItem::Animal {
+                                        animal: Animal::Sheep,
+                                        amount: 1,
+                                    },
+                                )
+                            })
+                            .collect(),
+                    ),
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
         // every farmyard space is used, gain 1 bonus point per vegetable

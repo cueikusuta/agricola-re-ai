@@ -133,6 +133,7 @@
 | `occupation_count` | `n` / `max` | 出している職業数の下限・上限。両方が同じ値ならちょうどその枚数 |
 | `improvement_count` | `n` | 出している進歩数 |
 | `grain_field_count` | `n` | 小麦畑の数 |
+| `vegetable_field_count` | `n` | 野菜が現在残っている畑の数の下限（B045）。野菜専用の畑も、野菜が残っていれば数える |
 | `field_count` | `n` | 畑タイル数 |
 | `empty_field_count` | `n` | 何も植えていない畑の数 |
 | `pasture_count` | `n` | 牧場の数 |
