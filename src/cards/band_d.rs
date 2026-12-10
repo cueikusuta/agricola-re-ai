@@ -58,6 +58,34 @@ pub fn d050_foreign_aid() -> CardDefinition {
     }
 }
 
+/// D051 アーチ道 (Archway): cost 2 clay; prerequisite: no occupation in front
+/// (printed 職業なし = `MaximumOccupations(0)`); 4 printed points. The played
+/// card stands for an action space of its own (spec vocabulary
+/// `create_action_space`, `CardEffect::CardActionSpace`): every player may
+/// use it and the user gains 1 food immediately. Immediately before the
+/// returning-home phase (`before_returning_home_phase`), each person standing
+/// on the card may move to one truly UNoccupied action space and take that
+/// space's action (`person_on_this_card` / `move_person_to_unoccupied_space`,
+/// engine `archway_window_*` support). Stays in the owner's played area.
+pub fn d051_archway() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D051".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Clay, 2)],
+        points: 4,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MaximumOccupations(0),
+            },
+            CardEffect::CardActionSpace {
+                space: Space::Archway,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -81,6 +109,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D051 アーチ道 (Archway): card-defined shared action space with the
+        // pre-returning-home window (own fn above; 4 printed points).
+        d051_archway(),
         // ===== Issue #595: card-on-counter cards =====
         // D020 折り返し鋤 (Turnwrest Plow): 2 field tiles on the card; each
         // Farmland or Cultivation use plows up to 2 of them.

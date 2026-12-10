@@ -621,6 +621,9 @@ impl CardRegistryBuilder {
                 }
                 // Non-optional round-end / returning-home goods gains.
                 crate::cards::CardEffect::RoundEndGain { .. } => EventKind::RoundEnd,
+                // D051 アーチ道: a standing action space marker, never an
+                // event trigger — not indexed.
+                crate::cards::CardEffect::CardActionSpace { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1005,6 +1008,9 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        // D051 アーチ道: a standing action space marker carries
+                        // no gain amount to bound.
+                        crate::cards::CardEffect::CardActionSpace { .. } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })

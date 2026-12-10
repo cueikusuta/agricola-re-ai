@@ -22,5 +22,6 @@ mod card_scenarios {
     mod band_b;
     mod band_c;
     mod band_d;
+    mod d051_archway;
     pub mod harness;
 }

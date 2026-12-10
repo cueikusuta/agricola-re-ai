@@ -804,6 +804,12 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    /// D051 アーチ道 (Archway): the action space a played Archway card stands
+    /// for in its owner's played area. Every player may use it; the use
+    /// grants 1 food. Availability derives from `PublicState::card_action_spaces`
+    /// (some player has the card in front). Appended at the tail so existing
+    /// saves' serialized representation is unaffected.
+    Archway,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -949,6 +955,17 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// D051 アーチ道 per-copy occupancy: every player who placed a worker on
+    /// each space this round, in placement order. `space_occupant_owner` keeps
+    /// only the FIRST occupant; a card-defined action space with several
+    /// copies in play holds one person per copy and the pre-returning-home
+    /// window must let each person's own player decide, so the full occupant
+    /// list is tracked here. Cleared at round start; `serde(default)` +
+    /// `skip_serializing_if` keep pre-D051 saves byte-identical (PR #327
+    /// pattern) and the field is deliberately outside the v5 hash material
+    /// (like `space_occupants` itself).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_occupant_players: BTreeMap<Space, Vec<usize>>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1113,7 +1130,52 @@ impl PublicState {
     }
 }
 
+/// Cards that create a standing action space in a player's played area
+/// (spec vocabulary `create_action_space`, docs/bga-card-effect-vocabulary.md).
+/// The model layer only sees `PublicState`, never the card definitions, so the
+/// mapping card ID -> created space is duplicated here as the state-only
+/// derivation behind [`PublicState::card_action_spaces`]; the card side keeps
+/// the declarative marker `CardEffect::CardActionSpace` and a unit test pins
+/// the two tables to the same rows.
+pub const CARD_ACTION_SPACES: &[(&str, Space)] = &[("D051", Space::Archway)];
+
 impl PublicState {
+    /// Action spaces a played card stands for in some player's played area
+    /// (D051 アーチ道 and future siblings). They exist as soon as the card is
+    /// in front of anyone — every player may use them — and disappear only
+    /// with the card.
+    pub fn card_action_spaces(&self) -> BTreeSet<Space> {
+        let mut out = BTreeSet::new();
+        for p in &self.players {
+            for id in &p.played_cards {
+                for &(card_id, space) in CARD_ACTION_SPACES {
+                    if id.as_str() == card_id {
+                        out.insert(space);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Copies of the card defining `space` currently in ANY player's played
+    /// area (D051 アーチ道 per-copy capacity: each copy is its own action
+    /// space, so the shared `Space::Archway` abstraction holds one person per
+    /// copy in play).
+    pub fn card_action_space_copies(&self, space: Space) -> u8 {
+        let mut copies = 0u8;
+        for p in &self.players {
+            for id in &p.played_cards {
+                for &(card_id, s) in CARD_ACTION_SPACES {
+                    if s == space && id.as_str() == card_id {
+                        copies += 1;
+                    }
+                }
+            }
+        }
+        copies
+    }
+
     /// Compute the set of available action spaces for this public state.
     /// Used by both `Game::validate` (full validation) and
     /// `crate::validation::check_incremental` (incremental validation)
@@ -1135,6 +1197,7 @@ impl PublicState {
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
+        available.extend(self.card_action_spaces());
         available
     }
 }
@@ -1374,6 +1437,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            space_occupant_players: BTreeMap::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1763,6 +1827,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.space_occupant_players.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -1971,8 +2036,16 @@ impl Game {
         // placement. Legacy states without the map keep the strict count
         // above untouched.
         for (&space, &n) in &p.space_occupants {
-            if n == 0 || usize::from(n) > 2 {
-                return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+            // A card action space holds one person per COPY in play (D051
+            // アーチ道 per-copy capacity) instead of the 2-person share cap;
+            // ordinary spaces keep the original occupant + one sharer bound.
+            let cap = if p.card_action_spaces().contains(&space) {
+                p.card_action_space_copies(space)
+            } else {
+                2
+            };
+            if n == 0 || n > cap {
+                return Err(format!("space_occupants[{space:?}]={n} outside 1..={cap}"));
             }
         }
         let all_cards = p
@@ -2079,6 +2152,7 @@ impl Game {
             pending.continuation,
             crate::pending::Continuation::PostWork { .. }
                 | crate::pending::Continuation::BeforeWork { .. }
+                | crate::pending::Continuation::ArchwayWindow { .. }
         ) {
             return Err(
                 "paused work action requires resolve_pending_and_resume, not resolve_pending"
@@ -2294,6 +2368,22 @@ impl Game {
                 }
                 Ok(t) => t,
             },
+            crate::pending::Continuation::ArchwayWindow {
+                remaining,
+                completion,
+            } => {
+                // D051 アーチ道: each window decision applies its move inside
+                // `apply_pending_resolution`; this continuation opens the next
+                // queued window (or, once the frozen queue is spent, finishes
+                // the round with the PostWork completion tail).
+                match self.resume_archway_window(remaining, *completion, policy) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -2916,6 +3006,18 @@ impl Game {
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
 
+        // D051 アーチ道 (Archway) window: the work phase (and its end-of-work
+        // triggers) is done and the returning-home step has not run yet. If a
+        // person stands on a card action space, pause for their optional move
+        // before the harvest plans are computed; the frozen queue then finishes
+        // the round through `Continuation::ArchwayWindow`.
+        if next.public.workers_placed == next.public.work_quota {
+            let queue = next.archway_window_queue();
+            if let Some(p) = next.open_archway_window(queue, &completion)? {
+                return self.commit_archway_window_pause(next, p);
+            }
+        }
+
         // Feeding/breeding plans from the original action (or generated now
         // through the policy the resolver was given).
         let harvest_plans = if will_harvest {
@@ -3091,6 +3193,14 @@ impl Game {
         next.commit_worker_placement(player, completion.action.space);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        // D051 アーチ道 (Archway) window: same gate as the other completion
+        // tails — after the work phase, before the returning-home step.
+        if next.public.workers_placed == next.public.work_quota {
+            let queue = next.archway_window_queue();
+            if let Some(p) = next.open_archway_window(queue, &completion)? {
+                return self.commit_archway_window_pause(next, p);
+            }
+        }
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
                 value
@@ -3200,6 +3310,102 @@ impl Game {
         next.pending = Some(new_pending.clone());
         *self = next;
         Ok(Transition::Paused(Box::new(new_pending)))
+    }
+
+    /// Commit a D051 アーチ道 window pause from a completion tail: whatever
+    /// decision resolution brought us here is already applied in `next`;
+    /// stamp the window decision against that state and return it. No work
+    /// event is logged here — the `pending_resolution` event spanning this
+    /// pause is appended by `resolve_pending_and_resume` after the
+    /// continuation, keeping the chain `work -> pending_resolution -> ...`
+    /// valid for replay.
+    fn commit_archway_window_pause(
+        &mut self,
+        mut next: Game,
+        mut p: Box<crate::pending::PendingDecision>,
+    ) -> Result<Transition, String> {
+        let decision_id = next.next_decision_id;
+        next.next_decision_id += 1;
+        p.id = decision_id;
+        p.state_hash_before = next.state_hash();
+        next.pending = Some((*p).clone());
+        *self = next;
+        Ok(Transition::Paused(p))
+    }
+
+    /// Continue the D051 アーチ道 window queue after one mover's decision:
+    /// open the next queued pair's decision (targets re-derived — the board
+    /// just changed), skipping pairs with no legal target, and once the frozen
+    /// queue is spent finish the round exactly like the `PostWork` completion
+    /// tail (feeding/breeding plans via `policy`, round advance, integrity
+    /// gate).
+    fn resume_archway_window(
+        &mut self,
+        remaining: Vec<(crate::model::Space, usize)>,
+        completion: crate::pending::WorkCompletion,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition, String> {
+        let mut next = self.clone();
+        if let Some(p) = next.open_archway_window(remaining, &completion)? {
+            return self.commit_archway_window_pause(next, p);
+        }
+        // Frozen queue spent: finish the round. Same completion tail as
+        // `resume_post_work` minus the already-finished card chain.
+        let will_harvest = next.public.workers_placed == next.public.work_quota
+            && HARVEST_ROUNDS.contains(&next.public.round);
+        let harvest_plans = if will_harvest {
+            let plans = if let Some(value) = completion.harvest_plans {
+                value
+            } else {
+                let mut preview = next.clone();
+                preview.harvest_fields()?;
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != next.public.players.len() {
+                return Err("feeding plan count mismatch".into());
+            }
+            for plan in &plans {
+                plan.validate()?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        let breeding_plans = if will_harvest {
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
+            let mut preview = next.clone();
+            preview.apply_pre_harvest_family_growth(feeding_ref)?;
+            preview.harvest_fields()?;
+            preview.apply_harvest_feeding_bakes(feeding_ref)?;
+            let no_skips = vec![false; preview.public.players.len()];
+            preview.feed_after_fields(feeding_ref, &no_skips)?;
+            let plans = if let Some(value) = completion.breeding_plans {
+                value
+            } else {
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_breeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != preview.public.players.len() {
+                return Err("breeding plan count mismatch".into());
+            }
+            for (player, plan) in preview.public.players.iter().zip(&plans) {
+                plan.apply(&mut player.clone())?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        // The window's completion segment may both free and add `used`
+        // entries, but it always ends the round, so the incremental gate
+        // cannot decide (round/finished changed -> Unsure) and falls back to
+        // full validation — the same gate `resume_post_work` runs.
+        crate::validation::check_incremental_resume_completion_or_full(&next, self)?;
+        *self = next;
+        Ok(Transition::Completed)
     }
 
     /// Internal: apply a validated pending resolution to the game state.
@@ -4163,6 +4369,93 @@ impl Game {
                     .ok_or("bonus_points overflow")?;
                 Ok(())
             }
+            (
+                PendingKind::MovePersonToUnoccupiedSpace {
+                    card_space,
+                    valid_targets,
+                    ..
+                },
+                PendingResolution::MovePersonToUnoccupiedSpace { action },
+            ) => {
+                // D051 アーチ道: `None` declines the optional window move.
+                let Some(action) = action else {
+                    return Ok(());
+                };
+                if !valid_targets.contains(&action.space) {
+                    return Err(format!(
+                        "archway move target {:?} is not an unoccupied action space",
+                        action.space
+                    ));
+                }
+                let occupant = pending.player;
+                let snapshot = self.clone();
+                // Window bookkeeping (NOT commit_worker_placement): the last
+                // person removed from an action space leaves it unoccupied
+                // (2016 appendix), and the target is occupied WITHOUT touching
+                // the worker quota — the window is outside the work phase.
+                if let Some(n) = self.public.space_occupants.get_mut(card_space) {
+                    *n = n.saturating_sub(1);
+                    if *n == 0 {
+                        // Last person removed leaves the space unoccupied
+                        // and re-usable (2016 appendix).
+                        self.public.space_occupants.remove(card_space);
+                        self.public.space_occupant_owner.remove(card_space);
+                        self.public.space_occupant_players.remove(card_space);
+                        self.public.used.remove(card_space);
+                    } else if let Some(list) =
+                        self.public.space_occupant_players.get_mut(card_space)
+                    {
+                        // A per-copy card space still holds other people:
+                        // drop only the mover from the occupant list and keep
+                        // `used` (the space remains occupied). The owner map
+                        // follows the first remaining person.
+                        if let Some(pos) = list.iter().position(|&o| o == occupant) {
+                            list.remove(pos);
+                        }
+                        if let Some(&first) = list.first() {
+                            self.public.space_occupant_owner.insert(card_space, first);
+                        }
+                    }
+                }
+                self.public.used.insert(action.space);
+                *self.public.space_occupants.entry(action.space).or_default() += 1;
+                self.public
+                    .space_occupant_owner
+                    .entry(action.space)
+                    .or_insert(occupant);
+                self.public
+                    .space_occupant_players
+                    .entry(action.space)
+                    .or_default()
+                    .push(occupant);
+                // The moved person takes the target space's full action.
+                let previous_player = self.public.players[occupant].clone();
+                if let Err(err) = self.execute_work(occupant, action) {
+                    *self = snapshot;
+                    return Err(err);
+                }
+                match self.apply_post_work_card_effects(occupant, action, &previous_player, false) {
+                    Err(err) => {
+                        *self = snapshot;
+                        Err(err)
+                    }
+                    Ok((Transition::Paused(_), _)) => {
+                        // A handler wants a second player decision inside this
+                        // resolution — the `execute_chosen_triggers` precedent:
+                        // a decision inside a pending resolution "cannot be
+                        // represented". Fail closed and atomically; the window
+                        // decision stays resolvable (e.g. decline instead).
+                        *self = snapshot;
+                        Err(
+                            "the archway move's follow-up card effects require another player \
+                             decision, which cannot run inside the window resolution; decline \
+                             the move or choose a different target"
+                                .into(),
+                        )
+                    }
+                    Ok(_) => Ok(()),
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -4412,6 +4705,7 @@ pub fn validate_search_public(
     if additional {
         available.extend(Space::extra_for(players));
     }
+    available.extend(public.card_action_spaces());
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
     }
@@ -4465,11 +4759,17 @@ pub fn validate_search_public(
     if !placements_ok {
         return Err("worker placements do not match used spaces".into());
     }
-    // Same shared-entry occupancy bounds as `Game::validate`: 1..=2 people
-    // per recorded space (original occupant + at most one sharer).
+    // Same shared-entry occupancy bounds as `Game::validate`: up to two
+    // people per ordinary space (original occupant + at most one sharer) and
+    // one person per card-action-space copy in play (D051).
     for (&space, &n) in &public.space_occupants {
-        if n == 0 || usize::from(n) > 2 {
-            return Err(format!("space_occupants[{space:?}]={n} outside 1..=2"));
+        let cap = if public.card_action_spaces().contains(&space) {
+            public.card_action_space_copies(space)
+        } else {
+            2
+        };
+        if n == 0 || n > cap {
+            return Err(format!("space_occupants[{space:?}]={n} outside 1..={cap}"));
         }
     }
 

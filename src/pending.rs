@@ -141,6 +141,17 @@ pub enum Continuation {
         next_owner: usize,
         completion: Box<WorkCompletion>,
     },
+    /// D051 アーチ道 (Archway): the pre-returning-home window resolves decision
+    /// by decision. `remaining` holds the (card action space, occupant) pairs
+    /// still to decide, in the fixed order captured when the window opened —
+    /// a person moved onto another card action space by this window must NOT
+    /// get a second move, so the queue is frozen at the window moment. When
+    /// `remaining` runs out, `completion` finishes the round exactly like the
+    /// `PostWork` completion tail. Appended at the tail for save compatibility.
+    ArchwayWindow {
+        remaining: Vec<(crate::model::Space, usize)>,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -405,6 +416,20 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// D051 アーチ道 (Archway): immediately before the returning-home phase,
+    /// the person standing on the card-defined action space `card_space`
+    /// (controlled by `player`) may move to one of `valid_targets` — the
+    /// truly UNoccupied action spaces captured when the window opened — and
+    /// take that space's full action. Declining (or an empty target list)
+    /// leaves everything untouched. `valid_targets` is snapshotted at pause
+    /// time: the state-hash check on resolve guarantees the board cannot have
+    /// changed since, so the snapshot stays authoritative. Appended at the
+    /// tail so existing saves' serialized representation is unaffected.
+    MovePersonToUnoccupiedSpace {
+        source_card: String,
+        card_space: crate::model::Space,
+        valid_targets: Vec<crate::model::Space>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +607,14 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for [`PendingKind::MovePersonToUnoccupiedSpace`] (D051
+    /// アーチ道): the chosen target action — `None` declines the optional
+    /// window move. The target's `Detail` is the detail of the action taken
+    /// on the unoccupied space, exactly as if the person had been placed
+    /// there.
+    MovePersonToUnoccupiedSpace {
+        action: Option<crate::engine::Action>,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -688,6 +721,13 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            // D051 アーチ道: the window move is optional (printed "may"), so
+            // the headless one-shot path declines it. Taking the move needs an
+            // explicit resolution because the moved person's action can chain
+            // into further card effects that a headless caller cannot steer.
+            Self::MovePersonToUnoccupiedSpace { .. } => {
+                Some(PendingResolution::MovePersonToUnoccupiedSpace { action: None })
             }
             _ => None,
         }
@@ -1067,6 +1107,19 @@ impl PendingDecision {
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
             ) => Ok(()),
+            (
+                PendingKind::MovePersonToUnoccupiedSpace { valid_targets, .. },
+                PendingResolution::MovePersonToUnoccupiedSpace { action },
+            ) => match action {
+                None => Ok(()),
+                Some(a) => {
+                    if valid_targets.contains(&a.space) {
+                        Ok(())
+                    } else {
+                        Err("move target is not one of the offered unoccupied spaces".into())
+                    }
+                }
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

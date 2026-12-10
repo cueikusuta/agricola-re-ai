@@ -69,6 +69,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        # D051 アーチ道 window (engine-driven; see docs/bga-card-effect-vocabulary.md).
+        "before_returning_home_phase",
     }
 )
 
@@ -128,6 +130,8 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        # D051 アーチ道 (person standing on the card-defined action space).
+        "person_on_this_card",
     }
 )
 
@@ -139,6 +143,10 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "add_good_to_empty_fields",
         "forbid_house_animals",
         "place_on_round_spaces",
+        # D051 アーチ道 (card-defined action space + its pre-returning-home
+        # window; engine-structural, see docs/bga-card-effect-vocabulary.md).
+        "create_action_space",
+        "move_person_to_unoccupied_space",
     }
 )
 

@@ -1,71 +1,143 @@
 {
-  "schema_version": 1,
-  "card_id": "D051",
-  "identity": {
-    "kind": "minor_improvement",
-    "name_ja": "アーチ道",
-    "name_en": "Archway"
+ "schema_version": 1,
+ "card_id": "D051",
+ "identity": {
+  "kind": "minor_improvement",
+  "name_ja": "アーチ道",
+  "name_en": "Archway"
+ },
+ "bga": {
+  "listed": "yes",
+  "playable": "yes",
+  "ban_status": "none",
+  "base_2016": "no",
+  "eligibility": {
+   "2": "yes",
+   "3": "yes",
+   "4": "yes"
   },
-  "bga": {
-    "listed": "yes",
-    "playable": "yes",
-    "ban_status": "none",
-    "base_2016": "no",
-    "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+  "references": [
+   {
+    "url": "https://agricola.cloudfree.jp/?p=2870",
+    "language": "ja",
+    "checked_on": "2026-12-10",
+    "note": "third-party BGA wiki card page; cost, prerequisite, points, shared action space and the pre-returning-home move window (incl. unoccupied-target boundaries)"
+   },
+   {
+    "url": "https://pt.boardgamearena.com/bug?id=196177",
+    "language": "en",
+    "checked_on": "2026-12-10",
+    "note": "BGA developer comment confirming the move happens immediately before the returning-home phase (after the work phase) and that end-of-work-phase triggers do not fire for the moved action"
+   }
+  ]
+ },
+ "play": {
+  "action": "minor_improvement",
+  "cost": [
+   {
+    "good": "clay",
+    "amount": 2
+   }
+  ],
+  "prerequisites": [
+   {
+    "predicate": "at_most_occupations",
+    "params": {
+     "max": 0
     },
-    "references": [
-      {
-        "url": "https://agricola.cloudfree.jp/?p=2870",
-        "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
-      }
-    ]
+    "negate": false
+   }
+  ],
+  "printed_points": 4
+ },
+ "effects": [
+  {
+   "trigger": "passive",
+   "conditions": [],
+   "steps": [
+    {
+     "operation": "other",
+     "target": "card",
+     "params": {
+      "kind": "create_action_space",
+      "space": "archway",
+      "usable_by": "all_players",
+      "use_gain": {
+       "good": "food",
+       "amount": 1
+       }
+     }
+    }
+   ],
+   "optional": false,
+   "frequency": "always",
+   "duration": "permanent",
+   "snapshot": "live_state",
+   "order": 0,
+   "decision_owner": "none",
+   "notes": "While the card is in the owner's played area it stands for a shared action space (space id 'archway'). Every player may use it like a board space; the user gains 1 food immediately (the owner gains nothing from someone else's use). RUST: structural implementation via CardEffect::CardActionSpace { space } + engine Space::Archway (execute_work grants the user 1 food); the vocabulary term documents the printed behavior."
   },
-  "play": {
-    "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "clay",
-        "amount": 2
-      }
-    ],
-    "prerequisites": [
-      {
-        "predicate": "custom",
-        "params": {
-          "note": "職業なし"
-        },
-        "negate": false
-      }
-    ],
-    "printed_points": 4
-  },
-  "effects": null,
-  "post_play": {
-    "destination": "left_neighbor_hand"
-  },
-  "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "full action space effect",
-      "whether it stays as permanent action space"
-    ],
-    "test_case_ids": [
-      "D051-cost-prereq"
-    ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "This card is an action space usable by all players. The player who uses this space immediately gains 1 food. During return home phase..."
+  {
+   "trigger": "before_returning_home_phase",
+   "conditions": [
+    {
+     "predicate": "person_on_this_card",
+     "params": {
+      "space": "archway"
+     },
+     "negate": false
+    }
+   ],
+   "steps": [
+    {
+     "operation": "other",
+     "target": "selected_player",
+     "params": {
+      "kind": "move_person_to_unoccupied_space",
+      "from": "archway",
+      "to": "unoccupied_action_space",
+      "counts_as": "use_action_space",
+      "restrictions": [
+       "target_must_be_truly_unoccupied",
+       "one_move_per_person_captured_at_window_open",
+       "moved_action_does_not_trigger_end_of_work_phase_windows"
+      ]
+     }
+    }
+   ],
+   "optional": true,
+   "frequency": "once_per_round",
+   "duration": "instant",
+   "snapshot": "live_state",
+   "order": 1,
+   "decision_owner": "affected_player",
+   "notes": "Immediately before the returning-home phase (after the work phase and its end-of-work-phase triggers, before the harvest) each player with a person on the card may move that person to one truly UNoccupied action space; the moved person TAKES that space's action. Only unoccupied spaces qualify (occupy-occupied shared-entry effects are not synergistic; treat-as-unoccupied effects are). One decision per person standing on a card at the window moment; end-of-work-phase windows do not fire again for the moved action. RUST: PendingKind/PendingResolution::MovePersonToUnoccupiedSpace + Continuation::ArchwayWindow (engine-driven window; headless paths decline the optional move via default_resolution)."
   }
+ ],
+ "post_play": {
+  "destination": "played_area",
+  "notes": "Stays in front of the owner (the printed card has no travel arrow); the action space and the window exist while the card is in the played area."
+ },
+ "review": {
+  "status": "bga_checked",
+  "unresolved_fields": [],
+  "test_case_ids": [
+   "D051-cost-prereq",
+   "D051-shared-space-gain-food",
+   "D051-one-use-per-round",
+   "D051-window-move-resolves-target-action",
+   "D051-window-decline",
+   "D051-window-no-unoccupied-space",
+   "D051-window-occupied-target-rejected",
+   "D051-window-targets-exclude-occupied",
+   "D051-window-headless-default-decline",
+   "D051-move-triggers-after-worker-cards",
+   "D051-window-two-players-two-cards",
+   "D051-window-non-harvest-round"
+  ],
+  "checked_by": "AI source comparison (printed card text cross-checked against the third-party BGA wiki and the BGA developer comment; sources disagreeing -> BGA preferred)",
+  "checked_on": "2026-12-10",
+  "implementation_status": "implemented",
+  "notes": "Two effects. (1) The card is a shared action space: any player may use it and the user gains 1 food immediately. (2) Immediately before the returning-home phase (after the work phase incl. its end triggers, before harvest) each player with a person on the card may move that person to one truly unoccupied action space and take its action; the target must be unoccupied (treat-as-unoccupied effects qualify, occupy-occupied effects do not), the moved person cannot move again, and end-of-work-phase triggers do not fire for the moved action. Corrects the inventory-era post_play guess (left_neighbor_hand) to played_area per the printed card. Vocabulary terms create_action_space / before_returning_home_phase / person_on_this_card / move_person_to_unoccupied_space are implemented structurally (engine Space::Archway + ArchwayWindow pause machinery), see docs/bga-card-effect-vocabulary.md."
+ }
 }

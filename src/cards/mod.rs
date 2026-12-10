@@ -1476,6 +1476,17 @@ pub enum CardEffect {
         amount: u32,
         condition: RoundEndCondition,
     },
+    /// D051 アーチ道 (Archway), spec vocabulary `create_action_space`: the
+    /// played card stands for the action space `space` in its owner's played
+    /// area; every player may use it like a board space. The space's printed
+    /// use effect is wired in the engine's `execute_work` arm for `space`
+    /// (`Space::Archway` grants the user 1 food). The model-layer mirror of
+    /// this marker is `model::CARD_ACTION_SPACES`; a unit test pins the two
+    /// tables together. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    CardActionSpace {
+        space: Space,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2080,6 +2091,7 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
+            CardEffect::CardActionSpace { .. } => "card_action_space",
         }
     }
 }
@@ -2632,6 +2644,9 @@ impl CardSet {
                         | CardEffect::Passive { .. }
                         | CardEffect::HarvestFieldPayFoodToPlow
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        // D051 アーチ道: a standing action space marker carries
+                        // no gain amount to bound.
+                        CardEffect::CardActionSpace { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

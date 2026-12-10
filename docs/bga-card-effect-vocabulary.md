@@ -419,3 +419,38 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 
 ### 仕様不一致により今回見送ったカードに関する記録
 - `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。
+
+## 2026-12-10追補：D051 アーチ道（Archway）の語彙 — `create_action_space` 窓
+
+D051 の実装（PR: D051 アーチ道）で仕様JSONに使う新語彙と、エンジン側の実装対応を記録する。
+典拠は第三者のBGA向けWikiカードページ（agricola.cloudfree.jp/?p=2870）とBGA開発者のバグ報告コメント
+（pt.boardgamearena.com/bug?id=196177、公式ルールの4フェーズ順：準備→労働→帰宅→収穫）。
+二次情報が食い違う場合はBGA側を採用した。
+
+### 新しいトリガー・述語・操作（`scripts/analyze_card_unlocks.py` の `SUPPORTED_*` に登録済み）
+
+| カテゴリ | 名前 | 意味 |
+|---|---|---|
+| trigger | `before_returning_home_phase` | 帰宅フェーズの直前＝労働フェーズ（とその終了時トリガー）がすべて済んだ後、収穫より前。全ラウンドに1回。 |
+| predicate | `person_on_this_card` | カード定義アクションスペースの上に（カードの属するプレイヤーに限らず）誰かの家族が立っている。 |
+| operation (`other.kind`) | `create_action_space` | プレイされたカードが所有者の場に、全プレイヤーが使用できるアクションスペースを1つ立ち上げる（使用効果はパラメータ `use_gain` で記述）。 |
+| operation (`other.kind`) | `move_person_to_unoccupied_space` | カード上の家族を**未占有**のアクションスペースへ移動させ、そのスペースのアクションを**使用したのと同じ形で解決**する（単なる移動ではない）。 |
+
+### 実装対応（構造的実装）
+
+上記語彙はカード本文の記述・議論用のラベルであり、Rust エンジンは1対1の `CardEffect` 変数ではなく
+**構造的な機構**で実装している。仕様JSONの `effects` はこの語彙で記述し、実装形態は以下の対応で追う：
+
+| 語彙 | Rust 実装 |
+|---|---|
+| `create_action_space` | `CardEffect::CardActionSpace { space }`（カード定義の宣言用マーカー）＋ `model::CARD_ACTION_SPACES`（`PublicState` のみを持つ検証層向けのID→スペース対応表、両者の一致はユニットテストで固定）＋ `Space::Archway`（enum末尾追加）＋ `execute_work` アーム（使用した**本人**が食料1を得る）。 |
+| `before_returning_home_phase` | 労働完了時（`workers_placed == work_quota`）に作動するウィンドウ：`apply_with_plans_impl`／`resume_post_work`／`resume_before_work` の完了テイル（収穫計画・ラウンド進行の直前）で `archway_window_queue` が凍結キューを作り、`PendingKind::MovePersonToUnoccupiedSpace` として停止。 |
+| `person_on_this_card` | キュー生成時の `space_occupants > 0` 判定（占有者は `space_occupant_owner`）。 |
+| `move_person_to_unoccupied_space` | `PendingResolution::MovePersonToUnoccupiedSpace { action: Option<Action> }`（`None` は辞退）＋ `Continuation::ArchwayWindow`（凍結キューの残りと作業完了データを運び、キュー消化後に収穫〜ラウンド進行を完了）。移動時の帳簿は `used` の解放/追加のみで `workers_placed` は触らない（ウィンドウは労働フェーズの外）。 |
+
+境界条件（仕様JSONの `restrictions` に対応）：
+- 移動先は**真に未占有**のスペースのみ（A025/A026 のような「占有したスペースにも入れる」効果とは非相合）。「未占有として扱う」効果はそのまま相合する。
+- ウィンドウ開始時点（労働完了時）にカード上にいた人物だけが対象。ウィンドウ由来の移動で別のカード上スペースへ乗った人物は2度目の移動を得ない（キューを開始時に凍結するため）。
+- 移動先で解決したアクションの後続効果（after_worker 系など）は通常どおり発火するが、労働フェーズ終了時トリガーは再発しない。
+- ヘッドレスのワンショット実行（`Game::apply` 等）では任意の移動を `default_resolution` で辞退し、`pending_resolution` イベントとして記録する（リプレイ整合性維持）。
+- 移動後の後続効果が**プレイヤー決定を伴う**場合、解決単位の中に2つ目の決定は表現できない（`execute_chosen_triggers` の「inside a pending resolution」先例と同じ）ため、状態を巻き戻して明示的なエラーで拒否する（辞退・別ターゲット選択が可能）。

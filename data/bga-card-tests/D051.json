@@ -1,18 +1,235 @@
 {
-  "schema_version": 1,
-  "card_id": "D051",
-  "cases": [
-    {
-      "id": "D051-cost-prereq",
-      "scope": "legal_play",
-      "setup": {},
-      "action": {
-        "play": "D051"
-      },
-      "expected": {
-        "can_play": true
-      },
-      "notes": "Verify cost and prerequisite for D051"
-    }
-  ]
+ "schema_version": 1,
+ "card_id": "D051",
+ "cases": [
+  {
+   "id": "D051-cost-prereq",
+   "scope": "legal_play",
+   "setup": {},
+   "action": {
+    "play": "D051"
+   },
+   "expected": {
+    "can_play": true
+   },
+   "notes": "Verify cost (2 clay) and prerequisite (no occupation in front) for D051. Rust: tests/card_scenarios/d051_archway.rs d051_cost_prereq_* (also covers the reject paths: 1+ occupations in front, and clay shortage)."
+  },
+  {
+   "id": "D051-shared-space-gain-food",
+   "scope": "effect_only",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ]
+   },
+   "action": {
+    "use_space": "archway"
+   },
+   "expected": {
+    "food_delta": 1,
+    "beneficiary": "acting_player"
+   },
+   "notes": "The card-defined action space is usable by every player; the USER immediately gains 1 food (the owner gains nothing). Rust: d051_shared_space_gains_food_for_user (also asserts the owner is untouched when an opponent uses it)."
+  },
+  {
+   "id": "D051-one-use-per-round",
+   "scope": "legal_play",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "used_this_round": [
+     "archway"
+    ]
+   },
+   "action": {
+    "use_space": "archway"
+   },
+   "expected": {
+    "space_use_rejected": true
+   },
+   "notes": "A card-defined action space is occupied like any board space: one person per copy per round. Boundary: the shared-entry exception cards (occupy an occupied space) do not apply because this space is not one of theirs. Rust: d051_second_use_same_round_rejected."
+  },
+  {
+   "id": "D051-window-move-resolves-target-action",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true,
+    "unoccupied_spaces": [
+     "day_laborer"
+    ]
+   },
+   "action": {
+    "resolve_window": "move to day_laborer"
+   },
+   "expected": {
+    "moved_person": true,
+    "target_action_resolved": true,
+    "food_delta": 2
+   },
+   "notes": "Immediately before the returning-home phase, the person on the card may move to one unoccupied action space and TAKES ITS ACTION (not a mere move). Rust: d051_window_move_resolves_target_action (asserts the round also completes)."
+  },
+  {
+   "id": "D051-window-decline",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true
+   },
+   "action": {
+    "resolve_window": "decline"
+   },
+   "expected": {
+    "moved_person": false,
+    "round_completed": true
+   },
+   "notes": "The window move is optional. Declining leaves the person in place and the round still completes. Rust: d051_window_decline_completes_round."
+  },
+  {
+   "id": "D051-window-no-unoccupied-space",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true,
+    "unoccupied_spaces": []
+   },
+   "action": {
+    "finish_round": true
+   },
+   "expected": {
+    "window_paused": false,
+    "round_completed": true
+   },
+   "notes": "Boundary: when no unoccupied action space remains there is nothing to decide - the window never pauses and the round completes headlessly. Filling every space exceeds the maximum legal worker count, so the person-with-empty-targets half is unit-tested against the window API: src/engine.rs d051_window_no_unoccupied_space_returns_none; the scenario sibling (no person on the card -> no pause) is d051_window_no_person_never_pauses."
+  },
+  {
+   "id": "D051-window-occupied-target-rejected",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true,
+    "occupied_spaces": [
+     "forest"
+    ]
+   },
+   "action": {
+    "resolve_window": "move to forest (occupied)"
+   },
+   "expected": {
+    "resolution_rejected": true
+   },
+   "notes": "Only truly unoccupied spaces are legal targets; a rejected resolution leaves the decision resolvable (the state is restored atomically). Rust: d051_window_invalid_target_rejected_then_decline."
+  },
+  {
+   "id": "D051-window-targets-exclude-occupied",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true,
+    "occupied_spaces": [
+     "forest",
+     "clay_pit"
+    ]
+   },
+   "action": {
+    "inspect_window_targets": true
+   },
+   "expected": {
+    "targets_exclude": [
+     "forest",
+     "clay_pit",
+     "archway"
+    ]
+   },
+   "notes": "The offered target list excludes every occupied space and the card space itself; shared-entry (occupy-occupied) effects never make an occupied space a legal target. Rust: d051_window_targets_exclude_occupied."
+  },
+  {
+   "id": "D051-window-headless-default-decline",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true
+   },
+   "action": {
+    "apply_headless": true
+   },
+   "expected": {
+    "round_completed": true,
+    "moved_person": false
+   },
+   "notes": "The one-shot apply API cannot represent a player decision; the optional window is declined via the default resolution and travels as a real pending_resolution event so replay stays exact. Rust: d051_window_headless_apply_declines_and_completes."
+  },
+  {
+   "id": "D051-move-triggers-after-worker-cards",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051",
+     "D109"
+    ],
+    "person_on_card": true,
+    "unoccupied_spaces": [
+     "grain_seeds"
+    ]
+   },
+   "action": {
+    "resolve_window": "move to grain_seeds"
+   },
+   "expected": {
+    "target_action_resolved": true,
+    "after_worker_gain": true
+   },
+   "notes": "The moved person's action resolves fully, including after-worker card triggers for the mover (an occupation or improvement played via the moved action does NOT start another window move). Rust: d051_move_fires_after_worker_gain + d051_window_no_second_move_for_moved_person."
+  },
+  {
+   "id": "D051-window-two-players-two-cards",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051",
+     "D051"
+    ],
+    "person_on_card": 2
+   },
+   "action": {
+    "resolve_window": "both players decide"
+   },
+   "expected": {
+    "moves": 2,
+    "queue_order": "seat_order"
+   },
+   "notes": "With two copies in play and a person on each, both players decide in seat order from one frozen queue; a person moved onto the other copy does not get a second move. Rust: d051_window_frozen_queue_two_occupants."
+  },
+  {
+   "id": "D051-window-non-harvest-round",
+   "scope": "integration",
+   "setup": {
+    "played_cards": [
+     "D051"
+    ],
+    "person_on_card": true,
+    "round": 3
+   },
+   "action": {
+    "finish_round": true
+   },
+   "expected": {
+    "window_offered": true
+   },
+   "notes": "Boundary: the window sits before the returning-home phase of EVERY round, so it fires in non-harvest rounds too. Rust: d051_window_fires_in_non_harvest_round."
+  }
+ ]
 }

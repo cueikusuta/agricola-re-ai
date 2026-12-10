@@ -264,6 +264,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        // D051 アーチ道: a standing action space marker, never routed by the
+        // phase scan (its window is engine-driven) — mapped only to keep the
+        // match total.
+        CardEffect::CardActionSpace { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1635,6 +1639,9 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
                 | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                // D051 アーチ道: a standing action space marker resolves as a
+                // no-op in the scan; its window is engine-driven.
+                CardEffect::CardActionSpace { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2339,6 +2346,8 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        // D051 アーチ道: never an event trigger.
+        CardEffect::CardActionSpace { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3783,6 +3792,9 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
             | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            // D051 アーチ道: standing action space marker — resolved no-op in
+            // the chosen-order executor too.
+            CardEffect::CardActionSpace { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.

@@ -448,6 +448,8 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             | Space::TravelingPlayers,
             Detail::None,
         ) => add_accumulation(obs, &mut p, action.space),
+        // D051 アーチ道: the printed use grants the user 1 food.
+        (Space::Archway, Detail::None) => p.supply.food += 1,
         (Space::Lessons | Space::ExtraLessons, Detail::PlayOccupation { card_id }) => {
             let count = p
                 .played_cards

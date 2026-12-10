@@ -143,6 +143,9 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::Lessons | Space::ExtraLessons => 16,
+        // D051 アーチ道: 1 food on use plus the standing window move; valued
+        // between the day-laborer floors and the occupation classrooms.
+        Space::Archway => 12,
     }
 }
 impl SpacePolicy for GreedyPolicy {
@@ -579,6 +582,8 @@ impl DetailPolicy for SimpleDetails {
                 Detail::Animals(animal_plan(p, species, count))
             }
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
+            // D051 アーチ道: the space's action needs no detail.
+            Space::Archway => Detail::None,
         };
         Some(Action { space, detail })
     }
@@ -1149,6 +1154,10 @@ fn card_priority(
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                                  CardEffect::RoundEndGain { .. } => 5,
+                                                                // D051 アーチ道: the standing
+                                                                // action space (use = 1 food +
+                                                                // window move) as card value.
+                                                                CardEffect::CardActionSpace { .. } => 12,
                                                             };
     }
     Some(value)
@@ -1585,7 +1594,10 @@ pub fn auto_pending_resolution(
         crate::pending::PendingKind::BuildRoomDiscountAction { .. }
         | crate::pending::PendingKind::PayActorPlayFreeOccupation { .. }
         | crate::pending::PendingKind::BeforeWorkerExchange { .. }
-        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
+        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. }
+        // D051 アーチ道 window: the optional move is declined (the safe
+        // default); a later policy upgrade may pick a target action instead.
+        | crate::pending::PendingKind::MovePersonToUnoccupiedSpace { .. } => {
             pending.kind.default_resolution()
         }
         _ => None,
