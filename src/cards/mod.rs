@@ -1410,6 +1410,10 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Fields currently growing grain.
+    GrainFields,
+    /// Fields currently growing vegetables.
+    VegetableFields,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -2678,6 +2682,8 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    CountKind::GrainFields => grain_fields_growing(player),
+                    CountKind::VegetableFields => vegetable_yield(player),
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -3440,7 +3446,7 @@ pub fn vegetable_yield(player: &Player) -> u32 {
 /// grain whose crop is still growing (one grain per field). Read pre-harvest
 /// state, before any crops are removed. Supply grain and empty fields are
 /// not counted.
-fn grain_fields_growing(player: &Player) -> u32 {
+pub(crate) fn grain_fields_growing(player: &Player) -> u32 {
     player
         .farm
         .iter()
