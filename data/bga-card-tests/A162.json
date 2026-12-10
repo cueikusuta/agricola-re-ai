@@ -6,11 +6,11 @@
       "id": "A162-normal",
       "scope": "effect_only",
       "setup": {
-        "reed_accumulation": 2,
-        "clay_accumulation": 3
+        "forest_occupied": true,
+        "clay_pit_occupied": true
       },
       "action": {
-        "use_space": "combined_reed_clay"
+        "use_space": "combined_forest_clay"
       },
       "expected": {
         "clay_delta": 2,

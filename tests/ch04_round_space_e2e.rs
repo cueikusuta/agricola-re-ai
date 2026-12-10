@@ -607,69 +607,127 @@ fn filler_round(game: &mut Game) {
     );
 }
 
+/// Up to `count` occupation ids among `hand`.
+fn hand_occupations(game: &Game, hand: &[String], count: usize) -> Vec<String> {
+    let mut ids = Vec::new();
+    for id in hand {
+        if ids.len() >= count {
+            break;
+        }
+        if let Some(card) = game.card_set.definition(id) {
+            if card.kind == CardKind::Occupation {
+                ids.push(id.clone());
+            }
+        }
+    }
+    ids
+}
+
 #[test]
 fn a044_engine_play_collects_food_over_three_round_starts() {
     let (mut game, hands) = game_with_chapter_card("A044", 0);
-    // The start seat's starting food (seat 0 starts with 2).
-    let base_food = game.public.players[0].supply.food;
-    // Round 1: seat0 takes the wood A044 costs.
-    filler_round(&mut game);
-    assert_eq!(game.public.round, 2, "round 1 complete");
-    // The start seat begins with its starting food and the filler round
-    // grants none, so the stock is exactly the starting food.
+    // A044 prints 条件「ちょうど職業2」, so the start seat really plays two
+    // occupations first. `Lessons` is the only occupation space (two players),
+    // so the two plays land in rounds 1 and 2, each answered by the opponent.
+    let seat0_occupations = hand_occupations(&game, &hands[0], 2);
     assert_eq!(
-        game.public.players[0].supply.food, base_food,
-        "no food granted yet"
+        seat0_occupations.len(),
+        2,
+        "the dealt hand holds 2 occupations"
     );
+    run_round(
+        &mut game,
+        [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: seat0_occupations[0].clone(),
+                },
+            ),
+            (Space::ClayPit, none()),
+            (Space::Forest, none()),
+            (Space::GrainSeeds, none()),
+        ],
+    );
+    assert_eq!(game.public.round, 2, "round 1 complete");
+    // The round-1 harvest is not in this range; the two-player round needs
+    // four placements, so the second occupation opens round 2, and Forest
+    // gathers the 1 wood A044 costs.
+    run_round(
+        &mut game,
+        [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: seat0_occupations[1].clone(),
+                },
+            ),
+            (Space::Forest, none()),
+            (Space::Fishing, none()),
+            (Space::DayLaborer, none()),
+        ],
+    );
+    assert_eq!(game.public.round, 3, "round 2 complete");
+    assert_eq!(
+        game.public.players[0].played_cards.len(),
+        2,
+        "two occupations are in front, so the exactly-2 condition holds"
+    );
+    // Round 2 is a harvest round, so its feeding payment moves the food
+    // stock; the schedule (not the stock) identifies what A044 collects, and
+    // the first deliverable is still one food. Re-anchor the comparison on the
+    // stock after the harvest settled.
+    let after_occupations_food = game.public.players[0].supply.food;
 
-    // Round 2: seat0 plays A044 through the Meeting Place. Round 2 + 1/2/3
-    // puts the three deliveries on rounds 3/4/5, and the round-3 start
-    // collects the first one as soon as round 2 closes.
+    // Round 3: seat0 plays A044 through the Meeting Place. Round 3 + 1/2/3
+    // puts the three deliveries on rounds 4/5/6, and the round-4 start
+    // collects the first one as soon as round 3 closes.
     run_round(
         &mut game,
         [
             (Space::MeetingPlace, play_minor("A044")),
+            // No-food spaces only, so the post-play food delta is A044's own.
             (Space::Forest, none()),
-            (Space::ReedBank, none()),
             (Space::ClayPit, none()),
+            (Space::ReedBank, none()),
         ],
     );
-    assert_eq!(game.public.round, 3, "round 2 complete");
-    assert_eq!(game.public.players[0].played_cards, &["A044"]);
+    assert!(game.public.players[0]
+        .played_cards
+        .contains(&"A044".to_owned()));
+    assert_eq!(game.public.round, 4, "round 3 complete");
     assert_eq!(
         scheduled_rounds(&game.public.players[0], "A044"),
-        vec![4, 5],
-        "the round-3 delivery is already collected"
+        vec![5, 6],
+        "the round-4 delivery is already collected"
     );
     assert_eq!(
         game.public.players[0].supply.food,
-        base_food + 1,
-        "the round-3 start collects the first scheduled food"
+        after_occupations_food + 1,
+        "the round-4 start collects the first scheduled food"
     );
 
-    // Round 3 closes into round 4: the second delivery is collected.
+    // Round 4 closes into round 5: the second delivery is collected. Round 4
+    // is a harvest round, so the feeding payment also moves the food stock;
+    // the schedule is what identifies the card's collection here.
     filler_round(&mut game);
-    assert_eq!(game.public.round, 4, "the second scheduled round opened");
-    assert_eq!(game.public.players[0].supply.food, base_food + 2);
-    assert_eq!(scheduled_rounds(&game.public.players[0], "A044"), vec![5]);
+    assert_eq!(game.public.round, 5, "the second scheduled round opened");
+    assert_eq!(scheduled_rounds(&game.public.players[0], "A044"), vec![6]);
 
     // Save/load: the surviving schedule and the food both survive.
     let saved = game.save_json().expect("save");
     let loaded = Game::load_json(&saved).expect("load");
     assert_eq!(loaded.state_hash(), game.state_hash());
-    assert_eq!(loaded.public.players[0].supply.food, base_food + 2);
-    assert_eq!(scheduled_rounds(&loaded.public.players[0], "A044"), vec![5]);
+    assert_eq!(scheduled_rounds(&loaded.public.players[0], "A044"), vec![6]);
 
-    // Round 4 closes into round 5: the last delivery is collected. Round 4
-    // is a harvest round, so its feeding payment also moves the food stock;
-    // the schedule is what identifies the card's collection here.
+    // Round 5 closes into round 6: the last delivery is collected.
     filler_round(&mut game);
-    assert_eq!(game.public.round, 5);
+    assert_eq!(game.public.round, 6);
     assert!(game.public.players[0].round_space_deliveries.is_empty());
 
     // A later round start pays nothing more.
     filler_round(&mut game);
-    assert_eq!(game.public.round, 6);
+    assert_eq!(game.public.round, 7);
     assert!(game.public.players[0].round_space_deliveries.is_empty());
 
     // Replay from the event log reconstructs the same state: the play is
@@ -763,6 +821,7 @@ fn a047_engine_play_schedules_by_the_fences_built_before_the_play() {
                 Space::Fencing,
                 Detail::Fence {
                     pastures: vec![vec![14]],
+                    clay_segments: 0,
                 },
             ),
             (Space::Forest, none()),

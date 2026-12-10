@@ -64,7 +64,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "once_per_play",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "This card becomes 1 field where only vegetables can be planted."
   }
 }

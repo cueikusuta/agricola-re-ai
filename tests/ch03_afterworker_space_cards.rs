@@ -1128,7 +1128,10 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
-    for seed in 0..128u64 {
+    // The deck composition changes whenever a band card is added (A033), so
+    // keep a generous seed window instead of assuming the first 128 seeds
+    // still deal every target card to a start player.
+    for seed in 0..512u64 {
         let game = game_with_valid_cards(2, seed);
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
@@ -1145,14 +1148,125 @@ fn forest_action() -> Action {
     }
 }
 
+/// Occupations in `player`'s played area (the count `MinimumOccupations` uses).
+fn occupation_count(game: &Game, player: usize) -> usize {
+    let mut count = 0;
+    for id in &game.public.players[player].played_cards {
+        if let Some(card) = game.card_set.definition(id) {
+            if card.kind == CardKind::Occupation {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// A harmless, still-available resource space used to pass a turn.
+fn filler_space(game: &Game) -> Space {
+    let candidates = [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::GrainSeeds,
+    ];
+    let available = game.available_spaces();
+    for space in candidates {
+        if available.contains(&space) {
+            return space;
+        }
+    }
+    panic!("a filler resource space stays available");
+}
+
+/// An unconditional occupation in `player`'s hand (no cost, no prerequisite).
+fn unconditional_hand_occupation(game: &Game, player: usize) -> String {
+    for id in &game.cards.hands[player] {
+        if let Some(card) = game.card_set.definition(id) {
+            let is_occupation = card.kind == CardKind::Occupation;
+            let unconditional = card.cost.is_empty()
+                && card
+                    .effects
+                    .iter()
+                    .all(|e| !matches!(e, CardEffect::Prerequisite { .. }));
+            if is_occupation && unconditional {
+                return id.clone();
+            }
+        }
+    }
+    panic!("the dealt hand holds an unconditional occupation");
+}
+
+/// The largest `MinimumOccupations` prerequisite the card prints (0 = none).
+fn printed_occupation_requirement(game: &Game, card_id: &str) -> u8 {
+    let mut required = 0;
+    if let Some(card) = game.card_set.definition(card_id) {
+        for effect in &card.effects {
+            if let CardEffect::Prerequisite { rule } = effect {
+                if let CardRequirement::MinimumOccupations(min) = rule {
+                    required = required.max(*min);
+                }
+            }
+        }
+    }
+    required
+}
+
+/// Let the opponent answer (or the round advance) with a harmless space.
+fn pass_turn(game: &mut Game) {
+    let space = filler_space(game);
+    game.apply(Action {
+        space,
+        detail: Detail::None,
+    })
+    .unwrap();
+}
+
 /// Really PLAY `card_id` for the start player through the engine
 /// (MeetingPlace + PlayMinor), leaving the player active again in a fresh
 /// round with the card in their played area. Every step is a logged action,
 /// so the resulting game saves, loads and replays exactly.
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
-        dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
-    game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
+        dealt_game_with_card(card_id).expect("card is dealt to a start player within 512 seeds");
+    // A printed occupation prerequisite is enforced by `can_play`, so a card
+    // that carries one (A018 車輪鋤: 条件「職業2」) must be preceded by really
+    // played occupations. In a two-player game `Lessons` is the only occupation
+    // space and it is available once per round, so the occupations are spread
+    // over consecutive rounds. Every step below is a logged action, so the
+    // save / load / replay chain stays exact.
+    let needed = printed_occupation_requirement(&game, card_id);
+    while occupation_count(&game, owner) < usize::from(needed) {
+        let lessons_free = !game.public.used.contains(&Space::Lessons);
+        if game.public.active_player != owner || !lessons_free {
+            pass_turn(&mut game);
+            continue;
+        }
+        let occupation = unconditional_hand_occupation(&game, owner);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: occupation,
+            },
+        })
+        .unwrap();
+    }
+    if game.public.active_player != owner {
+        pass_turn(&mut game);
+    }
+    assert_eq!(game.public.active_player, owner);
+    // A018 costs 2 wood; the rounds spent on occupations can leave the owner
+    // short, so keep taking wood spaces until the cost is covered.
+    while game.public.players[owner].supply.get(Good::Wood) < 2 {
+        pass_turn(&mut game);
+        if game.public.active_player != owner {
+            pass_turn(&mut game);
+        }
+    }
+    // The start player's remaining worker in the fresh round: a filler space
+    // (Forest may already be used by a previous round's pass).
+    pass_turn(&mut game);
     game.apply(Action {
         space: Space::GrainSeeds,
         detail: Detail::None,

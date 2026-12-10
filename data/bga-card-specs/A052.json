@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_gte",
+        "params": {
+          "n": 7
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -94,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Wood accumulation space with at least 1 boar on Pig Market: 2 extra food."
   }
 }

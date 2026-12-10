@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -40,7 +46,7 @@
   },
   "effects": [
     {
-      "trigger": "on_play_occupation",
+      "trigger": "after_occupation",
       "conditions": [
         {
           "predicate": "occupation_played_after_this",
@@ -73,10 +79,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: on_play_occupation needs formalization - triggering when any occupation is played after this one",
-      "effects[0].conditions: occupation_played_after_this predicate needs formalization",
-      "effects[0].snapshot: before_event timing - gain food BEFORE paying the new occupation's cost",
-      "effects[0].notes: whether this applies to all subsequent occupations played by the owner, including those from hand or from other effects"
+      "effects: 語彙・基盤不足 — 以降の任意の職業プレイ時のコスト支払い直前トリガー（before_occupation_cost_payment）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D152-play-occupation-after-gain-food",
@@ -87,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When playing an occupation after this card, gain 2 food before paying that occupation's cost. Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1）: 以降、どの手段で職業をプレイする場合でも、その職業コストを支払う直前に食料2を得る。残課題はコスト支払い直前トリガーの基盤不足のみ。"
   }
 }

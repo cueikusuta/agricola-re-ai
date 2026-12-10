@@ -54,6 +54,18 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
     }
 }
 
+/// Two filler occupation ids from `set`, used to satisfy A044's printed
+/// 条件「ちょうど職業2」 before driving its placement dispatcher.
+fn two_filler_occupations(set: &CardSet) -> Vec<String> {
+    let mut ids = Vec::new();
+    for card in &set.definitions {
+        if card.kind == CardKind::Occupation && ids.len() < 2 {
+            ids.push(card.id.clone());
+        }
+    }
+    ids
+}
+
 /// A set holding exactly the chapter cards plus enough filler to satisfy
 /// `CardSet::validate`'s seven-cards-per-kind-per-player floor at two
 /// players (the chapter's five cards are all minor improvements).
@@ -75,6 +87,10 @@ fn play_card(player: &Player, card_id: &str, round: u8) -> Player {
 
 fn play_card_with_set(player: &Player, card_id: &str, round: u8, set: &CardSet) -> Player {
     let mut players = vec![player.clone(), Player::new(1, 0)];
+    // A044 池の小屋 prints 条件「ちょうど職業2」, which `dispatch_play` enforces
+    // through its `Prerequisite` effect. Fill the seat with two of the set's
+    // filler occupations so every chapter card stays playable here.
+    players[0].played_cards.extend(two_filler_occupations(set));
     players[0].played_cards.push(card_id.to_owned());
     let mut cards = Default::default();
     let mut market: Vec<Improvement> = vec![];
@@ -277,31 +293,54 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
         assert_eq!(card.cost.first().map(|(_, amount)| *amount), Some(wood));
         assert_eq!(card.use_limit, None);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(card.effects.len(), 2, "{id} effects: place + collect");
-        // First effect is the placement; second is the collection.
+        // The placement and the collection are the functional effects; A044
+        // additionally carries its printed prerequisite (条件「ちょうど職業2」)
+        // as a `Prerequisite` effect, so match by variant, not by index.
         assert!(
-            matches!(
-                card.effects[0],
+            card.effects.iter().any(|effect| matches!(
+                effect,
                 agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-            ),
-            "{id} first effect must be the placement"
+            )),
+            "{id} must carry the placement"
         );
-        assert_eq!(
-            card.effects[1],
-            agricola_re_ai::cards::CardEffect::StartRoundCollectOwnRoundSpace,
-            "{id} second effect must be the collection"
+        assert!(
+            card.effects
+                .contains(&agricola_re_ai::cards::CardEffect::StartRoundCollectOwnRoundSpace),
+            "{id} must carry the collection"
         );
+        let mut functional = 0;
+        for effect in &card.effects {
+            if !matches!(
+                effect,
+                agricola_re_ai::cards::CardEffect::Prerequisite { .. }
+            ) {
+                functional += 1;
+            }
+        }
+        assert_eq!(functional, 2, "{id} effects: place + collect");
     }
 }
 
 #[test]
 fn ch04_offsets_are_absolute_from_the_play_round() {
     let set = chapter_set();
-    let offsets = |id: &str| match &set.definition(id).unwrap().effects[0] {
+    let offsets = |id: &str| match set
+        .definition(id)
+        .unwrap()
+        .effects
+        .iter()
+        .find(|effect| {
+            matches!(
+                effect,
+                agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+            )
+        })
+        .expect("the card carries a placement effect")
+    {
         agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => {
             targets.clone()
         }
-        other => panic!("{id}: unexpected first effect {other:?}"),
+        other => panic!("{id}: unexpected placement effect {other:?}"),
     };
     assert_eq!(
         offsets("A019"),
@@ -333,11 +372,23 @@ fn ch04_offsets_are_absolute_from_the_play_round() {
 #[test]
 fn ch04_d043_amounts_are_0_1_2_3() {
     let set = chapter_set();
-    let payloads = match &set.definition("D043").unwrap().effects[0] {
+    let payloads = match set
+        .definition("D043")
+        .unwrap()
+        .effects
+        .iter()
+        .find(|effect| {
+            matches!(
+                effect,
+                agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+            )
+        })
+        .expect("D043 carries a placement effect")
+    {
         agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
             payloads.clone()
         }
-        other => panic!("unexpected first effect {other:?}"),
+        other => panic!("unexpected placement effect {other:?}"),
     };
     let amounts: Vec<u32> = payloads
         .iter()
@@ -353,11 +404,23 @@ fn ch04_d043_amounts_are_0_1_2_3() {
 fn ch04_marker_cards_carry_the_field_tile_payload() {
     let set = chapter_set();
     for id in ["A019", "B020"] {
-        let payloads = match &set.definition(id).unwrap().effects[0] {
+        let payloads = match set
+            .definition(id)
+            .unwrap()
+            .effects
+            .iter()
+            .find(|effect| {
+                matches!(
+                    effect,
+                    agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                )
+            })
+            .expect("the card carries a placement effect")
+        {
             agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                 payloads.clone()
             }
-            other => panic!("{id}: unexpected first effect {other:?}"),
+            other => panic!("{id}: unexpected placement effect {other:?}"),
         };
         assert_eq!(payloads, vec![RoundSpacePayload::FieldTile], "{id} payload");
     }
@@ -578,6 +641,8 @@ fn a047_collects_one_food_per_fence_built() {
 fn two_cards_on_the_same_round_stay_separate() {
     let set = chapter_set();
     let mut players = vec![empty_player(), Player::new(1, 0)];
+    // A044 requires ちょうど職業2; two filler occupations already in front.
+    players[0].played_cards.extend(two_filler_occupations(&set));
     players[0].played_cards.push("A044".to_owned());
     players[0].played_cards.push("D043".to_owned());
     let mut cards = Default::default();
@@ -649,6 +714,8 @@ fn two_cards_on_the_same_round_stay_separate() {
 fn another_players_card_is_never_collected() {
     let set = chapter_set();
     let mut players = vec![empty_player(), Player::new(1, 0)];
+    // A044 requires ちょうど職業2; two filler occupations already in front.
+    players[0].played_cards.extend(two_filler_occupations(&set));
     players[0].played_cards.push("A044".to_owned());
     let mut cards = Default::default();
     let mut market: Vec<Improvement> = vec![];
