@@ -3943,6 +3943,9 @@ fn handle_prerequisite(
         }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::MinimumStables(min) => {
+            p.occupied_stables() >= usize::from(*min)
+        }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
@@ -4188,7 +4191,7 @@ pub fn resolve_round_space_schedule(
             let n: usize = match count {
                 RoundSpaceCountSource::Fences => player.fences.len(),
                 RoundSpaceCountSource::StablesThresholdTable(table) => {
-                    let stables = player.farm.iter().filter(|c| c.stable).count();
+                    let stables = player.occupied_stables();
                     table
                         .iter()
                         .filter(|(min_stables, _)| stables >= *min_stables)

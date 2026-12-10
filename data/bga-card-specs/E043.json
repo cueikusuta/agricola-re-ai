@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "stable_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -91,11 +98,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E043-normal",
-      "E043-four"
+      "E043-four",
+      "E043-no-stable",
+      "E043-late"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces."
+    "implementation_status": "implemented",
+    "notes": "Requires at least 1 stable. With 1/2/3/4 stables, reserve 1 food for the next 2/3/4/5 rounds."
   }
 }

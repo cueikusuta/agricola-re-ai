@@ -2440,6 +2440,8 @@ pub enum CardRequirement {
     UnplayedRoundsExceedUnusedFarmyardSpaces,
     /// At least this many occupations and improvements currently in front of the owner.
     MinimumCardsInPlay(u8),
+    /// At least this many stables on the owner's farm, fenced or unfenced.
+    MinimumStables(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -3555,6 +3557,7 @@ pub fn can_play(
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             // Issue #595: plowed fields of any sowing state.
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,

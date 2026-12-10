@@ -106,6 +106,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "all_animal_types",
         "at_least_fields",
         "field_count",
+        "stable_count",
         "empty_field_count",
         "grain_field_count",
         "grain_harvested_at_least",

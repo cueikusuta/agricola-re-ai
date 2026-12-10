@@ -11,7 +11,8 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{
-    Animal, Good, Improvement, Pasture, Player, RoundSpaceDelivery, RoundSpaceItem, Space,
+    Animal, Crop, Good, Improvement, Pasture, Player, RoundSpaceDelivery, RoundSpaceItem, Space,
+    Tile,
 };
 use agricola_re_ai::validation::{check_free_action, check_incremental, Verdict};
 use agricola_re_ai::{Config, Game};
@@ -226,6 +227,9 @@ fn new_round_delivery_cards_are_in_the_experimental_pool() {
             ("D057", 3),
             ("D078", 0),
             ("E041", 1),
+            ("E043", 1),
+            ("E044", 1),
+            ("E046", 1),
         ] {
             assert_eq!(cards.definition(id).unwrap().points, points);
         }
@@ -255,7 +259,7 @@ fn set_played_occupations_and_minors(g: &mut Game, count_each: usize) {
     }
 }
 
-fn assert_below_card_count_minimum(g: &mut Game, id: &str) {
+fn assert_minor_unplayable(g: &mut Game, id: &str) {
     assert!(!g
         .detail_hints(Space::MeetingPlace)
         .minors
@@ -278,7 +282,7 @@ fn d047_churchyard_requires_ten_cards_and_delivers_two_food() {
         g.public.players[0].supply.stone = 1;
         g.public.players[0].supply.reed = 1;
         give_major_improvement(&mut g, Improvement::ClayOven);
-        assert_below_card_count_minimum(&mut g, "D047");
+        assert_minor_unplayable(&mut g, "D047");
         give_major_improvement(&mut g, Improvement::StoneOven);
         assert!(g
             .detail_hints(Space::MeetingPlace)
@@ -313,7 +317,7 @@ fn e041_muddy_waters_requires_five_cards_and_alternates_only_future_even_rounds(
     for (round, expected_rounds) in [(6, vec![8, 10, 12, 14]), (14, vec![])] {
         let mut g = new_game_with_hand(&["E041"], round);
         set_played_occupations_and_minors(&mut g, 2);
-        assert_below_card_count_minimum(&mut g, "E041");
+        assert_minor_unplayable(&mut g, "E041");
         give_major_improvement(&mut g, Improvement::Joinery);
         if round == 14 {
             give_major_improvement(&mut g, Improvement::Pottery);
@@ -331,6 +335,95 @@ fn e041_muddy_waters_requires_five_cards_and_alternates_only_future_even_rounds(
         assert_eq!(deliveries_for(&g, 0), expected);
         assert!(deliveries_for(&g, 1).is_empty());
         g.validate().unwrap();
+    }
+}
+
+#[test]
+fn e043_barn_cats_requires_a_stable_and_limits_delivery_to_remaining_rounds() {
+    for (round, stables, expected) in [
+        (6, 1, vec![7, 8]),
+        (6, 2, vec![7, 8, 9]),
+        (6, 3, vec![7, 8, 9, 10]),
+        (6, 4, vec![7, 8, 9, 10, 11]),
+        (13, 4, vec![14]),
+    ] {
+        let mut g = new_game_with_hand(&["E043"], round);
+        assert_minor_unplayable(&mut g, "E043");
+        for cell in g.public.players[0]
+            .farm
+            .iter_mut()
+            .filter(|cell| cell.tile == Tile::Empty)
+            .take(stables)
+        {
+            cell.stable = true;
+        }
+        play_minor(&mut g, "E043");
+        assert_eq!(g.public.players[0].card_points, 1);
+        assert_deliveries(&g, Good::Food, expected);
+    }
+}
+
+#[test]
+fn e044_fodder_beets_counts_sown_and_unsown_fields_and_skips_current_odd_round() {
+    for (round, fields, expected) in [
+        (6, 3, vec![7, 9, 11, 13]),
+        (7, 4, vec![9, 11, 13]),
+        (13, 3, vec![]),
+    ] {
+        let mut g = new_game_with_hand(&["E044"], round);
+        let mut field_cells = g.public.players[0]
+            .farm
+            .iter_mut()
+            .filter(|cell| cell.tile == Tile::Empty);
+        for (index, cell) in field_cells.by_ref().take(2).enumerate() {
+            cell.tile = Tile::Field {
+                crop: (index == 0).then_some(Crop::Grain),
+                remaining: u8::from(index == 0),
+            };
+        }
+        assert_minor_unplayable(&mut g, "E044");
+        for cell in g.public.players[0]
+            .farm
+            .iter_mut()
+            .filter(|cell| cell.tile == Tile::Empty)
+            .take(fields - 2)
+        {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        play_minor(&mut g, "E044");
+        assert_eq!(g.public.players[0].card_points, 1);
+        assert_deliveries(&g, Good::Food, expected);
+    }
+}
+
+#[test]
+fn e046_waterlily_pond_requires_exactly_two_occupations_and_delivers_at_round_start() {
+    let hand = &["E046", "A091", "B125", "D120"];
+    let mut too_many = new_game_with_hand(hand, 8);
+    for id in &hand[1..] {
+        mark_played_from_hand(&mut too_many, id);
+    }
+    assert_minor_unplayable(&mut too_many, "E046");
+
+    for (round, expected) in [(8, vec![9, 10]), (13, vec![14]), (14, vec![])] {
+        let mut g = new_game_with_hand(hand, round);
+        mark_played_from_hand(&mut g, "A091");
+        assert_minor_unplayable(&mut g, "E046");
+        mark_played_from_hand(&mut g, "B125");
+        let food = g.public.players[0].supply.food;
+        play_minor(&mut g, "E046");
+        assert_eq!(g.public.players[0].card_points, 1);
+        assert_eq!(g.public.players[0].supply.food, food);
+        assert_deliveries(&g, Good::Food, expected.clone());
+        if let Some(first) = expected.first() {
+            g.start_round().expect("advance to the first delivery");
+            assert_eq!(g.public.round, *first);
+            assert_eq!(g.public.players[0].supply.food, food + 1);
+            assert_deliveries(&g, Good::Food, expected[1..].to_vec());
+        }
     }
 }
 

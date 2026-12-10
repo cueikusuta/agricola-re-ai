@@ -232,6 +232,9 @@ PREREQ = {
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
     "E039": [cond("animal_count_at_least", animal="wild_boar", n=1)],
     "E041": [cond("cards_in_play_at_least", n=5)],
+    "E043": [cond("stable_count", n=1)],
+    "E044": [cond("field_count", n=3)],
+    "E046": [cond("occupation_count", n=2, max=2)],
 }
 
 # --- curated card table --------------------------------------------------
@@ -2683,27 +2686,32 @@ CARDS = {
     },
     "E043": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1,
                             rounds=threshold_table("stable", [(1, 2), (2, 3), (3, 4), (4, 5)]))]),
         ],
-        "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces.",
+        "notes": "Requires at least 1 stable. With 1/2/3/4 stables, reserve 1 food for the next 2/3/4/5 rounds.",
         "tests": [
             case("E043-normal", {"stables": 2}, {"play": "E043"}, {"rounds_with_food": 3}),
             case("E043-four", {"stables": 4}, {"play": "E043"}, {"rounds_with_food": 5}),
+            case("E043-no-stable", {"stables": 0}, {"play": "E043"}, {"playable": False}),
+            case("E043-late", {"round": 13, "stables": 4}, {"play": "E043"}, {"rounds_with_food": 1}),
         ],
     },
     "E044": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining_odd")]),
         ],
-        "notes": "Place 1 food on each remaining odd-numbered round space.",
+        "notes": "Requires at least 3 field tiles. Reserve 1 food for each future odd-numbered round.",
         "tests": [
-            case("E044-normal", {"round": 6}, {"play": "E044"}, {"odd_rounds_marked": 5}),
-            case("E044-last", {"round": 13}, {"play": "E044"}, {"odd_rounds_marked": 1}),
+            case("E044-normal", {"round": 6, "fields": 3}, {"play": "E044"}, {"odd_rounds_marked": 4}),
+            case("E044-last", {"round": 13, "fields": 3}, {"play": "E044"}, {"odd_rounds_marked": 0}),
+            case("E044-too-few-fields", {"fields": 2}, {"play": "E044"}, {"playable": False}),
         ],
     },
     "E045": {
@@ -2720,13 +2728,16 @@ CARDS = {
     },
     "E046": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=2)]),
         ],
-        "notes": "Place 1 food on each of the next 2 round spaces.",
+        "notes": "Requires exactly 2 played occupations. Reserve 1 food for each of the next 2 rounds.",
         "tests": [
-            case("E046-normal", {"round": 8}, {"play": "E046"}, {"rounds_with_food": 2}),
-            case("E046-last", {"round": 14}, {"play": "E046"}, {"rounds_with_food": 1}),
+            case("E046-normal", {"round": 8, "occupations": 2}, {"play": "E046"}, {"rounds_with_food": 2}),
+            case("E046-last", {"round": 14, "occupations": 2}, {"play": "E046"}, {"rounds_with_food": 0}),
+            case("E046-too-few-occupations", {"occupations": 1}, {"play": "E046"}, {"playable": False}),
+            case("E046-too-many-occupations", {"occupations": 3}, {"play": "E046"}, {"playable": False}),
         ],
     },
     "E048": {
