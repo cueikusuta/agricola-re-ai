@@ -4359,9 +4359,10 @@ pub(crate) fn build_e149_pasture(player: &mut Player, available: u32) -> Result<
         let cells = (0..FARM_CELLS)
             .filter(|cell| mask & (1usize << *cell) != 0)
             .collect::<Vec<_>>();
-        if cells.iter().any(|&cell| {
-            !matches!(player.farm[cell].tile, Tile::Empty) || player.farm[cell].stable
-        }) || !connected(&cells)
+        if cells
+            .iter()
+            .any(|&cell| !matches!(player.farm[cell].tile, Tile::Empty) || player.farm[cell].stable)
+            || !connected(&cells)
         {
             continue;
         }

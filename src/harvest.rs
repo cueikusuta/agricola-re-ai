@@ -456,7 +456,10 @@ impl Game {
     /// Midnight Fencers cannot claim the same unbuilt pieces. Any pieces not
     /// needed by a legal pasture remain with their original owner.
     fn apply_e149_midnight_fencer(&mut self) -> Result<()> {
-        if self.public.round != 14 || !self.card_set.enabled() || self.card_set.definition("E149").is_none() {
+        if self.public.round != 14
+            || !self.card_set.enabled()
+            || self.card_set.definition("E149").is_none()
+        {
             return Ok(());
         }
         let player_count = self.public.players.len();
@@ -482,10 +485,9 @@ impl Game {
                 .map(|donor| (donor, unbuilt[donor].min(2)))
                 .collect();
             let available: u32 = donor_limits.iter().map(|(_, count)| *count as u32).sum();
-            let built = crate::engine::build_e149_pasture(
-                &mut self.public.players[owner],
-                available,
-            )? as usize;
+            let built =
+                crate::engine::build_e149_pasture(&mut self.public.players[owner], available)?
+                    as usize;
             let mut to_take = built;
             for (donor, limit) in donor_limits {
                 let taken = to_take.min(limit);
