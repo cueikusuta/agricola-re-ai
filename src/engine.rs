@@ -270,8 +270,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         }
         | Detail::HardworkingMan {
-            instant_bake: bake,
-            ..
+            instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
         | Detail::BuyDetailed {
