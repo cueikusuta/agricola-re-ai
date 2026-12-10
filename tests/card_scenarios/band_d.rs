@@ -274,7 +274,7 @@ fn d127_condition_met_take_all_three() {
     s.must_apply(
         Space::HardworkingMan,
         Detail::HardworkingMan {
-            rooms: vec![1],
+            rooms: vec![2],
             improvement: Some(Improvement::Fireplace2),
             instant_bake: 0,
             mode: PurchaseMode::Auto,
