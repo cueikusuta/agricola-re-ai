@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.reedstonefood.com/agricola/compendium",
+        "language": "en",
+        "checked_on": "2026-12-10",
+        "note": "Revised Edition Compendium entry corroborates timing and effect"
       }
     ]
   },
@@ -39,42 +45,17 @@
   },
   "effects": [
     {
-      "trigger": "after_stable_construction",
-      "conditions": [
-        {
-          "predicate": "stables_at_least",
-          "params": {
-            "n": 1
-          }
-        },
-        {
-          "predicate": "house_is",
-          "params": {
-            "house": [
-              "wood",
-              "clay",
-              "stone"
-            ]
-          }
-        }
-      ],
+      "trigger": "after_worker_space",
+      "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": {
-              "op": "table",
-              "args": [
-                "house",
-                {
-                  "wood": "sheep",
-                  "clay": "wild_boar",
-                  "stone": "cattle"
-                }
-              ]
-            },
-            "amount": 1
+            "kind": "after_room_and_stable_gain_animal",
+            "wood": "sheep",
+            "clay": "wild_boar",
+            "stone": "cattle"
           }
         }
       ],
@@ -94,12 +75,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A167-wood",
+      "A167-clay",
       "A167-stone",
-      "A167-no-material"
+      "A167-stable-only",
+      "A167-room-only"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Building a stable while owning at least 1 of the house material: 1 sheep/boar/cattle."
+    "implementation_status": "implemented",
+    "notes": "Effect rechecked against the BGA-oriented card reference and the Revised Edition Compendium."
   }
 }

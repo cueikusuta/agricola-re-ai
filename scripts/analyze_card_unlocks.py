@@ -66,6 +66,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_bake_bread",
         "after_fence_build",
         "harvest_start",
+        "before_harvest",
         "when_buying",
     }
 )
@@ -137,6 +138,8 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "add_good_to_empty_fields",
         "forbid_house_animals",
         "place_on_round_spaces",
+        "before_harvest_animal_purchase",
+        "after_room_and_stable_gain_animal",
     }
 )
 

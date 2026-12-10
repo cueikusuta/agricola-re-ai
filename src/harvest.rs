@@ -5,7 +5,7 @@ use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -178,6 +178,9 @@ pub struct FeedingPlan {
     /// one the owner cannot pay for — resolves to nothing.
     #[serde(default)]
     pub c041_receive: Option<Vec<Good>>,
+    /// Purchases accepted immediately before harvest, keyed by played card ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub before_harvest_animal_purchases: BTreeMap<String, crate::engine::AnimalPlan>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -206,6 +209,7 @@ impl Default for FeedingPlan {
             d070_manure_fields: vec![],
             c049_buys: 0,
             c041_receive: None,
+            before_harvest_animal_purchases: BTreeMap::new(),
         }
     }
 }
@@ -426,6 +430,28 @@ impl HarvestDetailPolicy for SimpleHarvestDetails {
                 plan.e091_plow_buys = 1;
             }
         }
+        // Feeding policy observes the field preview. Only select free livestock
+        // purchases here, so field-phase income can never pay a pre-harvest cost.
+        for card in obs
+            .card_definitions
+            .iter()
+            .filter(|_| !p.harvest_skip_pending)
+        {
+            if !p.played_cards.contains(&card.id) {
+                continue;
+            }
+            for effect in &card.effects {
+                if let CardEffect::BeforeHarvestAnimalPurchase { animal, price } = effect {
+                    if price.food(p) == 0 {
+                        let placement = crate::card_events::auto_animal_plan(p, *animal, 1);
+                        if placement.discard == 0 {
+                            plan.before_harvest_animal_purchases
+                                .insert(card.id.clone(), placement);
+                        }
+                    }
+                }
+            }
+        }
         plan
     }
 }
@@ -602,6 +628,55 @@ impl Game {
         Ok(())
     }
 
+    /// Resolve purchases before field yields in preview and commit.
+    pub(crate) fn apply_pre_harvest_animal_purchases(
+        &mut self,
+        feeding: &[FeedingPlan],
+    ) -> Result<()> {
+        if feeding.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for (player, plan) in self.public.players.iter_mut().zip(feeding) {
+            if plan.before_harvest_animal_purchases.is_empty() {
+                continue;
+            }
+            if player.harvest_skip_pending {
+                return Err(
+                    "livestock purchase before a skipped harvest requires a rule decision".into(),
+                );
+            }
+            let mut candidate = player.clone();
+            for (card_id, placement) in &plan.before_harvest_animal_purchases {
+                let (animal, price) = candidate
+                    .played_cards
+                    .contains(card_id)
+                    .then(|| self.card_set.definition(card_id))
+                    .flatten()
+                    .and_then(|card| {
+                        card.effects.iter().find_map(|effect| match effect {
+                            CardEffect::BeforeHarvestAnimalPurchase { animal, price } => {
+                                Some((*animal, *price))
+                            }
+                            _ => None,
+                        })
+                    })
+                    .ok_or("pre-harvest livestock purchase requires a played purchase card")?;
+                if placement.animal != animal {
+                    return Err("pre-harvest livestock purchase has the wrong animal".into());
+                }
+                let food = price.food(&candidate);
+                candidate.supply.pay(Good::Food, food)?;
+                crate::engine::place_animals(&mut candidate, placement, 1)?;
+                crate::card_events::award_animal_acquisition_bonuses(
+                    &self.card_set,
+                    &mut candidate,
+                )?;
+            }
+            *player = candidate;
+        }
+        Ok(())
+    }
+
     /// C107 パン職人 (Baker): at the start of each harvest's feeding phase
     /// (after the field phase yields grain, before feeding), run any opted-in
     /// Bake Bread action and notify post-harvest bake listeners (e.g. A063 in
@@ -681,6 +756,7 @@ impl Game {
         {
             return Err("harvest plan per player required".into());
         }
+        self.apply_pre_harvest_animal_purchases(feeding)?;
         // 畑上農作物の直接操作・収穫ルール変更 mechanism — per-player harvest
         // skip routes, applied before anything else:
         // 1. C108 居候 state route: a pending skip is consumed and skips this
@@ -712,8 +788,6 @@ impl Game {
             field_phase_skipped[id] = true;
             self.public.players[id].supply.gain(Good::Food, 1);
         }
-        // C092 秋の母: optional Family Growth immediately before each harvest
-        // (before the field phase); the newborn must be fed 1 food below.
         self.apply_pre_harvest_family_growth(feeding)?;
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the

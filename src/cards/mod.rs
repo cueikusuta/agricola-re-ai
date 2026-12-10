@@ -1428,6 +1428,34 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// Before the field phase, optionally buy one animal for food.
+    BeforeHarvestAnimalPurchase {
+        animal: Animal,
+        price: AnimalPurchasePrice,
+    },
+    /// Reward construction that adds both a room and a stable in one turn.
+    AfterRoomAndStableGainAnimal {
+        wood: Animal,
+        clay: Animal,
+        stone: Animal,
+    },
+}
+
+/// Food price for a livestock purchase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimalPurchasePrice {
+    OneFoodLessPerPasture { base_food: u32 },
+}
+
+impl AnimalPurchasePrice {
+    pub(crate) fn food(self, player: &Player) -> u32 {
+        match self {
+            Self::OneFoodLessPerPasture { base_food } => {
+                base_food.saturating_sub(player.pastures.len() as u32)
+            }
+        }
+    }
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2001,6 +2029,8 @@ impl CardEffect {
             CardEffect::AfterStableOrdinalGainAnimal { .. } => "after_stable_ordinal_gain_animal",
             CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
             CardEffect::SpendResource { .. } => "spend_resource",
+            CardEffect::BeforeHarvestAnimalPurchase { .. } => "before_harvest_animal_purchase",
+            CardEffect::AfterRoomAndStableGainAnimal { .. } => "after_room_and_stable_gain_animal",
             CardEffect::AfterOtherPlayerAdjacentFieldGain { .. } => {
                 "after_other_player_adjacent_field_gain"
             }
@@ -2817,6 +2847,8 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::BeforeHarvestAnimalPurchase { .. }
+                        | CardEffect::AfterRoomAndStableGainAnimal { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5446,6 +5478,7 @@ mod p1_2_repro_tests {
                 &verified_complex_other_player_and_timing_cards(players),
             );
         }
+        insert_cards(4, &band_a_livestock_cards());
         let count_independent: [Vec<CardDefinition>; 16] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),

@@ -2941,6 +2941,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_pre_harvest_animal_purchases(feeding_ref)?;
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
@@ -3114,6 +3115,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_pre_harvest_animal_purchases(feeding_ref)?;
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
@@ -3694,20 +3696,15 @@ impl Game {
                 }
             }
             (
-                PendingKind::ChooseAnimalPlacement { .. },
+                PendingKind::ChooseAnimalPlacement { animal, amount, .. },
                 PendingResolution::ChooseAnimalPlacement { plan },
             ) => {
+                if plan.animal != *animal {
+                    return Err("animal placement has the wrong species".into());
+                }
                 let player = &mut self.public.players[pending.player];
-                crate::engine::place_animals(
-                    player,
-                    plan,
-                    plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-                        + plan.to_stables.len() as u32
-                        + u32::from(plan.pet)
-                        + plan.cook
-                        + plan.discard,
-                )
-                .map_err(|e| format!("animal placement failed: {e}"))?;
+                crate::engine::place_animals(player, plan, *amount)
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
                 // A153/B154: pending-resolution placement completed — the spec
                 // trigger `after_animal_acquisition` evaluates after every
                 // acquisition route.
