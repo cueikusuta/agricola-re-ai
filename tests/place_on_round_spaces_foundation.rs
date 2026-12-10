@@ -207,6 +207,8 @@ fn new_round_delivery_cards_are_in_the_experimental_pool() {
         for (id, points) in [
             ("A069", 0),
             ("B045", 2),
+            ("D040", -1),
+            ("D041", 0),
             ("D047", 1),
             ("D057", 3),
             ("D078", 0),
@@ -331,6 +333,89 @@ fn b164_sheep_whisperer_delivers_only_at_the_printed_offsets() {
                 .contains_key(&first_delivery));
         }
         g.validate().expect("valid after reserving sheep");
+    }
+}
+
+#[test]
+fn d040_cesspit_requires_fields_and_an_occupation_and_scores_minus_one() {
+    let mut g = new_game_with_hand(&["D040"], 11);
+    let empty_field = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    g.public.players[0].farm[2].tile = empty_field;
+    g.public.players[0].farm[3].tile = empty_field;
+    assert_minor_unplayable(&mut g, "D040");
+
+    set_played_occupations_and_minors(&mut g, 1);
+    g.public.players[0].farm[3].tile = Tile::Empty;
+    assert_minor_unplayable(&mut g, "D040");
+    g.public.players[0].farm[3].tile = empty_field;
+    let points = g.public.players[0].card_points;
+    play_minor(&mut g, "D040");
+    assert_eq!(g.public.players[0].card_points, points - 1);
+}
+
+#[test]
+fn d041_horse_drawn_boat_requires_three_occupations_and_spends_two_wood() {
+    let mut g = new_game_with_hand(&["D041"], 11);
+    g.public.players[0].supply.wood = 2;
+    set_played_occupations_and_minors(&mut g, 2);
+    assert_minor_unplayable(&mut g, "D041");
+
+    let occupation = g.cards.hands[0]
+        .iter()
+        .find(|id| g.card_set.definition(id).unwrap().kind == CardKind::Occupation)
+        .unwrap()
+        .clone();
+    mark_played_from_hand(&mut g, &occupation);
+    g.public.players[0].supply.wood = 1;
+    assert_minor_unplayable(&mut g, "D041");
+    g.public.players[0].supply.wood = 2;
+    play_minor(&mut g, "D041");
+    assert_eq!(g.public.players[0].supply.wood, 0);
+}
+
+#[test]
+fn d040_and_d041_alternate_from_the_next_round_and_deliver_to_the_owner() {
+    for (id, good, animal) in [
+        ("D040", Good::Clay, Animal::Boar),
+        ("D041", Good::Food, Animal::Sheep),
+    ] {
+        for round in [1, 11, 12, 13, 14] {
+            let mut g = new_game_with_hand(&[id], round);
+            set_played_occupations_and_minors(&mut g, 3);
+            let owner = &mut g.public.players[0];
+            owner.supply.wood = 2;
+            for cell in [2, 3] {
+                owner.farm[cell].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+            let good_item = RoundSpaceItem::Good { good, amount: 1 };
+            let animal_item = RoundSpaceItem::Animal { animal, amount: 1 };
+            play_minor(&mut g, id);
+            assert!(g.public.players[0].played_cards.iter().any(|c| c == id));
+            assert_eq!(
+                deliveries_for(&g, 0),
+                ((round + 1)..=14)
+                    .zip([good_item, animal_item].into_iter().cycle())
+                    .map(|(r, item)| (r, vec![item]))
+                    .collect()
+            );
+            assert!(deliveries_for(&g, 1).is_empty());
+            if round == 11 {
+                let goods = g.public.players[0].supply.get(good);
+                g.start_round().unwrap();
+                assert_eq!(g.public.players[0].supply.get(good), goods + 1);
+                assert_eq!(g.public.players[0].animal_count(animal), 0);
+                g.start_round().unwrap();
+                assert_eq!(g.public.players[0].animal_count(animal), 1);
+                assert_eq!(deliveries_for(&g, 0), [(14, vec![good_item])].into());
+            }
+            g.validate().expect("valid alternating deliveries");
+        }
     }
 }
 

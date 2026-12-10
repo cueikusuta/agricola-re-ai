@@ -3,16 +3,72 @@
   "card_id": "D040",
   "cases": [
     {
-      "id": "D040-cost-prereq",
-      "scope": "legal_play",
-      "setup": {},
+      "id": "D040-fields",
+      "scope": "effect_only",
+      "setup": {
+        "fields": 1,
+        "occupations": 1
+      },
       "action": {
         "play": "D040"
       },
       "expected": {
-        "can_play": true
+        "legal": false
+      }
+    },
+    {
+      "id": "D040-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "fields": 2,
+        "occupations": 0
       },
-      "notes": "Verify cost and prerequisite for D040"
+      "action": {
+        "play": "D040"
+      },
+      "expected": {
+        "legal": false
+      }
+    },
+    {
+      "id": "D040-delivery",
+      "scope": "effect_only",
+      "setup": {
+        "fields": 2,
+        "occupations": 1,
+        "round": 11
+      },
+      "action": {
+        "play": "D040",
+        "advance_to_round": 13
+      },
+      "expected": {
+        "printed_points": -1,
+        "round_12": {
+          "clay": 1
+        },
+        "round_13": {
+          "wild_boar": 1
+        },
+        "round_14": {
+          "clay": 1
+        }
+      }
+    },
+    {
+      "id": "D040-last-round",
+      "scope": "effect_only",
+      "setup": {
+        "fields": 2,
+        "occupations": 1,
+        "round": 14
+      },
+      "action": {
+        "play": "D040"
+      },
+      "expected": {
+        "round_space_deliveries": []
+      }
     }
   ]
 }

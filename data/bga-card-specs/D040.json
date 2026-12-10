@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2881",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-10",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-10",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -36,31 +36,110 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "field_count",
         "params": {
-          "note": "畑2と職業1"
-        },
-        "negate": false
+          "n": 2
+        }
+      },
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
       }
     ],
     "printed_points": -1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "amounts": [
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              },
+              {
+                "good": "wild_boar",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "exact round space placement mechanics",
-      "whether player chooses which rounds"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D040-cost-prereq"
+      "D040-fields",
+      "D040-occupation",
+      "D040-delivery",
+      "D040-last-round"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Place 1 clay and 1 boar alternating on pre-round spaces, starting with clay. At the start of those rounds, gain the corresponding resource."
+    "checked_on": "2026-12-10",
+    "implementation_status": "implemented",
+    "notes": "Starting next round, alternate clay and wild boar through round 14. The review of the previous passing-card entry is tracked in Issue #715."
   }
 }
