@@ -204,6 +204,10 @@ pub enum EventKind {
     /// The owner renovated their house (house material changed). Site for
     /// `after_renovation` effects. Appended at the enum tail.
     AfterRenovation,
+    /// A player built one or more rooms. Site for `after_room_construction`
+    /// effects. Appended at the enum tail so existing serialized saves stay
+    /// byte-identical.
+    AfterRoomConstruction,
 }
 
 impl EventKind {
@@ -220,6 +224,7 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::AfterRenovation,
+            EventKind::AfterRoomConstruction,
         ]
     }
 }
@@ -404,6 +409,9 @@ impl CardRegistryBuilder {
                                         ) => EventKind::WorkerPlaced,
                                         crate::cards::RoundSpacePlacementTrigger::AfterRenovation => {
                                             EventKind::AfterRenovation
+                                        }
+                                        crate::cards::RoundSpacePlacementTrigger::AfterRoomConstruction => {
+                                            EventKind::AfterRoomConstruction
                                         }
                                     }
                                 }
@@ -621,6 +629,11 @@ impl CardRegistryBuilder {
                 }
                 // Non-optional round-end / returning-home goods gains.
                 crate::cards::CardEffect::RoundEndGain { .. } => EventKind::RoundEnd,
+                // Room-construction follow-up effects (`trigger: after_room_construction`).
+                crate::cards::CardEffect::AfterRoomConstructionGain { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionFamilyGrowth { .. } => {
+                    EventKind::AfterRoomConstruction
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -772,10 +785,12 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::RoundEndGain { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }

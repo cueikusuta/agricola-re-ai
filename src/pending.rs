@@ -58,6 +58,9 @@ pub enum ChainStep {
     /// Interactive triggers owned by players OTHER than the acting worker
     /// (e.g., A128 岸辺の建築士, C152 人形使い), evaluated after `AfterWorker`.
     AfterWorkerOtherPlayers,
+    /// Room-construction follow-up step (`trigger: after_room_construction`).
+    /// Appended at the enum tail for serde stability.
+    AfterRoomConstruction,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -405,6 +408,13 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// `trigger: after_room_construction` optional family growth with room
+    /// (e.g. A093 Bed Maker): pay `cost` immediately after building rooms to
+    /// take a room-requiring Family Growth action. Appended at the enum tail.
+    AfterRoomConstructionFamilyGrowth {
+        source_card: String,
+        cost: Vec<(Good, u32)>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +592,11 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for `AfterRoomConstructionFamilyGrowth` (A093): whether to
+    /// pay the printed cost and immediately grow the family (with room).
+    AfterRoomConstructionFamilyGrowth {
+        take: bool,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -688,6 +703,9 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            Self::AfterRoomConstructionFamilyGrowth { .. } => {
+                Some(PendingResolution::AfterRoomConstructionFamilyGrowth { take: false })
             }
             _ => None,
         }
@@ -1066,6 +1084,10 @@ impl PendingDecision {
             (
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
+            ) => Ok(()),
+            (
+                PendingKind::AfterRoomConstructionFamilyGrowth { .. },
+                PendingResolution::AfterRoomConstructionFamilyGrowth { .. },
             ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

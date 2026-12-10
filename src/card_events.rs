@@ -223,13 +223,16 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             TriggerPhase::After
         }
         // Non-optional round-end goods gains resolve in the After phase.
-        CardEffect::RoundEndGain { .. } => TriggerPhase::After,
+        CardEffect::RoundEndGain { .. }
+        | CardEffect::AfterRoomConstructionGain { .. }
+        | CardEffect::AfterRoomConstructionFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
             RoundSpacePlacementTrigger::OnPlay => TriggerPhase::Before,
             RoundSpacePlacementTrigger::AfterWorkerSpace(_) => TriggerPhase::After,
             RoundSpacePlacementTrigger::AfterRenovation => TriggerPhase::After,
+            RoundSpacePlacementTrigger::AfterRoomConstruction => TriggerPhase::After,
         },
         CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
         // Issue #595 card-on-counter foundation. On-play placements run in
@@ -805,6 +808,18 @@ fn resolve_phase_scan(
                 CardEffect::RoundEndGain { good, amount, .. } => {
                     ctx.player.supply.gain(*good, *amount);
                     EffectResult::Resolved
+                }
+                CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+                    handle_after_room_construction_gain(ctx, good, *amount, trigger_data)?
+                }
+                CardEffect::AfterRoomConstructionFamilyGrowth { cost } => {
+                    handle_after_room_construction_family_growth(
+                        ctx,
+                        cost,
+                        trigger_data,
+                        all_players,
+                        card_id,
+                    )?
                 }
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
@@ -2090,6 +2105,22 @@ fn effect_condition_holds(
                 }
             }
         }
+        CardEffect::AfterRoomConstructionGain {
+            house_filter,
+            min_rooms,
+            ..
+        } => room_construction_qualifies(player, trigger).is_some_and(|(built, house)| {
+            built >= *min_rooms && house_filter.is_none_or(|h| h == house)
+        }),
+        CardEffect::AfterRoomConstructionFamilyGrowth { cost } => {
+            room_construction_qualifies(player, trigger).is_some()
+                && player.family < 5
+                && (player.rooms()
+                    + usize::from(player.extra_housing)
+                    + usize::from(player.homekeeper_extra_capacity()))
+                    > player.family as usize
+                && cost.iter().all(|(g, amt)| player.supply.get(*g) >= *amt)
+        }
         CardEffect::DynamicCost(_) => false,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
@@ -2217,6 +2248,9 @@ fn effect_condition_holds(
             }
             RoundSpacePlacementTrigger::AfterRenovation => {
                 trigger.site == EventKind::AfterRenovation
+            }
+            RoundSpacePlacementTrigger::AfterRoomConstruction => {
+                room_construction_qualifies(player, trigger).is_some()
             }
         },
         CardEffect::OnPlayGainIfPlayerCount { .. } => true,
@@ -2945,6 +2979,18 @@ pub fn execute_chosen_triggers(
             CardEffect::RoundEndGain { good, amount, .. } => {
                 ctx.player.supply.gain(*good, *amount);
                 EffectResult::Resolved
+            }
+            CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+                handle_after_room_construction_gain(ctx, good, *amount, trigger_data)?
+            }
+            CardEffect::AfterRoomConstructionFamilyGrowth { cost } => {
+                handle_after_room_construction_family_growth(
+                    ctx,
+                    cost,
+                    trigger_data,
+                    all_players,
+                    card_id,
+                )?
             }
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
@@ -4201,6 +4247,9 @@ fn handle_place_on_round_spaces(
         RoundSpacePlacementTrigger::AfterRenovation => {
             trigger_data.site == EventKind::AfterRenovation
         }
+        RoundSpacePlacementTrigger::AfterRoomConstruction => {
+            room_construction_qualifies(ctx.player, trigger_data).is_some()
+        }
     };
     if !matches_trigger {
         return Ok(EffectResult::Resolved);
@@ -4646,6 +4695,9 @@ fn handle_passive(
         crate::cards::PassiveRule::ImprovementWoodDiscount(n) => p.improvement_wood_discount += n,
         crate::cards::PassiveRule::WoodenRoomCost(n) => p.wooden_room_cost = Some(*n),
         crate::cards::PassiveRule::RoomCost(n) => p.room_material_cost = Some(*n),
+        crate::cards::PassiveRule::MultiRoomBuildDiscount(d) => {
+            p.multi_room_build_discounts.push(*d);
+        }
         crate::cards::PassiveRule::MajorStoneDiscountByRooms => {
             p.major_stone_discount_by_rooms = true
         }
@@ -7086,6 +7138,101 @@ fn handle_after_renovation_build_stable(
     Ok(EffectResult::Pending(decision))
 }
 
+/// Check whether `trigger` represents an `after_room_construction` event with
+/// at least 1 newly built room, returning `(rooms_built, builder_house)`.
+pub(crate) fn room_construction_qualifies(
+    player: &Player,
+    trigger: &PhaseTriggerData,
+) -> Option<(u32, crate::model::House)> {
+    if trigger.site != EventKind::AfterRoomConstruction {
+        return None;
+    }
+    let prev = trigger.previous_player.as_ref()?;
+    let rooms_after = trigger.rooms_after.unwrap_or(player.rooms() as u32);
+    let built = rooms_after.saturating_sub(prev.rooms() as u32);
+    if built == 0 {
+        return None;
+    }
+    let house = trigger.house_after.unwrap_or(player.house);
+    Some((built, house))
+}
+
+fn after_room_family_growth_eligible(
+    card_set: &CardSet,
+    all_players: &[Player],
+    round: u8,
+    owner: usize,
+    player: &Player,
+    cost: &[(Good, u32)],
+) -> bool {
+    if player.family >= 5 {
+        return false;
+    }
+    let capacity = player.rooms()
+        + usize::from(player.extra_housing)
+        + usize::from(player.homekeeper_extra_capacity());
+    if capacity <= player.family as usize {
+        return false;
+    }
+    if crate::engine::is_family_growth_forbidden(card_set, all_players, round, owner) {
+        return false;
+    }
+    cost.iter().all(|(g, amt)| player.supply.get(*g) >= *amt)
+}
+
+fn handle_after_room_construction_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if room_construction_qualifies(ctx.player, trigger).is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_after_room_construction_family_growth(
+    ctx: &mut DispatchContext<'_>,
+    cost: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+    all_players: &[Player],
+    source_card: &str,
+) -> Result<EffectResult, String> {
+    if room_construction_qualifies(ctx.player, trigger).is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    if !after_room_family_growth_eligible(
+        ctx.card_set,
+        all_players,
+        ctx.round,
+        ctx.card_owner,
+        ctx.player,
+        cost,
+    ) || !ctx.pause_permitted
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::AfterRoomConstructionFamilyGrowth {
+            source_card: source_card.to_owned(),
+            cost: cost.to_vec(),
+        },
+        String::new(),
+        serde_json::json!({ "card": source_card }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 /// D144 水辺の労働者 (Water Worker): after the owner uses one of the printed
 /// action spaces (漁/葦原/日雇い労働者), gain the printed resource. The
 /// condition scan already routed only the listed spaces; the handler keeps the
@@ -9405,6 +9552,166 @@ pub fn dispatch_after_clay_construction(
     Ok(Transition::Completed)
 }
 
+/// Dispatch `after_room_construction` effects owned by players OTHER than the
+/// room-building actor (e.g. E049 Twibil with `RoomConstructionScope::AnyPlayer`),
+/// plus the unified `CardCounterWhen::RoomConstructionAny` counter site (E052).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_after_room_construction_other_players(
+    card_set: &CardSet,
+    actor: usize,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    rooms_built: u32,
+    builder_house: crate::model::House,
+) -> Result<(), String> {
+    if rooms_built == 0 {
+        return Ok(());
+    }
+    let n = players.len();
+    for offset in 1..n {
+        let owner = (actor + offset) % n;
+        let played = players[owner].played_cards.clone();
+        for card_id in played {
+            let Some(def) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &def.effects {
+                if let CardEffect::AfterRoomConstructionGain {
+                    scope: crate::cards::RoomConstructionScope::AnyPlayer,
+                    house_filter,
+                    min_rooms,
+                    good,
+                    amount,
+                } = effect
+                {
+                    if rooms_built < *min_rooms || house_filter.is_some_and(|h| h != builder_house)
+                    {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(&card_id).copied().unwrap_or(100);
+                    check_card_use(card_uses, &card_id, EventKind::AfterRoomConstruction, limit)?;
+                    let next = players[owner]
+                        .supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    players[owner].supply.set(*good, next);
+                }
+            }
+        }
+    }
+    // Unified room-construction counter site (Issue #595: E052 小部屋).
+    fire_card_counter_manual_site(
+        card_set,
+        players,
+        crate::cards::CardCounterWhen::RoomConstructionAny,
+        rooms_built,
+        card_uses_game,
+    )?;
+    Ok(())
+}
+
+/// Dispatch `after_room_construction` effects after `player` built at least 1
+/// room in a single construction event.
+///
+/// Runs the builder's own `AfterRoomConstruction` triggers (including
+/// `PlaceOnRoundSpaces { trigger: AfterRoomConstruction }`,
+/// `AfterRoomConstructionGain`, and `AfterRoomConstructionFamilyGrowth`), and
+/// once the actor phase finishes without pausing, dispatches other players'
+/// `AnyPlayer` room-construction effects and `CardCounterWhen::RoomConstructionAny`.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_room_construction(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: &mut BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_pause: bool,
+) -> Result<Transition, String> {
+    let rooms_after = players[player].rooms() as u32;
+    let rooms_built = rooms_after.saturating_sub(previous.rooms() as u32);
+    if rooms_built == 0 {
+        return Ok(Transition::Completed);
+    }
+    let all_players = players.to_vec();
+    let house_after = players[player].house;
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterRoomConstruction,
+        event_kind: EventKind::AfterRoomConstruction,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: Some(house_after),
+        rooms_after: Some(rooms_after),
+    };
+
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        well_food_schedule,
+        round_space_deliveries: Some(round_space_deliveries),
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_pause,
+        last_person_of_round: false,
+    };
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+
+    dispatch_after_room_construction_other_players(
+        card_set,
+        player,
+        players,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        rooms_built,
+        house_after,
+    )?;
+    Ok(Transition::Completed)
+}
+
 /// Dispatch `after_renovation` effects for the player who just renovated.
 ///
 /// The event is separate from `ClayConstruction`: the latter also fires for a
@@ -10011,6 +10318,9 @@ pub mod legacy {
                         player.wooden_room_cost = Some(*n)
                     }
                     crate::cards::PassiveRule::RoomCost(n) => player.room_material_cost = Some(*n),
+                    crate::cards::PassiveRule::MultiRoomBuildDiscount(d) => {
+                        player.multi_room_build_discounts.push(*d);
+                    }
                     crate::cards::PassiveRule::MajorStoneDiscountByRooms => {
                         player.major_stone_discount_by_rooms = true
                     }
