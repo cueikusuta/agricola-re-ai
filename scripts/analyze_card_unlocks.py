@@ -69,6 +69,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        "after_field_gained",
     }
 )
 

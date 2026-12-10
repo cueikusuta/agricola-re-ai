@@ -737,6 +737,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C080 岩石地帯 (Rocky Terrain): minor improvement, cost 1 food, 0 VP.
+        // Whenever you gain a field tile, you may pay 1 food to gain 1 stone.
+        CardDefinition {
+            id: "C080".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFieldGainedOptionalExchange {
+                give_good: Good::Food,
+                give_amount: 1,
+                receive_good: Good::Stone,
+                receive_amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

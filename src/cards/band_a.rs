@@ -752,6 +752,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A105 猫車押し (Barrow Pusher): occupation, cost 0, 0 VP.
+        // Whenever you gain 1 or more field tiles, gain 1 clay and 1 food per
+        // newly gained field tile.
+        CardDefinition {
+            id: "A105".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterFieldGainedGain {
+                    good: Good::Clay,
+                    amount_per_field: 1,
+                },
+                CardEffect::AfterFieldGainedGain {
+                    good: Good::Food,
+                    amount_per_field: 1,
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
