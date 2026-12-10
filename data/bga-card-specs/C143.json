@@ -99,7 +99,7 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "partial",
     "unresolved_fields": [
       "effects.1.purchase_window: the exact moment within each round when the 2-food stone purchase may happen is not stated by the wiki (same class as C009 Automatic Water Trough)"
     ],
@@ -111,6 +111,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "On play you can buy exactly 2 stone for 1 food; from the next round on, once per round, you can buy 1 stone for 2 food."
+    "notes": "The existing source record confirms: on play, the owner may pay 1 food for exactly 2 stone; beginning in the following round, the owner may once per round pay 2 food for exactly 1 stone. The Japanese BGA wiki card page (p=2946) and its English card-list cross-check are recorded in this spec as checked on 2026-11-14. Neither cited record specifies a narrower phase or action window for the recurring purchase. Keep that timing unspecified rather than inventing a trigger; this is why review.status is partial. The repository does not contain a scan or transcription of the printed card, so a fresh direct comparison against the printed copy remains unverified. This PR only records the existing source evidence and its boundary; no engine implementation is included."
   }
 }
