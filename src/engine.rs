@@ -689,6 +689,8 @@ impl Game {
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
+        let all_accumulated_animals_accommodated =
+            action_accommodated_all_accumulated_animals(action);
         let result = crate::card_events::dispatch_after_worker_with_previous_and_deliveries(
             &self.card_set,
             player,
@@ -731,6 +733,7 @@ impl Game {
                     .iter()
                     .map(|&v| v as usize)
                     .sum::<usize>(),
+            all_accumulated_animals_accommodated,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1528,6 +1531,7 @@ impl Game {
                 &next.public.players,
                 &mut next.event_budget,
                 &mut next.public.card_uses,
+                &mut next.public.card_uses_game,
                 &next.card_use_limits,
                 crate::pending::BeforeWorkStage::Actor,
                 0,
@@ -2102,6 +2106,8 @@ impl Game {
                 actor_workers_placed: None,
                 house_after: None,
                 rooms_after: None,
+                all_accumulated_animals_accommodated:
+                    action_accommodated_all_accumulated_animals(action),
             };
             match paused_phase {
                 crate::card_events::TriggerPhase::After => {
@@ -4715,6 +4721,22 @@ pub(crate) fn rearrange_animals(
         return Err("pasture overflow".into());
     }
     Ok(())
+}
+
+pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
+    matches!(
+        action.space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    ) && matches!(
+        &action.detail,
+        Detail::Animals(plan)
+            if plan.cook == 0
+                && plan.discard == 0
+                && (plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                    + plan.to_stables.len() as u32
+                    + u32::from(plan.pet))
+                    > 0
+    )
 }
 
 #[cfg(test)]
