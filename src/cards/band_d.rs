@@ -32,6 +32,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
+        // points. Immediately before every Bake Bread action, the owner may
+        // exchange exactly 1 clay for 1 grain, which can then fund the bake.
+        // Spec: data/bga-card-specs/D066.json.
+        card(
+            "D066",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::BeforeBakeBreadOptionalExchange {
+                give: Good::Clay,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                bonus_points: 0,
+            }],
+        ),
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).
@@ -73,17 +89,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
-        card(
-            "D005",
-            CardKind::MinorImprovement,
-            vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
+        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay
+        // per sown field, then hand the card to the left neighbour (printed
+        // text and spec D005 post_play = left_neighbor_hand).
+        CardDefinition {
+            use_limit: None,
+            id: "D005".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainPerCount {
                 count_kind: CountKind::SownFields,
                 good: Good::Clay,
                 amount: 1,
             }],
-        ),
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
         card(
@@ -153,7 +174,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         },
         // D035 飼料部屋 (Fodder Chamber): cost 3 stone + 3 grain, printed
         // 2 points; at scoring, 1 bonus point per threshold number of own
-        // livestock (2p: 7 animals/point, 3p: 5, 4p: 4). Each player-count
+        // livestock (2p: 5 animals/point, 3p: 4, 4p: 3). The printed table is
+        // "in a game with 1/2/3/4+ players ... every 7th/5th/4th/3rd animal",
+        // so the supported 2/3/4-player seats read 5/4/3. Each player-count
         // run is guarded by Minimum/MaximumPlayers so the game-entry
         // projection keeps exactly one end-game bonus per player count.
         CardDefinition {
@@ -167,7 +190,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(2),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(7),
+                    rule: ScoreBonusRule::LivestockThresholds(5),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
@@ -176,13 +199,43 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MaximumPlayers(3),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(5),
+                    rule: ScoreBonusRule::LivestockThresholds(4),
                 },
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::LivestockThresholds(4),
+                    rule: ScoreBonusRule::LivestockThresholds(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D038 搾乳台 (Milking Stool): cost 1 wood, 0 printed points,
+        // prerequisite 2 occupations (職業2 — read from the base ledger
+        // `prerequisite` column and the referenced BGA wiki page ?p=2883; the
+        // spec JSON's empty prerequisite list is a known spec-side gap tracked
+        // alongside the open cross-audit PR #395). At each harvest's field
+        // phase 1/2/3 food for at least 1/3/5 own cattle (the highest reached
+        // tier only, never cumulative); at end scoring 1 point per 2 cattle,
+        // truncated. No new saved state: both arms read the live
+        // `animal_count(Cattle)` at their existing trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "D038".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::CattleThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::CattlePairs,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -435,6 +488,34 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D048 市民のはりぼて (Civic Facade): minor improvement, cost 1 clay,
+        // printed prerequisite 「3部屋」 (3 rooms), 0 printed points.
+        // 「各ラウンドの開始前に、手札の進歩よりも職業のほうが多ければ、
+        // 食料1を得る。」 — before each round starts, gain 1 food when the HAND
+        // holds more occupations than minor improvements. The base ledger's
+        // `card_text` (and BGA wiki ?p=2873) prints no pass-left clause, and
+        // the Compendium v4.1 English text agrees, so the card stays with its
+        // owner: `post_play` is PlayedArea, and the spec's earlier
+        // `left_neighbor_hand` destination is corrected together with this
+        // implementation. Hands are private, so the effect resolves from the
+        // round-start dispatcher's `CardState` (B005 precedent).
+        CardDefinition {
+            use_limit: None,
+            id: "D048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRooms(3),
+                },
+                CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -448,6 +529,35 @@ mod verified_band_d_tests {
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
+        }
+    }
+
+    #[test]
+    fn d005_passes_left_after_play() {
+        let set = set();
+        let card = set.definition("D005").unwrap();
+        assert!(crate::card_zones::card_passes_left(card));
+    }
+
+    #[test]
+    fn d035_livestock_threshold_follows_the_printed_player_count_table() {
+        // Printed: 1/2/3/4+ players -> 1 point per 7/5/4/3 animals, so the
+        // supported 2/3/4-player seats are 5/4/3.
+        for (players, expected) in [(2usize, 5u32), (3, 4), (4, 3)] {
+            let projected = set().projected_for_players(players).unwrap();
+            let thresholds: Vec<u32> = projected
+                .definition("D035")
+                .unwrap()
+                .effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    CardEffect::EndGameBonus {
+                        rule: ScoreBonusRule::LivestockThresholds(n),
+                    } => Some(*n),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(thresholds, vec![expected], "{players}-player game");
         }
     }
 
@@ -1007,6 +1117,22 @@ mod verified_band_d_tests {
             definitions.extend(verified_band_c_cards());
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
+            // Cards printed for more seats than this game (C157/C159 carry a
+            // whole-card MinimumPlayers(4) guard) lose every effect in the
+            // projection, which `projected_for_players` reports as an error
+            // rather than keeping a dead card. The registry pool never deals
+            // them below their seat count either, so drop them here the same
+            // way the engine's exhaustive registry tests do.
+            definitions.retain(|card| {
+                !card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if usize::from(*min) > players
+                    )
+                })
+            });
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
