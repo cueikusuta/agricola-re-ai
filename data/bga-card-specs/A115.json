@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "After a wood accumulation space: an extra Sow action for exactly 1 field."
+    "implementation_status": "implemented",
+    "notes": "After a wood accumulation space: an extra Sow action for exactly 1 field. Implemented (PR): after_worker_space on forest/copse/grove grants one SowAction pending (exactly one field, engine::sow)."
   }
 }

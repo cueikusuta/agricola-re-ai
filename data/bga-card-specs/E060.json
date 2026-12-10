@@ -90,19 +90,25 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "trigger 'pay_occupation_cost' needs formal definition with access to payment context",
-      "operation 'discount_cost' with substitution logic needs engine support - '食料2までを建築資材1つで代用' means 2 food = 1 building material",
-      "which building materials are eligible needs clarification (wood, clay, stone, reed?)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E060-on-play",
-      "E060-cost-sub"
+      "E060-substitute-2-food-with-1-wood-at-lessons",
+      "E060-substitute-2-food-with-1-clay-at-extralessons",
+      "E060-substitute-2-food-with-1-reed",
+      "E060-substitute-2-food-with-1-stone",
+      "E060-cannot-substitute-3-food",
+      "E060-choose-to-pay-food-normally",
+      "E060-food-1-cannot-substitute",
+      "E060-food-0-no-substitution-needed",
+      "E060-substitution-only-lessons-fee-not-printed-cost",
+      "E060-requires-material-in-supply",
+      "E060-partial-substitution-not-allowed"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Gain 1 food on play; when paying an occupation cost, up to 2 food (the whole Lessons/ExtraLessons fee when it is exactly 2) may be substituted with 1 building material wood/clay/reed/stone (engine: OccupationCostFoodSubstitution max_food=2 via Detail::PlayOccupationWithCostSubstitution). Substitution never touches the occupation's printed cost. Ledger card_text + BGA ?p=2693."
   }
 }

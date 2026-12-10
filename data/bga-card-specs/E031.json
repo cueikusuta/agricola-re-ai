@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "After building an improvement, may place 1 reed on the card for 1 point; capped at the number of rooms."
+    "implementation_status": "implemented",
+    "notes": "After building an improvement, may place 1 reed on the card for 1 point; capped at the number of rooms. | Issue #595 engine: Implemented via AddGoodsToCard with point_per_unit_capped_by_rooms on both improvement triggers (minor plays, major builds); each placed reed scores 1 bonus point while parked reeds stay below the current room count."
   }
 }

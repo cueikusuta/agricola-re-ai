@@ -39,24 +39,37 @@
   },
   "effects": [
     {
-      "trigger": "on_use_cultivation",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "cultivation"
+          }
+        },
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "grain_seeds"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "plow_field",
           "target": "owner",
           "params": {
-            "condition": "grain_seeds_occupied",
-            "extra_fields": 1
+            "amount": 1
           }
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "Printed 'may': the owner decides whether to take the extra field, so the effect is optional and its decision_owner is the owner. The second condition is the printed 'while the Grain Seeds action space is occupied' gate; under the vocabulary's round semantics it is the Grain Seeds space having been used this round (by any player, including the owner). The plow_field amount is the EXTRA field added to the Cultivation action's own plow, not a replacement for it."
     }
   ],
   "post_play": {
@@ -71,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "While the Grain Seeds action space is occupied, each time you use the Cultivation action space, you may plow 1 additional field."
   }
 }

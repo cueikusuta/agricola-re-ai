@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action."
   }
 }

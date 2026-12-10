@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain all the food on it."
+    "implementation_status": "implemented",
+    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain all the food on it. | Issue #595 engine: Implemented via AddGoodsToCard(WorkerSpaces[fishing], food 1 from supply) + pre-payment TakeGoodsFromCard(BeforeOccupationPlayed, All) moved before the occupation cost payment."
   }
 }

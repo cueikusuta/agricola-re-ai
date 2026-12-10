@@ -18,16 +18,16 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3014",
-        "language": "ja",
-        "checked_on": "2026-11-09",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-      },
-      {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-08",
+        "note": "English list page row used for the card id, name, cost and effect text"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist/",
+        "language": "ja",
+        "checked_on": "2026-12-08",
+        "note": "Japanese list page row used to cross-check the printed effect"
       }
     ]
   },
@@ -42,23 +42,73 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "stack_goods_on_card",
+            "good": "wood",
+            "amount_per_use": 1,
+            "source": "general_supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Engine timing: applied at the next round start (homecoming-phase equivalent)."
+    },
+    {
+      "trigger": "before_improvement_built",
+      "conditions": [
+        {
+          "predicate": "improvement_is_cooking",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "take_goods_from_card",
+            "good": "wood",
+            "take": "up_to_4",
+            "to_owner": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Fires before the cooking improvement (fireplace/hearth/oven) cost is paid."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: a per-round returning-home placement of exactly 1 wood is not represented by any existing spec combination (stack_goods_on_card needs a fixed goods list)",
-      "effects[1].trigger: 'before building a fireplace / cooking hearth / oven' has no trigger; after_improvement carries no built-improvement-kind param",
-      "effects[1].steps: moving up to 4 wood from the card to the supply has no capped partial-move operation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C075-normal"
+      "C075-homecoming-wood",
+      "C075-prebuild-wood-move",
+      "C075-move-cap-4"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply."
+    "checked_by": "lb-worker",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 2 food transcribed from the ledger (base_2016 columns; wiki list row shows the wood column as the round-placement good, not the cost). Homecoming-phase placement is applied at the next round start in the engine (equivalent inter-phase timing). Pre-build move: pre-payment hook before a cooking improvement cost is paid, UpTo(4) wood to stock."
   }
 }

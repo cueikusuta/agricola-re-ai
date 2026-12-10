@@ -1,0 +1,12 @@
+# Exclude worktrees, build artifacts, and archives from default agent search
+.worktrees/
+.task-worktrees/
+.work/
+target/
+target-verify*/
+node_modules/
+artifacts/
+*.zip
+*.gz
+*.patch
+kanban.db

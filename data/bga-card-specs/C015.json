@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
-    "notes": "Before each own Pig Market use: one optional Build Fences action at normal wood cost."
+    "implementation_status": "implemented",
+    "notes": "Before each own Pig Market use: one optional Build Fences action at normal wood cost. Implemented (PR): printed pre-subaction timing is approximated by the engine's atomic space application: the granted Build Fences action (normal cost, one-cell pasture) runs immediately after the pig market acquisition; the animal can be rearranged into the new fence afterwards."
   }
-}
+}

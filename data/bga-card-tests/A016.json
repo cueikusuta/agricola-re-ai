@@ -30,6 +30,42 @@
         "wood_spent": 0,
         "clay_spent": 4
       }
+    },
+    {
+      "id": "A016-mixed-payment",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 6,
+        "wood": 6,
+        "fence_segments": 6
+      },
+      "action": {
+        "build_fences": 6,
+        "pay_wood": 4,
+        "pay_clay": 2
+      },
+      "expected": {
+        "wood_spent": 4,
+        "clay_spent": 2
+      }
+    },
+    {
+      "id": "A016-wood-choice",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 6,
+        "wood": 6,
+        "fence_segments": 6
+      },
+      "action": {
+        "build_fences": 6,
+        "pay_wood": 6,
+        "pay_clay": 0
+      },
+      "expected": {
+        "wood_spent": 6,
+        "clay_spent": 0
+      }
     }
   ]
 }

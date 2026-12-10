@@ -9,3 +9,7 @@ package-lock.json
 target-verify*/
 .work/
 PR_BODY.md
+.worktrees/
+.task-worktrees/
+*.patch
+kanban.db

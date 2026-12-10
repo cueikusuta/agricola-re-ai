@@ -91,12 +91,8 @@
     "notes": "回る進歩: use once then pass to left neighbor"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.options[0].effect: add_good_to_single_crop_type_fields with max_fields=2 needs vocabulary confirmation",
-      "effects[0].trigger: harvest_field_phase timing for 'before field phase' vs standard harvest_field_phase needs clarification",
-      "effects[0].conditions: how to identify vegetable fields (vegetable_field_count) not in vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D070-pay-grain-gain-vegetable",
       "D070-decline",
@@ -104,7 +100,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: 2 fields (minimum). Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Implemented via the harvest-field direct-ops mechanism (Kanban t_27ddfef5): the decision travels in FeedingPlan::d070_manure_fields and runs in Game::harvest before the per-player field-phase yields; the card carries only the printed prerequisite (CardRequirement::MinimumFieldCount) and CardEffect::PostPlayPassLeft. Settled human judgment (2026-12-09): pay 1 grain before the field phase, place 1 vegetable on each of at most 2 fields standing a vegetable crop (0/1/2 fields legal; the same field never twice). Tests: data/bga-card-tests/D070.json cases plus tests/d070_band_d.rs and src/harvest.rs mechanism tests."
   }
 }

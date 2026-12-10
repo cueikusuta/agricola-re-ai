@@ -64,4 +64,26 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-console.log("Japanese card effect labels: all 11 serialization cases passed");
+// C019 / C049 / C041: the three effect variants this PR adds must render as
+// real Japanese summaries instead of the generic "効果あり" fallback, using
+// the same snake_case payload shapes serde emits for them.
+assert.equal(
+  label({ CardFieldTiles: { tiles: 4 } }),
+  "使用時：畑タイル4枚をこのカードに置く"
+);
+assert.equal(
+  label({ AfterWorkerPlowCardTiles: { spaces: ["farmland"], max_per_use: 2 } }),
+  "畑使用後：カード上のタイルから最大2枚を耕す（任意）"
+);
+assert.equal(
+  label({ HarvestFeedingGrainPerEmptyStable: { grain: 1, food_per_stable: 5 } }),
+  "収穫の給餌：柵の外の空き厩1つにつき麦1→食料5（任意）"
+);
+assert.equal(
+  label({ AfterFeedingOptionalExchange: {
+    give: [["food", 1]],
+    receive_options: [["wood", "clay"], ["vegetable"]],
+  } }),
+  "給餌後に食料1で資源2種または野菜1と交換（任意）"
+);
+console.log("Japanese card effect labels: all 15 serialization cases passed");

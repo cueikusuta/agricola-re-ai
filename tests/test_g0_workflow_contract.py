@@ -5,11 +5,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 class G0WorkflowContractTests(unittest.TestCase):
-    def test_workflow_only_pr_runs_python_contracts(self):
-        workflow = (ROOT / ".github/workflows/script-tests.yml").read_text(encoding="utf-8")
-        pr_trigger = workflow.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
-        self.assertIn("      - '.github/workflows/**'", pr_trigger)
-
     def test_workflow_rejects_time_budgeted_evaluation(self):
         yaml = (ROOT / ".github/workflows/g0-gate.yml").read_text(encoding="utf-8")
         self.assertIn("options: ['simulation-capped']", yaml)

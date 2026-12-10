@@ -37,22 +37,79 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "when_played",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 2
+          },
+          "notes": "Printed 「石材2を得る」."
+        }
+      ],
+      "optional": false,
+      "frequency": "once",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "プレイ時：石材2を得る。Implemented as CardEffect::OnPlayGain."
+    },
+    {
+      "trigger": "on_action_use",
+      "conditions": [
+        {
+          "predicate": "actor_is_other_player",
+          "params": {}
+        },
+        {
+          "predicate": "actor_constructed_stone",
+          "params": {
+            "kinds": [
+              "renovate_to_stone_house",
+              "build_stone_room"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 1
+          },
+          "notes": "Once per affected action, not per room."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "他のプレイヤーが石の家に改築するか石の部屋を建てるたび、石材1を得る。Implemented as CardEffect::AfterOtherPlayerStoneConstructionGain, judged from the pre-action Player snapshot (house material change / room increase while stone)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D163-on-play-stone",
       "D163-other-player-stone-action"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On-play gain 2 stone. Trigger on other player's stone house renovation or stone room build. Multi-player trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. Two effects: on-play +2 stone, and +1 stone whenever ANOTHER player renovates into a stone house or builds at least one stone room (one grant per affected action). Both arms are read from public state (house material + room count delta), so no board geometry is needed. Tests cover on-play, renovation, stone room, a clay room (no fire), and the owner's own stone build (no fire)."
   }
 }

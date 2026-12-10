@@ -68,7 +68,12 @@ pub fn score(p: &Player) -> Score {
     );
     c.insert(
         "boar".into(),
-        at_least(p.animal_count(Animal::Boar), &[1, 3, 5, 7]),
+        // C148 泥だらけの入居者: boars kept ON the card count in the boar
+        // scoring category (spec note), so they are added here.
+        at_least(
+            p.animal_count(Animal::Boar) + p.card_animal_count(Animal::Boar),
+            &[1, 3, 5, 7],
+        ),
     );
     c.insert(
         "cattle".into(),

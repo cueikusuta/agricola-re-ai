@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",
-    "implementation_status": "not_started",
-    "notes": "On play, place (up to) 5 fences from your supply on this card. When building fences, fences taken from this card are free."
+    "implementation_status": "implemented",
+    "notes": "On play, place (up to) 5 fences from your supply on this card. When building fences, fences taken from this card are free. | Issue #595 engine: Fence-stock isolation implemented as card_fences_on_card counters (the engine keeps no unbuilt-fence ledger); the printed \"from your supply\" materializes as 5 prepaid counters consumed free during fence construction before wood."
   }
 }

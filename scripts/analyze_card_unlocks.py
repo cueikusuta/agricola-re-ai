@@ -65,8 +65,11 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_clay_construction",
         "after_bake_bread",
         "after_fence_build",
+        "after_room_construction",
         "harvest_start",
         "when_buying",
+        "round_end",
+        "after_renovation",
     }
 )
 
@@ -78,6 +81,7 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "modify_capacity",
         "build_stable",
         "exchange",
+        "spend_resource",
         "other",  # Checked further via other.kind.
     }
 )
@@ -120,6 +124,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "family_exactly",
         "lessons_occupants_at_least",
         "goods_on_upcoming_round_spaces",
+        "round_space_has_placed_good",
         "space_occupied",
         "other_player_uses",
         "min_players",
@@ -134,6 +139,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "place_on_round_spaces",
     }
 )
 

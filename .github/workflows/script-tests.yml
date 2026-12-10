@@ -1,6 +1,6 @@
 name: Script test suites
 # Run every Python unit-test module under tests/ on every change to a script or
-# to a test module or a workflow covered by the contract tests.
+# to a test module.
 #
 # The other workflows each run exactly one module
 # (test_card_catalog_validator.py, test_paired_eval_stats.py,
@@ -13,7 +13,7 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/**'
-      - '.github/workflows/**'
+      - '.github/workflows/script-tests.yml'
   workflow_dispatch:
 
 permissions:

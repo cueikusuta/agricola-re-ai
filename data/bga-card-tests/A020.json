@@ -29,6 +29,50 @@
       "expected": {
         "fields_delta": 1
       }
+    },
+    {
+      "id": "A020-cost-round3",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "round": 3
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "grain_delta": -1,
+        "food_delta": 0
+      }
+    },
+    {
+      "id": "A020-cost-round4",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "food": 1,
+        "round": 4
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "grain_delta": -1,
+        "food_delta": -1
+      }
+    },
+    {
+      "id": "A020-window-closed",
+      "scope": "effect_only",
+      "setup": {
+        "round": 6
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "playable": false
+      }
     }
   ]
 }

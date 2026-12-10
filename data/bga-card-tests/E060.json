@@ -14,20 +14,257 @@
       }
     },
     {
-      "id": "E060-cost-sub",
+      "id": "E060-substitute-2-food-with-1-wood-at-lessons",
       "scope": "effect_only",
       "setup": {
         "food": 2,
         "wood": 1
       },
       "action": {
-        "pay_occupation_cost": 3,
-        "substitute_food": 2
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "wood",
+            "amount": 1
+          }
+        }
       },
       "expected": {
         "food_spent": 0,
-        "wood_spent": 1
-      }
+        "wood_spent": 1,
+        "substitution_applied": true
+      },
+      "notes": "1 wood substitutes for 2 food at Lessons fee"
+    },
+    {
+      "id": "E060-substitute-2-food-with-1-clay-at-extralessons",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "clay": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "clay",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 0,
+        "clay_spent": 1,
+        "substitution_applied": true
+      },
+      "notes": "1 clay substitutes for 2 food at ExtraLessons fee (3p/4p)"
+    },
+    {
+      "id": "E060-substitute-2-food-with-1-reed",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "reed": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "reed",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 0,
+        "reed_spent": 1,
+        "substitution_applied": true
+      },
+      "notes": "1 reed substitutes for 2 food (reed is a building material)"
+    },
+    {
+      "id": "E060-substitute-2-food-with-1-stone",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "stone": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "stone",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 0,
+        "stone_spent": 1,
+        "substitution_applied": true
+      },
+      "notes": "1 stone substitutes for 2 food (stone is a building material)"
+    },
+    {
+      "id": "E060-cannot-substitute-3-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 3,
+        "wood": 2
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 3,
+          "substitute": {
+            "material": "wood",
+            "amount": 2
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 3,
+        "wood_spent": 0,
+        "substitution_applied": false,
+        "notes": "Substitution capped at 2 food max; 3 food cannot be substituted"
+      },
+      "notes": "Max 2 food can be substituted per occupation play (1 resource = 2 food)"
+    },
+    {
+      "id": "E060-choose-to-pay-food-normally",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": null
+        }
+      },
+      "expected": {
+        "food_spent": 2,
+        "wood_spent": 0,
+        "substitution_applied": false
+      },
+      "notes": "Substitution is optional; player can choose to pay food normally"
+    },
+    {
+      "id": "E060-food-1-cannot-substitute",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "wood": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 1,
+          "substitute": {
+            "material": "wood",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 1,
+        "wood_spent": 0,
+        "substitution_applied": false,
+        "notes": "Food=1 cannot be substituted (requires 2 food per resource)"
+      },
+      "notes": "Substitution ratio is 2 food = 1 resource; 1 food cannot be partially substituted"
+    },
+    {
+      "id": "E060-food-0-no-substitution-needed",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "wood": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 0
+        }
+      },
+      "expected": {
+        "food_spent": 0,
+        "wood_spent": 0,
+        "substitution_applied": false
+      },
+      "notes": "No food fee means no substitution needed or possible"
+    },
+    {
+      "id": "E060-substitution-only-lessons-fee-not-printed-cost",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "printed_cost_food": 2,
+          "fee_food": 2,
+          "substitute": {
+            "material": "wood",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 2,
+        "wood_spent": 1,
+        "substitution_applied": true,
+        "notes": "Substitution applies only to Lessons/ExtraLessons fee (fee_food), not printed occupation cost"
+      },
+      "notes": "Occupation's printed individual cost is separate; substitution only applies to the Lessons/ExtraLessons extra food fee"
+    },
+    {
+      "id": "E060-requires-material-in-supply",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 0
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "wood",
+            "amount": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 2,
+        "wood_spent": 0,
+        "substitution_applied": false,
+        "notes": "Cannot substitute without the building material in supply"
+      },
+      "notes": "Building resource must be in player's supply at payment time"
+    },
+    {
+      "id": "E060-partial-substitution-not-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 1
+      },
+      "action": {
+        "pay_occupation_cost": {
+          "fee_food": 2,
+          "substitute": {
+            "material": "wood",
+            "amount": 1,
+            "partial_food": 1
+          }
+        }
+      },
+      "expected": {
+        "food_spent": 2,
+        "wood_spent": 0,
+        "substitution_applied": false,
+        "notes": "Partial substitution (1 resource for 1 food) not allowed; ratio is fixed at 2 food = 1 resource"
+      },
+      "notes": "Substitution is all-or-nothing per resource: 1 building material substitutes exactly 2 food"
     }
   ]
 }

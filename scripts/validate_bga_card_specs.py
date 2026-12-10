@@ -230,6 +230,11 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            if play["action"] != base_row["action"]:
+                # The play action is the ledger's own column: a spec that
+                # re-labels it (e.g. a multi_type card written as a plain
+                # minor improvement) must not pass the snapshot gate.
+                raise ValueError("play.action differs from the base ledger")
             if play["printed_points"] is not None and str(play["printed_points"]) != base_row["printed_points"]:
                 raise ValueError("printed_points differs from the base ledger")
             if play["cost"] is not None:

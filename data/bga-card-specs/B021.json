@@ -49,7 +49,7 @@
       "steps": [
         {
           "operation": "other",
-          "target": "owner",
+          "target": "card",
           "params": {
             "kind": "place_food_on_card",
             "amount": 4
@@ -64,16 +64,8 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
-      "conditions": [
-        {
-          "predicate": "resource_at_least",
-          "params": {
-            "good": "wood",
-            "n": 1
-          }
-        }
-      ],
+      "trigger": "after_grain_stored",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
@@ -89,11 +81,12 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none"
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Corrected from wood to grain (小麦を入庫): fires on GrainStored; each grain storage takes 1 card food to the owner's supply (wiki 寸評: the family grant fires when wheat has been stored 4 times)."
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_grain_stored",
       "conditions": [
         {
           "predicate": "card_food_empty",
@@ -114,8 +107,9 @@
       "frequency": "once_per_game",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none"
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Engine policy: granted action applied once the moment the card empties."
     }
   ],
   "post_play": {
@@ -131,7 +125,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room."
+    "implementation_status": "implemented",
+    "notes": "4 food on the card; each grain storage (小麦1以上を入庫するたび) takes 1 card food to the owner's supply; once the card is empty: Family Growth without room. | Issue #595 engine: TakeGoodsFromCard(GrainStored, take 1, to owner) fired at the harvest field phase (grain delta) and at after-worker dispatch when grain increased. Empty-card grant (family growth without room, once per game) is applied by engine policy the moment the card empties, on both the dispatch and manual-site (harvest) paths."
   }
 }

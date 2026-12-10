@@ -117,3 +117,33 @@ fn malformed_public_state_is_rejected() {
     assert!(g.validate().unwrap_err().contains("round deck"));
     assert_eq!(RoundCard::ALL.len(), 14);
 }
+
+#[test]
+fn incremental_and_full_replay_enforce_the_same_harvest_plan_shape() {
+    let original = played_game(false);
+    let mut cursor = Game::new(original.config.clone());
+    for (index, event) in original.log.events.iter().enumerate() {
+        let harvest = cursor.will_harvest_after_work();
+        let mut invalid = event.clone();
+        let work = invalid.payload["Work"].as_object_mut().unwrap();
+        if harvest {
+            let plans = work
+                .get_mut("harvest_plans")
+                .unwrap()
+                .as_array_mut()
+                .unwrap();
+            plans.pop();
+        } else {
+            work.insert("breeding_plans".into(), serde_json::json!([]));
+        }
+        let mut events = original.log.events[..index].to_vec();
+        events.push(invalid.clone());
+        assert!(cursor.apply_recorded(&invalid).is_err());
+        assert!(Game::replay(original.config.clone(), &events).is_err());
+        cursor.apply_recorded(event).unwrap();
+        if harvest {
+            return;
+        }
+    }
+    panic!("fixed seed must reach a harvest");
+}

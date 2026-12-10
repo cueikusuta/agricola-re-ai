@@ -37,21 +37,107 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_action_build_stable",
+      "conditions": [
+        {
+          "predicate": "stable_ordinal_built_this_action",
+          "params": {
+            "ordinal": 2
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "animal": "cattle",
+            "amount": 1
+          },
+          "notes": "2nd stable."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "2つ目の厩を建てたとき牛1を得る。Implemented as CardEffect::AfterStableOrdinalGainAnimal{stable_ordinal: 2}."
+    },
+    {
+      "trigger": "on_action_build_stable",
+      "conditions": [
+        {
+          "predicate": "stable_ordinal_built_this_action",
+          "params": {
+            "ordinal": 3
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "animal": "boar",
+            "amount": 1
+          },
+          "notes": "3rd stable."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "3つ目の厩を建てたとき猪1を得る。stable_ordinal: 3."
+    },
+    {
+      "trigger": "on_action_build_stable",
+      "conditions": [
+        {
+          "predicate": "stable_ordinal_built_this_action",
+          "params": {
+            "ordinal": 4
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "animal": "sheep",
+            "amount": 1
+          },
+          "notes": "4th stable."
+        }
+      ],
+      "optional": false,
+      "frequency": "per_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 2,
+      "decision_owner": "none",
+      "notes": "4つ目の厩を建てたとき羊1を得る。stable_ordinal: 4."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D168-2nd-3rd-4th-stable"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Trigger on 2nd/3rd/4th stable built -> gain 1 cattle/boar/sheep. Same turn allowed. Not retroactive. Stable count tracking unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. 「2つ目/3つ目/4つ目の厩を建てたとき、それぞれ牛1/猪1/羊1」. Cumulative inside one action and never retroactive (agricola.playing.wiki/d/Stockman; the Unofficial Compendium confirms both clauses). The ordinal is the stable count delta against the pre-action snapshot; the engine caps a farm at 4 stables, so ordinals 2-4 are the whole table. Tests cover all three ordinals in one action, a single-ordinal crossing, no retroactive pay, and a rebuild that crosses nothing new."
   }
 }
