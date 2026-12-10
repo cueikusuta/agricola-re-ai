@@ -601,6 +601,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                         amount: 1,
                     },
                 },
+                once_per_game: false,
             }],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,

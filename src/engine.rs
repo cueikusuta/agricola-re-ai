@@ -687,6 +687,32 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Renovation trigger: fires only when the house material changed, after
+        // the clay-construction scan and before the after-worker scan. A045 and
+        // A120 schedule future round-space goods here.
+        if previous.house != self.public.players[player].house {
+            let result = crate::card_events::dispatch_after_renovation(
+                &self.card_set,
+                player,
+                previous,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.public.well_food_schedule,
+                &mut self.public.round_space_deliveries,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                false,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Err("after_renovation effects must not pause".into());
+            }
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let result = crate::card_events::dispatch_after_worker_with_previous_and_deliveries(
@@ -2486,6 +2512,26 @@ impl Game {
                     }
                 }
             }
+        }
+        // Non-optional round-end / returning-home gains (D052, A141) fire
+        // after the harvest and after A054's payment, while this round's
+        // occupancy is still available. start_round clears it afterwards.
+        if self.card_set.enabled() {
+            self.event_budget = crate::model::default_event_budget();
+            crate::card_events::dispatch_round_end(
+                &self.card_set,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.public.well_food_schedule,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+            )?;
         }
         if self.public.round == 14 {
             self.public.finished = true

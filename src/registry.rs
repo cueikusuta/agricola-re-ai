@@ -197,6 +197,13 @@ pub enum EventKind {
     /// end-of-work-phase offers (t_7b45f356 chapter). Appended at the enum
     /// tail so existing serialized saves stay byte-identical.
     WorkPhaseEnd,
+    /// Round end (after the harvest, before the next round setup). Site for
+    /// the `round_end` / `returning_home_phase` trigger. Appended at the enum
+    /// tail so existing serialized saves stay byte-identical.
+    RoundEnd,
+    /// The owner renovated their house (house material changed). Site for
+    /// `after_renovation` effects. Appended at the enum tail.
+    AfterRenovation,
 }
 
 impl EventKind {
@@ -211,6 +218,8 @@ impl EventKind {
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
             EventKind::WorkPhaseEnd,
+            EventKind::RoundEnd,
+            EventKind::AfterRenovation,
         ]
     }
 }
@@ -393,6 +402,9 @@ impl CardRegistryBuilder {
                                         crate::cards::RoundSpacePlacementTrigger::AfterWorkerSpace(
                                             _,
                                         ) => EventKind::WorkerPlaced,
+                                        crate::cards::RoundSpacePlacementTrigger::AfterRenovation => {
+                                            EventKind::AfterRenovation
+                                        }
                                     }
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -607,6 +619,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // Non-optional round-end / returning-home goods gains.
+                crate::cards::CardEffect::RoundEndGain { .. } => EventKind::RoundEnd,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -761,6 +775,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
+                        | crate::cards::CardEffect::RoundEndGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
