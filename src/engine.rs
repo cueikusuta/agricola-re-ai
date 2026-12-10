@@ -1692,6 +1692,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_pre_harvest_animal_purchases(feeding_ref)?;
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
@@ -1973,6 +1974,7 @@ impl Game {
             next.commit_worker_placement(id, action.space);
         }
         if let Some(plans) = feeding {
+            next.apply_pre_harvest_animal_purchases(plans)?;
             next.apply_pre_harvest_family_growth(plans)?;
         }
         next.harvest_fields()?;
@@ -4607,11 +4609,15 @@ fn take_animals(
     Ok(())
 }
 pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
-    let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-        + plan.to_stables.len() as u32
-        + u32::from(plan.pet)
-        + plan.cook
-        + plan.discard;
+    let stable_count =
+        u32::try_from(plan.to_stables.len()).map_err(|_| "animal quantity overflow")?;
+    let assigned = plan
+        .to_pastures
+        .iter()
+        .map(|&(_, count)| count)
+        .chain([stable_count, u32::from(plan.pet), plan.cook, plan.discard])
+        .try_fold(0u32, u32::checked_add)
+        .ok_or("animal quantity overflow")?;
     if assigned != n {
         return Err("animal quantity mismatch".into());
     }

@@ -198,7 +198,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleExchange { .. } => TriggerPhase::After,
-        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => TriggerPhase::After,
+        CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+        | CardEffect::BeforeHarvestAnimalPurchase { .. } => TriggerPhase::After,
         CardEffect::OnPlayOptionalBakeBread => TriggerPhase::Before,
         CardEffect::HarvestFeedingOptionalBakeBread => TriggerPhase::After,
         CardEffect::AfterHarvestOptionalExchange { .. } => TriggerPhase::After,
@@ -212,7 +213,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainAnySpace { .. }
         | CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. }
         | CardEffect::AfterStableBuildGainAnimal { .. }
-        | CardEffect::AfterStableOrdinalGainAnimal { .. } => TriggerPhase::After,
+        | CardEffect::AfterStableOrdinalGainAnimal { .. }
+        | CardEffect::AfterRoomAndStableGainAnimal { .. } => TriggerPhase::After,
         // D160/D163 — cross-player after-worker gains, fired by the
         // any-player scan in `dispatch_after_worker_any_player`.
         CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
@@ -1534,6 +1536,14 @@ fn resolve_phase_scan(
                 )?,
                 // D166 / D168: stable-build rewards measured against the
                 // pre-action snapshot the after-worker dispatcher threads.
+                CardEffect::AfterRoomAndStableGainAnimal { wood, clay, stone } => {
+                    let animal = match ctx.player.house {
+                        House::Wood => *wood,
+                        House::Clay => *clay,
+                        House::Stone => *stone,
+                    };
+                    choose_animal_placement(ctx, card_id, trigger_data.space, animal, 1)
+                }
                 CardEffect::AfterStableBuildGainAnimal {
                     min_stables_built,
                     animal,
@@ -1618,7 +1628,8 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | CardEffect::BeforeHarvestAnimalPurchase { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2230,6 +2241,7 @@ fn effect_condition_holds(
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::HarvestFeedingGrainPerEmptyStable { .. }
         | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+        | CardEffect::BeforeHarvestAnimalPurchase { .. }
         | CardEffect::OnPlayOptionalBakeBread
         | CardEffect::HarvestFeedingOptionalBakeBread
         | CardEffect::AfterHarvestOptionalExchange { .. } => false,
@@ -2252,6 +2264,13 @@ fn effect_condition_holds(
                     .previous_player
                     .as_ref()
                     .is_some_and(|previous| previous.occupied_stables() < player.occupied_stables())
+        }
+        CardEffect::AfterRoomAndStableGainAnimal { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|previous| {
+                    previous.rooms() < player.rooms()
+                        && previous.occupied_stables() < player.occupied_stables()
+                })
         }
         // D160 / D163: cross-player triggers; the any-player scan owns them.
         CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain { .. }
@@ -3657,6 +3676,16 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::AfterRoomAndStableGainAnimal { wood, clay, stone } => {
+                let animal = match ctx.player.house {
+                    House::Wood => *wood,
+                    House::Clay => *clay,
+                    House::Stone => *stone,
+                };
+                // The chosen-order continuation cannot suspend again.
+                // Use the same deterministic placement as other stable rewards.
+                gain_one_animal(ctx, animal)?
+            }
             CardEffect::AfterStableBuildGainAnimal {
                 min_stables_built,
                 animal,
@@ -3736,7 +3765,8 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+            | CardEffect::BeforeHarvestAnimalPurchase { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5386,22 +5416,37 @@ fn handle_after_worker_gain_animal(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     if trigger.space == Some(*space) {
-        let plan = auto_animal_plan(ctx.player, *animal, amount);
-        let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
-            source_card: "C147".to_string(),
-            animal: *animal,
+        return Ok(choose_animal_placement(
+            ctx,
+            "C147",
+            Some(*space),
+            *animal,
             amount,
-        };
-        let decision = PendingDecision::new(
-            0,
-            ctx.card_owner,
-            kind,
-            String::new(),
-            serde_json::json!({ "card": "C147", "space": space, "auto_plan": plan }),
-        );
-        return Ok(EffectResult::Pending(decision));
+        ));
     }
     Ok(EffectResult::Resolved)
+}
+
+fn choose_animal_placement(
+    ctx: &DispatchContext<'_>,
+    card_id: &str,
+    space: Option<Space>,
+    animal: Animal,
+    amount: u32,
+) -> EffectResult {
+    let plan = auto_animal_plan(ctx.player, animal, amount);
+    let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
+        source_card: card_id.to_owned(),
+        animal,
+        amount,
+    };
+    EffectResult::Pending(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "auto_plan": plan }),
+    ))
 }
 
 /// A015 大工の手斧 (Carpenter's Axe): after using Forest/Copse/Grove with 7+ wood,

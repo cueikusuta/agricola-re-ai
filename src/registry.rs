@@ -524,7 +524,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainAnySpace { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSpaceRevealedInRound { .. }
                 | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
-                | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. } => {
+                | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. }
+                | crate::cards::CardEffect::AfterRoomAndStableGainAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
                 // D160 助産師 / D163 旅する壁職人: cross-player triggers that
@@ -540,7 +541,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
-                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                | crate::cards::CardEffect::HarvestStartGain { .. }
+                | crate::cards::CardEffect::BeforeHarvestAnimalPurchase { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -695,7 +697,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         // Animal-only rewards carry no good amount to bound.
                         | crate::cards::CardEffect::AfterStableBuildGainAnimal { .. }
-                        | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. } => 1,
+                        | crate::cards::CardEffect::AfterStableOrdinalGainAnimal { .. }
+                        | crate::cards::CardEffect::BeforeHarvestAnimalPurchase { .. }
+                        | crate::cards::CardEffect::AfterRoomAndStableGainAnimal { .. } => 1,
                         #[cfg(test)]
                         crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
@@ -1350,6 +1354,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             crate::cards::verified_complex_other_player_and_timing_cards(players),
         );
     }
+
+    collect_cards(&mut cards_by_id, 4, crate::cards::band_a_livestock_cards());
 
     // Collect player-count-independent cards (add for all player counts)
     let independent_cards = [

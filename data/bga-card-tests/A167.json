@@ -6,39 +6,69 @@
       "id": "A167-wood",
       "scope": "effect_only",
       "setup": {
-        "house": "wood",
-        "wood": 2
+        "house": "wood"
       },
       "action": {
-        "build_stable": 1
+        "build_rooms": 2,
+        "build_stables": 1
       },
       "expected": {
         "sheep_delta": 1
       }
     },
     {
+      "id": "A167-clay",
+      "scope": "effect_only",
+      "setup": {
+        "house": "clay"
+      },
+      "action": {
+        "build_rooms": 1,
+        "build_stables": 1
+      },
+      "expected": {
+        "wild_boar_delta": 1
+      }
+    },
+    {
       "id": "A167-stone",
       "scope": "effect_only",
       "setup": {
-        "house": "stone",
-        "stone": 2
+        "house": "stone"
       },
       "action": {
-        "build_stable": 1
+        "build_rooms": 1,
+        "build_stables": 1
       },
       "expected": {
         "cattle_delta": 1
       }
     },
     {
-      "id": "A167-no-material",
+      "id": "A167-stable-only",
       "scope": "effect_only",
       "setup": {
         "house": "wood",
-        "wood": 0
+        "existing_rooms": 2
       },
       "action": {
-        "build_stable": 1
+        "build_rooms": 0,
+        "build_stables": 1
+      },
+      "expected": {
+        "sheep_delta": 0
+      }
+    },
+    {
+      "id": "A167-room-only",
+      "scope": "effect_only",
+      "setup": {
+        "house": "wood",
+        "existing_stables": 1
+      },
+      "action": {
+        "build_rooms": 1,
+        "build_stables": 0
       },
       "expected": {
         "sheep_delta": 0

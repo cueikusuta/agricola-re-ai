@@ -71,6 +71,42 @@ pub fn a054_credit() -> CardDefinition {
     }
 }
 
+pub(crate) fn band_a_livestock_cards() -> Vec<CardDefinition> {
+    [
+        (
+            "A166",
+            CardEffect::BeforeHarvestAnimalPurchase {
+                animal: Animal::Cattle,
+                price: super::AnimalPurchasePrice::OneFoodLessPerPasture { base_food: 4 },
+            },
+        ),
+        (
+            "A167",
+            CardEffect::AfterRoomAndStableGainAnimal {
+                wood: Animal::Sheep,
+                clay: Animal::Boar,
+                stone: Animal::Cattle,
+            },
+        ),
+    ]
+    .into_iter()
+    .map(|(id, effect)| CardDefinition {
+        id: id.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+        ],
+        use_limit: None,
+        post_play: super::PostPlayDestination::PlayedArea,
+    })
+    .collect()
+}
+
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
