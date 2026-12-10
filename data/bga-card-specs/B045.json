@@ -27,7 +27,7 @@
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
@@ -70,8 +70,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "Place 1 food on each of the next 3 round spaces."
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -87,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost 1 wood; prerequisite 2 vegetable fields; 2 printed points. Place 1 food on each of the next 3 round spaces. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Requires two fields currently holding vegetables. Reserve 1 food per round for the next 3 rounds."
   }
 }

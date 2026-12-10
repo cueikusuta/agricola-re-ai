@@ -5,9 +5,9 @@
 
 use agricola_re_ai::card_events::resolve_round_space_schedule;
 use agricola_re_ai::cards::{
-    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_band_d_cards,
-    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
-    RoundSpaceCountSource, RoundSpaceSchedule,
+    card_set_for_game, verified_band_a_cards, verified_band_b_cards, verified_band_c_cards,
+    verified_band_d_cards, verified_band_e_cards, verified_basic_card_set, CardDefinition,
+    CardKind, CardSet, RoundSpaceCountSource, RoundSpaceSchedule,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{
@@ -29,8 +29,17 @@ fn all_band_cards() -> Vec<CardDefinition> {
 }
 
 fn new_game_with_hand(card_ids: &[&str], round: u8) -> Game {
+    new_game_with_hand_for_players(card_ids, round, 2)
+}
+
+fn new_game_with_hand_for_players(card_ids: &[&str], round: u8, players: usize) -> Game {
     let all = all_band_cards();
-    let mut definitions = verified_basic_card_set(2).expect("base 2p set").definitions;
+    let mut definitions = if players == 2 {
+        verified_basic_card_set(players).expect("base set")
+    } else {
+        card_set_for_game(players, true)
+    }
+    .definitions;
     for id in card_ids {
         if !definitions.iter().any(|d| d.id == *id) {
             let def = all
@@ -41,50 +50,24 @@ fn new_game_with_hand(card_ids: &[&str], round: u8) -> Game {
             definitions.push(def);
         }
     }
-    let mut hand0: Vec<String> = card_ids.iter().map(|s| (*s).to_string()).collect();
-    let mut hand1: Vec<String> = Vec::new();
-    let mut occ0 = hand0
-        .iter()
-        .filter(|id| {
-            definitions
-                .iter()
-                .find(|d| &d.id == *id)
-                .is_some_and(|d| d.kind == CardKind::Occupation)
-        })
-        .count();
-    let mut min0 = hand0.len() - occ0;
-    let mut occ1 = 0usize;
-    let mut min1 = 0usize;
-    for def in &definitions {
-        if hand0.contains(&def.id) {
-            continue;
-        }
-        match def.kind {
-            CardKind::Occupation => {
-                if occ0 < 7 {
-                    hand0.push(def.id.clone());
-                    occ0 += 1;
-                } else if occ1 < 7 {
-                    hand1.push(def.id.clone());
-                    occ1 += 1;
-                }
-            }
-            CardKind::MinorImprovement => {
-                if min0 < 7 {
-                    hand0.push(def.id.clone());
-                    min0 += 1;
-                } else if min1 < 7 {
-                    hand1.push(def.id.clone());
-                    min1 += 1;
-                }
-            }
+    let mut hands: Vec<Vec<String>> = vec![vec![]; players];
+    hands[0].extend(card_ids.iter().map(|id| (*id).to_owned()));
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let cards = definitions.iter().filter(|card| card.kind == kind);
+        let requested = cards
+            .clone()
+            .filter(|card| card_ids.contains(&card.id.as_str()))
+            .count();
+        let mut unassigned = cards.filter(|card| !card_ids.contains(&card.id.as_str()));
+        for (index, hand) in hands.iter_mut().enumerate() {
+            let slots = if index == 0 { 7 - requested } else { 7 };
+            hand.extend(unassigned.by_ref().take(slots).map(|card| card.id.clone()));
         }
     }
     let set = CardSet { definitions };
-    let hands = vec![hand0, hand1];
     let mut g = Game::with_cards_and_hands(
         Config {
-            players: 2,
+            players,
             seed: 42,
             ..Config::default()
         },
@@ -223,6 +206,7 @@ fn new_round_delivery_cards_are_in_the_experimental_pool() {
         let cards = card_set_from_pool(&registry, &pool);
         for (id, points) in [
             ("A069", 0),
+            ("B045", 2),
             ("D047", 1),
             ("D057", 3),
             ("D078", 0),
@@ -233,6 +217,7 @@ fn new_round_delivery_cards_are_in_the_experimental_pool() {
         ] {
             assert_eq!(cards.definition(id).unwrap().points, points);
         }
+        assert_eq!(cards.definition("B164").is_some(), players == 4);
     }
 }
 
@@ -272,6 +257,81 @@ fn assert_minor_unplayable(g: &mut Game, id: &str) {
         })
         .is_err());
     assert_eq!(g.state_hash(), before);
+}
+
+#[test]
+fn b045_strawberry_patch_requires_two_fields_with_vegetables_and_reserves_food() {
+    for (round, expected) in [(6, vec![7, 8, 9]), (13, vec![14]), (14, vec![])] {
+        let mut g = new_game_with_hand(&["B045", "B068"], round);
+        let player = &mut g.public.players[0];
+        player.supply.wood = 1;
+        player.supply.vegetable = 2;
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        player.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        player.farm[3].field_stones = 1;
+        assert_minor_unplayable(&mut g, "B045");
+        g.public.players[0].farm[3].field_stones = 0;
+        assert_minor_unplayable(&mut g, "B045");
+
+        // Beanfield is represented by a vegetable-only field in this engine.
+        mark_played_from_hand(&mut g, "B068");
+        let player = &mut g.public.players[0];
+        player.vegetable_only_fields.insert(3);
+        player.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        player.card_points = 1;
+        assert!(g
+            .detail_hints(Space::MeetingPlace)
+            .minors
+            .contains(&"B045".into()));
+        play_minor(&mut g, "B045");
+        assert_eq!(g.public.players[0].supply.wood, 0);
+        assert_eq!(g.public.players[0].card_points, 3);
+        assert_deliveries(&g, Good::Food, expected);
+    }
+}
+
+#[test]
+fn b164_sheep_whisperer_delivers_only_at_the_printed_offsets() {
+    for (round, rounds) in [
+        (1, vec![3, 6, 9, 11]),
+        (4, vec![6, 9, 12, 14]),
+        (12, vec![14]),
+        (13, vec![]),
+    ] {
+        let mut g = new_game_with_hand_for_players(&["B164"], round, 4);
+        g.public.players[0].supply.food = 5;
+        play_occupation(&mut g, "B164");
+        let sheep = RoundSpaceItem::Animal {
+            animal: Animal::Sheep,
+            amount: 1,
+        };
+        assert_eq!(
+            deliveries_for(&g, 0),
+            rounds.iter().map(|&r| (r, vec![sheep])).collect()
+        );
+        assert!((1..4).all(|p| deliveries_for(&g, p).is_empty()));
+        assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 0);
+        if let Some(&first_delivery) = rounds.first() {
+            while g.public.round < first_delivery {
+                g.start_round().expect("advance to the sheep delivery");
+            }
+            assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 1);
+            assert!(!g
+                .public
+                .round_space_deliveries
+                .contains_key(&first_delivery));
+        }
+        g.validate().expect("valid after reserving sheep");
+    }
 }
 
 #[test]

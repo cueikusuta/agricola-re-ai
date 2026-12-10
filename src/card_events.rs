@@ -3946,6 +3946,9 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumStables(min) => {
             p.occupied_stables() >= usize::from(*min)
         }
+        crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
+            crate::cards::fields_with_crop(p, *crop) >= usize::from(*number)
+        }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop

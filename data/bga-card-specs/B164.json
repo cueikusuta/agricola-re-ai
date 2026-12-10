@@ -44,11 +44,17 @@
       "steps": [
         {
           "operation": "other",
-          "target": "board",
+          "target": "owner",
           "params": {
-            "kind": "place_sheep_on_future_rounds",
-            "offsets": [2, 5, 8, 10],
-            "sheep_per_round": 1
+            "kind": "place_on_round_spaces",
+            "good": "sheep",
+            "amount": 1,
+            "offsets": [
+              2,
+              5,
+              8,
+              10
+            ]
           }
         }
       ],
@@ -57,8 +63,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "On play: add 2/5/8/10 to current round, place sheep 1 on each. Receive sheep at each round start."
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -67,10 +72,14 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B164-normal"],
+    "test_case_ids": [
+      "B164-normal",
+      "B164-late",
+      "B164-player-count"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: place sheep 1 on rounds current+2/+5/+8/+10, receive at round starts. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Reserve 1 sheep for rounds 2, 5, 8 and 10 rounds after playing, up to round 14."
   }
 }

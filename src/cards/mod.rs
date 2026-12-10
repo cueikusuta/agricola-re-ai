@@ -2442,6 +2442,11 @@ pub enum CardRequirement {
     MinimumCardsInPlay(u8),
     /// At least this many stables on the owner's farm, fenced or unfenced.
     MinimumStables(u8),
+    /// At least this many fields currently holding the specified crop.
+    MinimumFieldsWithCrop {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -3513,6 +3518,22 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
         .count()
 }
 
+pub(crate) fn fields_with_crop(player: &Player, crop: Crop) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(found),
+                    remaining: 1..,
+                } if found == crop
+            )
+        })
+        .count()
+}
+
 pub fn can_play(
     set: &CardSet,
     card: &CardDefinition,
@@ -3558,6 +3579,9 @@ pub fn can_play(
             // Issue #595: plowed fields of any sowing state.
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
+            CardRequirement::MinimumFieldsWithCrop { crop, number } => {
+                fields_with_crop(player, *crop) >= usize::from(*number)
+            }
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
