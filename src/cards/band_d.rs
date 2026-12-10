@@ -573,6 +573,24 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D023 開拓者の魂 (Pioneering Spirit): minor improvement, no cost, no
+        // prerequisite, 0 printed points. The played card is an action space
+        // usable by its owner only: rounds 3-5 provide a Renovation action,
+        // rounds 6-8 provide one vegetable, wild boar or cattle. The engine
+        // adds the space to the owner's structural pool from this passive
+        // (`Space::PioneeringSpirit`), gates it by round, and resolves both
+        // actions in `execute_work`.
+        CardDefinition {
+            id: "D023".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::PioneeringSpiritActionSpace,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D052 めん棒 (Rolling Pin): minor improvement, cost 1 wood, 0 VP.
         // At round end, gain 1 food if the owner has more clay than wood.
         CardDefinition {
@@ -1226,7 +1244,7 @@ mod verified_band_d_tests {
     fn band_d_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "D100", "D105", "D109", "D032", "D034", "D065", "D030", "D007",
+            "D100", "D105", "D109", "D032", "D034", "D065", "D030", "D007", "D023",
         ] {
             assert!(
                 preset.definition(id).is_none(),

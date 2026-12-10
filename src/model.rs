@@ -804,6 +804,13 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    /// D023 開拓者の魂 (Pioneering Spirit): the owner-only action space the
+    /// played card opens. It is not printed on any board, so it never appears
+    /// in [`Space::regular_for`] / [`Space::extra_for`]; the engine adds it to
+    /// the structural pool only while its owner holds the card and only in the
+    /// rounds the printed text covers (3-5 renovation, 6-8 one good). Appended
+    /// at the enum tail so existing serialized spaces keep their names.
+    PioneeringSpirit,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -1134,6 +1141,21 @@ impl PublicState {
         available.extend(self.revealed.iter().copied().map(Space::from));
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
+        }
+        // D023 開拓者の魂: a played card opens an action space for its owner
+        // alone. `PublicState` carries no card definitions, so this structural
+        // check can only see that *some* seat holds the card; the per-seat
+        // owner gate and the round-dependent action live in
+        // `Game::legal_spaces` / `Game::execute_work`. Accepting the id here is
+        // deliberate and matches how the engine already scopes Lessons: this
+        // validation must not reject a placement the engine proved legal.
+        if card_set_enabled
+            && self
+                .players
+                .iter()
+                .any(|p| p.played_cards.iter().any(|id| id == crate::cards::PIONEERING_SPIRIT))
+        {
+            available.insert(Space::PioneeringSpirit);
         }
         available
     }
@@ -4411,6 +4433,17 @@ pub fn validate_search_public(
     available.extend(public.revealed.iter().copied().map(Space::from));
     if additional {
         available.extend(Space::extra_for(players));
+    }
+    // D023 開拓者の魂: same owner-only space rule as
+    // [`PublicState::available_spaces`]; search positions are validated here
+    // without the private card definitions, so the check is per seat set.
+    if cards_enabled
+        && public
+            .players
+            .iter()
+            .any(|p| p.played_cards.iter().any(|id| id == crate::cards::PIONEERING_SPIRIT))
+    {
+        available.insert(Space::PioneeringSpirit);
     }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());

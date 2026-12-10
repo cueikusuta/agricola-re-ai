@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2898",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-11-09",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -35,28 +35,142 @@
     "action": "minor_improvement",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
+    "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "grant_private_action_space",
+            "space": "pioneering_spirit",
+            "owner_only": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "The played card is an action space usable by its owner only; no person is placed on the card itself."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "pioneering_spirit"
+          }
+        },
+        {
+          "predicate": "round_in",
+          "params": {
+            "values": [
+              3,
+              4,
+              5
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "renovate",
+          "target": "board",
+          "params": {
+            "normal_cost": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Rounds 3-5: using the card's space performs a Renovation action at the normal cost."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "pioneering_spirit"
+          }
+        },
+        {
+          "predicate": "round_in",
+          "params": {
+            "values": [
+              6,
+              7,
+              8
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              },
+              {
+                "good": "boar",
+                "amount": 1
+              },
+              {
+                "good": "cattle",
+                "amount": 1
+              }
+            ],
+            "choose": 1,
+            "description": "gain_resource_choice"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Rounds 6-8: using the card's space gains exactly one of vegetable, wild boar or cattle."
+    }
+  ],
   "post_play": {
-    "destination": "played_area",
-    "notes": "Player-only action space, round-dependent"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "partial",
     "unresolved_fields": [
-      "effects: \"このカードはあなただけ使えるアクションスペース\" - owner-only action space creation needs formalization",
-      "effects: round-dependent behavior (rounds 3-5: renovate action; rounds 6-8: gain vegetable/boar/cattle) needs trigger and timing definition",
-      "effects: whether the action space persists across rounds or is consumed need confirmation"
+      "Play timing: the printed text does not say whether the owner may already use the card's action space in the round the card is played. The adopted interpretation is yes (the card is in the played area from the moment it is played); the decision is recorded in docs/rule-decisions.md."
     ],
     "test_case_ids": [
+      "D023-play-is-free",
       "D023-rounds3to5",
-      "D023-rounds6to8"
+      "D023-round6-vegetable",
+      "D023-round8-cattle",
+      "D023-round2-not-offered",
+      "D023-round9-not-offered",
+      "D023-opponent-cannot-use"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost none. Effect: your-only action space. Rounds 3-5: perform a renovation action. Rounds 6-8: gain one of vegetable/boar/cattle. Action-space formalization needs resolution."
+    "checked_on": "2026-12-10",
+    "implementation_status": "implemented",
+    "notes": "Cost none, no prerequisite, printed points 0. The played card is an action space the owner alone may use, and it is not an accumulating space. Rounds 3-5: a Renovation action at the normal cost. Rounds 6-8: gain one vegetable, one wild boar or one cattle, chosen when the space is used. Round 2 and earlier and round 9 and later: no action. The space stays available every round of those bands (it is not consumed by one use). Rust implementation: Space::PioneeringSpirit with a round gate in src/engine.rs, card definition in src/cards/band_d.rs, scenario tests in tests/d023_pioneering_spirit.rs."
   }
 }

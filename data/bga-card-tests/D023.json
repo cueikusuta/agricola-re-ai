@@ -3,32 +3,108 @@
   "card_id": "D023",
   "cases": [
     {
-      "id": "D023-rounds3to5",
-      "scope": "legal_play",
-      "setup": {},
+      "id": "D023-play-is-free",
+      "scope": "effect_only",
+      "setup": {
+        "hand": [
+          "D023"
+        ]
+      },
       "action": {
         "play": "D023"
       },
       "expected": {
         "play_allowed": true,
-        "owner_only_action_space": true,
-        "rounds_3_to_5_action": "renovation"
-      },
-      "notes": "D023 is free; creates an owner-only action space; rounds 3-5: perform a renovation action (action-space formalization unresolved)"
+        "cost_paid": 0
+      }
     },
     {
-      "id": "D023-rounds6to8",
-      "scope": "legal_play",
-      "setup": {},
+      "id": "D023-rounds3to5",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "house": "wood",
+        "rooms": 2,
+        "clay": 5,
+        "reed": 2
+      },
       "action": {
-        "play": "D023"
+        "space": "pioneering_spirit",
+        "detail": "renovate"
       },
       "expected": {
-        "play_allowed": true,
-        "rounds_6_to_8_gain": ["vegetable", "boar", "cattle"],
-        "gain_one_of": true
+        "house": "clay",
+        "renovation_done": true
+      }
+    },
+    {
+      "id": "D023-round6-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "round": 7
       },
-      "notes": "Rounds 6-8: gain one of vegetable/boar/cattle (trigger timing unresolved)"
+      "action": {
+        "space": "pioneering_spirit",
+        "detail": "vegetable"
+      },
+      "expected": {
+        "vegetable_delta": 1
+      }
+    },
+    {
+      "id": "D023-round8-cattle",
+      "scope": "effect_only",
+      "setup": {
+        "round": 8
+      },
+      "action": {
+        "space": "pioneering_spirit",
+        "detail": "cattle"
+      },
+      "expected": {
+        "cattle_delta": 1
+      }
+    },
+    {
+      "id": "D023-round2-not-offered",
+      "scope": "effect_only",
+      "setup": {
+        "round": 2
+      },
+      "action": {
+        "space": "pioneering_spirit"
+      },
+      "expected": {
+        "space_offered": false
+      }
+    },
+    {
+      "id": "D023-round9-not-offered",
+      "scope": "effect_only",
+      "setup": {
+        "round": 9
+      },
+      "action": {
+        "space": "pioneering_spirit"
+      },
+      "expected": {
+        "space_offered": false
+      }
+    },
+    {
+      "id": "D023-opponent-cannot-use",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "owner": 0
+      },
+      "action": {
+        "space": "pioneering_spirit",
+        "player": 1
+      },
+      "expected": {
+        "action_rejected": true
+      }
     }
   ]
 }

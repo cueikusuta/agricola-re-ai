@@ -542,7 +542,7 @@ footer{font-size:10px;padding:0 4px}
 <button class="primary" type="submit" id="confirm">確定</button><button type="button" id="cancel">戻る</button></div></form></dialog>
 <script>
 "use strict";
-const names={forest:"森林",clay_pit:"粘土坑",reed_bank:"葦",fishing:"漁",day_laborer:"日雇い",grain_seeds:"穀物",farmland:"畑",farm_expansion:"部屋・厩",meeting_place:"スタート",major_improvement:"改善",fencing:"柵",grain_utilization:"種まき・パン",sheep_market:"羊",family_growth_with_room:"家族を増やす",house_redevelopment:"改築",western_quarry:"採石場",vegetable_seeds:"野菜",pig_market:"猪",cattle_market:"牛",eastern_quarry:"採石場2",family_growth_no_room:"家族増員",cultivation:"耕作",farm_redevelopment:"改築・柵",copse:"林",resource_market:"資材市場",animal_market:"家畜市場",modest_family_growth:"追加家族増員",grove:"林地",hollow:"粘土の採取",traveling_players:"旅芸人",lessons:"職業",extra_lessons:"職業（追加）"};
+const names={forest:"森林",clay_pit:"粘土坑",reed_bank:"葦",fishing:"漁",day_laborer:"日雇い",grain_seeds:"穀物",farmland:"畑",farm_expansion:"部屋・厩",meeting_place:"スタート",major_improvement:"改善",fencing:"柵",grain_utilization:"種まき・パン",sheep_market:"羊",family_growth_with_room:"家族を増やす",house_redevelopment:"改築",western_quarry:"採石場",vegetable_seeds:"野菜",pig_market:"猪",cattle_market:"牛",eastern_quarry:"採石場2",family_growth_no_room:"家族増員",cultivation:"耕作",farm_redevelopment:"改築・柵",copse:"林",resource_market:"資材市場",animal_market:"家畜市場",modest_family_growth:"追加家族増員",grove:"林地",hollow:"粘土の採取",traveling_players:"旅芸人",lessons:"職業",extra_lessons:"職業（追加）",pioneering_spirit:"開拓者の魂"};
 const goods={wood:"木",clay:"粘土",reed:"葦",stone:"石",food:"食料",grain:"麦",vegetable:"野菜"};
 const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
@@ -565,7 +565,7 @@ function cardEffectLabel(effect){
  if(t==="Prerequisite"){const [k,n]=enumValue(v.rule);const r={minimum_occupations:"職業"+n+"枚以上",maximum_occupations:"職業"+n+"枚以下",minimum_players:n+"人以上",minimum_animals:n?.number+"頭以上の"+good(n?.animal),animal_count_less:n?.number+"頭未満の"+good(n?.animal),minimum_crop_fields:n?.number+"畑以上の"+good(n?.crop)};return "使用条件："+(r[k]||"条件あり");}
  if(t==="AfterAnimalAcquisitionBonusPoints")return "家畜取得後："+good(v.animal)+v.threshold+"頭以上で"+v.points+"点"+(v.food?"・食料"+v.food+"個":"");
  if(t==="EndGameBonus"){const [k]=enumValue(v.rule);const r={pasture_area:"牧場面積",house_material:"家の材質",unfenced_stables:"柵の外の厩",improvement_count:"進歩枚数",spare_pasture_capacity:"牧場の空き容量",later_occupations:"後から出した職業"};return "終了時の追加得点："+(r[k]||"条件あり");}
- if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n};return "継続効果："+(r[k]||"条件あり");}
+ if(t==="Passive"){const [k,n]=enumValue(v.rule);const r={pasture_capacity:"牧場の収容数＋"+n,fence_wood_discount:"柵の木材コスト軽減",improvement_wood_discount:"進歩の木材コスト軽減",wooden_room_cost:"木の部屋のコスト変更",room_cost:"部屋のコスト変更",major_stone_discount_by_rooms:"大進歩の石材を割引",stone_discount:"石材コスト軽減",housing_space:"居住人数＋"+n,pioneering_spirit_action_space:"所有者だけが使えるアクションスペース"};return "継続効果："+(r[k]||"条件あり");}
  if(t==="CardFieldTiles")return "使用時：畑タイル"+v.tiles+"枚をこのカードに置く";
  if(t==="AfterWorkerPlowCardTiles")return space((v.spaces||[])[0])+"使用後：カード上のタイルから最大"+v.max_per_use+"枚を耕す（任意）";
  if(t==="HarvestFeedingGrainPerEmptyStable")return "収穫の給餌：柵の外の空き厩1つにつき"+good("grain")+v.grain+"→食料"+v.food_per_stable+"（任意）";
@@ -630,7 +630,7 @@ return [cell.stable?"厩":"空き",""];}
 const resourceIcons={wood:"🪵",clay:"🧱",reed:"🌿",stone:"🪨",food:"🍞",grain:"🌾",vegetable:"🥕",sheep:"🐑",boar:"🐗",cattle:"🐄"};
 const resourceNames={...goods,...animals};
 const iconForLabel=Object.fromEntries(Object.entries(resourceNames).map(([key,label])=>[label,resourceIcons[key]]));
-const spaceIcons={forest:"🌲",clay_pit:"🧱",reed_bank:"🌿",fishing:"🐟",day_laborer:"🧺",grain_seeds:"🌾",farmland:"🚜",farm_expansion:"🏠",meeting_place:"⭐",major_improvement:"🔨",fencing:"🪵",grain_utilization:"🌱",sheep_market:"🐑",family_growth_with_room:"👨‍👩‍👧",house_redevelopment:"🛠️",western_quarry:"⛏️",vegetable_seeds:"🥕",pig_market:"🐗",cattle_market:"🐄",eastern_quarry:"🪨",family_growth_no_room:"👶",cultivation:"🌾",farm_redevelopment:"🪚",copse:"🌳",resource_market:"🛒",animal_market:"🐑",modest_family_growth:"👶",grove:"🌲",hollow:"🧱",traveling_players:"🎭",lessons:"📜",extra_lessons:"📚"};
+const spaceIcons={forest:"🌲",clay_pit:"🧱",reed_bank:"🌿",fishing:"🐟",day_laborer:"🧺",grain_seeds:"🌾",farmland:"🚜",farm_expansion:"🏠",meeting_place:"⭐",major_improvement:"🔨",fencing:"🪵",grain_utilization:"🌱",sheep_market:"🐑",family_growth_with_room:"👨‍👩‍👧",house_redevelopment:"🛠️",western_quarry:"⛏️",vegetable_seeds:"🥕",pig_market:"🐗",cattle_market:"🐄",eastern_quarry:"🪨",family_growth_no_room:"👶",cultivation:"🌾",farm_redevelopment:"🪚",copse:"🌳",resource_market:"🛒",animal_market:"🐑",modest_family_growth:"👶",grove:"🌲",hollow:"🧱",traveling_players:"🎭",lessons:"📜",extra_lessons:"📚",pioneering_spirit:"✧"};
 function putStats(label,value){const d=document.createElement("div");d.className="stat";d.dataset.icon=iconForLabel[label]||(label==="部屋"?"🏠":"🪵");d.textContent=label+" "+value;d.title=label+"："+value;d.setAttribute("aria-label",label+"："+value);$("stats").append(d);}
 // Farm renderer is shared with public opponent overviews: all values come from public.players.
 function farmDecor(player,index){
@@ -694,10 +694,10 @@ const roundSpaces=new Set(["major_improvement","fencing","grain_utilization","sh
 const boardGroups=[
  ["採集と資源",["forest","clay_pit","reed_bank","fishing","copse","grove","hollow","traveling_players","resource_market","animal_market"]],
  ["畑と家づくり",["farmland","farm_expansion","grain_seeds","day_laborer"]],
- ["家族と仕事",["meeting_place","lessons","extra_lessons","modest_family_growth"]],
+ ["家族と仕事",["meeting_place","lessons","extra_lessons","pioneering_spirit","modest_family_growth"]],
  ["ラウンドで追加されたアクション",[]]
 ];
-const spaceHelp={forest:"木を集める資源スペース",clay_pit:"粘土を集める資源スペース",reed_bank:"葦を集める資源スペース",fishing:"食料を集める資源スペース",grain_seeds:"穀物を得る",vegetable_seeds:"野菜を得る",day_laborer:"労働による食料収入",farmland:"農場の空きマスを畑にする",farm_expansion:"部屋や厩を建築する",meeting_place:"スタートプレイヤーを選ぶ",fencing:"牧場を柵で囲う",grain_utilization:"種まき・パン焼きを行う",sheep_market:"羊を受け取り収容する",pig_market:"猪を受け取り収容する",cattle_market:"牛を受け取り収容する",family_growth_with_room:"居住スペースを確保して家族を増やす",family_growth_no_room:"家族を増やす",major_improvement:"主要改善などを建設する",lessons:"手札の職業を使用する",extra_lessons:"追加の職業アクション",resource_market:"追加資源を得る",animal_market:"家畜市場を利用する",house_redevelopment:"家を改築する",farm_redevelopment:"改築と柵に関するアクション",cultivation:"畑を耕し種まきする"};
+const spaceHelp={forest:"木を集める資源スペース",clay_pit:"粘土を集める資源スペース",reed_bank:"葦を集める資源スペース",fishing:"食料を集める資源スペース",grain_seeds:"穀物を得る",vegetable_seeds:"野菜を得る",day_laborer:"労働による食料収入",farmland:"農場の空きマスを畑にする",farm_expansion:"部屋や厩を建築する",meeting_place:"スタートプレイヤーを選ぶ",fencing:"牧場を柵で囲う",grain_utilization:"種まき・パン焼きを行う",sheep_market:"羊を受け取り収容する",pig_market:"猪を受け取り収容する",cattle_market:"牛を受け取り収容する",family_growth_with_room:"居住スペースを確保して家族を増やす",family_growth_no_room:"家族を増やす",major_improvement:"主要改善などを建設する",lessons:"手札の職業を使用する",extra_lessons:"追加の職業アクション",resource_market:"追加資源を得る",animal_market:"家畜市場を利用する",house_redevelopment:"家を改築する",farm_redevelopment:"改築と柵に関するアクション",cultivation:"畑を耕し種まきする",pioneering_spirit:"開拓者の魂（このカードの所有者だけが使えます。ラウンド3〜5は改築、6〜8は野菜・猪・牛のいずれか1つ）"};
 function closeTileHelp(except){
  for(const tile of document.querySelectorAll("#actions .actionTile.helpOpen")){
   if(tile===except)continue;tile.classList.remove("helpOpen");tile.querySelector(".tileInfo")?.setAttribute("aria-expanded","false");
@@ -909,6 +909,7 @@ if(space==="animal_market")select("家畜の種類","species",Object.entries(ani
 add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
 case "lessons":case "extra_lessons":select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));break;
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true));break;
+case "pioneering_spirit":if(state.public.round<=5){add("改築の追加指定はありません（通常の費用を支払います）","nothing","text","None").disabled=true;}else{select("得る品物","spiritGain",[["vegetable","野菜"],["boar","猪"],["cattle","牛"]]);}break;
 default:throw Error("未対応アクション: "+space);
 }}
 function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop}));}
@@ -929,6 +930,7 @@ case "farm_redevelopment":{const p=pastures("pastures"),o=parseOccupancy();retur
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 return {"Animals":{animal:val("species"),to_pastures:pairs("animalPastures").map(([id,n])=>[Number(id),Number(n)]),to_stables:cells("animalStables"),pet:checked("pet"),cook:num("cook"),discard:num("discard")}};
 case "lessons":case "extra_lessons":return {"PlayOccupation":{card_id:val("occupation")}};
+case "pioneering_spirit":return state.public.round<=5?{"Renovate":{bonus_improvement:null,instant_bake:0,pastures:[]}}:val("spiritGain")==="vegetable"?{"PioneeringSpiritGain":{good:"vegetable",animal:null}}:{"PioneeringSpiritGain":{good:null,animal:val("spiritGain")}};
 case "meeting_place":case "family_growth_with_room":case "modest_family_growth":return val("minor")?space==="meeting_place"?{"PlayMinor":{card_id:val("minor")}}:{"GrowWithMinor":{card_id:val("minor")}}:"None";
 default:return "None";
 }}

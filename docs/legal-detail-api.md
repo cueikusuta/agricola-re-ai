@@ -55,6 +55,7 @@ Game の完全な状態
 
 - `tests/m8_legal_detail_api.rs`: `SimpleDetails`外の合法詳細を受け入れ、不正な柵・畑・種まき・家畜配置を状態不変で拒否する例
 - `tests/m8_human_hints.rs`、`tests/renovation_details.rs`、`tests/farm_animals.rs`、`tests/farm_crops.rs`、`tests/farm_buildings.rs`、`tests/harvest_feeding.rs`: 個別の合法性・UI支援・収穫を検証する既存ファイル
+- `tests/d023_pioneering_spirit.rs`: D023 開拓者の魂が開く所有者専用アクションスペース（`Space::PioneeringSpirit`）の例。ラウンド窓（3〜5の改築／6〜8の品物1つ）、他人の手番での拒否、支払い不能時とB033による改築禁止時の候補除外、拒否時に状態が変わらないことを、`SimpleDetails`の提案が常に合法であることと併せて検証する
 - `docs/m8-evidence-requirements.json` / `docs/m8-evidence.md`: G0の証拠対象とテスト実走結果を対応付ける。形式上の証拠があっても全合法手の形式的証明にはならない
 
 **引き続き未実装または未完了**（#109のフォローアップとして別PRで扱う）:

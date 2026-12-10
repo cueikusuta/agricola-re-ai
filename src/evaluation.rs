@@ -608,7 +608,12 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             }
             p.improvements.push(*improvement);
         }
-        (Space::HouseRedevelopment | Space::FarmRedevelopment, Detail::Renovate { .. }) => {
+        // D023 開拓者の魂 rounds 3-5: the card's space performs the same
+        // normal-cost renovation as the two redevelopment spaces.
+        (
+            Space::HouseRedevelopment | Space::FarmRedevelopment | Space::PioneeringSpirit,
+            Detail::Renovate { .. },
+        ) => {
             let (new_house, good, extra_discount) = renovation_target(&p)?;
             let mut cost = (p.rooms() as u32).saturating_sub(if good == Good::Stone {
                 p.stone_cost_discount
@@ -619,6 +624,22 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             p.supply.set(good, p.supply.get(good).saturating_sub(cost));
             p.supply.reed = p.supply.reed.saturating_sub(1);
             p.house = new_house;
+        }
+        // D023 開拓者の魂 rounds 6-8 (the rounds 3-5 renovation of the same
+        // space is projected by the renovation arm above).
+        (Space::PioneeringSpirit, Detail::PioneeringSpiritGain { good, animal }) => {
+            // One vegetable, or one animal. The projection cannot model
+            // pasture capacity, so the single animal is valued at the pet
+            // slot: it counts only while that slot is still free.
+            match (good, animal) {
+                (Some(good), None) if *good == Good::Vegetable => p.supply.vegetable += 1,
+                (None, Some(animal)) => {
+                    if p.pet.is_none() {
+                        p.pet = Some(*animal);
+                    }
+                }
+                _ => return None,
+            }
         }
         (
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket,

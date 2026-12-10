@@ -4705,6 +4705,10 @@ fn handle_passive(
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         // C014 わら葺き屋根: each room construction pays `n` less reed.
         crate::cards::PassiveRule::RoomReedDiscount(n) => p.room_reed_discount += n,
+        // D023 開拓者の魂: the owner-only action space is added to the space
+        // pool by the engine's legality gates from the played card
+        // definitions; playing the card has nothing to accumulate.
+        crate::cards::PassiveRule::PioneeringSpiritActionSpace => {}
     }
     Ok(EffectResult::Resolved)
 }
@@ -10063,6 +10067,9 @@ pub mod legacy {
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
+                    // D023 開拓者の魂: the private action space is derived from
+                    // the played card definitions by the engine gates.
+                    crate::cards::PassiveRule::PioneeringSpiritActionSpace => {}
                 },
                 _ => {}
             }

@@ -419,3 +419,20 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 
 ### 仕様不一致により今回見送ったカードに関する記録
 - `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。
+
+## 2026-12-10追補：所有カード専用アクションスペース（D023 開拓者の魂）
+
+`operation: other` の `kind` に `grant_private_action_space` を追加した。カードを出した本人だけが使える
+アクションスペースを場に開く権限で、`space`（空間の識別子）と `owner_only`（常に `true`）を取る。
+スペース自体の行動は別の効果として書き、`trigger: after_worker_space` と
+`predicate: worker_space_used`（`space` に同じ識別子）で「そのスペースを使ったとき」を表す。
+ラウンド窓は既存の `predicate: round_in`（`values`）で書き、新しい語彙は増やしていない。
+
+- 初出: `D023` 開拓者の魂。`passive` / `grant_private_action_space` で空間を開き、
+  `after_worker_space` + `round_in: [3, 4, 5]` で `renovate`（`normal_cost: true`）、
+  `after_worker_space` + `round_in: [6, 7, 8]` で `choice`（野菜1 / 猪1 / 牛1）を表す。
+- Rust 側の対応: `Space::PioneeringSpirit`（`src/model.rs`）、`PassiveRule::PioneeringSpiritActionSpace`、
+  `Detail::PioneeringSpiritGain`（`src/engine.rs`）。`passive` の投影は空で、所有者とラウンド窓は
+  エンジンのスペース候補生成・合法性判定・実行の3か所が場のカード定義から読む。
+- `review.status` は `partial` のまま（`unresolved_fields` に「出したラウンドに使用できるか」を保持）。
+  本節の存在は当該ラウンド窓の解釈が確定したことを意味しない。

@@ -48,6 +48,11 @@ assert.equal(
   label({ Passive: { rule: "major_stone_discount_by_rooms" } }),
   "継続効果：大進歩の石材を割引"
 );
+// D023 開拓者の魂: the played card opens an action space only its owner may use.
+assert.equal(
+  label({ Passive: { rule: "pioneering_spirit_action_space" } }),
+  "継続効果：所有者だけが使えるアクションスペース"
+);
 assert.equal(
   label({ OnPlayGain: { good: "wood", amount: 2 } }),
   "使用時：木2個"
@@ -86,4 +91,4 @@ assert.equal(
   } }),
   "給餌後に食料1で資源2種または野菜1と交換（任意）"
 );
-console.log("Japanese card effect labels: all 15 serialization cases passed");
+console.log("Japanese card effect labels: all 16 serialization cases passed");

@@ -143,6 +143,18 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::Lessons | Space::ExtraLessons => 16,
+        // D023 開拓者の魂: renovation (rounds 3-5) is worth as much as any
+        // other renovation space; the rounds 6-8 goods are worth about an
+        // animal. The space is never handed to a player without the card (the
+        // engine's legality filter removes it), so the weight only shapes
+        // preference.
+        Space::PioneeringSpirit => {
+            if r <= 5 {
+                30
+            } else {
+                12
+            }
+        }
     }
 }
 impl SpacePolicy for GreedyPolicy {
@@ -579,6 +591,35 @@ impl DetailPolicy for SimpleDetails {
                 Detail::Animals(animal_plan(p, species, count))
             }
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
+            // D023 開拓者の魂: rounds 3-5 renovate, rounds 6-8 take one good.
+            // The default preference is a vegetable (never wasted, no housing
+            // needed) unless vegetables are already abundant, then a cattle
+            // and finally a wild boar; a full farm discards the animal, which
+            // the engine does exactly like every other automatic animal gain.
+            Space::PioneeringSpirit => {
+                if obs.public.round <= 5 {
+                    Detail::Renovate {
+                        bonus_improvement: None,
+                        instant_bake: 0,
+                        pastures: vec![],
+                    }
+                } else if p.supply.vegetable <= 2 {
+                    Detail::PioneeringSpiritGain {
+                        good: Some(Good::Vegetable),
+                        animal: None,
+                    }
+                } else if p.animal_count(Animal::Cattle) <= p.animal_count(Animal::Boar) {
+                    Detail::PioneeringSpiritGain {
+                        good: None,
+                        animal: Some(Animal::Cattle),
+                    }
+                } else {
+                    Detail::PioneeringSpiritGain {
+                        good: None,
+                        animal: Some(Animal::Boar),
+                    }
+                }
+            }
         };
         Some(Action { space, detail })
     }

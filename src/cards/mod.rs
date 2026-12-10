@@ -16,6 +16,12 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+/// External id of D023 開拓者の魂 (Pioneering Spirit). The card opens a
+/// private action space, which the rule engine tracks by id: the space has to
+/// be added to the structural space pool of its owner alone, and `PublicState`
+/// (which carries no card definitions) can only see the id in `played_cards`.
+pub const PIONEERING_SPIRIT: &str = "D023";
+
 mod action_space_trigger_cards;
 mod after_worker_space;
 mod band_a;
@@ -2235,6 +2241,14 @@ pub enum PassiveRule {
         until_round: u8,
         unless_all_others_grown: bool,
     },
+    /// D023 開拓者の魂 (Pioneering Spirit): the played card is an action space
+    /// usable by its owner only. In rounds 3-5 the space provides a Renovation
+    /// action; in rounds 6-8 it provides one vegetable, wild boar or cattle,
+    /// chosen when the space is used. Read live from the played card
+    /// definitions by the engine's space-legality gates, so there is no
+    /// `Player` field to maintain. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes are unchanged.
+    PioneeringSpiritActionSpace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3889,6 +3903,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::AllowMajorViaMinorBottomRow => {}
                 PassiveRule::ReplaceMinorActionWithBakeBread => {}
                 PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+                // D023 開拓者の魂: the private action space is added to the
+                // space pool by the engine's legality gates, which read the
+                // played card definitions; nothing to project onto the player.
+                PassiveRule::PioneeringSpiritActionSpace => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,

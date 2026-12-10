@@ -163,6 +163,15 @@ pub enum Detail {
         card_id: String,
         substitute_material: Option<Good>,
     },
+    /// D023 開拓者の魂 (Pioneering Spirit): the good taken from the
+    /// owner-only action space in rounds 6-8. Exactly one of `good`
+    /// (vegetable) or `animal` (wild boar / cattle) is set; the engine rejects
+    /// every other combination. Appended at the enum tail so existing
+    /// serialized details stay unchanged.
+    PioneeringSpiritGain {
+        good: Option<Good>,
+        animal: Option<Animal>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -846,6 +855,23 @@ impl Game {
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
         }
+        // D023 開拓者の魂: the played card opens one action space for its owner
+        // alone, and only while the printed round band covers it. The pool is
+        // scoped to the acting player so no other seat is ever offered the
+        // space; the owner is read from the played card DEFINITIONS (never from
+        // the id string alone), so a state whose card set does not define D023
+        // can never grant it. `PublicState::validate` re-derives the available
+        // set without the private card definitions and therefore accepts any
+        // seat's recorded use instead (see its own comment).
+        if self.card_set.enabled()
+            && (3..=8).contains(&self.public.round)
+            && self.player_has_passive(
+                self.public.active_player,
+                crate::cards::PassiveRule::PioneeringSpiritActionSpace,
+            )
+        {
+            list.push(Space::PioneeringSpirit);
+        }
         list
     }
 
@@ -1038,6 +1064,19 @@ impl Game {
                             crate::cards::PassiveRule::ForbidRenovation,
                         )
                 }
+                // D023 開拓者の魂: `space_pool` already restricted the private
+                // space to the card's owner and to the printed round bands
+                // (3-5 renovation, 6-8 one good). The rounds 3-5 action still
+                // needs a legal renovation, exactly like the two redevelopment
+                // spaces above; the rounds 6-8 good is always takeable.
+                Space::PioneeringSpirit => {
+                    let renovation_allowed = can_renovate(me)
+                        && !self.player_has_passive(
+                            self.public.active_player,
+                            crate::cards::PassiveRule::ForbidRenovation,
+                        );
+                    self.public.round > 5 || renovation_allowed
+                }
                 _ => true,
             }
         });
@@ -1074,6 +1113,12 @@ impl Game {
         // hand-built state (or an old save migrated by `serde(default)`) must
         // never turn an accumulating space into a share target.
         if first.accumulation_for(self.config.players).is_some() {
+            return None;
+        }
+        // D023 開拓者の魂: the card's space is the owner's alone (「あなただけ
+        // 使えるアクションスペース」), so it is never a space that another
+        // player is using and can never be shared through the Bassinet.
+        if first == Space::PioneeringSpirit {
             return None;
         }
         // The occupant must be ANOTHER player: the Bassinet covers a space
@@ -1189,7 +1234,10 @@ impl Game {
             .get(&space)
             .copied()
             .unwrap_or(0);
-        if occupied != 1 || space.accumulation_for(self.config.players).is_some() {
+        if occupied != 1
+            || space.accumulation_for(self.config.players).is_some()
+            || space == Space::PioneeringSpirit
+        {
             return;
         }
         if Some(space) != self.bassinet_first_shared_space(player) {
@@ -1206,6 +1254,9 @@ impl Game {
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
         if self.public.first_non_accum_space_used.is_none()
             && space.accumulation_for(self.config.players).is_none()
+            // D023 開拓者の魂: the owner-only space is private to its owner, so
+            // it must not become the round's shared first space (A025).
+            && space != Space::PioneeringSpirit
         {
             self.public.first_non_accum_space_used = Some(space);
         }
@@ -2550,6 +2601,22 @@ impl Game {
                 "action space {space:?} is blocked by Foreign Aid (D050)"
             ));
         }
+        // D023 開拓者の魂: the owner gate and B033 マントルピース's renovation ban
+        // are read from the played card definitions BEFORE the mutable player
+        // borrow below, so the shared passive scanner can be used (a whole-`self`
+        // helper call is unavailable once `p` is borrowed). Only the private
+        // space needs them, so every other action keeps its current cost.
+        let (owns_pioneering_spirit, renovation_forbidden) = if space == Space::PioneeringSpirit {
+            (
+                self.player_has_passive(
+                    id,
+                    crate::cards::PassiveRule::PioneeringSpiritActionSpace,
+                ),
+                self.player_has_passive(id, crate::cards::PassiveRule::ForbidRenovation),
+            )
+        } else {
+            (false, false)
+        };
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -3525,6 +3592,29 @@ impl Game {
                     return Err("animal placement required".into());
                 }
             }
+            Space::PioneeringSpirit => {
+                // D023 開拓者の魂: the owner-only action space of the played
+                // card. Rounds 3-5 resolve a Renovation action, rounds 6-8 one
+                // of vegetable / wild boar / cattle. `space_pool` already
+                // limited the pool to the owner and to the printed bands, so
+                // the checks here only stop a hand-built action that bypasses
+                // the candidate generator.
+                if !owns_pioneering_spirit {
+                    return Err(
+                        "the Pioneering Spirit action space requires the played card D023".into(),
+                    );
+                }
+                match self.public.round {
+                    3..=5 => pioneering_spirit_renovate(p, detail, renovation_forbidden)?,
+                    6..=8 => pioneering_spirit_gain(&self.card_set, p, detail)?,
+                    _ => {
+                        return Err(
+                            "the Pioneering Spirit action space is only usable in rounds 3-8"
+                                .into(),
+                        )
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -3734,6 +3824,84 @@ fn renovate(p: &mut Player) -> Result<()> {
     p.house = new;
     Ok(())
 }
+/// D023 開拓者の魂 rounds 3-5: using the card's action space performs one
+/// Renovation action at the normal cost. The printed action is a plain
+/// renovation, so the optional bonus improvement and the simultaneous fencing
+/// of the House Redevelopment space do not apply; the B033 マントルピース ban
+/// covers this renovation exactly as it covers every other one.
+fn pioneering_spirit_renovate(
+    p: &mut Player,
+    detail: &Detail,
+    renovation_forbidden: bool,
+) -> Result<()> {
+    // Both renovation shapes stay expressible so the shared engine takes
+    // either, but every optional follow-up of the House Redevelopment space
+    // must be empty: the printed action is the renovation alone.
+    let no_follow_up = match detail {
+        Detail::Renovate {
+            bonus_improvement,
+            instant_bake,
+            pastures,
+        } => bonus_improvement.is_none() && *instant_bake == 0 && pastures.is_empty(),
+        Detail::RenovateDetailed {
+            bonus_improvement,
+            instant_baking,
+            purchase_mode,
+            pastures,
+            occupancy,
+        } => {
+            bonus_improvement.is_none()
+                && instant_baking.is_empty()
+                && *purchase_mode == PurchaseMode::Auto
+                && pastures.is_empty()
+                && occupancy.is_none()
+        }
+        // A goods detail in the renovation band is a shape error, not an
+        // empty renovation: report the missing renovation details.
+        _ => return Err("renovation details required".into()),
+    };
+    if !no_follow_up {
+        return Err("the Pioneering Spirit renovation takes no improvement or fences".into());
+    }
+    if renovation_forbidden {
+        return Err("renovation is forbidden by Mantlepiece (B033)".into());
+    }
+    renovate(p)
+}
+
+/// D023 開拓者の魂 rounds 6-8: using the card's action space gains exactly one
+/// of vegetable / wild boar / cattle, chosen when the space is used. The animal
+/// takes the same automatic capacity-respecting placement every other animal
+/// gain uses, so a full farm discards the overflow instead of pausing.
+fn pioneering_spirit_gain(
+    card_set: &crate::cards::CardSet,
+    p: &mut Player,
+    detail: &Detail,
+) -> Result<()> {
+    let Detail::PioneeringSpiritGain { good, animal } = detail else {
+        return Err("gain details required".into());
+    };
+    match (good, animal) {
+        (Some(Good::Vegetable), None) => p.supply.gain(Good::Vegetable, 1),
+        (None, Some(animal)) => {
+            // One animal, placed through the same automatic capacity-respecting
+            // plan every other animal gain uses; a full farm discards the
+            // overflow instead of pausing for a placement decision.
+            let plan = crate::card_events::auto_animal_plan(p, *animal, 1);
+            place_animals(p, &plan, 1)?;
+            // A153/B154: an acquisition through a card's space counts too.
+            crate::card_events::award_animal_acquisition_bonuses(card_set, p)?;
+        }
+        _ => {
+            return Err(
+                "the Pioneering Spirit space gains exactly one of vegetable, wild boar or cattle"
+                    .into(),
+            )
+        }
+    }
+    Ok(())
+}
+
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
