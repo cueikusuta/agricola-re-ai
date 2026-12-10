@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "小劇場"
+            "name": "small_theater"
           }
         },
         {
@@ -65,7 +71,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_use",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -79,9 +85,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether 'last person of round' means last person placed by this player or globally",
-      "effects: whether occupation played must be from hand",
-      "effects: exact mechanics of '小劇場' accumulating space"
+      "effects: 語彙・基盤不足 — そのラウンドにおける所有者自身の最後の人物（own_last_worker_of_round）による小劇場（3人戦推奨エラッタは資材市場）使用時の食料1での職業プレイが語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E131-normal"
@@ -89,6 +93,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "When placing last person of round on 'Small Theater' accumulating space, may pay 1 food to play 1 occupation. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: そのラウンドで自分の最後の人物を小劇場に置いたとき、食料1を支払って職業1枚をプレイできる（3人戦では資材市場に読み替える推奨エラッタあり）。残課題は配置順判定基盤不足のみ。"
   }
 }

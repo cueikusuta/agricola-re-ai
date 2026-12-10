@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -41,31 +47,64 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "room_count_at_least",
         "params": {
-          "note": "3部屋"
+          "n": 3
         },
         "negate": false
       }
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "hand_occupation_count_greater_than_hand_minor_improvement_count",
+          "params": {
+            "hand": "owner",
+            "counted_kinds": [
+              "occupation",
+              "minor_improvement"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Before the start of each round: if the owner's HAND holds more occupations than minor improvements, gain 1 food. Only the private hand counts; played cards never do."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "whether 'hand' means unplayed cards",
-      "exact comparison criteria"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D048-cost-prereq"
+      "D048-cost-prereq",
+      "D048-normal",
+      "D048-not-triggered",
+      "D048-legal-play"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "At the start of each round, if you have more occupations than improvements in hand, gain 1 food."
+    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2873 + Compendium v4.1)",
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Civic Facade (Req 3 Rooms. Cost 1C.) Before the start of each round, if you have more occupations than improvements in your hand, you get 1 food. The ledger card_text and the Compendium print no pass-left clause, so the earlier left_neighbor_hand destination was a transcription error and is corrected to played_area here."
   }
 }
