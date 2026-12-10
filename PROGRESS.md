@@ -19,5 +19,5 @@
 
 - **目的**: deepai-3 依頼の48枚カードのうち、main に Rust シナリオテストが無いものへ `tests/card_scenarios/` のシナリオテストを追加する PR を作る（PR作成のみ、マージ禁止）。
 - **調査結果**: 2026-12-07 の PR #548 マージ（a218bcf5）が `tests/card_scenarios/` 一式（PR #665 で移行済みの59枚分 + 追加分）を削除しており、48枚の多くは「実装済み・テストは過去に存在したが main から消失」状態。同一マージで A033/A134/B092/C021/D038/E077 の実装、`remaining_rounds` 系ヘルパ、`Game::apply_with_decisions`、`Player::empty_rooms`、`Detail::Fence` の clay_segments、`scripts/sync_card_implementation_status.py` 等も消失している（スクリプト復旧は Hermes 担当のため触らない）。
-- **現在地**: f9cbb0e1 時点の card_scenarios 一式を復元し、現行 main の API に適応（a025/a135/a033/a134/b054/b092/b117/b151/b160/c005/d005 等の調整・未配線部分の棚おろし）。テスト 69 本が green。バンド a の A049/A050/A157、band b の B016/B114、band c の C006/C067/C083/C106/C111/C141/C147、band d の D061/D081 の新規テストを追加中。
-- **再開方法**: `cargo test --test card_scenarios` を green に保ちながら残り14枚を追加 → `cargo fmt` / clippy → push → PR 作成。
+- **現在地**: 完了。f9cbb0e1 時点の card_scenarios 一式を復元し、現行 main の API に適応。48枚すべてをカバー（復元34枚: A012/A025/A026/A032/A038/A063/A067/A075/A078/A080/A085/A087/A088/A098/A110/A116/A119/A125/A133/A143、B013/B050/B057/B061/B077/B095/B098/B099/B107/B118/B121/B126、C076、D109 ＋ 新規14枚: A049/A050/A157、B016/B114、C006/C067/C083/C106/C111/C141/C147、D061/D081）。テスト 81 本が green、fmt/clippy 合格。push 済み、PR 作成済み。
+- **再開方法**: PR のレビュー・修正対応。`}cargo test --test card_scenarios` を green に保つ。

@@ -1,4 +1,4 @@
-//! Band B card scenario tests (23 cards: B006, B007, B010, B013, B037, B049,
+//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
 //! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
 //! B118, B121, B126, B142, B151, B160).
 

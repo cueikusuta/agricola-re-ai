@@ -1,4 +1,9 @@
-//! Band C card scenario tests (4 cards: C004, C013, C066, C076).
+//! Band C card scenario tests (11 cards: C004, C006, C013, C066, C067,
+//! C076, C083, C106, C111, C141, C147).
+//!
+//! NOTE: C005 改修 has NO test here — its definition on current main
+//! regressed in the 2026-12-07 #548 merge (minor improvements are now counted
+//! as improvements and the printed pass-left step is gone; see the PR notes).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::CardKind;
@@ -321,6 +326,11 @@ fn c006_stone_on_empty_fields_and_harvest() {
         s.player(0).farm[4].field_stones,
         0,
         "non-empty fields get nothing"
+    );
+    // Printed pass-left: the card moves to the left neighbour's hand.
+    assert!(
+        s.hand(1).iter().any(|id| id == "C006"),
+        "C006 passes to the left neighbour after play"
     );
 
     // Reach the round-4 harvest: the stones are harvested into the supply.

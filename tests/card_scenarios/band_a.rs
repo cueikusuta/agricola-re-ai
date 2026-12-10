@@ -1,6 +1,11 @@
-//! Band A card scenario tests (29 cards: A008, A012, A025, A026, A032, A033,
-//! A036, A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110,
-//! A112, A116, A118, A119, A125, A133, A135, A143, A145, A155).
+//! Band A card scenario tests (30 cards: A008, A012, A025, A026, A032,
+//! A036, A038, A049, A050, A063, A067, A075, A078, A080, A085, A087, A088,
+//! A098, A110, A112, A116, A118, A119, A125, A133, A135, A143, A145, A155,
+//! A157).
+//!
+//! NOTE: A033 新しい土地 and A134 満載畜産家 have NO tests here — their
+//! implementations were lost from main in the 2026-12-07 #548 merge
+//! regression and restoring them is out of this PR's scope.
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
