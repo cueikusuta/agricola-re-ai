@@ -861,10 +861,10 @@ impl Game {
         let owns_card = me.played_cards.iter().any(|id| {
             self.card_set.definition(id).is_some_and(|def| {
                 def.effects.iter().any(|e| {
+                    use crate::cards::CardEffect;
                     matches!(
                         e,
-                        crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { space: s }
-                            if *s == space
+                        CardEffect::PersonalActionSpaceHardworkingMan { space: s } if *s == space
                     )
                 })
             })
@@ -2986,10 +2986,7 @@ impl Game {
             }
             Space::HardworkingMan => {
                 if !self.can_use_hardworking_man(id, Space::HardworkingMan) {
-                    return Err(
-                        "Hardworking Man (D127) requires owning D127 and every other player having strictly more rooms"
-                            .into(),
-                    );
+                    return Err("Hardworking Man (D127) condition not met".into());
                 }
                 match detail {
                     Detail::None => {
@@ -3043,10 +3040,7 @@ impl Game {
                         }
                     }
                     _ => {
-                        return Err(
-                            "Hardworking Man (D127) only allows Day Laborer, Build Room, and Major Improvement (not Minor Improvement)"
-                                .into(),
-                        );
+                        return Err("Hardworking Man (D127) rejects this detail".into());
                     }
                 }
             }
