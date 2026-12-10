@@ -49,7 +49,9 @@ fn a006_def() -> CardDefinition {
 }
 
 fn set_with_a006() -> CardSet {
-    CardSet::new(vec![a006_def()])
+    CardSet {
+        definitions: vec![a006_def()],
+    }
 }
 
 fn player_with(improvements: &[Improvement]) -> Player {
@@ -92,7 +94,11 @@ fn dispatch_a006(set: &CardSet, player: &Player) -> (Player, Vec<String>, Vec<St
         true,
     )
     .expect("A006 play must dispatch cleanly");
-    (players[0].clone(), cards.hands[0].clone(), cards.hands[1].clone())
+    (
+        players[0].clone(),
+        cards.hands[0].clone(),
+        cards.hands[1].clone(),
+    )
 }
 
 #[test]
@@ -103,7 +109,6 @@ fn a006_registered_as_free_zero_point_minor_improvement() {
     assert_eq!(card.cost, vec![], "A006 must be free");
     assert_eq!(card.points, 0, "A006 carries no printed points");
     assert_eq!(card.kind, CardKind::MinorImprovement);
-    assert!(card.prerequisites.is_empty(), "A006 needs no prerequisite");
     assert!(
         !card
             .effects
@@ -247,8 +252,8 @@ fn a006_free_with_no_prerequisite_and_zero_points() {
 fn a006_spec_json_matches_implementation() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let path = root.join("data").join("bga-card-specs").join("A006.json");
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(spec["card_id"], "A006");
     assert_eq!(spec["play"]["printed_points"], 0);
