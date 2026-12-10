@@ -6,8 +6,8 @@
 use agricola_re_ai::card_events::{dispatch_play, dispatch_start_round};
 use agricola_re_ai::card_pool::Eligibility;
 use agricola_re_ai::cards::{
-    can_play, verified_band_a_cards, verified_basic_card_set, CardDefinition, CardEffect,
-    CardKind, CardRequirement, CardSet, CardState, PostPlayDestination, RoundSpaceTargets,
+    can_play, verified_band_a_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CardSet, CardState, PostPlayDestination, RoundSpaceTargets,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space};
