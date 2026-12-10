@@ -9,9 +9,7 @@ use agricola_re_ai::card_pool::{Eligibility, ReviewStatus};
 use agricola_re_ai::cards::{
     self, CardEffect, CardKind, CardRequirement, CardSet, PostPlayDestination, RoundSpaceTargets,
 };
-use agricola_re_ai::model::{
-    Crop, Good, Improvement, Player, RoundCard, RoundSpacePayload, Tile,
-};
+use agricola_re_ai::model::{Crop, Good, Improvement, Player, RoundCard, RoundSpacePayload, Tile};
 use agricola_re_ai::pending::PendingDecision;
 use agricola_re_ai::registry::{build_default_registry, CardPool};
 use std::collections::{BTreeMap, BTreeSet};
@@ -176,10 +174,7 @@ fn b045_definition_and_player_count_eligibility_match_the_contract() {
         }
         other => panic!("B045 must place food on round spaces, got {other:?}"),
     }
-    assert_eq!(
-        card.effects[2],
-        CardEffect::StartRoundCollectOwnRoundSpace
-    );
+    assert_eq!(card.effects[2], CardEffect::StartRoundCollectOwnRoundSpace);
 
     // B045 is eligible at 2/3/4 players, but remains unverified: experimental
     // pools may use the implementation while official pools stay fail-closed.
@@ -252,7 +247,7 @@ fn b045_legal_play_pays_wood_and_requires_two_vegetable_fields() {
     let mut no_wood = player_with_vegetable_fields(2);
     assert!(!cards::can_play(&set, card, &no_wood, 3, 0));
     let mut hand = vec!["B045".to_owned()];
-    assert!(cards::play(
+    let no_wood_play = cards::play(
         &set,
         &mut hand,
         &mut no_wood,
@@ -260,8 +255,8 @@ fn b045_legal_play_pays_wood_and_requires_two_vegetable_fields() {
         CardKind::MinorImprovement,
         3,
         0,
-    )
-    .is_err());
+    );
+    assert!(no_wood_play.is_err());
 }
 
 #[test]
