@@ -189,6 +189,13 @@ PREREQ = {
     "A033": [cond("farmyard_all_used")],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
+    "A069": [
+        {
+            "predicate": "occupation_count_gte",
+            "params": {"count": 2},
+            "negate": False,
+        }
+    ],
     "B006": [cond("occupation_count", n=1)],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
@@ -3621,12 +3628,30 @@ CARDS = {
             effect("on_play", [special("place_on_round_spaces", good="vegetable", amount=1,
                                        offsets=[4, 7, 9])]),
         ],
-        "notes": "Place 1 vegetable on the round spaces current+4, +7 and +9.",
+        "notes": (
+            "The 14-round cutoff follows the generic engine convention. The "
+            "referenced 2016 rule sources do not explicitly state how A069 "
+            "targets beyond round 14 resolve; options and impact are "
+            "documented in the PR."
+        ),
+        "implementation_status": "implemented",
         "tests": [
             case("A069-normal", {"round": 3}, {"play": "A069"},
-                 {"marked_rounds": [7, 10, 12]}),
+                 {"marked_rounds": [7, 10, 12], "immediate_vegetable_gain": 0,
+                  "vegetable_per_round": {"7": 1, "10": 1, "12": 1}}),
             case("A069-late", {"round": 8}, {"play": "A069"},
-                 {"marked_rounds": [12, 15, 17]}),
+                 {"marked_rounds": [12], "omitted_rounds_after_game_end": [15, 17]}),
+            case("A069-final-round", {"round": 5}, {"play": "A069"},
+                 {"marked_rounds": [9, 12, 14], "round_14_is_collectable": True}),
+            case("A069-prerequisite", {"round": 3, "wood": 2, "occupations": 1},
+                 {"play": "A069"}, {"legal": False, "reason": "prerequisite"},
+                 scope="legal_play"),
+            case("A069-cost", {"round": 3, "wood": 1, "occupations": 2},
+                 {"play": "A069"}, {"legal": False, "reason": "insufficient_wood"},
+                 scope="legal_play"),
+            case("A069-player-counts", {"players": [2, 3, 4]},
+                 {"check_player_count_eligibility": "A069"},
+                 {"eligible_players": [2, 3, 4]}, scope="integration"),
         ],
     },
     "A115": {

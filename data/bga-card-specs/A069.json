@@ -95,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "The base ledger lists 2 wood, a prerequisite of 2 occupations, 0 printed points, and eligibility for 2-4 players. The on-play schedule uses offsets +4/+7/+9. Targets beyond the 14-round game follow the generic engine convention and are omitted; the referenced 2016 rule sources do not specify this card-specific boundary explicitly, so the assumption and alternatives are recorded for PR review."
+    "notes": "The 14-round cutoff follows the generic engine convention. The referenced 2016 rule sources do not explicitly state how A069 targets beyond round 14 resolve; options and impact are documented in the PR."
   }
 }
