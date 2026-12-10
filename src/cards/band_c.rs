@@ -34,6 +34,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C038 キリスト教 (Christianity): no cost, 2 points, prerequisite
+        // exactly 1 sheep; when played, all other players gain 1 food —
+        // `ExactAnimals` prerequisite + `OnPlayAllOtherPlayersGain`
+        // (agricola.cloudfree.jp ?p=3051, spec C038.json).
+        CardDefinition {
+            use_limit: None,
+            id: "C038".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactAnimals {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::OnPlayAllOtherPlayersGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.

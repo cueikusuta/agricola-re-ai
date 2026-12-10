@@ -479,6 +479,70 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B075 木工作業場 (Wood Workshop): cost 1 clay, prerequisite 1
+        // occupation; immediately before playing a minor improvement or
+        // building a major improvement, gain 1 wood (usable to pay for it)
+        // — `BeforePlayImprovementGain`, applied inside the play/buy
+        // transactions (agricola.cloudfree.jp ?p=3182, spec B075.json).
+        CardDefinition {
+            use_limit: None,
+            id: "B075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::BeforePlayImprovementGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B109 紙すき (Paper Maker): no cost; immediately before playing
+        // each occupation after this one, you may pay 1 wood in total to
+        // gain 1 food per occupation already in front of you —
+        // `BeforePlayOccupationOptionalExchange`, resolved by the engine
+        // pre-work pause (agricola.cloudfree.jp ?p=3148, spec B109.json).
+        CardDefinition {
+            use_limit: None,
+            id: "B109".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforePlayOccupationOptionalExchange {
+                pay_good: Good::Wood,
+                pay_amount: 1,
+                gain_good: Good::Food,
+                gain_per_occupation: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B158 森林地区管理 (District Manager): no cost; at the end of each
+        // work phase, if you used both the Forest and Grove accumulation
+        // spaces, gain 5 food — `EndOfWorkPhaseGainIfOwnerUsedSpaces`.
+        // 4 players only (148-168 rule) -> MinimumPlayers(4) guard, the
+        // B160 pattern (agricola.cloudfree.jp ?p=3099, spec B158.json).
+        CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces: vec![Space::Forest, Space::Grove],
+                    good: Good::Food,
+                    amount: 5,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
         // every farmyard space is used, gain 1 bonus point per vegetable
         // harvested this field phase (agricola.cloudfree.jp ?p=3125).
