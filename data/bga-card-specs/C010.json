@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "大きい進歩2"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [

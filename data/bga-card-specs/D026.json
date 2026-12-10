@@ -61,6 +61,18 @@
               "well"
             ]
           }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "build_improvements_together",
+            "options": [
+              "joinery",
+              "well"
+            ],
+            "action": "major_improvement"
+          }
         }
       ],
       "optional": false,
@@ -83,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action."
   }
 }

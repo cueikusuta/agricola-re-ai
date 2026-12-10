@@ -43,7 +43,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 3
   },
   "effects": [
@@ -53,24 +60,11 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "this_card"
+            "space": "chapel"
           }
-        },
-        {
-          "predicate": "other_player_only",
-          "params": {}
         }
       ],
       "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "grain",
-            "amount": 1,
-            "target": "owner"
-          }
-        },
         {
           "operation": "gain_points",
           "target": "owner",
@@ -84,7 +78,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "When this action space is used, the acting player gains 3 bonus points; usage may require paying owner 1 grain."
     }
   ],
   "post_play": {

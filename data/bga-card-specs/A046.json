@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "ちょうど牧場1"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [

@@ -58,12 +58,12 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
+      "decision_owner": "none",
       "notes": "Each time you use a Family Growth action space, gain 1 vegetable."
     }
   ],
@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each time you take a Family Growth action, gain 1 vegetable. This includes both the standard Family Growth space and any card-provided Family Growth actions. Classified as implemented in classification doc (stage 3 per #375)."
   }
 }

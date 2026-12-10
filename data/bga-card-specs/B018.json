@@ -39,7 +39,20 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "min": 2
+        }
+      },
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "ストックに建設資材1以上"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [

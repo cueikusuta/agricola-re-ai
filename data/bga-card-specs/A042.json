@@ -49,7 +49,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "fishing"
+            "space": "forest"
           }
         }
       ],
@@ -76,11 +76,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "forest",
-              "copse",
-              "grove"
-            ]
+            "space": "forest"
           }
         }
       ],
@@ -115,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Fishing gives 1 extra wood; the wood accumulation spaces give 1 extra food."
   }
 }

@@ -43,7 +43,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "未使用の農場が7スペース以下"
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
