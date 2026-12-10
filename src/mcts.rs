@@ -57,8 +57,8 @@ impl Node {
 
 /// Creates a plausible full state from *only* public information.
 /// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: past Well purchase times are not part
-/// of Observation, so pending Well rewards cannot be reconstructed.
+/// This is a rollout approximation: well_food_schedule (public mirror of delayed_well,
+/// added in PR #265) IS part of Observation and IS reconstructed here.
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
@@ -79,6 +79,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             CardState {
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
+                discarded: Default::default(),
             },
         ));
     }
@@ -231,7 +232,11 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
     }
 
-    let cards = CardState { hands, undealt };
+    let cards = CardState {
+        hands,
+        undealt,
+        discarded: Default::default(),
+    };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))

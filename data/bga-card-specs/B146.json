@@ -92,7 +92,7 @@
     "test_case_ids": ["B146-normal", "B146-not-triggered"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cumulative resource action space used: discard 1 card to gain 1 extra accumulated good. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

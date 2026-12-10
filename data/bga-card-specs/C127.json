@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C127 entry; effect semantics confirmed"
       }
     ]
   },
@@ -68,18 +74,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' (includes current round?)",
-      "effects: whether food payment is mandatory or can choose not to grow",
-      "effects: interaction with other family growth effects"
+      "effects: dynamic food payment equal to complete rounds remaining (mandatory; card discarded if forced-play and unaffordable) lacks dynamic cost expression vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C127-normal",
       "C127-early-game",
       "C127-late-game"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "On play: pay food equal to number of rounds not yet started, then take Family Growth action without needing a room. Not available in 2-player games."
+    "notes": "Confirmed via Compendium v4.1: mandatory payment of food equal to complete rounds left to play (not started yet) for Family Growth without room. Kept needs_resolution due to dynamic cost vocabulary gap."
   }
 }

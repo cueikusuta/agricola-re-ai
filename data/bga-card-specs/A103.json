@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.4 ('The Card Text'); slash notation defines a 1-to-1 positional correlation"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A103 entry; confirms positional mapping 1/2/3+ food -> 1 vegetable/grain/reed"
       }
     ]
   },
@@ -37,25 +49,69 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "fishing",
+              "traveling_players"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_good_by_food_tier",
+            "tiers": [
+              {
+                "food_taken": "1",
+                "good": "vegetable"
+              },
+              {
+                "food_taken": "2",
+                "good": "grain"
+              },
+              {
+                "food_taken": "3+",
+                "good": "reed"
+              }
+            ],
+            "amount": 1,
+            "mode": "positional"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Positional mapping confirmed by Official Appendix p.4 slash rule and Compendium v4.1: taking exactly 1/2/3+ food from a food accumulation space grants 1 vegetable/grain/reed respectively (non-cumulative)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "tier_mapping_positional_or_cumulative"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A103-normal",
       "A103-boundary-two",
       "A103-boundary-three",
-      "A103-not-triggered",
-      "A103-tier-contract-pending"
+      "A103-not-triggered"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "The relationship between 1/2/3+ food and vegetable/grain/reed is not settled by conflicting third-party descriptions. Fail closed: do not execute provisional tier logic until source confirmed."
+    "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
+    "implementation_status": "implemented",
+    "notes": "Resolved via Official Appendix p.4 (slash correlation rule) and Compendium v4.1: positional (non-cumulative) mapping of 1/2/3+ food taken from a food accumulation space to 1 vegetable/grain/reed. Uses registered gain_good_by_food_tier vocabulary. See docs/rule-decisions.md."
   }
 }

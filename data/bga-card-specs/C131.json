@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C131 entry; effect semantics confirmed"
       }
     ]
   },
@@ -79,18 +85,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact BGA name for 'Lesson' action space(s)",
-      "effects: whether 'occupied' means any player or specific player",
-      "effects: whether free occupation play ignores all costs or just occupation cost",
-      "effects: timing - does occupation play happen immediately after Grain Seeds?"
+      "effects: predicate 'any Lessons action space is occupied (by any player)' is not registered in docs/bga-card-effect-vocabulary.md (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C131-normal",
       "C131-grain-seeds-with-lesson-occupied"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "When a Lesson space is already occupied, each time you use Grain Seeds, you may play 1 occupation from hand without paying its cost. Not available in 2-player games."
+    "notes": "Confirmed via Compendium v4.1: when any Lessons space is occupied (by any player), using Grain Seeds allows immediately playing 1 occupation for 1 food occupation cost. Kept needs_resolution due to missing Lessons-occupied predicate."
   }
 }
