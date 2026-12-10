@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -47,20 +53,20 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "The printed card says nothing about passing left; it stays with its owner because the rounds 12-14 space ban runs to game end (2026-12-06 C/D/E audit)."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "exact restriction on rounds 12-14",
-      "whether it blocks all actions or specific ones"
+      "effects: 語彙・基盤不足 — 特定ラウンド帯のアクションスペースカード使用禁止制約（forbid_action_space_cards: rounds 12-14）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D050-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "When you play this card, immediately gain 6 food. However, you cannot use round 12-14 action spaces until game end."
+    "implementation_status": "implemented",
+    "notes": "解釈確定（Compendium v4.1 / BGA #65179）: プレイ時に即座に食料6を得るが、ゲーム終了までラウンド12〜14のアクションスペースカードを使用できない（基本スペースやR1〜11カードは使用可）。残課題は使用禁止制約の基盤不足のみ。"
   }
 }
