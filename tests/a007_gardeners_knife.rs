@@ -84,7 +84,9 @@ fn a007_definition_and_pool_eligibility() {
     assert_eq!(registered.to_card_definition(), card);
     for players in 2..=4 {
         assert!(CardPool::new(&registry, players, true).contains(registered.id));
-        assert!(card_set_for_game(players, true).definition("A007").is_some());
+        assert!(card_set_for_game(players, true)
+            .definition("A007")
+            .is_some());
     }
 }
 
