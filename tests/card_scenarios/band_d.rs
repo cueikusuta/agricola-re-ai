@@ -261,7 +261,7 @@ fn d127_condition_met_take_all_three() {
         .set_good(0, Good::Reed, 2)
         .set_good(0, Good::Clay, 2)
         .give_hand_card(0, "D127");
-    s.play_occupation("D127").expect("D127 should play in a 3-player game");
+    s.play_occupation("D127").expect("D127 plays");
     // P1 and P2 take filler actions so turn returns to P0.
     s.must_apply(Space::Forest, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
@@ -281,7 +281,7 @@ fn d127_condition_met_take_all_three() {
         },
     );
 
-    assert_eq!(s.good(0, Good::Food), 2, "Day Laborer sub-action grants +2 food");
+    assert_eq!(s.good(0, Good::Food), 2, "Day Laborer grants +2 food");
     assert_eq!(s.player(0).rooms(), 3, "Build Room sub-action adds 1 room");
     assert_eq!(s.good(0, Good::Wood), 0, "5 wood spent for the wooden room");
     assert_eq!(s.good(0, Good::Reed), 0, "2 reed spent for the wooden room");
@@ -300,7 +300,7 @@ fn d127_condition_not_met_and_owner_exclusive() {
         .set_rooms(1, 3)
         .set_rooms(2, 2)
         .give_hand_card(0, "D127");
-    s.play_occupation("D127").expect("D127 should play in a 3-player game");
+    s.play_occupation("D127").expect("D127 plays");
     // P1 and P2 take filler actions.
     s.must_apply(Space::Forest, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
