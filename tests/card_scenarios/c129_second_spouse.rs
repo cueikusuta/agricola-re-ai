@@ -39,23 +39,25 @@ const URGENT_WISH: Space = Space::FamilyGrowthNoRoom;
 const BASIC_WISH: Space = Space::FamilyGrowthWithRoom;
 
 /// Common scaffolding for the C129-owner tests: 3 players, `round`, P0 is the
-/// active C129 owner with one family member and enough rooms to grow, and C129
+/// active C129 owner with two family members and enough rooms to grow, and C129
 /// in P0's played area.
 fn c129_owner_setup(s: &mut Scenario, round: u8) {
     s.set_round(round)
-        .set_family(0, 1)
-        .set_rooms(0, 3) // rooms() = 3 > family = 1, so family growth is permitted
+        .set_family(0, 2)
+        .set_rooms(0, 3)
         .place_played_card(0, "C129");
     s.game.public.active_player = 0;
 }
 
-/// Occupy `space` with exactly `player`'s FIRST person of the round (mirrors
-/// `Game::commit_worker_placement` for a hand-built state).
+/// Occupy `space` in a hand-built fixture.
 fn commit_occupant(s: &mut Scenario, space: Space, player: usize) {
     s.game.public.used.insert(space);
     s.game.public.space_occupant_owner.insert(space, player);
     *s.game.public.space_occupants.entry(space).or_insert(0) += 1;
-    s.game.public.workers_placed[player] = 1;
+    if space == URGENT_WISH && s.game.public.workers_placed[player] == 0 {
+        s.game.public.c129_urgent_wish_first_worker = Some(player);
+    }
+    s.game.public.workers_placed[player] += 1;
 }
 
 fn occupy_urgent_by_p1_first(s: &mut Scenario) {
@@ -77,10 +79,15 @@ fn c129_round_12_other_first_person_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
     s.reveal_round_card(RoundCard::FamilyGrowthNoRoom);
-    occupy_urgent_by_p1_first(&mut s);
+    s.game.public.active_player = 1;
+    s.must_apply(URGENT_WISH, Detail::None);
+    s.game.public.active_player = 1;
+    s.must_apply(Space::Forest, Detail::None);
+    assert_eq!(s.game.public.workers_placed[1], 2);
+    s.game.public.active_player = 0;
     assert!(
         urgent_is_legal(&s),
-        "round 12: C129 owner may share Urgent Wish for Children"
+        "a later placement elsewhere does not change who first occupied Urgent Wish"
     );
     let family_before = s.player(0).family;
     s.must_apply(URGENT_WISH, Detail::None);
@@ -151,8 +158,8 @@ fn c129_own_occupant_not_allowed() {
 fn c129_other_second_person_not_allowed() {
     let mut s = Scenario::new(3);
     c129_owner_setup(&mut s, 12);
+    s.game.public.workers_placed[1] = 1; // P1 placed the first person elsewhere.
     commit_occupant(&mut s, URGENT_WISH, 1);
-    s.game.public.workers_placed[1] = 2; // P1's 2nd person, not the first
     assert!(
         !urgent_is_legal(&s),
         "only the occupant's first person of the round qualifies"

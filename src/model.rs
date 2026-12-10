@@ -922,6 +922,10 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// C129: player whose first placement of the round opened Urgent Wish
+    /// for sharing. Later placements on other spaces do not change this fact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c129_urgent_wish_first_worker: Option<usize>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1340,6 +1344,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            c129_urgent_wish_first_worker: None,
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1670,6 +1675,11 @@ impl Game {
         if replayed.public.card_uses != result.public.card_uses {
             return Err("saved game card_uses differs from logged action replay".into());
         }
+        if replayed.public.c129_urgent_wish_first_worker
+            != result.public.c129_urgent_wish_first_worker
+        {
+            return Err("saved game C129 placement order differs from logged action replay".into());
+        }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
@@ -1710,6 +1720,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.c129_urgent_wish_first_worker = None;
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
