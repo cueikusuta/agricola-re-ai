@@ -261,6 +261,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        // E140 荷馬車の運転手: the food follows the building resources the
+        // worker's space use handed out, so it resolves in the After phase.
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => TriggerPhase::After,
     }
 }
 
@@ -1515,6 +1518,17 @@ fn resolve_phase_scan(
                     // Zone move executed by the engine play arm, not here.
                     EffectResult::Resolved
                 }
+                // E140 荷馬車の運転手: food per building resource taken from a
+                // building-resource accumulation space, one round only.
+                CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                    amount_per_resource,
+                } => handle_after_worker_gain_per_building_resource_taken(
+                    ctx,
+                    *amount_per_resource,
+                    card_id,
+                    trigger_data,
+                    round_now,
+                )?,
                 // D144 水辺の労働者: owner-only after-worker gains.
                 CardEffect::AfterWorkerGainAnySpace {
                     spaces,
@@ -2168,6 +2182,21 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => false,
+        // E140 荷馬車の運転手: only the owner's own placement counts, and only
+        // on a building-resource accumulation space, during the round after
+        // the round the card was played. The round window and the space set
+        // are cheap to test here, so the scan stays quiet outside them (the
+        // amount of building resources taken is judged by the handler).
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| {
+                    crate::cards::building_resource_accumulation_spaces().contains(&s)
+                })
+                && player
+                    .card_play_rounds
+                    .get(_card_id)
+                    .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
+        }
         // Spec trigger `after_animal_acquisition` means acquisition
         // completion, not an event site — A153/B154 never join the generic
         // event scan (see `resolve_phase`'s scan; their fire routes call
@@ -3638,6 +3667,17 @@ pub fn execute_chosen_triggers(
                 // Zone move executed by the engine play arm, not here.
                 EffectResult::Resolved
             }
+            // E140 荷馬車の運転手 (same handler as the first pass arm, so the
+            // >=2-triggerable fallback path behaves identically).
+            CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                amount_per_resource,
+            } => handle_after_worker_gain_per_building_resource_taken(
+                ctx,
+                *amount_per_resource,
+                card_id,
+                trigger_data,
+                round_now,
+            )?,
             // D144/D166/D168 owner-only after-worker gains (same handlers as
             // the second pass arm above so the >=2-triggerable fallback path
             // behaves identically).
@@ -7055,6 +7095,75 @@ fn handle_after_worker_gain_any_space(
     Ok(EffectResult::Resolved)
 }
 
+/// E140 荷馬車の運転手 (Carter): during the round immediately after the round
+/// the owner played this card, each use of a building-resource accumulation
+/// space also grants `amount_per_resource` food for each building resource the
+/// use took from that space.
+///
+/// The taken count is measured as the difference between the live supply and
+/// the pre-action snapshot the after-worker dispatcher threads
+/// (`trigger.previous_player`, the B015 工作台 pattern). The public
+/// `accumulations` map cannot supply it: the engine has already removed the
+/// pile from the space before the after-worker scan runs. Only the four
+/// building resources are counted, so a space that also pays food or animals
+/// still contributes exactly the building materials it handed out.
+fn handle_after_worker_gain_per_building_resource_taken(
+    ctx: &mut DispatchContext<'_>,
+    amount_per_resource: u32,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+    round: u8,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !crate::cards::building_resource_accumulation_spaces().contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Only the round right after the play round. `card_play_rounds` is written
+    // by the play transaction, so a missing entry means the card is not (yet)
+    // in the played zone and the effect must stay dormant.
+    if !ctx
+        .player
+        .card_play_rounds
+        .get(card_id)
+        .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    // Without the pre-action snapshot the taken amount is unknowable; resolve
+    // with no gain rather than guessing (the B015 guard).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let taken = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+        .iter()
+        .map(|good| {
+            ctx.player
+                .supply
+                .get(*good)
+                .saturating_sub(previous.supply.get(*good))
+        })
+        .sum::<u32>();
+    let Some(food) = taken.checked_mul(amount_per_resource) else {
+        return Err("E140 food gain overflow".into());
+    };
+    if food == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(food)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
 /// D144 水辺の労働者 (Water Worker): after the owner uses the action space the
 /// round card of round `revealed_in_round` opened, gain the printed resource.
 /// `PublicState::revealed` holds one card per round in round order, so that
@@ -7941,6 +8050,11 @@ fn dispatch_play_inner(
     }
 
     // Phase 3: Core action (card is moved to played zone — handled by caller via move_card)
+
+    // E140 荷馬車の運転手 and future next-round-only cards read the play round
+    // from `Player::card_play_rounds`; the zone move that put this card into
+    // the played area (`card_zones::play_from_hand_in_round`) recorded it in
+    // the same transaction, so nothing is written here.
 
     // Phase 4: After — card-play dependent triggers owned by EARLIER played
     // cards. C116 調度品職人 (`AfterOccupationGainPerFoodCost`): each time the owner

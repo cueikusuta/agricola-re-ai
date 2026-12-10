@@ -1428,6 +1428,35 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// E140 荷馬車の運転手 (Carter): during the round immediately after the
+    /// owner played this card, each use of a building-resource accumulation
+    /// space also grants `amount_per_resource` food for each building resource
+    /// taken from that space by the use. The owner's play round is recorded in
+    /// [`Player::card_play_rounds`], so the window needs no extra state.
+    AfterWorkerGainPerBuildingResourceTaken {
+        amount_per_resource: u32,
+    },
+}
+
+/// The action spaces that both accumulate a building resource and hand out
+/// that building resource: Forest / Copse / Grove (wood), Clay Pit / Hollow
+/// (clay), Reed Bank (reed) and Western / Eastern Quarry (stone). E140
+/// 荷馬車の運転手 counts the building resources a player takes from these
+/// spaces, so the list is the single definition of "building resource
+/// accumulation space" in the code base. The Resource Market also pays a
+/// building material, but it is not an accumulation space (its payout is a
+/// fixed transaction, not an accumulating pile), so it is deliberately absent.
+pub fn building_resource_accumulation_spaces() -> Vec<Space> {
+    vec![
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ]
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2031,6 +2060,9 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
             CardEffect::RoundEndPayOrBegging { .. } => "round_end_pay_or_begging",
             CardEffect::DynamicCost(_) => "dynamic_cost",
+            CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+                "after_worker_gain_per_building_resource_taken"
+            }
         }
     }
 }
@@ -2817,6 +2849,12 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        // E140: the printed value is the per-resource food
+                        // multiplier; the total depends on the space use.
+                        CardEffect::AfterWorkerGainPerBuildingResourceTaken {
+                            amount_per_resource,
+                            ..
+                        } => *amount_per_resource,
                     };
                     amount == 0 || amount > 30
                 })

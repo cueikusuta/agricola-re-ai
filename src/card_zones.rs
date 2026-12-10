@@ -371,6 +371,25 @@ pub fn play_from_hand(
     )
 }
 
+/// Same zone move, and also record the round the card was played in on
+/// [`Player::card_play_rounds`]. E140 荷馬車の運転手 (Carter) reads that entry
+/// to recognise its "next round" window, so every path that puts a card into
+/// the played area goes through here: the engine play arms and the pending
+/// granted-action resolvers. The plain [`play_from_hand`] stays for callers
+/// with no game context (zone-unit tests, drafts), where no round exists.
+pub fn play_from_hand_in_round(
+    ctx: &mut CardMoveCtx<'_>,
+    player: usize,
+    id: &str,
+    round: u8,
+) -> Result<(), CardZoneError> {
+    play_from_hand(ctx, player, id)?;
+    ctx.players[player]
+        .card_play_rounds
+        .insert(id.to_owned(), round);
+    Ok(())
+}
+
 /// Convenience: deal initial hands from undealt to each player's hand.
 /// Used by `CardState::deal` and `CardState::from_hands`.
 pub fn deal_initial_hands(

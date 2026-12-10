@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2613",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-09",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "English list page row used to cross-check the card id, name and printed effect"
       }
     ]
   },
@@ -37,23 +37,67 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "custom",
+          "params": {
+            "kind": "next_round_after_play"
+          }
+        },
+        {
+          "predicate": "custom",
+          "params": {
+            "kind": "building_resource_accumulation_space"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "building_resources_taken_from_space"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "per_round",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Only during the round immediately following the round this card is played, gain 1 food per building resource (wood, clay, reed or stone) taken from any building resource accumulation space. The play round is recorded when the card is played, so the window needs no extra state."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E140-play"
+      "E140-play",
+      "E140-next-round-gain",
+      "E140-play-round-no-gain",
+      "E140-window-closed",
+      "E140-empty-pile",
+      "E140-non-building-space",
+      "E140-other-player-use",
+      "E140-save-load-replay"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.00. Goods hint: 飯. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "Occupation card. BGA rating 7.00. Goods hint: 飯. Upgrade hint: none. Printed text (Revised Edition, E-deck): \"Next round, each time you use a building resource accumulation space, you also get 1 food for each building resource that you take from the space.\" Implemented in src/cards/band_e.rs as CardEffect::AfterWorkerGainPerBuildingResourceTaken with the one-round window keyed off Player::card_play_rounds; scenario tests live in tests/e140_carter.rs."
   }
 }
