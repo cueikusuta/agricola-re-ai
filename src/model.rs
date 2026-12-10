@@ -322,7 +322,8 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
+    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
+    /// round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
     /// are consumed when their round starts.
@@ -340,6 +341,8 @@ pub struct Player {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpacePayload {
+    /// Animals the owner acquires when that round starts (B041 Hauberg).
+    Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
     /// A047 格子垣 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
@@ -454,10 +457,11 @@ impl Player {
         if round == 0 || round > 14 {
             return;
         }
-        if let RoundSpacePayload::Good { amount, .. } = payload {
-            if amount == 0 {
-                return;
-            }
+        if matches!(
+            payload,
+            RoundSpacePayload::Good { amount: 0, .. } | RoundSpacePayload::Animal { amount: 0, .. }
+        ) {
+            return;
         }
         if payload == RoundSpacePayload::Stable && self.stables_committed() >= 4 {
             return;
@@ -534,7 +538,11 @@ impl Player {
         if round <= current_round
             || round > 14
             || card_id.is_empty()
-            || matches!(payload, RoundSpacePayload::Good { amount: 0, .. })
+            || matches!(
+                payload,
+                RoundSpacePayload::Good { amount: 0, .. }
+                    | RoundSpacePayload::Animal { amount: 0, .. }
+            )
             || matches!(payload, RoundSpacePayload::Stable)
         {
             return Err("invalid bank-supplied round-space grant".into());
@@ -3661,7 +3669,11 @@ pub fn validate_player_state(
         }
         for entry in entries {
             if entry.card_id.is_empty()
-                || matches!(entry.payload, RoundSpacePayload::Good { amount: 0, .. })
+                || matches!(
+                    entry.payload,
+                    RoundSpacePayload::Good { amount: 0, .. }
+                        | RoundSpacePayload::Animal { amount: 0, .. }
+                )
             {
                 return Err("invalid round-space delivery".into());
             }
