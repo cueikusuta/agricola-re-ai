@@ -261,8 +261,7 @@ fn d127_condition_met_take_all_three() {
         .set_good(0, Good::Reed, 2)
         .set_good(0, Good::Clay, 2)
         .give_hand_card(0, "D127");
-    s.play_occupation("D127")
-        .expect("D127 should play in a 3-player game");
+    s.play_occupation("D127").expect("D127 should play in a 3-player game");
     // P1 and P2 take filler actions so turn returns to P0.
     s.must_apply(Space::Forest, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
@@ -301,8 +300,7 @@ fn d127_condition_not_met_and_owner_exclusive() {
         .set_rooms(1, 3)
         .set_rooms(2, 2)
         .give_hand_card(0, "D127");
-    s.play_occupation("D127")
-        .expect("D127 should play in a 3-player game");
+    s.play_occupation("D127").expect("D127 should play in a 3-player game");
     // P1 and P2 take filler actions.
     s.must_apply(Space::Forest, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
@@ -341,7 +339,8 @@ fn d127_no_day_laborer_combo_and_rejects_minor_improvement() {
         .give_hand_card(0, "D127")
         .give_hand_card(0, "D144") // D144 Water Worker: +1 reed after Space::DayLaborer
         .give_hand_card(0, "D061"); // D061 minor improvement (0 cost)
-    // Round 1: P0 plays D127 (Lessons) and D144 (ExtraLessons).
+    // Round 1: P0 plays D127 (Lessons) and D144 (ExtraLessons); P1 & P2 take
+    // non-start-player spaces so P0 remains start player in Round 2.
     s.play_occupation("D127").expect("D127 plays");
     s.must_apply(Space::Forest, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
@@ -351,7 +350,10 @@ fn d127_no_day_laborer_combo_and_rejects_minor_improvement() {
             card_id: "D144".to_owned(),
         },
     );
-    s.finish_round();
+    s.must_apply(Space::ReedBank, Detail::None);
+    s.must_apply(Space::Fishing, Detail::None);
+    assert_eq!(s.game.public.round, 2);
+    assert_eq!(s.game.public.active_player, 0);
 
     // Round 2: P0 is active with D127 + D144 in play and fewer rooms than P1/P2.
     let food_before = s.good(0, Good::Food);
