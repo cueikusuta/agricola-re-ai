@@ -1134,9 +1134,13 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        let rest: Vec<String> = band_minors.into_iter().filter(|id| id != focus).collect();
+        // Seat 0 takes enough of the remaining band-C minors that seat 1
+        // stays within the seven-minor hand cap as the pool grows (the
+        // fixed split of four broke when C038 joined the pool).
+        let take = rest.len().saturating_sub(7).min(6);
+        minors0.extend(rest.iter().take(take).cloned());
+        minors1.extend(rest.into_iter().skip(take));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
