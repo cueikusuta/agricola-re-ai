@@ -74,7 +74,7 @@
       "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none"
     }
@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Animal accumulation space while already owning that animal type: 1 grain."
+    "implementation_status": "implemented",
+    "notes": "Animal accumulation space while already owning that animal type BEFORE the action: 1 grain. An animal first acquired at that same market does not satisfy 「すでに飼っている」."
   }
 }

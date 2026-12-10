@@ -3,6 +3,8 @@ pub mod benchmark;
 pub mod breeding;
 pub mod card_events;
 pub mod card_pool;
+pub mod card_spec;
+pub mod card_stack;
 pub mod card_zones;
 pub mod cards;
 pub mod dataset_split;

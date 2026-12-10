@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — 他プレイヤーの石の家への改築または石の部屋建設トリガー（other_player_stone_renovation_or_room）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D163-on-play-stone",
@@ -53,6 +59,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "On-play gain 2 stone. Trigger on other player's stone house renovation or stone room build. Multi-player trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に石2獲得。他プレイヤーが石の家に改築するか石の部屋を建てるたび石1を得る。残課題は他プレイヤー建設トリガーの基盤不足のみ。"
   }
 }
