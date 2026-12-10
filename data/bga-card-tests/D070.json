@@ -43,8 +43,7 @@
       },
       "expected": {
         "fields_unchanged": true,
-        "grain_unchanged": true,
-        "passes_to_left_neighbor": true
+        "grain_unchanged": true
       },
       "notes": "Player may decline the optional effect"
     },

@@ -41,19 +41,39 @@
       "notes": "With fewer than 3 cultivated fields the effect may not be used."
     },
     {
-      "id": "C018-timing-pending",
+      "id": "C018-choose-one-of-three",
       "scope": "effect_only",
       "setup": {
-        "window": "between_worker_placements"
+        "cultivated_fields": 3,
+        "field_goods": [
+          {
+            "field": 0,
+            "good": "vegetable",
+            "amount": 1
+          },
+          {
+            "field": 1,
+            "good": "grain",
+            "amount": 2
+          },
+          {
+            "field": 2,
+            "good": "grain",
+            "amount": 1
+          }
+        ],
+        "empty_spaces": 1
       },
       "action": {
-        "use_anytime_effect": true
+        "discard_field": 1,
+        "plow": 1
       },
       "expected": {
-        "review_status": "needs_resolution",
-        "automatic_effect_execution_allowed": false
+        "fields_plowed": 1,
+        "discarded_field": 1,
+        "other_fields_unchanged": true
       },
-      "notes": "Block execution until the anytime free-action API is specified."
+      "notes": "Exactly 3 planted fields: choose one planted field, discard all goods on it, then plow 1 field. The other planted fields remain unchanged."
     }
   ]
 }

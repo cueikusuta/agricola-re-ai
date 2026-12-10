@@ -87,8 +87,7 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
@@ -98,9 +97,9 @@
       "D070-decline",
       "D070-insufficient-grain"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_by": "AI source comparison (BGA wiki JP/EN card pages)",
+    "checked_on": "2026-12-10",
     "implementation_status": "implemented",
-    "notes": "Cost: none. Prereq: 2 fields (minimum). Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Implemented via the harvest-field direct-ops mechanism (Kanban t_27ddfef5): the decision travels in FeedingPlan::d070_manure_fields and runs in Game::harvest before the per-player field-phase yields; the card carries only the printed prerequisite (CardRequirement::MinimumFieldCount) and CardEffect::PostPlayPassLeft. Settled human judgment (2026-12-09): pay 1 grain before the field phase, place 1 vegetable on each of at most 2 fields standing a vegetable crop (0/1/2 fields legal; the same field never twice). Tests: data/bga-card-tests/D070.json cases plus tests/d070_band_d.rs and src/harvest.rs mechanism tests."
+    "notes": "2026-12-10 仕様確認: JP効果文『収穫の畑フェイズの前に、ストックの小麦1を支払って、野菜畑最大2つにそれぞれ野菜1ずつを置ける。』(https://agricola.cloudfree.jp/?p=2851) / EN \"Before the field phase of each harvest, you can pay 1 grain from your supply to add 1 vegetable to each of up to 2 vegetable fields.\" (https://agricola.cloudfree.jp/cardlist_en/) を確認。コストなし、前提は畑2つ、得点0、常駐（played_area）。『各収穫』ごとに任意で発動する効果であり、カード本文に左隣へ渡す記載はないため post_play は played_area が正しい（Issue #715 の001-009移動カード規則とも整合）。main の実装・テストは harvest-field direct-ops 機構（FeedingPlan::d070_manure_fields）で畑フェイズ前の追加配置を実装済みだが、post_play を LeftNeighborHand として扱う点はカード本文と不整合（実装修正は本PRの範囲外）。"
   }
 }
