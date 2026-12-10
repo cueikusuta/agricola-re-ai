@@ -831,7 +831,8 @@ fn card_priority(
                                 }
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
                                 | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
-                                    good, amount,
+                                    good,
+                                    amount,
                                 }
                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
