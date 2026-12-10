@@ -861,11 +861,8 @@ impl Game {
         let owns_card = me.played_cards.iter().any(|id| {
             self.card_set.definition(id).is_some_and(|def| {
                 def.effects.iter().any(|e| {
-                    use crate::cards::CardEffect;
-                    matches!(
-                        e,
-                        CardEffect::PersonalActionSpaceHardworkingMan { space: s } if *s == space
-                    )
+                    use crate::cards::CardEffect::PersonalActionSpaceHardworkingMan;
+                    matches!(e, PersonalActionSpaceHardworkingMan { space: s } if *s == space)
                 })
             })
         });
