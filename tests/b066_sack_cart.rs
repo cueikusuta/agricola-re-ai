@@ -570,8 +570,8 @@ fn b066_engine_round_starts_deliver_grain_in_full_game() {
     );
     assert_eq!(game.public.round, 2, "round 1 complete");
 
-    // Round 2: the second occupation satisfies the prerequisite; the forest
-    // pays the second wood of B066's cost.
+    // Round 2: the second occupation satisfies the prerequisite; the second
+    // forest visit brings the wood stock to 6 (3 per visit).
     run_round(
         &mut game,
         [
@@ -582,7 +582,7 @@ fn b066_engine_round_starts_deliver_grain_in_full_game() {
         ],
     );
     assert_eq!(game.public.round, 3, "round 2 complete");
-    assert_eq!(game.public.players[0].supply.get(Good::Wood), 2);
+    assert_eq!(game.public.players[0].supply.get(Good::Wood), 6);
 
     // Round 3: play B066 for its real cost. All four listed rounds are still
     // to come, so each gets one grain reservation.
@@ -603,8 +603,8 @@ fn b066_engine_round_starts_deliver_grain_in_full_game() {
     );
     assert_eq!(
         game.public.players[0].supply.get(Good::Wood),
-        0,
-        "cost paid"
+        4,
+        "cost paid (6 -> 4)"
     );
     assert_eq!(
         game.public.players[0]
