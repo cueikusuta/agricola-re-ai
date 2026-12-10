@@ -1006,6 +1006,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { .. } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })

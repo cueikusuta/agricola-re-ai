@@ -2876,6 +2876,7 @@ impl CardSet {
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
                         CardEffect::RoundEndGain { amount, .. } => *amount,
+                        CardEffect::PersonalActionSpaceHardworkingMan { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
