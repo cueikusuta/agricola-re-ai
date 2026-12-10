@@ -1023,6 +1023,80 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
+    /// renovation that leaves the house no longer wooden (the spec's
+    /// `after_renovation` trigger with the negated `house_is: wood`
+    /// condition), place `amount` of `good` on each of the next `rounds`
+    /// round spaces and collect it when each of those rounds starts.
+    ///
+    /// This is the renovation-triggered placement half of the same
+    /// `place_on_round_spaces` mechanism `OnPlayPlaceOnRoundSpaces` drives
+    /// from a card play: both write the owner's public schedule
+    /// ([`crate::model::Player::round_space_deliveries`]) and both are paid
+    /// out by [`CardEffect::StartRoundCollectOwnRoundSpace`], so the two
+    /// cards never consume each other's markers. The engine drops rounds
+    /// past the last one (14), so a late renovation simply schedules fewer
+    /// rounds. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterRenovationPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C084 ライ麦飼料 (Perennial Rye) family (A084 穀物飼料 / D167 family):
+    /// at the end of each round WITHOUT a harvest, the owner may pay `grain`
+    /// grain to breed exactly one eligible species (1 offspring). This is
+    /// NOT a breeding phase: nothing here reads or triggers breeding-phase
+    /// logic, and each call breeds at most one species. Eligibility mirrors
+    /// the normal breeding conditions (>=2 animals of the species plus room
+    /// for one more). With `allow_field_grain` (A084 only) the grain may be
+    /// taken from grain standing in the fields; C084 pays from the supply
+    /// only. D167 pays no grain at all (`grain` = 0).
+    ///
+    /// Fired by the round-end dispatcher (`EventKind::RoundEnd`) with the
+    /// `round_has_no_harvest` gate inside the condition scan. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    SpecialBreed {
+        grain: u32,
+        allow_field_grain: bool,
+    },
+    /// A041 キッチンスライサー (Vegetable Slicer): each time the owner
+    /// upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+    /// (Hearth4/Hearth5), immediately gain `wood` wood and `vegetable`
+    /// vegetables (printed card: 2 wood + 1 vegetable). Not retroactive:
+    /// the gain fires only on the upgrade event, never for a hearth
+    /// already owned when this card is played. Fired from the existing
+    /// clay-construction After scan (`EventKind::ClayConstruction`); the
+    /// handler detects the upgrade by comparing the pre-action player
+    /// snapshot's improvements with the post-action set (a fireplace
+    /// present before and gone now, a hearth present now and absent
+    /// before), so no new event kind or event field is added. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterFireplaceUpgradeGain {
+        wood: u32,
+        vegetable: u32,
+    },
+    /// B134 名家録の編纂者 (Housebook Master): after the owner's renovation
+    /// ends at the stone house (the wood -> clay -> stone ladder makes that
+    /// at most once per game), gain `food` food and `points` bonus points
+    /// when the current round is within `min_round..=max_round`. The printed
+    /// table (rounds 1-11 -> 3 food + 3 points, round 12 -> 2/2, round 13 ->
+    /// 1/1, later rounds nothing) is expressed as three effects of this
+    /// variant whose round ranges partition the round axis, so exactly one
+    /// row resolves per renovation. Fired from the same ClayConstruction
+    /// After scan as [`CardEffect::AfterRenovationGain`]; the stone-house
+    /// gate and the round range are judged in the condition scan and
+    /// re-checked in the handler. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterRenovationGainFoodAndPointsIfRoundInRange {
+        min_round: u8,
+        max_round: u8,
+        food: u32,
+        points: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1301,6 +1375,9 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
+            CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
+                "after_renovation_gain_food_and_points_if_round_in_range"
+            }
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
@@ -1338,6 +1415,11 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                "after_renovation_place_on_round_spaces"
+            }
+            CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
         }
     }
 }
@@ -1845,6 +1927,9 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                            food, ..
+                        } => *food,
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..
@@ -1937,6 +2022,18 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // A120 レンガ大工: the scheduled clay pays per round,
+                        // so the per-round payload amount bounds the check.
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
+                        // Special breed: the grain cost is a payment, not a
+                        // grant; bound it like any other amount (0 is valid
+                        // for D167 純血種の育成者, so map to a neutral 1).
+                        CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        // A041 キッチンスライサー: two goods are granted per
+                        // upgrade; the larger printed amount bounds the check.
+                        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                            (*wood).max(*vegetable)
+                        }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,

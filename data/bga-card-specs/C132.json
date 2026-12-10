@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C132 entry; effect semantics confirmed"
       }
     ]
   },
@@ -92,18 +98,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether wood placement is from personal supply or common supply",
-      "effects: whether wood on rooms counts for other scoring effects",
-      "effects: exact timing of renovation trigger"
+      "effects: placing up to 1 wood from personal supply onto each room during stone renovation and scoring 1 pt per such wood lacks room-stored-resource vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C132-normal",
       "C132-renovation",
       "C132-scoring"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "When renovating to stone house, may place up to 1 wood from supply on each room. At scoring, gain 1 bonus point per stone house room. Not available in 2-player games."
+    "notes": "Confirmed via Compendium v4.1: on stone renovation, place up to 1 wood from personal supply in each room; score 1 bonus point per such wood (not per stone room). Kept needs_resolution due to missing room-token vocabulary."
   }
 }
