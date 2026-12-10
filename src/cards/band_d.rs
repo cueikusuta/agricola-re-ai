@@ -633,9 +633,7 @@ pub fn verified_band_d_high_count_cards(players: usize) -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::PersonalActionSpaceHardworkingMan {
-                    space: Space::HardworkingMan,
-                },
+                CardEffect::PersonalActionSpaceHardworkingMan { space: Space::HardworkingMan },
             ],
         ),
         // D144 水辺の労働者 (Water Worker): no cost, 3+ players. Using 漁 /
