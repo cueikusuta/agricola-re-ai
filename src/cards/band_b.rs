@@ -199,6 +199,23 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B059 食料箱 (Food Chest): cost 1 wood; on play gain 4 food when the
+        // play went through the Major Improvement action space, otherwise 2
+        // food (data/bga-card-specs/B059.json; agricola.cloudfree.jp ?p=3198).
+        // Eligible at all player counts.
+        CardDefinition {
+            use_limit: None,
+            id: "B059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainByImprovementActionSpace {
+                good: Good::Food,
+                major_amount: 4,
+                other_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
         // least 3 occupations played. On play, if the owner has exactly
         // 2/3/4/5 rooms, gain 1 vegetable/food/grain/vegetable. Each table
@@ -1079,7 +1096,7 @@ mod verified_band_b_tests {
         // is covered here too: neither band pool may leak into the A/B
         // two-player preset.
         for id in [
-            "B122", "B142", "B144", "B049", "B068", "B058", "A155", "B153",
+            "B122", "B142", "B144", "B049", "B068", "B058", "B059", "A155", "B153",
         ] {
             assert!(
                 preset.definition(id).is_none(),
@@ -2288,5 +2305,96 @@ mod verified_b_afterworker_simple_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b059_is_minor_improvement_costing_wood_one_with_no_prerequisite() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B059").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            !card
+                .effects
+                .iter()
+                .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+            "B059 has no prerequisite (spec: prerequisites [])"
+        );
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayGainByImprovementActionSpace {
+                good: Good::Food,
+                major_amount: 4,
+                other_amount: 2,
+            }]
+        );
+    }
+
+    #[test]
+    fn b059_play_grants_four_food_via_the_major_improvement_space() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B059".into());
+        crate::cards::apply_on_play_effects_with_space(
+            &set,
+            &mut p,
+            "B059",
+            Some(Space::MajorImprovement),
+        )
+        .expect("apply B059 through the Major Improvement space");
+        assert_eq!(p.supply.food, 4);
+    }
+
+    #[test]
+    fn b059_play_grants_two_food_via_other_spaces() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        for space in [
+            Some(Space::MeetingPlace),
+            Some(Space::FamilyGrowthWithRoom),
+            Some(Space::Lessons),
+            None,
+        ] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("B059".into());
+            crate::cards::apply_on_play_effects_with_space(&set, &mut p, "B059", space)
+                .expect("apply B059 through a non-major play space");
+            assert_eq!(
+                p.supply.food, 2,
+                "space {space:?} must grant the other_amount"
+            );
+        }
+    }
+
+    #[test]
+    fn b059_space_less_legacy_play_pays_wood_one_and_grants_two_food() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        let mut hand = vec!["B059".to_owned()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "B059",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(
+            p.supply.food, 2,
+            "a space-less play is not a Major Improvement action"
+        );
+        assert_eq!(p.supply.wood, 0, "cost wood 1 is paid");
+        assert_eq!(p.played_cards, vec!["B059"]);
     }
 }

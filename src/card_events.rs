@@ -66,6 +66,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // phase. Its placement plan is derived and applied via place_animals
         // (the play executor cannot represent a play-time pause).
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainByImprovementActionSpace { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
         CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
@@ -712,6 +713,18 @@ fn resolve_phase_scan(
                 }
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
+                }
+                CardEffect::OnPlayGainByImprovementActionSpace {
+                    good,
+                    major_amount,
+                    other_amount,
+                } => {
+                    let amount = crate::cards::improvement_action_space_gain_amount(
+                        trigger_data.space,
+                        *major_amount,
+                        *other_amount,
+                    );
+                    handle_on_play_gain(ctx, player, good, amount)?
                 }
                 CardEffect::OnPlayGainPerStored {
                     stored,
@@ -1852,6 +1865,7 @@ fn effect_condition_holds(
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
+        CardEffect::OnPlayGainByImprovementActionSpace { .. } => true,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable
         // and the other three rounds grant nothing. The round is public engine
@@ -2140,6 +2154,18 @@ pub fn execute_chosen_triggers(
             }
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
+            }
+            CardEffect::OnPlayGainByImprovementActionSpace {
+                good,
+                major_amount,
+                other_amount,
+            } => {
+                let amount = crate::cards::improvement_action_space_gain_amount(
+                    trigger_data.space,
+                    *major_amount,
+                    *other_amount,
+                );
+                handle_on_play_gain(ctx, player, good, amount)?
             }
             CardEffect::OnPlayGainPerStored {
                 stored,
@@ -6546,6 +6572,48 @@ pub fn dispatch_play(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    dispatch_play_with_space(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        None,
+    )
+}
+
+/// Same as [`dispatch_play`], but records the real board `Space` the play went
+/// through (`None` for space-less API calls or card-granted actions such as
+/// `RoundSpaceGrantedAction::MinorImprovement`).
+#[allow(clippy::too_many_arguments)] // threads the same storages as dispatch_play
+pub fn dispatch_play_with_space(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    play_space: Option<Space>,
+) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
@@ -6579,7 +6647,7 @@ pub fn dispatch_play(
     };
 
     let trigger = PhaseTriggerData {
-        space: None,
+        space: play_space,
         improvement: None,
         baked: false,
         previous_player: None,
@@ -7657,6 +7725,23 @@ pub mod legacy {
                         .get(*good)
                         .checked_add(*amount)
                         .ok_or("card resource overflow")?;
+                    player.supply.set(*good, next);
+                }
+                CardEffect::OnPlayGainByImprovementActionSpace {
+                    good,
+                    major_amount,
+                    other_amount,
+                } => {
+                    let amount = crate::cards::improvement_action_space_gain_amount(
+                        None,
+                        *major_amount,
+                        *other_amount,
+                    );
+                    let next = player
+                        .supply
+                        .get(*good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
                     player.supply.set(*good, next);
                 }
                 CardEffect::OnPlayGainPerStored {
@@ -11049,6 +11134,115 @@ mod tests {
 
     // Reproduction guard (same as C106): B058's HarvestFieldGain must not fire
     // on dispatch_after_worker.
+
+    #[test]
+    fn b059_play_via_major_improvement_space_grants_four_food() {
+        let set = CardSet {
+            definitions: crate::cards::verified_band_b_cards(),
+        };
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["B059".into()];
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut pending = None;
+        dispatch_play_with_space(
+            &set,
+            0,
+            "B059",
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            2,
+            &BTreeSet::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut pending,
+            true,
+            Some(Space::MajorImprovement),
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, 4);
+    }
+
+    #[test]
+    fn b059_play_via_meeting_place_and_none_grant_two_food() {
+        let set = CardSet {
+            definitions: crate::cards::verified_band_b_cards(),
+        };
+        for space in [Some(Space::MeetingPlace), None] {
+            let mut c = Ctx::new();
+            c.players[0].played_cards = vec!["B059".into()];
+            let mut market = vec![];
+            let mut well = BTreeMap::new();
+            let mut pending = None;
+            dispatch_play_with_space(
+                &set,
+                0,
+                "B059",
+                0,
+                &mut c.cards,
+                &mut c.players,
+                &mut market,
+                &mut well,
+                2,
+                &BTreeSet::new(),
+                &mut c.budget,
+                &mut c.uses,
+                &c.limits,
+                &mut pending,
+                true,
+                space,
+            )
+            .unwrap();
+            assert_eq!(c.players[0].supply.food, 2, "space {space:?} must grant 2");
+        }
+    }
+
+    #[test]
+    fn b059_gain_does_not_fire_on_after_worker() {
+        let set = CardSet {
+            definitions: crate::cards::verified_band_b_cards(),
+        };
+        let mut c = Ctx::new();
+        c.players[0].played_cards = vec!["B059".into()];
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut used = std::collections::BTreeSet::new();
+        used.insert(Space::DayLaborer);
+        let mut accumulations = BTreeMap::new();
+        let animal_accumulations = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let mut well_food_schedule = BTreeMap::new();
+        let mut pending = None;
+        dispatch_after_worker(
+            &set,
+            0,
+            Space::DayLaborer,
+            None,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            4,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut c.budget,
+            &mut c.uses,
+            &mut card_uses_game,
+            &c.limits,
+            &mut pending,
+            false,
+            &mut well_food_schedule,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, 0);
+    }
+
     #[test]
     fn b058_harvest_field_gain_does_not_fire_on_after_worker() {
         let set = CardSet {

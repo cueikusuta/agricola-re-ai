@@ -1023,6 +1023,33 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// B059 食料箱 (Food Chest): on play, gain `major_amount` of `good` when
+    /// the play went through the Major Improvement action space, and
+    /// `other_amount` through every other space (Meeting Place "Minor
+    /// Improvement" action, family growth with a minor, or a card-granted
+    /// minor-improvement action where `play_space` is `None`). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes, and
+    /// `CardSet::content_hash` stay byte-identical.
+    OnPlayGainByImprovementActionSpace {
+        good: Good,
+        major_amount: u32,
+        other_amount: u32,
+    },
+}
+
+/// Shared decision rule for [`CardEffect::OnPlayGainByImprovementActionSpace`]:
+/// `Space::MajorImprovement` grants `major_amount`; any other space or a
+/// space-less / card-granted action (`None`) grants `other_amount`.
+pub fn improvement_action_space_gain_amount(
+    play_space: Option<Space>,
+    major_amount: u32,
+    other_amount: u32,
+) -> u32 {
+    if play_space == Some(Space::MajorImprovement) {
+        major_amount
+    } else {
+        other_amount
+    }
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1338,6 +1365,9 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::OnPlayGainByImprovementActionSpace { .. } => {
+                "on_play_gain_by_improvement_action_space"
+            }
         }
     }
 }
@@ -1859,6 +1889,11 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::OnPlayGainByImprovementActionSpace {
+                            major_amount,
+                            other_amount,
+                            ..
+                        } => (*major_amount).max(*other_amount),
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -2593,7 +2628,22 @@ pub(crate) fn play_validate_pay(
 
 /// Apply on-play (Before phase) effects for a card that has been moved to played.
 /// Called by the event dispatcher after the card is in the played zone.
+/// Space-less callers (`cards::play` used by evaluation/policy simulations)
+/// resolve space-dependent effects at their non-major branch; see
+/// [`apply_on_play_effects_with_space`] for the space-carrying form.
 pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Result<(), String> {
+    apply_on_play_effects_with_space(set, player, id, None)
+}
+
+/// Same as [`apply_on_play_effects`], but carries the action space the play
+/// went through (`None` when no real board space was used, e.g. API simulation
+/// or a card-granted action).
+pub fn apply_on_play_effects_with_space(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    play_space: Option<Space>,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     for effect in &card.effects {
         match effect {
@@ -2910,6 +2960,15 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            CardEffect::OnPlayGainByImprovementActionSpace {
+                good,
+                major_amount,
+                other_amount,
+            } => {
+                let amount =
+                    improvement_action_space_gain_amount(play_space, *major_amount, *other_amount);
+                safe_gain(player, *good, amount)?;
             }
             _ => {}
         }
