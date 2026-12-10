@@ -59,6 +59,21 @@ pub fn d050_foreign_aid() -> CardDefinition {
 }
 
 pub fn verified_band_d_cards() -> Vec<CardDefinition> {
+    let alternating_deliveries = |good, animal| CardEffect::PlaceOnRoundSpaces {
+        trigger: RoundSpacePlacementTrigger::OnPlay,
+        schedule: RoundSpaceSchedule::Sequence(
+            [
+                RoundSpaceItem::Good { good, amount: 1 },
+                RoundSpaceItem::Animal { animal, amount: 1 },
+            ]
+            .into_iter()
+            .cycle()
+            // Even a card played in round 1 has at most 13 future spaces.
+            .take(13)
+            .collect(),
+        ),
+        once_per_game: false,
+    };
     fn card(
         id: &str,
         kind: CardKind,
@@ -520,6 +535,39 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         d037_sculpture(),
         d050_foreign_aid(),
+        // D040 汚水溜め (Cesspit).
+        CardDefinition {
+            id: "D040".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: -1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                alternating_deliveries(Good::Clay, Animal::Boar),
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // D041 馬力船 (Horse-Drawn Boat).
+        CardDefinition {
+            id: "D041".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                alternating_deliveries(Good::Food, Animal::Sheep),
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             id: "D047".into(),
             kind: CardKind::MinorImprovement,

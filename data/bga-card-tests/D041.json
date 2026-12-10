@@ -3,16 +3,72 @@
   "card_id": "D041",
   "cases": [
     {
-      "id": "D041-cost-prereq",
-      "scope": "legal_play",
-      "setup": {},
+      "id": "D041-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "occupations": 2,
+        "wood": 2
+      },
       "action": {
         "play": "D041"
       },
       "expected": {
-        "can_play": true
+        "legal": false
+      }
+    },
+    {
+      "id": "D041-cost",
+      "scope": "effect_only",
+      "setup": {
+        "occupations": 3,
+        "wood": 1
       },
-      "notes": "Verify cost and prerequisite for D041"
+      "action": {
+        "play": "D041"
+      },
+      "expected": {
+        "legal": false
+      }
+    },
+    {
+      "id": "D041-delivery",
+      "scope": "effect_only",
+      "setup": {
+        "occupations": 3,
+        "wood": 2,
+        "round": 11
+      },
+      "action": {
+        "play": "D041",
+        "advance_to_round": 13
+      },
+      "expected": {
+        "wood_delta": -2,
+        "round_12": {
+          "food": 1
+        },
+        "round_13": {
+          "sheep": 1
+        },
+        "round_14": {
+          "food": 1
+        }
+      }
+    },
+    {
+      "id": "D041-last-round",
+      "scope": "effect_only",
+      "setup": {
+        "occupations": 3,
+        "wood": 2,
+        "round": 14
+      },
+      "action": {
+        "play": "D041"
+      },
+      "expected": {
+        "round_space_deliveries": []
+      }
     }
   ]
 }
