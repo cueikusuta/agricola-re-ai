@@ -97,7 +97,7 @@ fn d051_cost_prereq_accepts() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Clay, 2);
     s.give_hand_card(0, "D051");
-    s.play_minor("D051");
+    s.play_minor("D051").expect("card plays");
     assert!(s.player(0).played_cards.iter().any(|id| id == "D051"));
     assert_eq!(s.good(0, Good::Clay), 0, "the 2 clay cost was paid");
 }
