@@ -2186,6 +2186,14 @@ pub enum PassiveRule {
         until_round: u8,
         unless_all_others_grown: bool,
     },
+    /// C129 二人目の配偶者 (Second Spouse): the owner may use the Urgent Wish
+    /// for Children space (FamilyGrowthNoRoom, rounds 12-13) even when it is
+    /// occupied by exactly one other player's FIRST person placed that round,
+    /// provided the owner has no person there and no 2nd/3rd+ person occupies
+    /// it. Read live from played card definitions by the engine's action gates
+    /// (`passive_shared_space_allowed` / `legal_spaces`); no Player state.
+    /// Appended at the enum tail for serde stability.
+    SecondSpouseUrgentWishForChildren,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3839,6 +3847,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::AllowMajorViaMinorBottomRow => {}
                 PassiveRule::ReplaceMinorActionWithBakeBread => {}
                 PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+                // C129 Second Spouse: occupancy-sharing gate read live by
+                // engine `passive_shared_space_allowed`; nothing to set on
+                // play.
+                PassiveRule::SecondSpouseUrgentWishForChildren => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,

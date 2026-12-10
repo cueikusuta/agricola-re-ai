@@ -906,7 +906,7 @@ impl Game {
         };
         // A026 Sleeping Corner: the "Wish for Children" space —
         // FamilyGrowthWithRoom (Basic Wish for Children, room required) only.
-        // "Urgent Wish for Children" / ModestFamilyGrowth is a different action
+        // "Urgent Wish for Children" / FamilyGrowthNoRoom is a different action
         // space and is not covered by 「子供がほしい」. The single occupant must
         // be ANOTHER player (occupied_by_others: true) — re-entering a space
         // the owner's own worker occupies is the base rule's double use.
@@ -925,8 +925,19 @@ impl Game {
                 .copied()
                 != Some(self.public.active_player);
         let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
-        // Already-used spaces this player may still enter this round via A025/A026.
-        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+        // C129 二人目の配偶者 (Second Spouse): the owner may enter the Urgent
+        // Wish for Children space (FamilyGrowthNoRoom, rounds 12-13) when it
+        // is occupied by exactly one other player's first person of the round
+        // and the owner has no person there.
+        let c129_target = self
+            .c129_can_share_urgent_wish(self.public.active_player)
+            .then_some(Space::FamilyGrowthNoRoom);
+        // Already-used spaces this player may still enter this round via
+        // A025/A026/C129.
+        for target in [bassinet_target, sleeping_target, c129_target]
+            .into_iter()
+            .flatten()
+        {
             if !list.contains(&target) {
                 list.push(target);
             }
@@ -938,7 +949,13 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            if (self.public.used.contains(&s) && !bassinet_allows && !sleeping_corner_allows)
+            // C129 Second Spouse: Urgent Wish for Children shared with another
+            // player's first person of the round, rounds 12-13.
+            let c129_allows = Some(s) == c129_target;
+            if (self.public.used.contains(&s)
+                && !bassinet_allows
+                && !sleeping_corner_allows
+                && !c129_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -1184,6 +1201,13 @@ impl Game {
             self.public.first_non_accum_space_used = Some(space);
         }
         self.public.used.insert(space);
+        if space == Space::FamilyGrowthNoRoom
+            && self.public.workers_placed[player] == 0
+            && !self.public.space_occupants.contains_key(&space)
+            && self.card_set.definition("C129").is_some()
+        {
+            self.public.c129_urgent_wish_first_worker = Some(player);
+        }
         // First-occupant identity (A025/A026): the sharer must be a different
         // player, so record WHO placed first. Kept when later placements land
         // (`or_insert`), cleared with the counts at round start.
@@ -1193,6 +1217,22 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+    }
+
+    fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
+        let space = Space::FamilyGrowthNoRoom;
+        (12..=13).contains(&self.public.round)
+            && self.public.space_occupants.get(&space) == Some(&1)
+            && self
+                .public
+                .c129_urgent_wish_first_worker
+                .is_some_and(|first| {
+                    first != player && self.public.space_occupant_owner.get(&space) == Some(&first)
+                })
+            && self.player_has_passive(
+                player,
+                crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren,
+            )
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1221,6 +1261,9 @@ impl Game {
             return false;
         }
         if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
+            return true;
+        }
+        if space == Space::FamilyGrowthNoRoom && self.c129_can_share_urgent_wish(player) {
             return true;
         }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)

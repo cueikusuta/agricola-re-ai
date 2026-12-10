@@ -17,5 +17,6 @@ mod card_scenarios {
     mod a031_debt_security;
     mod a110_b121_scenarios;
     mod b060_brewing_water;
+    mod c129_second_spouse;
     pub mod harness;
 }

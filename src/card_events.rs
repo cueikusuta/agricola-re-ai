@@ -4643,6 +4643,9 @@ fn handle_passive(
         // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
         // payment path; nothing to accumulate on play.
         crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+        // C129 Second Spouse: occupancy-sharing gate read live by engine
+        // `passive_shared_space_allowed`; nothing to set on play.
+        crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
@@ -9815,6 +9818,10 @@ pub mod legacy {
                     // E060 軍手: continuous rule read live by the Lessons/ExtraLessons
                     // payment path; nothing to accumulate on play.
                     crate::cards::PassiveRule::OccupationCostFoodSubstitution { .. } => {}
+                    // C129 Second Spouse: occupancy-sharing gate read live by
+                    // engine `passive_shared_space_allowed`; nothing to set on
+                    // play.
+                    crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
                     crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                         player.renovation_reed_discount += n
                     }
