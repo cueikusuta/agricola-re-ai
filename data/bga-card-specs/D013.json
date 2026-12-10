@@ -51,9 +51,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: stone-renovation cost structure differs by current house (wood house: stone1 reed1 food1 per room; brick house: stone1 per room) needs formalization",
-      "effects[0].steps: \"いつでも石の家に改築できる\" - grant of anytime renovation action and per-room cost params need definition",
-      "play.prerequisites: none"
+      "effects (V10 remaining)"
     ],
     "test_case_ids": [
       "D013-wood-house",
@@ -62,6 +60,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 1 wood. Effect: anytime renovate to a stone house. From a wood house: stone1 reed1 food1 per room. From a brick house: stone1 per room. Cost formalization needs resolution."
+    "notes": "V04 (cost discount/substitution representation) resolved via cost_exchange; remaining gap: V10."
   }
 }

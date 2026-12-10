@@ -215,6 +215,14 @@ pub struct FirstRenovationStoneDiscount {
 /// total serializes as absent, so pre-A153/B154 saves stay byte-identical and
 /// the v5 state hash is unchanged (same pattern as D032's
 /// `field_goods_before_final_harvest`).
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
@@ -334,6 +342,16 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub spent_fences: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newborn_food_override: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub ignore_wish_for_children_occupation: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_modifiers: Vec<crate::cost_exchange::CostModifier>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cooking_baking_modifiers: Vec<crate::cost_exchange::CookingBakingModifier>,
 }
 
 /// What a card places on a future round space.
@@ -438,6 +456,11 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            spent_fences: 0,
+            newborn_food_override: None,
+            ignore_wish_for_children_occupation: false,
+            cost_modifiers: Vec::new(),
+            cooking_baking_modifiers: Vec::new(),
         }
     }
 

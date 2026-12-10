@@ -86,8 +86,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: ledger cost=unknown (R-2); re-checked 2026-11-24, JA page still shows only '1 木, 1_レンガ' and the EN list row carries no cost column, so no base-cost evidence was found. Unknown is preserved per the per-card decision rule — not inferred as AND/OR.",
-      "bga.eligibility: E-deck cards keep eligible_2/3/4=unknown by rule (docs/bga-card-eligibility.md: E セットは番号規則を適用しない); JA/EN pages list no player-count eligibility. Preserved as unknown, not inferred."
+      "play.cost (N01 AND/OR ambiguity)"
     ],
     "test_case_ids": [
       "E075-use-space-pay-stone",
@@ -96,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "Cost: unknown — JA table shows '1 木, 1_レンガ' only (OR-alternative notation, base cost unstated); EN list row has no cost field; ledger cost=unknown (R-2). Prerequisite: 2 occupations (JA table: 職業2). Printed points: 1 (JA table: 勝利点 1). Effect: each time you use a wood accumulation space, you may return 1 stone to the general supply to get 3 additional wood. Sources: JA p=2678 (rev. 2024/10/10), EN cardlist_en/ (rev. 2026/06/12), both re-checked 2026-11-24. Third-party BGA wiki cross-check only; not official Lookout verification. status stays needs_resolution."
+    "notes": "N01 preserved fail-closed: cost AND/OR ambiguity (wood/clay) requires BGA live verification before finalizing play.cost_expr."
   }
 }

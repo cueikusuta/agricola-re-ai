@@ -179,6 +179,19 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // collection is the sibling variant below.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
+        // A120 レンガ大工: renovation-triggered placement — After phase, on
+        // the same ClayConstruction site as the D081/B016 follow-ups.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
+        CardEffect::PlayCost(_)
+        | CardEffect::OnPlayByCostOption { .. }
+        | CardEffect::OnPlayGainPerRoomWithExcessBonus { .. }
+        | CardEffect::OnPlayRenovateFree { .. }
+        | CardEffect::CostModifier(_)
+        | CardEffect::CookingBakingModifier(_)
+        | CardEffect::OnPlayRateTableExchange { .. } => TriggerPhase::Before,
+        CardEffect::AfterWoodGainScheduleFoodNextRound { .. }
+        | CardEffect::HarvestFeedingHouseBonus { .. }
+        | CardEffect::HarvestFieldRateTableExchange { .. } => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -769,6 +782,38 @@ fn resolve_phase_scan(
                         ctx, player, good, *amount, round_now,
                     )?
                 }
+                CardEffect::PlayCost(_)
+                | CardEffect::OnPlayByCostOption { .. }
+                | CardEffect::OnPlayRateTableExchange { .. } => EffectResult::Resolved,
+                CardEffect::OnPlayGainPerRoomWithExcessBonus {
+                    good,
+                    per_room,
+                    excess_bonus,
+                } => {
+                    let rooms = ctx.player.rooms() as u32;
+                    let mut total = rooms
+                        .checked_mul(*per_room)
+                        .ok_or("on-play room bonus overflow")?;
+                    if rooms > u32::from(ctx.player.family) {
+                        total = total
+                            .checked_add(*excess_bonus)
+                            .ok_or("on-play room excess bonus overflow")?;
+                    }
+                    ctx.player.supply.gain(*good, total);
+                    EffectResult::Resolved
+                }
+                CardEffect::OnPlayRenovateFree { to } => {
+                    ctx.player.house = *to;
+                    EffectResult::Resolved
+                }
+                CardEffect::CostModifier(modifier) => {
+                    ctx.player.cost_modifiers.push(modifier.clone());
+                    EffectResult::Resolved
+                }
+                CardEffect::CookingBakingModifier(modifier) => {
+                    ctx.player.cooking_baking_modifiers.push(modifier.clone());
+                    EffectResult::Resolved
+                }
                 CardEffect::OnPlayPlowField {
                     fields,
                     adjacent,
@@ -1193,6 +1238,20 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                // A120 レンガ大工: the renovation-triggered placement half of
+                // the round-space delivery family.
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good,
+                    amount,
+                    rounds,
+                } => handle_after_renovation_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    good,
+                    *amount,
+                    *rounds,
+                    trigger_data,
+                )?,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1374,6 +1433,31 @@ fn resolve_phase_scan(
                 )?,
                 // A019/B020 (+ A044/A047/D043): collect this card's own
                 // deliveries for the round that just opened.
+                CardEffect::AfterWoodGainScheduleFoodNextRound { amount } => {
+                    if let Some(space) = trigger_data.space {
+                        if matches!(
+                            space,
+                            crate::model::Space::Forest
+                                | crate::model::Space::Copse
+                                | crate::model::Space::Grove
+                        ) {
+                            let next_round = ctx.round.saturating_add(1);
+                            if next_round <= 14 {
+                                ctx.player.schedule_round_space_delivery(
+                                    next_round,
+                                    card_id,
+                                    crate::model::RoundSpacePayload::Good {
+                                        good: crate::model::Good::Food,
+                                        amount: *amount,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::HarvestFeedingHouseBonus { .. }
+                | CardEffect::HarvestFieldRateTableExchange { .. } => EffectResult::Resolved,
                 CardEffect::StartRoundCollectOwnRoundSpace => {
                     handle_start_round_collect_own_round_space(ctx, card_id)?
                 }
@@ -1781,6 +1865,15 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // A120 レンガ大工: the same renovation gate plus the spec's negated
+        // `house_is: wood` condition (the house is no longer wooden after
+        // the event). A material change implies the new material is clay or
+        // stone, so the explicit negated gate documents the spec predicate
+        // instead of relying on the implication alone. Adding rooms to a
+        // clay house is not a renovation, so it never fires.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
@@ -1883,6 +1976,13 @@ fn effect_condition_holds(
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
+        CardEffect::PlayCost(_)
+        | CardEffect::OnPlayByCostOption { .. }
+        | CardEffect::OnPlayRateTableExchange { .. } => false,
+        CardEffect::OnPlayGainPerRoomWithExcessBonus { .. }
+        | CardEffect::OnPlayRenovateFree { .. }
+        | CardEffect::CostModifier(_)
+        | CardEffect::CookingBakingModifier(_) => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayPlowField { .. } => true,
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
@@ -2004,6 +2104,19 @@ fn effect_condition_holds(
         // on this round's space is judged inside the handler (like B106's
         // goods check), so a card with nothing scheduled spends no budget.
         CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterWoodGainScheduleFoodNextRound { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| {
+                    matches!(
+                        s,
+                        crate::model::Space::Forest
+                            | crate::model::Space::Copse
+                            | crate::model::Space::Grove
+                    )
+                })
+        }
+        CardEffect::HarvestFeedingHouseBonus { .. }
+        | CardEffect::HarvestFieldRateTableExchange { .. } => false,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
         // Dormant: harvest-feeding effects are executed by the engine's
@@ -2615,6 +2728,18 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => handle_after_renovation_place_on_round_spaces(
+                ctx,
+                &trigger.card_id,
+                good,
+                *amount,
+                *rounds,
+                trigger_data,
+            )?,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
@@ -2837,6 +2962,63 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::PlayCost(_)
+            | CardEffect::OnPlayByCostOption { .. }
+            | CardEffect::OnPlayRateTableExchange { .. }
+            | CardEffect::HarvestFeedingHouseBonus { .. }
+            | CardEffect::HarvestFieldRateTableExchange { .. } => EffectResult::Resolved,
+            CardEffect::OnPlayGainPerRoomWithExcessBonus {
+                good,
+                per_room,
+                excess_bonus,
+            } => {
+                let rooms = ctx.player.rooms() as u32;
+                let mut total = rooms
+                    .checked_mul(*per_room)
+                    .ok_or("on-play room bonus overflow")?;
+                if rooms > u32::from(ctx.player.family) {
+                    total = total
+                        .checked_add(*excess_bonus)
+                        .ok_or("on-play room excess bonus overflow")?;
+                }
+                ctx.player.supply.gain(*good, total);
+                EffectResult::Resolved
+            }
+            CardEffect::OnPlayRenovateFree { to } => {
+                ctx.player.house = *to;
+                EffectResult::Resolved
+            }
+            CardEffect::CostModifier(modifier) => {
+                ctx.player.cost_modifiers.push(modifier.clone());
+                EffectResult::Resolved
+            }
+            CardEffect::CookingBakingModifier(modifier) => {
+                ctx.player.cooking_baking_modifiers.push(modifier.clone());
+                EffectResult::Resolved
+            }
+            CardEffect::AfterWoodGainScheduleFoodNextRound { amount } => {
+                if let Some(space) = trigger_data.space {
+                    if matches!(
+                        space,
+                        crate::model::Space::Forest
+                            | crate::model::Space::Copse
+                            | crate::model::Space::Grove
+                    ) {
+                        let next_round = ctx.round.saturating_add(1);
+                        if next_round <= 14 {
+                            ctx.player.schedule_round_space_delivery(
+                                next_round,
+                                &trigger.card_id,
+                                crate::model::RoundSpacePayload::Good {
+                                    good: crate::model::Good::Food,
+                                    amount: *amount,
+                                },
+                            );
+                        }
+                    }
+                }
+                EffectResult::Resolved
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -2921,6 +3103,10 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
+        crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
+        crate::cards::CardRequirement::FamilyExactAdultsOnly(n) => {
+            p.family == *n && p.newborns == 0
+        }
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -2946,7 +3132,21 @@ fn handle_prerequisite(
             occ_count <= usize::from(*max)
         }
         crate::cards::CardRequirement::MinimumAnimals { animal, number } => {
-            p.animal_count(*animal) >= *number
+            // If the card's own play cost already deducted this animal before
+            // dispatch_play (e.g. E021 Sheep Rug: prereq >= 4 sheep, cost 1 sheep),
+            // play_validate_pay already enforced the full prerequisite prior to payment.
+            let paid_animal_cost: u32 = ctx
+                .card_set
+                .definition(card_id)
+                .map(|def| {
+                    let opts = def.resolved_cost_options(p, ctx.round);
+                    opts.iter()
+                        .filter_map(|o| o.animals.get(animal).copied())
+                        .min()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+            p.animal_count(*animal).saturating_add(paid_animal_cost) >= *number
         }
         crate::cards::CardRequirement::AnimalCountLess { animal, number } => {
             p.animal_count(*animal) < *number
@@ -3372,6 +3572,12 @@ fn handle_passive(
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+        crate::cards::PassiveRule::NewbornFoodCost(n) => {
+            ctx.player.newborn_food_override = Some(*n);
+        }
+        crate::cards::PassiveRule::IgnoreWishForChildrenOccupation => {
+            ctx.player.ignore_wish_for_children_occupation = true;
+        }
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -5524,6 +5730,48 @@ fn handle_after_renovation_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// A120 レンガ大工 (Clay Hut Builder): schedule `amount` of `good` on each of
+// the next `rounds` round spaces, once per game, at the end of a renovation
+// that left the house no longer wooden. Written into the owner's public
+// schedule so the shared round-start collector
+// (`handle_start_round_collect_own_round_space`) pays this card's own
+// deliveries and nothing else; rounds past the last one are dropped by the
+// schedule helper.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    rounds: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the chosen-order
+    // executor): a renovation that left the house non-wooden.
+    if !renovation_qualifies(ctx.player, trigger) || ctx.player.house == House::Wood {
+        return Ok(EffectResult::Resolved);
+    }
+    // Spec frequency once_per_game. The game-wide counter is never cleared
+    // per round, and it is incremented before scheduling so a pause/resume
+    // (the engine stamps the pause into the state hash) cannot re-arm the
+    // card and schedule a second set of rounds.
+    if ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        ctx.player.schedule_round_space_delivery(
+            current + offset,
+            card_id,
+            crate::model::RoundSpacePayload::Good {
+                good: *good,
+                amount,
+            },
+        );
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -7736,6 +7984,12 @@ pub mod legacy {
                     // B151 小百姓: continuous rule, read live by the engine's
                     // availability gates; nothing to accumulate on play.
                     crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                    crate::cards::PassiveRule::NewbornFoodCost(n) => {
+                        player.newborn_food_override = Some(*n);
+                    }
+                    crate::cards::PassiveRule::IgnoreWishForChildrenOccupation => {
+                        player.ignore_wish_for_children_occupation = true;
+                    }
                     // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                     // flags are set here so Path 3 matches Path 1 and the engine path.
                     crate::cards::PassiveRule::SleepingCornerWishForChildren => {

@@ -603,6 +603,25 @@ impl DetailPolicy for SimpleDetails {
                     // option (per-animal amounts resolve against the owner's
                     // current state) and pass the choice as action data.
                     if let Some(card) = card_set.definition(&card_id) {
+                        if card.has_cost_choice() {
+                            if let Some(option) = card
+                                .resolved_cost_options(p, obs.public.round)
+                                .iter()
+                                .position(|opt| {
+                                    crate::cost_exchange::can_pay_resolved_option(
+                                        p,
+                                        opt,
+                                        crate::cost_exchange::CostScope::MinorImprovement,
+                                        0,
+                                    )
+                                })
+                            {
+                                return Some(Action {
+                                    space,
+                                    detail: Detail::PlayMinorChoice { card_id, option },
+                                });
+                            }
+                        }
                         if let Some(crate::cards::CardEffect::OnPlayChoiceGain { options }) =
                             card.effects.iter().find(|e| {
                                 matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
@@ -808,6 +827,12 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -1127,6 +1152,40 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                CardEffect::PlayCost(_) => 0,
+                                CardEffect::OnPlayByCostOption { .. } => 8,
+                                CardEffect::OnPlayGainPerRoomWithExcessBonus {
+                                    good,
+                                    per_room,
+                                    excess_bonus,
+                                } => {
+                                    let rooms = player.rooms() as i64;
+                                    let extra = if rooms > i64::from(player.family) {
+                                        i64::from(*excess_bonus)
+                                    } else {
+                                        0
+                                    };
+                                    card_good_value(*good) * (rooms * i64::from(*per_room) + extra)
+                                }
+                                CardEffect::OnPlayRenovateFree { .. } => 24,
+                                CardEffect::AfterWoodGainScheduleFoodNextRound { amount } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
+                                CardEffect::HarvestFeedingHouseBonus {
+                                    clay_food,
+                                    stone_food,
+                                } => {
+                                    let amt = match player.house {
+                                        House::Clay => *clay_food,
+                                        House::Stone => *stone_food,
+                                        House::Wood => 0,
+                                    };
+                                    card_good_value(Good::Food) * i64::from(amt) * 2
+                                }
+                                CardEffect::CostModifier(_) => 10,
+                                CardEffect::CookingBakingModifier(_) => 12,
+                                CardEffect::OnPlayRateTableExchange { .. } => 8,
+                                CardEffect::HarvestFieldRateTableExchange { .. } => 8,
                                                                                             };
     }
     Some(value)
