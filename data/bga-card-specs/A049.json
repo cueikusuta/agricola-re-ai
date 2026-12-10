@@ -90,7 +90,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Preparation phase: 1 food whenever 1 reed is placed on a non-empty Reed Bank."
   }
 }

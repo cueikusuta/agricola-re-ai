@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Round start in rounds 1-4: an unused round action space card grants its effect (without a person)."
   }
 }
