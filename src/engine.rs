@@ -3039,9 +3039,7 @@ impl Game {
                             )?;
                         }
                     }
-                    _ => {
-                        return Err("Hardworking Man (D127) rejects this detail".into());
-                    }
+                    _ => return Err("Hardworking Man (D127) rejects this detail".into()),
                 }
             }
             Space::GrainSeeds => {
