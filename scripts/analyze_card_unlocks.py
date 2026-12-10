@@ -69,6 +69,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        "before_sow",
+        "after_sow",
     }
 )
 
@@ -104,8 +106,10 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "all_animal_types",
         "at_least_fields",
         "field_count",
+        "stable_count",
         "empty_field_count",
         "grain_field_count",
+        "vegetable_field_count",
         "grain_harvested_at_least",
         "pasture_count",
         "pasture_size",
@@ -128,6 +132,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        "sow_unconditional",
     }
 )
 

@@ -45,7 +45,7 @@
 |---|---|
 | `gain_resource` | `good`, `amount`（式可）, `target`（他者へ渡す場合は `all_other_players`） |
 | `spend_resource` | `good`, `amount`, `otherwise`（払えない場合の代替。例 `begging_marker`） |
-| `gain_points` | `points`（式可） |
+| `gain_points` | `points`（式可）。`once_per_card` / `exclusive_group` で1カード内・カード間の重複を制御する |
 | `plow_field` | `amount`, `adjacent`（省略可） |
 | `build_stable` | `amount`, `wood_cost`（0で無料） |
 | `build_room` | `amount`, `house` |
@@ -68,7 +68,7 @@
 | `build_improvement` | `options`（カード名配列）, `cost`。指定コストで大進歩を建設 |
 | `fence_pasture` | `spaces`, `wood_cost`, `must_be_adjacent`。柵で牧場を作る |
 | `rebuild_fences` | `add_up_to`, `keep_animals`。全柵を撤去して建て直す |
-| `place_on_round_spaces` | `good`, `amount` または `amounts`, `rounds`, `marker_kind`。以後のラウンドスペースに品物・しるしを置く。`rounds` は整数 / `"remaining"` / `"remaining_even"` / `"remaining_odd"` / 閾値表 |
+| `place_on_round_spaces` | `good`, `amount` または `amounts`, `rounds`, `marker_kind`。以後のラウンドスペースに品物・しるしを置く。`rounds` が `"remaining_even_alternating"` の場合、残りの偶数ラウンドに `amounts` の先頭から順に1項目ずつ置く。ほかに整数、`"remaining"`、`"remaining_even"`、`"remaining_odd"`、閾値表を使用する |
 | `stack_goods_on_card` | `goods`（下から順）。カード上に品物を積む |
 | `take_top_good_from_card` | カード上の一番上の品物を得る |
 | `gain_matching_improvement` | `pairs`。対応する大進歩を所有していれば品物を得る |
@@ -112,7 +112,12 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `wild_boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card`
+`column_with_room` `wood_on_card` `stone_room`
+
+`stone_room` は石の家に住んでいる間の部屋数（木の家・レンガの家では0）。`gain_points` の
+`exclusive_group` は同じグループの終了時ボーナスを合算せず、各カードの候補点から最高点だけを
+自動採用することを表す。C030 / D034 の `stone_house_bonus` では同点時 C030 を採用し、
+プレイ順は影響しない（`docs/rule-decisions.md` の 2026-12-06 項）。
 
 ## 条件（`effects[].conditions[]`）
 
@@ -125,13 +130,14 @@
 | `room_count` | `n` | 部屋数がちょうど `n` |
 | `room_count_in` | `values` | 部屋数がいずれか |
 | `rooms_exceed_people` | — | 部屋数 > 人物数 |
-| `occupation_count` | `n` / `max` | 出している職業数 |
+| `occupation_count` | `n` / `max` | 出している職業数の下限・上限。両方が同じ値ならちょうどその枚数 |
 | `improvement_count` | `n` | 出している進歩数 |
 | `grain_field_count` | `n` | 小麦畑の数 |
+| `vegetable_field_count` | `n` | 野菜が現在残っている畑の数の下限（B045）。野菜専用の畑も、野菜が残っていれば数える |
 | `field_count` | `n` | 畑タイル数 |
 | `empty_field_count` | `n` | 何も植えていない畑の数 |
 | `pasture_count` | `n` | 牧場の数 |
-| `stable_count` | `n` | 厩の数 |
+| `stable_count` | `n` | 農場の厩の数の下限。柵内と柵外の両方を数える（E043） |
 | `farmyard_all_used` | — | 農場スペースが全て使用済み |
 | `all_animal_types` | — | 全種類の家畜を飼っている |
 | `round_has_no_harvest` | — | 収穫のないラウンド |
@@ -154,7 +160,7 @@
 | `stone_rooms_exceed_people` | — | 石の部屋数 > 人物数 |
 | `goods_in_fields_before_final_harvest_at_least` | `n` | 最後の収穫前に畑上にあった品物が `n` 以上 |
 | `accumulation_at_least` | `space`, `n` | 対象の累積スペースに品物が `n` 以上ある |
-| `cards_in_play_at_least` | `n` | 自分の前のカード（職業＋進歩）が `n` 枚以上 |
+| `cards_in_play_at_least` | `n` | プレイ前に自分の前にある職業・小進歩・大進歩が合計 `n` 枚以上。手札や左隣に渡した進歩は含めない |
 | `fences_built_at_least` | `n` | 建設済みの柵が `n` 本以上 |
 | `worker_on_space` | `space` | 自分の人物がそのスペースに置かれている |
 | `grain_harvested_at_least` | `n` | 畑フェイズで収穫した小麦が `n` 以上 |

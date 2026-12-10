@@ -6,14 +6,14 @@
       "id": "E041-normal",
       "scope": "effect_only",
       "setup": {
-        "round": 5,
+        "round": 6,
         "cards_in_play": 5
       },
       "action": {
         "play": "E041"
       },
       "expected": {
-        "even_rounds_marked": 5
+        "even_rounds_marked": 4
       }
     },
     {
@@ -27,7 +27,7 @@
         "play": "E041"
       },
       "expected": {
-        "even_rounds_marked": 1
+        "even_rounds_marked": 0
       }
     }
   ]

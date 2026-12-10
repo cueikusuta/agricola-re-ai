@@ -2194,6 +2194,7 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
+                    crate::pending::ChainStep::AfterSow => crate::registry::EventKind::AfterSow,
                     crate::pending::ChainStep::AfterWorker
                     | crate::pending::ChainStep::AfterWorkerOtherPlayers => {
                         crate::registry::EventKind::WorkerPlaced
@@ -2416,6 +2417,7 @@ impl Game {
         let steps = [
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
+            crate::pending::ChainStep::AfterSow,
             crate::pending::ChainStep::AfterWorker,
             crate::pending::ChainStep::AfterWorkerOtherPlayers,
         ];
@@ -2755,6 +2757,68 @@ impl Game {
                     };
                     if let Transition::Paused(p) = transition {
                         return Err(format!("unexpected pause during resume: {p:?}"));
+                    }
+                }
+                crate::pending::ChainStep::AfterSow => {
+                    if let Some(plantings) =
+                        crate::card_events::unconditional_sow_plantings(&completion.action)
+                    {
+                        let transition = crate::card_events::dispatch_after_sow(
+                            &card_set,
+                            player,
+                            &mut players[player],
+                            plantings,
+                            true,
+                            round,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &card_use_limits,
+                            after,
+                        )?;
+                        if let Transition::Paused(mut next_pending) = transition {
+                            let next_after = next_pending
+                                .context
+                                .get("card_index")
+                                .and_then(|v| v.as_u64())
+                                .and_then(|ci| {
+                                    next_pending
+                                        .context
+                                        .get("effect_index")
+                                        .and_then(|v| v.as_u64())
+                                        .map(|ei| crate::pending::ChainPosition {
+                                            card_index: ci as usize,
+                                            effect_index: ei as usize,
+                                        })
+                                })
+                                .unwrap_or(crate::pending::ChainPosition {
+                                    card_index: 0,
+                                    effect_index: 0,
+                                });
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.public.round_space_deliveries = round_space_deliveries;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            next_pending.id = next.next_decision_id;
+                            next.next_decision_id += 1;
+                            next_pending.state_hash_before = next.state_hash();
+                            next_pending.continuation = crate::pending::Continuation::PostWork {
+                                player,
+                                resume: crate::pending::PostWorkResume {
+                                    step: crate::pending::ChainStep::AfterSow,
+                                    phase: crate::card_events::TriggerPhase::After,
+                                    after: next_after,
+                                    space_applied: resume.space_applied,
+                                },
+                                completion: Box::new(completion),
+                            };
+                            next.pending = Some((*next_pending).clone());
+                            *self = next;
+                            return Ok(Transition::Paused(next_pending));
+                        }
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
@@ -3910,9 +3974,31 @@ impl Game {
                 if plantings.is_empty() {
                     return Ok(());
                 }
-                let player = &mut self.public.players[pending.player];
-                crate::engine::sow(player, plantings)
-                    .map_err(|e| format!("granted sow failed: {e}"))
+                let p_idx = pending.player;
+                let round = self.public.round;
+                crate::card_events::apply_before_sow_gains(
+                    &self.card_set,
+                    &mut self.public.players[p_idx],
+                    false,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                )?;
+                crate::engine::sow(&mut self.public.players[p_idx], plantings)
+                    .map_err(|e| format!("granted sow failed: {e}"))?;
+                let _ = crate::card_events::dispatch_after_sow(
+                    &self.card_set,
+                    p_idx,
+                    &mut self.public.players[p_idx],
+                    plantings,
+                    false,
+                    round,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    None,
+                )?;
+                Ok(())
             }
             (
                 PendingKind::BuildRoomsAction {
@@ -4627,10 +4713,26 @@ pub fn validate_player_state(
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
-                Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
+                Some(Crop::Grain)
+                    if remaining == 0
+                        || remaining
+                            > if player.played_cards.iter().any(|c| c == "E071") {
+                                4
+                            } else {
+                                3
+                            } =>
+                {
                     return Err("invalid grain stack".into());
                 }
-                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 => {
+                Some(Crop::Vegetable)
+                    if remaining == 0
+                        || remaining
+                            > if player.played_cards.iter().any(|c| c == "E071") {
+                                3
+                            } else {
+                                2
+                            } =>
+                {
                     return Err("invalid vegetable stack".into());
                 }
                 _ => (),

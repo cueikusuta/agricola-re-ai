@@ -2,9 +2,9 @@
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
     CountKind, ExchangeResource, FeedingExchangeOption, HarvestFieldRule, PostPlayDestination,
-    RoundEndCondition, ScoreBonusRule,
+    RoundEndCondition, RoundSpacePlacementTrigger, RoundSpaceSchedule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundSpaceItem, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -520,6 +520,71 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         d037_sculpture(),
         d050_foreign_aid(),
+        CardDefinition {
+            id: "D047".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCardsInPlay(10),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::AllRemaining {
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 2,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "D057".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Vegetable, 2)],
+            points: 3,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: RoundSpacePlacementTrigger::OnPlay,
+                schedule: RoundSpaceSchedule::AllRemaining {
+                    item: RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "D078".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::NextRounds {
+                        count: 3,
+                        item: RoundSpaceItem::Good {
+                            good: Good::Reed,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // D043 ウサギ小屋 (Hutch): minor improvement, cost 1 wood + 1 reed, 1 VP.
         // Place 0, 1, 2, and 3 food in this order on the next 4 round spaces.
         CardDefinition {

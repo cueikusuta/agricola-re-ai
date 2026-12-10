@@ -190,9 +190,11 @@ PREREQ = {
     "A033": [cond("farmyard_all_used")],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
+    "A069": [cond("occupation_count", n=2)],
     "B006": [cond("occupation_count", n=1)],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
+    "B045": [cond("vegetable_field_count", n=2)],
     "B073": [cond("occupation_count", n=3)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
@@ -218,6 +220,8 @@ PREREQ = {
     "C081": [cond("resource_at_least", good="reed", n=1),
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
+    "D047": [cond("cards_in_play_at_least", n=10)],
+    "D078": [cond("occupation_count", n=3)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -228,6 +232,10 @@ PREREQ = {
     "E036": [cond("pasture_count", n=1)],
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
     "E039": [cond("animal_count_at_least", animal="wild_boar", n=1)],
+    "E041": [cond("cards_in_play_at_least", n=5)],
+    "E043": [cond("stable_count", n=1)],
+    "E044": [cond("field_count", n=3)],
+    "E046": [cond("occupation_count", n=2, max=2)],
 }
 
 # --- curated card table --------------------------------------------------
@@ -2026,16 +2034,17 @@ CARDS = {
     },
     "D047": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=2, rounds="remaining")]),
         ],
         "notes": "Place 2 food on each remaining round space.",
         "tests": [
-            case("D047-normal", {"round": 10}, {"play": "D047"},
-                 {"rounds_with_food": 5, "food_per_space": 2}),
-            case("D047-last-round", {"round": 14}, {"play": "D047"},
-                 {"rounds_with_food": 1}),
+            case("D047-normal", {"round": 10, "cards_in_play": 10}, {"play": "D047"},
+                 {"rounds_with_food": 4, "food_per_space": 2}),
+            case("D047-last-round", {"round": 14, "cards_in_play": 10}, {"play": "D047"},
+                 {"rounds_with_food": 0}),
         ],
     },
     "D052": {
@@ -2071,16 +2080,17 @@ CARDS = {
     },
     "D057": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining")]),
         ],
         "notes": "Place 1 food on each remaining round space.",
         "tests": [
-            case("D057-normal", {"round": 9}, {"play": "D057"},
-                 {"rounds_with_food": 6, "food_per_space": 1}),
+            case("D057-normal", {"round": 11}, {"play": "D057"},
+                 {"rounds_with_food": 3, "food_per_space": 1}),
             case("D057-last-round", {"round": 14}, {"play": "D057"},
-                 {"rounds_with_food": 1}),
+                 {"rounds_with_food": 0}),
         ],
     },
     "D061": {
@@ -2597,6 +2607,7 @@ CARDS = {
     },
     "D078": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="reed", amount=1, rounds=3)]),
         ],
@@ -2605,7 +2616,7 @@ CARDS = {
             case("D078-normal", {"round": 5}, {"play": "D078"},
                  {"rounds_with_reed": 3, "reed_per_space": 1}),
             case("D078-late", {"round": 13}, {"play": "D078"},
-                 {"rounds_with_reed": 2}),
+                 {"rounds_with_reed": 1}),
         ],
     },
     "D079": {
@@ -2700,18 +2711,18 @@ CARDS = {
     },
     "E041": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
-                   [special("place_on_round_spaces", good="food", amount=1, rounds="remaining_even"),
-                    special("place_on_round_spaces", good="clay", amount=1, rounds="remaining_even")],
-                   notes="food first, then clay, alternating over remaining even rounds"),
+                   [special("place_on_round_spaces", rounds="remaining_even_alternating",
+                            amounts=[{"good": "food", "amount": 1}, {"good": "clay", "amount": 1}])]),
         ],
         "notes": "Alternate 1 food and 1 clay on each remaining even round space, starting with food.",
         "tests": [
-            case("E041-normal", {"round": 5, "cards_in_play": 5}, {"play": "E041"},
-                 {"even_rounds_marked": 5}),
+            case("E041-normal", {"round": 6, "cards_in_play": 5}, {"play": "E041"},
+                 {"even_rounds_marked": 4}),
             case("E041-last", {"round": 14, "cards_in_play": 5}, {"play": "E041"},
-                 {"even_rounds_marked": 1}),
+                 {"even_rounds_marked": 0}),
         ],
     },
     "E042": {
@@ -2732,27 +2743,32 @@ CARDS = {
     },
     "E043": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1,
                             rounds=threshold_table("stable", [(1, 2), (2, 3), (3, 4), (4, 5)]))]),
         ],
-        "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces.",
+        "notes": "Requires at least 1 stable. With 1/2/3/4 stables, reserve 1 food for the next 2/3/4/5 rounds.",
         "tests": [
             case("E043-normal", {"stables": 2}, {"play": "E043"}, {"rounds_with_food": 3}),
             case("E043-four", {"stables": 4}, {"play": "E043"}, {"rounds_with_food": 5}),
+            case("E043-no-stable", {"stables": 0}, {"play": "E043"}, {"playable": False}),
+            case("E043-late", {"round": 13, "stables": 4}, {"play": "E043"}, {"rounds_with_food": 1}),
         ],
     },
     "E044": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining_odd")]),
         ],
-        "notes": "Place 1 food on each remaining odd-numbered round space.",
+        "notes": "Requires at least 3 field tiles. Reserve 1 food for each future odd-numbered round.",
         "tests": [
-            case("E044-normal", {"round": 6}, {"play": "E044"}, {"odd_rounds_marked": 5}),
-            case("E044-last", {"round": 13}, {"play": "E044"}, {"odd_rounds_marked": 1}),
+            case("E044-normal", {"round": 6, "fields": 3}, {"play": "E044"}, {"odd_rounds_marked": 4}),
+            case("E044-last", {"round": 13, "fields": 3}, {"play": "E044"}, {"odd_rounds_marked": 0}),
+            case("E044-too-few-fields", {"fields": 2}, {"play": "E044"}, {"playable": False}),
         ],
     },
     "E045": {
@@ -2769,13 +2785,16 @@ CARDS = {
     },
     "E046": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=2)]),
         ],
-        "notes": "Place 1 food on each of the next 2 round spaces.",
+        "notes": "Requires exactly 2 played occupations. Reserve 1 food for each of the next 2 rounds.",
         "tests": [
-            case("E046-normal", {"round": 8}, {"play": "E046"}, {"rounds_with_food": 2}),
-            case("E046-last", {"round": 14}, {"play": "E046"}, {"rounds_with_food": 1}),
+            case("E046-normal", {"round": 8, "occupations": 2}, {"play": "E046"}, {"rounds_with_food": 2}),
+            case("E046-last", {"round": 14, "occupations": 2}, {"play": "E046"}, {"rounds_with_food": 0}),
+            case("E046-too-few-occupations", {"occupations": 1}, {"play": "E046"}, {"playable": False}),
+            case("E046-too-many-occupations", {"occupations": 3}, {"play": "E046"}, {"playable": False}),
         ],
     },
     "E048": {
@@ -3760,16 +3779,54 @@ CARDS = {
     },
     "A069": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="vegetable", amount=1,
                                        offsets=[4, 7, 9])]),
         ],
         "notes": "Place 1 vegetable on the round spaces current+4, +7 and +9.",
         "tests": [
-            case("A069-normal", {"round": 3}, {"play": "A069"},
-                 {"marked_rounds": [7, 10, 12]}),
+            case("A069-normal", {"round": 5}, {"play": "A069"},
+                 {"marked_rounds": [9, 12, 14]}),
             case("A069-late", {"round": 8}, {"play": "A069"},
-                 {"marked_rounds": [12, 15, 17]}),
+                 {"marked_rounds": [12]}),
+        ],
+    },
+    "B045": {
+        "post": "played_area",
+        "implementation_status": "implemented",
+        "checked_on": "2026-11-14",
+        "references_checked_on": "2026-11-14",
+        "effects": [
+            effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=3)]),
+        ],
+        "notes": "Requires two fields currently holding vegetables. Reserve 1 food per round for the next 3 rounds.",
+        "tests": [
+            case("B045-normal", {"vegetable_fields": 2, "round": 6}, {"play": "B045"},
+                 {"rounds_with_food": 3}),
+            case("B045-prereq-fail", {"vegetable_fields": 1, "stone_fields": 1}, {"play": "B045"},
+                 {"play_allowed": False}),
+            case("B045-late", {"vegetable_fields": 2, "round": 13}, {"play": "B045"},
+                 {"rounds_with_food": 1}),
+        ],
+    },
+    "B164": {
+        "post": "played_area",
+        "implementation_status": "implemented",
+        "checked_on": "2026-11-14",
+        "references_checked_on": "2026-11-14",
+        "effects": [
+            effect("on_play", [special("place_on_round_spaces", good="sheep", amount=1,
+                                       offsets=[2, 5, 8, 10])]),
+        ],
+        "notes": "Reserve 1 sheep for rounds 2, 5, 8 and 10 rounds after playing, up to round 14.",
+        "tests": [
+            case("B164-normal", {"players": 4, "round": 1}, {"play": "B164"},
+                 {"sheep_placed_on_rounds": [3, 6, 9, 11]}),
+            case("B164-late", {"players": 4, "round": 12}, {"play": "B164"},
+                 {"sheep_placed_on_rounds": [14]}),
+            case("B164-player-count", {"players": 3}, {"build_card_pool": "experimental"},
+                 {"includes_B164": False}),
         ],
     },
     "A115": {
@@ -4709,6 +4766,7 @@ def parse_cost(raw: str):
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
     entry = CARDS[card_id]
+    references_checked_on = entry.get("references_checked_on", CHECKED_ON)
     play = {
         "action": row["action"],
         "cost": parse_cost(row["cost"]),
@@ -4751,13 +4809,13 @@ def build_spec(row: dict) -> dict:
                     {
                         "url": row["source_url"],
                         "language": "ja",
-                        "checked_on": CHECKED_ON,
+                        "checked_on": references_checked_on,
                         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect",
                     },
                     {
                         "url": EN_LIST,
                         "language": "en",
-                        "checked_on": CHECKED_ON,
+                        "checked_on": references_checked_on,
                         "note": "English list page row used to cross-check the card id and name",
                     },
                 ]

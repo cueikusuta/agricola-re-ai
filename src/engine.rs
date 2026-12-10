@@ -722,6 +722,25 @@ impl Game {
                 return Err("after_renovation effects must not pause".into());
             }
         }
+        // Sow trigger: fires when this action executed an unconditional Sow
+        // (GrainUtilization or Cultivation with non-empty plantings).
+        if let Some(plantings) = crate::card_events::unconditional_sow_plantings(action) {
+            let result = crate::card_events::dispatch_after_sow(
+                &self.card_set,
+                player,
+                &mut self.public.players[player],
+                plantings,
+                true,
+                self.public.round,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                None,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((result, Some(crate::pending::ChainStep::AfterSow)));
+            }
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let result = crate::card_events::dispatch_after_worker_with_previous_and_deliveries(
@@ -814,6 +833,9 @@ impl Game {
                             && *gain_good == Good::Grain
                             && *gain_amount > 0
                             && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    crate::cards::CardEffect::BeforeSowGain { good, amount, .. } => {
+                        matches!(good, Good::Grain | Good::Vegetable) && *amount > 0
                     }
                     _ => false,
                 })
@@ -1056,7 +1078,17 @@ impl Game {
                             + usize::from(me.homekeeper_extra_capacity())
                             > me.family as usize
                 }
-                Space::Cultivation => available_field(me) || can_sow(me),
+                Space::Cultivation => {
+                    available_field(me)
+                        || can_sow(me)
+                        || (me
+                            .farm
+                            .iter()
+                            .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
+                            && self.can_unlock_grain_utilization_before_work(
+                                self.public.active_player,
+                            ))
+                }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     can_renovate(me)
                         && !self.player_has_passive(
@@ -3152,6 +3184,17 @@ impl Game {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
                     }
+                    if !plantings.is_empty() {
+                        crate::card_events::apply_before_sow_gains(
+                            &self.card_set,
+                            &mut self.public.players[id],
+                            true,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                        )?;
+                    }
+                    let p = &mut self.public.players[id];
                     sow(p, plantings)?;
                     bake_bread(p, *bake)?;
                 }
@@ -3159,6 +3202,17 @@ impl Game {
                     if plantings.is_empty() && baking.is_empty() {
                         return Err("must sow or bake".into());
                     }
+                    if !plantings.is_empty() {
+                        crate::card_events::apply_before_sow_gains(
+                            &self.card_set,
+                            &mut self.public.players[id],
+                            true,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                        )?;
+                    }
+                    let p = &mut self.public.players[id];
                     sow(p, plantings)?;
                     bake_allocated(p, baking)?;
                 }
@@ -3174,9 +3228,19 @@ impl Game {
                         return Err("must cultivate".into());
                     }
                     if let Some(i) = cell {
-                        plow(p, *i)?
-                    };
-                    sow(p, plantings)?;
+                        plow(&mut self.public.players[id], *i)?;
+                    }
+                    if !plantings.is_empty() {
+                        crate::card_events::apply_before_sow_gains(
+                            &self.card_set,
+                            &mut self.public.players[id],
+                            true,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                        )?;
+                    }
+                    sow(&mut self.public.players[id], plantings)?;
                 } else {
                     return Err("cultivation details required".into());
                 }

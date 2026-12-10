@@ -5,7 +5,7 @@ use super::{
 };
 use crate::cards::CountKind;
 use crate::model::Improvement;
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundSpaceItem, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -654,6 +654,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            id: "A069".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::Offsets(
+                        [4, 7, 9]
+                            .into_iter()
+                            .map(|offset| {
+                                (
+                                    offset,
+                                    RoundSpaceItem::Good {
+                                        good: Good::Vegetable,
+                                        amount: 1,
+                                    },
+                                )
+                            })
+                            .collect(),
+                    ),
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A045 防火用水池 (Fire Protection Pond): after the owner's first
         // renovation, place 1 food on each of the next 6 round spaces. The
         // renovation trigger is shared with A120; once_per_game prevents a
@@ -717,6 +748,62 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 condition: RoundEndCondition::SpacesOccupied {
                     spaces: vec![Space::DayLaborer, Space::GrainSeeds],
                 },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A065 ペレット種子 (Seed Pellets): minor improvement, cost 0, 0 VP.
+        // Immediately before taking an unconditional Sow action, gain 1 grain.
+        CardDefinition {
+            id: "A065".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeSowGain {
+                good: Good::Grain,
+                amount: 1,
+                unconditional_only: true,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A079 園芸用くわ (Garden Hoe): minor improvement, cost 1 wood, 0 VP.
+        // After taking an unconditional Sow action in which you planted at
+        // least 1 vegetable, gain 1 clay and 1 stone.
+        CardDefinition {
+            id: "A079".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterSowGain {
+                    good: Good::Clay,
+                    amount: 1,
+                    unconditional_only: true,
+                    condition: crate::cards::AfterSowCondition::VegetablesPlantedAtLeast(1),
+                },
+                CardEffect::AfterSowGain {
+                    good: Good::Stone,
+                    amount: 1,
+                    unconditional_only: true,
+                    condition: crate::cards::AfterSowCondition::VegetablesPlantedAtLeast(1),
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A154 主計官 (Paymaster): occupation (4p+), cost 0, 0 VP.
+        // Immediately before another player takes an unconditional Sow action,
+        // you may give them 1 grain from your supply for 1 bonus point.
+        CardDefinition {
+            id: "A154".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeOtherPlayerSowGiftForPoints {
+                good: Good::Grain,
+                amount: 1,
+                bonus_points: 1,
             }],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
