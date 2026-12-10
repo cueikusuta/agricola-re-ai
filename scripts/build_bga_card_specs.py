@@ -1384,8 +1384,9 @@ CARDS = {
             effect("on_play", [special("run_field_phase", only_owner=True)], order=0),
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
-        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action.",
+        "notes": "Confirmed 2026-12-10. JP: 『このカードを出したとき、すぐに収穫の畑フェイズを行う。その後、「大きいまたは小さい進歩」アクションを得る。』(https://agricola.cloudfree.jp/?p=3017). EN: \"When you play this card, immediately take a field phase of a harvest for your own farm. Afterward, get a \\\"Major or Minor Improvement\\\" action.\" (https://agricola.cloudfree.jp/cardlist_en/). Cost: food x1. Prereq: occupation_count >= 2. Points: 0. On play: run the harvest field phase for your own farm only (only_owner), then grant a Major or Minor Improvement action. Both steps are mandatory and ordered.",
         "implementation_status": "tested",
+        "checked_on": "2026-12-10",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
                  {"grain_delta": 2, "field_phase_run": True,
@@ -2898,27 +2899,26 @@ CARDS = {
             "C018": {
                 "post": "played_area",
                 "effects": [
-                    effect("passive",
+                    effect("any_time",
                            [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1)],
                            cond=[cond("cultivated_fields_at_least", n=3)],
-                           optional=True, freq="every_use", dur="permanent", snap="live_state",
-                           notes="At any time (wiki: いつでも) with at least 3 cultivated fields: discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition.")
+                           optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
+                           notes="At any time, if you have at least 3 planted fields, you may discard all goods from one of those planted fields and plow 1 field.")
                 ],
-                "notes": "Cost: 2 wood. Passive effect (wiki: いつでも - any time): with 3+ cultivated fields, discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。",
+                "notes": "Confirmed 2026-12-10. JP: 『いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。』(https://agricola.cloudfree.jp/?p=3071). EN: \"At any time, if you have at least 3 planted fields, you can discard all goods from one of those fields to plow 1 field.\" (https://agricola.cloudfree.jp/cardlist_en/). Cost: wood x2. Prereq: none. Points: 0. Trigger is an anytime free action (語彙名: any_time). Condition: >=3 planted/cultivated fields (栽培中の畑). Effect: choose 1 of those planted fields, discard ALL goods on it, then plow 1 field. Optional, usable whenever the condition holds. Engine free-action API (timing window / replay / consecutive use) is an implementation concern; card meaning is confirmed.",
                 "tests": [
                     case("C018-normal", {"cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1}, {"discard_field": 0, "plow": 1},
                          {"fields_plowed": 1, "grain_removed": 2}),
                     case("C018-boundary", {"cultivated_fields": 2}, {"discard_field": 0, "plow": 1},
                          {"effect_allowed": False},
                          notes="With fewer than 3 cultivated fields the effect may not be used."),
-                    case("C018-timing-pending", {"window": "between_worker_placements"}, {"use_anytime_effect": True},
-                         {"review_status": "needs_resolution", "automatic_effect_execution_allowed": False},
-                         notes="Block execution until the anytime free-action API is specified."),
+                    case("C018-choose-one-of-three", {"cultivated_fields": 3, "field_goods": [{"field": 0, "good": "vegetable", "amount": 1}, {"field": 1, "good": "grain", "amount": 2}, {"field": 2, "good": "grain", "amount": 1}], "empty_spaces": 1}, {"discard_field": 1, "plow": 1},
+                         {"fields_plowed": 1, "discarded_field": 1, "other_fields_unchanged": True},
+                         notes="Exactly 3 planted fields: choose one planted field, discard all goods on it, then plow 1 field. The other planted fields remain unchanged."),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "effects[0].trigger: 'anytime' (いつでも) trigger not in vocabulary; free-action API for hand-boundary, consecutive execution, cancellation, replay hash undefined"
-                ],
+                "status": "bga_checked",
+                "checked_on": "2026-12-10",
+                "unresolved": [],
             },
             "C020": {
                 "post": "played_area",
