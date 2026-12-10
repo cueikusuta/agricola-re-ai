@@ -710,6 +710,15 @@ fn card_priority(
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
                 | CardEffect::AfterOtherRenovationGain { good, amount }
+                | CardEffect::AfterFieldGainedGain {
+                    good,
+                    amount_per_field: amount,
+                }
+                | CardEffect::AfterFieldGainedOptionalExchange {
+                    receive_good: good,
+                    receive_amount: amount,
+                    ..
+                }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }

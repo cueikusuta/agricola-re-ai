@@ -195,6 +195,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::AfterFieldGainedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleExchange { .. } => TriggerPhase::After,
@@ -1290,6 +1292,8 @@ fn resolve_phase_scan(
                 // C144 葦屋根の改装業者: handled across non-actor players in
                 // `dispatch_after_renovation_other_players`.
                 CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+                CardEffect::AfterFieldGainedGain { .. }
+                | CardEffect::AfterFieldGainedOptionalExchange { .. } => EffectResult::Resolved,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1976,6 +1980,8 @@ fn effect_condition_holds(
         // AfterOtherRenovationGain is handled in dispatch_after_renovation_other_players
         // across non-actor players; not via the generic phase scan.
         CardEffect::AfterOtherRenovationGain { .. } => false,
+        CardEffect::AfterFieldGainedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. } => false,
         // Issue #595 card-on-counter conditions. Manual-site variants
         // (play scans, feeding phase, room construction, pre-payment) report
         // false here so the generic scan never double-fires them.
@@ -3444,6 +3450,8 @@ pub fn execute_chosen_triggers(
             // C144 葦屋根の改装業者: handled across non-actor players in
             // dispatch_after_renovation_other_players.
             CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+            CardEffect::AfterFieldGainedGain { .. }
+            | CardEffect::AfterFieldGainedOptionalExchange { .. } => EffectResult::Resolved,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -8492,6 +8500,102 @@ fn dispatch_after_worker_any_player(
 /// Simulates sequential tile placement so multi-field plows (e.g. placing 2
 /// connected fields on an empty farm, or chaining 2 fields from an existing
 /// field) count each tile that touches an already-present field tile.
+/// Count how many new field tiles exist in `curr_farm` compared to `prev_farm`.
+pub fn count_new_fields(prev_farm: &[crate::model::Cell], curr_farm: &[crate::model::Cell]) -> u32 {
+    let mut gained = 0u32;
+    for i in 0..crate::model::FARM_CELLS {
+        let was_field = matches!(prev_farm[i].tile, crate::model::Tile::Field { .. });
+        let is_field = matches!(curr_farm[i].tile, crate::model::Tile::Field { .. });
+        if !was_field && is_field {
+            gained += 1;
+        }
+    }
+    gained
+}
+
+/// Dispatch `after_field_gained` foundation effects when `fields_gained > 0`.
+/// Supports pausing on `PendingKind::OptionalExchange` (e.g. C080 岩石地帯) and
+/// resuming strictly after `resume_after`.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_field_gained(
+    card_set: &CardSet,
+    player_idx: usize,
+    player: &mut Player,
+    fields_gained: u32,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    resume_after: Option<crate::pending::ChainPosition>,
+) -> Result<Transition, String> {
+    if !card_set.enabled() || fields_gained == 0 {
+        return Ok(Transition::Completed);
+    }
+    let played = player.played_cards.clone();
+    for (card_idx, card_id) in played.iter().enumerate() {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for (eff_idx, effect) in card.effects.iter().enumerate() {
+            if let Some(after) = resume_after {
+                if card_idx < after.card_index
+                    || (card_idx == after.card_index && eff_idx <= after.effect_index)
+                {
+                    continue;
+                }
+            }
+            match effect {
+                CardEffect::AfterFieldGainedGain {
+                    good,
+                    amount_per_field,
+                } => {
+                    let total = amount_per_field.saturating_mul(fields_gained);
+                    if total == 0 {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::AfterFieldGained, limit)?;
+                    player.supply.gain(*good, total);
+                }
+                CardEffect::AfterFieldGainedOptionalExchange {
+                    give_good,
+                    give_amount,
+                    receive_good,
+                    receive_amount,
+                } => {
+                    if player.supply.get(*give_good) < *give_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::AfterFieldGained, limit)?;
+                    let kind = crate::pending::PendingKind::OptionalExchange {
+                        source_card: card_id.clone(),
+                        pay_good: *give_good,
+                        pay_amount: *give_amount,
+                        gain_good: *receive_good,
+                        gain_amount: *receive_amount,
+                    };
+                    let decision = PendingDecision::new(
+                        0,
+                        player_idx,
+                        kind,
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "card_index": card_idx,
+                            "effect_index": eff_idx,
+                        }),
+                    );
+                    return Ok(Transition::Paused(Box::new(decision)));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(Transition::Completed)
+}
+
 pub fn count_adjacent_new_fields(
     prev_farm: &[crate::model::Cell],
     curr_farm: &[crate::model::Cell],

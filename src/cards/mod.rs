@@ -915,6 +915,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// `trigger: after_field_gained`: whenever the owner gains one or more new
+    /// field tiles, grant `amount_per_field * fields_gained` of `good`
+    /// (e.g. A105 猫車押し).
+    AfterFieldGainedGain {
+        good: Good,
+        amount_per_field: u32,
+    },
+    /// `trigger: after_field_gained`: whenever the owner gains one or more new
+    /// field tiles, offer an optional exchange of `give_amount` of `give_good`
+    /// for `receive_amount` of `receive_good` (e.g. C080 岩石地帯).
+    AfterFieldGainedOptionalExchange {
+        give_good: Good,
+        give_amount: u32,
+        receive_good: Good,
+        receive_amount: u32,
+    },
     /// C144 葦屋根の改装業者 (Reed Roof Renovator): each time ANOTHER player
     /// renovates, the card owner immediately gains `amount` of `good`.
     /// Dispatched across all non-actor players in `dispatch_after_clay_construction`.
@@ -2009,6 +2025,10 @@ impl CardEffect {
                 "after_worker_gain_if_animal_accumulation_at_least"
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
+            CardEffect::AfterFieldGainedGain { .. } => "after_field_gained_gain",
+            CardEffect::AfterFieldGainedOptionalExchange { .. } => {
+                "after_field_gained_optional_exchange"
+            }
             CardEffect::AfterOtherRenovationGain { .. } => "after_other_renovation_gain",
             CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
                 "on_play_add_good_to_single_good_fields"
@@ -2693,6 +2713,12 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterFieldGainedGain {
+                            amount_per_field, ..
+                        } => *amount_per_field,
+                        CardEffect::AfterFieldGainedOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..

@@ -54,6 +54,7 @@ pub enum ChainStep {
     BeforePostWork,
     AfterHarvestBake,
     AfterClayConstruction,
+    AfterFieldGained,
     AfterWorker,
     /// Interactive triggers owned by players OTHER than the acting worker
     /// (e.g., A128 岸辺の建築士, C152 人形使い), evaluated after `AfterWorker`.
@@ -405,6 +406,15 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// Reusable optional 1-to-1 resource exchange offered by a card trigger
+    /// (e.g. C080 岩石地帯 after gaining a field).
+    OptionalExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +592,9 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    OptionalExchange {
+        take: bool,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -688,6 +701,9 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            Self::OptionalExchange { .. } => {
+                Some(PendingResolution::OptionalExchange { take: false })
             }
             _ => None,
         }
@@ -1067,6 +1083,9 @@ impl PendingDecision {
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
             ) => Ok(()),
+            (PendingKind::OptionalExchange { .. }, PendingResolution::OptionalExchange { .. }) => {
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

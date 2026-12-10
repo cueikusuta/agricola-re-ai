@@ -204,6 +204,9 @@ pub enum EventKind {
     /// The owner renovated their house (house material changed). Site for
     /// `after_renovation` effects. Appended at the enum tail.
     AfterRenovation,
+    /// The owner gained one or more new field tiles. Site for
+    /// `after_field_gained` effects. Appended at the enum tail.
+    AfterFieldGained,
 }
 
 impl EventKind {
@@ -220,6 +223,7 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::AfterRenovation,
+            EventKind::AfterFieldGained,
         ]
     }
 }
@@ -495,6 +499,10 @@ impl CardRegistryBuilder {
                 // through the event index.
                 crate::cards::CardEffect::RoundEndPayOrBegging { .. }
                 | crate::cards::CardEffect::DynamicCost(_) => continue,
+                crate::cards::CardEffect::AfterFieldGainedGain { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. } => {
+                    EventKind::AfterFieldGained
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -773,6 +781,13 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterFieldGainedGain {
+                            amount_per_field, ..
+                        } => *amount_per_field,
+                        crate::cards::CardEffect::AfterFieldGainedOptionalExchange {
+                            receive_amount,
+                            ..
+                        } => *receive_amount,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::RoundEndGain { amount, .. }
