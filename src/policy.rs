@@ -1151,6 +1151,7 @@ fn card_priority(
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                                  CardEffect::RoundEndGain { .. } => 5,
+                                                                 CardEffect::PersonalActionSpaceHardworkingMan { .. } => 8,
                                                             };
     }
     Some(value)

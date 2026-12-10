@@ -1481,9 +1481,7 @@ pub enum CardEffect {
     /// more rooms than the owner. Grants Day Laborer (+2 food, without
     /// triggering `Space::DayLaborer` combos), optional Build Room, and
     /// optional Major Improvement (major only, not minor) in one worker turn.
-    PersonalActionSpaceHardworkingMan {
-        space: Space,
-    },
+    PersonalActionSpaceHardworkingMan { space: Space },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2073,6 +2071,9 @@ impl CardEffect {
                 "before_other_player_sow_gift_for_points"
             }
             CardEffect::RoundEndGain { .. } => "round_end_gain",
+            CardEffect::PersonalActionSpaceHardworkingMan { .. } => {
+                "personal_action_space_hardworking_man"
+            }
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",

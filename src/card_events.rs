@@ -224,6 +224,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         }
         // Non-optional round-end goods gains resolve in the After phase.
         CardEffect::RoundEndGain { .. } => TriggerPhase::After,
+        CardEffect::PersonalActionSpaceHardworkingMan { .. } => TriggerPhase::After,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
