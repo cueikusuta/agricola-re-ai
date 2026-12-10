@@ -9,11 +9,11 @@
 //! `card_events` effect path).
 //!
 //! Pinned semantics:
-//! - C005 `count[improvement]` = improvements in front of the player:
-//!   played minor-improvement cards + owned major improvements, the same as
-//!   `cards::improvement_count_in_front` (the A117 木材調達人 precedent).
-//!   The spec notes say "major improvement owned"; this repo's canonical
-//!   `improvement` count covers all improvements in front (see PR body P2-8).
+//! - C005 counts CLAY rooms (`ClayRooms`) and MAJOR improvements only
+//!   (`MajorImprovements`): printed [1 clay per clay room and per major
+//!   improvement]. Played minor-improvement cards do not count and the card
+//!   does not count itself. This supersedes the earlier `Improvements`
+//!   (P2-8) reading; see the 2026-12-06 C/D/E effect audit.
 //! - B007 bottom row = {Joinery, Pottery, Basketry}: the bottom row of the
 //!   major-improvement supply board (3 good-conversion improvements), pinned
 //!   by B007-normal (bottom row 2 -> food_delta 4). Composition is not
@@ -256,16 +256,16 @@ fn c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3() {
                 amount: 1,
             },
             CardEffect::OnPlayGainPerCount {
-                count_kind: agricola_re_ai::cards::CountKind::Improvements,
+                count_kind: agricola_re_ai::cards::CountKind::MajorImprovements,
                 good: Good::Clay,
                 amount: 1,
             },
         ],
-        post_play: PostPlayDestination::PlayedArea,
+        post_play: PostPlayDestination::LeftNeighborHand,
     }]);
     let mut player = Player::new(0, 0);
     player.house = House::Clay; // default 2 rooms -> 2 clay rooms
-    player.improvements.push(Improvement::Well); // 1 improvement in front
+    player.improvements.push(Improvement::Well); // 1 major improvement
     apply_on_play_effects(&set, &mut player, "C005").expect("apply C005");
     assert_eq!(
         player.supply.clay, 3,
@@ -274,9 +274,9 @@ fn c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3() {
 }
 
 #[test]
-fn c005_improvement_counts_played_minor_plus_major() {
-    // P2-8 decision: `count[improvement]` = all improvements in front
-    // (played minor + owned major), per `improvement_count_in_front`.
+fn c005_counts_major_improvements_only() {
+    // Printed rule: only major improvements count; played minor-improvement
+    // cards are not majors.
     let set = new_set(vec![
         CardDefinition {
             use_limit: None,
@@ -285,22 +285,22 @@ fn c005_improvement_counts_played_minor_plus_major() {
             cost: vec![(Good::Food, 1)],
             points: 0,
             effects: vec![CardEffect::OnPlayGainPerCount {
-                count_kind: agricola_re_ai::cards::CountKind::Improvements,
+                count_kind: agricola_re_ai::cards::CountKind::MajorImprovements,
                 good: Good::Clay,
                 amount: 1,
             }],
-            post_play: PostPlayDestination::PlayedArea,
+            post_play: PostPlayDestination::LeftNeighborHand,
         },
         minor_def("minor1"),
     ]);
     let mut player = Player::new(0, 0);
     player.house = House::Clay;
     player.improvements.push(Improvement::Well); // 1 major
-    player.played_cards.push("minor1".into()); // 1 minor played
+    player.played_cards.push("minor1".into()); // 1 minor played (must not count)
     apply_on_play_effects(&set, &mut player, "C005").expect("apply C005");
     assert_eq!(
-        player.supply.clay, 2,
-        "1 major + 1 minor -> improvement count 2 -> clay_delta 2"
+        player.supply.clay, 1,
+        "1 major only -> clay_delta 1 (played minor excluded)"
     );
 }
 

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -88,7 +94,7 @@
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "live_state",
       "order": 1,
@@ -101,7 +107,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.steps.0.params.source: whether the food placed on this card each work phase comes from the owner's supply or the general supply is not stated on the wiki page"
+      "effects: 語彙・基盤不足 — 労働フェイズ終了時に個人ストックからカード上へ食料を不可逆移動する保管機構（card_food_bank）およびいつでもカード上の食料6破棄で無料大進歩獲得する操作が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E027-accumulate",
@@ -111,6 +117,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At the end of each work phase you can place 1 food on this card; at any time you can discard 6 food from it to build 1 major improvement for free."
+    "notes": "解釈確定（Compendium v4.1 / BGA #150643）: 労働フェイズ終了時にカード上に置く食料は所有者の個人ストックから移す（不可逆）。いつでもカード上の食料6を破棄して大進歩1枚を無料で建設できる。残課題はカード上保管基盤不足のみ。"
   }
 }

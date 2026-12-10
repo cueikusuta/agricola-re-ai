@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C061 entry: Each time you take a Bake Bread action (after_bake_bread)."
       }
     ]
   },
@@ -45,15 +51,8 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "bake_bread"
-          }
-        }
-      ],
+      "trigger": "after_bake_bread",
+      "conditions": [],
       "steps": [
         {
           "operation": "exchange",
@@ -99,8 +98,8 @@
       "C061-no-grain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
+    "checked_on": "2026-12-04",
+    "implementation_status": "implemented",
     "notes": "Each Bake Bread action: use this card once to turn 1 grain into 2 food and 1 bonus point."
   }
 }
