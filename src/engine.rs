@@ -922,17 +922,41 @@ impl Game {
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
             &mut self.public.well_food_schedule,
             Some(previous.clone()),
-            // t_128d1f02 pre-placement snapshots: the caller passes the
-            // PRE-action public accumulations (this method runs on the
-            // post-action clone), so the accumulation-count tier cards
-            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-            // standing before the action took it. The worker ordinal is the
-            // just-placed worker's position among this player's workers this
-            // round (`commit_worker_placement` already advanced it).
             Some(previous_accumulations),
             Some(previous_animal_accumulations),
             self.public.workers_placed[player],
         )?;
+        // Unified V01/V02/V03 foundation: dispatch AfterWorkerSpace & OnTurnEnd.
+        if self.card_set.enabled() {
+            let taken = previous_accumulations
+                .get(&action.space)
+                .copied()
+                .or_else(|| previous_animal_accumulations.get(&action.space).copied())
+                .unwrap_or(0);
+            let mut after_payload = crate::event_foundation::EventPayload::new(
+                crate::event_foundation::EventTiming::AfterWorkerSpace,
+                player,
+            );
+            after_payload.used_space = Some(action.space);
+            after_payload.worker_ordinal = self.public.workers_placed[player];
+            after_payload.taken_amount = taken;
+            crate::event_foundation::dispatch_event_rules(
+                &self.card_set,
+                &mut self.public,
+                &after_payload,
+            );
+            let mut turn_end_payload = crate::event_foundation::EventPayload::new(
+                crate::event_foundation::EventTiming::OnTurnEnd,
+                player,
+            );
+            turn_end_payload.used_space = Some(action.space);
+            turn_end_payload.worker_ordinal = self.public.workers_placed[player];
+            crate::event_foundation::dispatch_event_rules(
+                &self.card_set,
+                &mut self.public,
+                &turn_end_payload,
+            );
+        }
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
@@ -1257,6 +1281,12 @@ impl Game {
             .entry(space)
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
+        self.public
+            .space_occupant_players
+            .entry(space)
+            .or_default()
+            .push(player);
+        self.public.card_uses_turn.clear();
         self.public.workers_placed[player] += 1;
     }
 
@@ -1358,6 +1388,19 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        if self.card_set.enabled() {
+            for owner in 0..self.public.players.len() {
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterWorkPhase,
+                    owner,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
+        }
         Ok(())
     }
 
@@ -2649,6 +2692,19 @@ impl Game {
                 breeding.ok_or("missing breeding decisions")?,
             )?;
         }
+        if self.card_set.enabled() {
+            for owner in 0..self.public.players.len() {
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterReturningHome,
+                    owner,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -2657,6 +2713,185 @@ impl Game {
         Ok(())
     }
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        let space = act.space;
+        if self.card_set.enabled() {
+            let mut before_payload = crate::event_foundation::EventPayload::new(
+                crate::event_foundation::EventTiming::BeforeWorkerPlacement,
+                id,
+            );
+            before_payload.used_space = Some(space);
+            before_payload.worker_ordinal =
+                self.public.workers_placed.get(id).copied().unwrap_or(0);
+            crate::event_foundation::dispatch_event_rules(
+                &self.card_set,
+                &mut self.public,
+                &before_payload,
+            );
+        }
+        let played_before = self.public.players[id].played_cards.len();
+        let stables_before = self.public.players[id]
+            .farm
+            .iter()
+            .filter(|c| c.stable)
+            .count();
+        let fences_before = self.public.players[id].fences.len();
+        let pasture_spaces_before = self.public.players[id]
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Pasture { .. }))
+            .count();
+        let house_before = self.public.players[id].house;
+        let sown_before = self.public.players[id]
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { crop: Some(_), .. }))
+            .count();
+        let fields_before = self.public.players[id].fields();
+
+        self.execute_work_inner(id, act)?;
+
+        if self.card_set.enabled() {
+            let played_after = self.public.players[id].played_cards.clone();
+            for cid in played_after.iter().skip(played_before) {
+                self.public
+                    .card_played_round
+                    .entry(id)
+                    .or_default()
+                    .insert(cid.clone(), self.public.round);
+                let kind = self.card_set.definition(cid).map(|d| d.kind);
+                let mut on_play = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::OnPlay,
+                    id,
+                );
+                on_play.used_space = Some(space);
+                on_play.played_card_id = Some(cid.clone());
+                on_play.played_card_kind = kind;
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &on_play,
+                );
+                if kind == Some(crate::cards::CardKind::Occupation) {
+                    let mut after_occ = crate::event_foundation::EventPayload::new(
+                        crate::event_foundation::EventTiming::AfterOccupation,
+                        id,
+                    );
+                    after_occ.used_space = Some(space);
+                    after_occ.played_card_id = Some(cid.clone());
+                    after_occ.played_card_kind = kind;
+                    crate::event_foundation::dispatch_event_rules(
+                        &self.card_set,
+                        &mut self.public,
+                        &after_occ,
+                    );
+                } else if kind == Some(crate::cards::CardKind::MinorImprovement) {
+                    let mut after_imp = crate::event_foundation::EventPayload::new(
+                        crate::event_foundation::EventTiming::AfterImprovement,
+                        id,
+                    );
+                    after_imp.used_space = Some(space);
+                    after_imp.played_card_id = Some(cid.clone());
+                    after_imp.played_card_kind = kind;
+                    crate::event_foundation::dispatch_event_rules(
+                        &self.card_set,
+                        &mut self.public,
+                        &after_imp,
+                    );
+                }
+            }
+
+            let stables_after = self.public.players[id]
+                .farm
+                .iter()
+                .filter(|c| c.stable)
+                .count();
+            for ord in (stables_before + 1)..=stables_after {
+                let mut st = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterStableConstruction,
+                    id,
+                );
+                st.used_space = Some(space);
+                st.stables_built = 1;
+                st.stable_ordinal = Some(ord as u8);
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &st,
+                );
+            }
+
+            let fences_after = self.public.players[id].fences.len();
+            if fences_after > fences_before {
+                let pasture_spaces_after = self.public.players[id]
+                    .farm
+                    .iter()
+                    .filter(|c| matches!(c.tile, Tile::Pasture { .. }))
+                    .count();
+                let mut fp = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterFenceBuild,
+                    id,
+                );
+                fp.used_space = Some(space);
+                fp.fences_built = (fences_after - fences_before) as u32;
+                fp.new_pasture_spaces =
+                    pasture_spaces_after.saturating_sub(pasture_spaces_before) as u8;
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &fp,
+                );
+            }
+
+            let house_after = self.public.players[id].house;
+            if house_after != house_before {
+                let rooms_after = self.public.players[id].rooms() as u32;
+                let mut rn = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterRenovation,
+                    id,
+                );
+                rn.used_space = Some(space);
+                rn.renovated_to = Some(house_after);
+                rn.rooms_renovated = rooms_after;
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &rn,
+                );
+            }
+
+            let sown_after = self.public.players[id]
+                .farm
+                .iter()
+                .filter(|c| matches!(c.tile, Tile::Field { crop: Some(_), .. }))
+                .count();
+            if sown_after > sown_before {
+                if id >= self.public.farmyard_goods_placed_this_phase.len() {
+                    self.public
+                        .farmyard_goods_placed_this_phase
+                        .resize(self.public.players.len(), 0);
+                }
+                self.public.farmyard_goods_placed_this_phase[id] +=
+                    (sown_after - sown_before) as u32;
+            }
+
+            let fields_after = self.public.players[id].fields();
+            if fields_after > fields_before {
+                let mut pl = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterFieldPlowed,
+                    id,
+                );
+                pl.used_space = Some(space);
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &pl,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn execute_work_inner(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
@@ -3496,6 +3731,29 @@ impl Game {
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
                     crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
+                    let acquired_animal = plan.animal;
+                    if quantity > 0 {
+                        if id >= self.public.farmyard_goods_placed_this_phase.len() {
+                            self.public
+                                .farmyard_goods_placed_this_phase
+                                .resize(self.public.players.len(), 0);
+                        }
+                        self.public.farmyard_goods_placed_this_phase[id] += quantity;
+                        if self.card_set.enabled() {
+                            let mut ag = crate::event_foundation::EventPayload::new(
+                                crate::event_foundation::EventTiming::AfterGoodGain,
+                                id,
+                            );
+                            ag.used_space = Some(space);
+                            ag.gained_animal = Some(acquired_animal);
+                            ag.from_harvest_breeding = false;
+                            crate::event_foundation::dispatch_event_rules(
+                                &self.card_set,
+                                &mut self.public,
+                                &ag,
+                            );
+                        }
+                    }
                 } else {
                     return Err("animal placement required".into());
                 }
@@ -3529,11 +3787,24 @@ impl Game {
                         }
                         _ => return Err("only raw grain/vegetables can be converted".into()),
                     };
+                let used_cooking = *good == Good::Vegetable && food_per_good >= 2;
                 p.supply.pay(*good, *quantity)?;
                 p.supply.gain(
                     Good::Food,
                     quantity.checked_mul(food_per_good).ok_or("food overflow")?,
                 );
+                if used_cooking && self.card_set.enabled() {
+                    let mut cc = crate::event_foundation::EventPayload::new(
+                        crate::event_foundation::EventTiming::AfterCookingConversion,
+                        id,
+                    );
+                    cc.cooking_goods_converted = *quantity;
+                    crate::event_foundation::dispatch_event_rules(
+                        &self.card_set,
+                        &mut self.public,
+                        &cc,
+                    );
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -3552,6 +3823,18 @@ impl Game {
                 let worth = cook_value(p, *animal).ok_or("no cooking improvement")?;
                 take_animals(p, *animal, source, *quantity)?;
                 p.supply.food += quantity * worth;
+                if self.card_set.enabled() {
+                    let mut cc = crate::event_foundation::EventPayload::new(
+                        crate::event_foundation::EventTiming::AfterCookingConversion,
+                        id,
+                    );
+                    cc.cooking_goods_converted = *quantity;
+                    crate::event_foundation::dispatch_event_rules(
+                        &self.card_set,
+                        &mut self.public,
+                        &cc,
+                    );
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,

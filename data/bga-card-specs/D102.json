@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "returning_home_phase",
+      "trigger": "after_returning_home",
       "conditions": [],
       "steps": [
         {
@@ -81,7 +81,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: returning_home_phase は語彙に追加されたが、『各帰宅フェイズの開始時』の正確なタイミング（収穫のないラウンドも含むか、人物帰還前か後か）",
       "effects[0].steps[0].params.kind=other: return_stable_for_resources_and_action の詳細仕様（厩の選択・既に動物がいる厩は返却不可か・小進歩アクションの即時実行か保留か）",
       "classification: 段階3（帰宅フェイズ・はじめ）だが、厩返却の制約条件と小進歩アクション付与のメカニクスが語彙外"
     ],
@@ -91,8 +90,8 @@
       "D102-home-phase-stable-with-animals"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: At start of each home phase, may return 1 stable to gain 1 wood, 1 grain, 1 food, and 1 minor improvement action. Trigger: returning_home_phase. Unresolved: stable selection constraints (animals?), home phase timing (rounds without harvest?), minor improvement action execution timing."
+    "notes": "Cost: none. Prereq: none. Points: 0. Effect: At start of each home phase, may return 1 stable to gain 1 wood, 1 grain, 1 food, and 1 minor improvement action. Trigger: returning_home_phase. Unresolved: stable selection constraints (animals?), home phase timing (rounds without harvest?), minor improvement action execution timing. [B1 V01 resolved: after_returning_home]"
   }
 }

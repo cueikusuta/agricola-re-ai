@@ -148,6 +148,46 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
     result
 }
 
+/// Full public score including V01/V02/V03 `EventRule` end-scoring rules
+/// that inspect `PublicState` (e.g. `card_played_round` for C100 Butler).
+pub fn score_with_cards_in_state(
+    public: &PublicState,
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    let mut result = score_with_cards(&public.players[player_id], cards);
+    let rule_bonus = crate::event_foundation::end_game_event_rule_bonus(cards, public, player_id);
+    if rule_bonus != 0 {
+        *result
+            .categories
+            .entry("card_bonus".to_owned())
+            .or_insert(0) += rule_bonus;
+        result.total += rule_bonus;
+    }
+    result
+}
+
+pub fn standings_with_cards_in_state(
+    public: &PublicState,
+    cards: &crate::cards::CardSet,
+) -> Standings {
+    let scores = (0..public.players.len())
+        .map(|pid| score_with_cards_in_state(public, pid, cards))
+        .collect::<Vec<_>>();
+    let mut rank = vec![1; public.players.len()];
+    for i in 0..public.players.len() {
+        rank[i] = 1 + scores
+            .iter()
+            .filter(|other| {
+                other.total > scores[i].total
+                    || other.total == scores[i].total
+                        && other.tiebreak_resources > scores[i].tiebreak_resources
+            })
+            .count()
+    }
+    Standings { scores, rank }
+}
+
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
     let scores = players
         .iter()

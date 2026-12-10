@@ -70,18 +70,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.amount: count source 'stone_accumulation_spaces_with_stone' has no precedent (nearest custom sources: clay_on_other_accumulation, A140); the number of stone accumulation spaces depends on player count (2p: 1, 3-4p: 2) and must come from the board state"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E158-one-space",
       "E158-two-spaces",
       "E158-none"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "End of each work phase: 1 food per stone accumulation space holding stone. Status: needs_resolution due to the new count source. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "End of each work phase: 1 food per stone accumulation space holding stone. Status: needs_resolution due to the new count source. Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V03 resolved: any_stone_accumulation non-empty space count; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

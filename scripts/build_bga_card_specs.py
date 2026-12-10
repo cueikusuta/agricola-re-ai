@@ -195,6 +195,8 @@ PREREQ = {
     "B073": [cond("occupation_count", n=3)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
+    "C003": [cond("has_unplaced_person", scope="owner", min=1)],
+    "C020": [cond("round_gte", n=9)],
         "C023": [cond("occupation_count", n=0)],
         "C029": [cond("resource_count", good="grain", n=0)],
         "C036": [cond("occupation_count", n=1)],
@@ -630,15 +632,14 @@ CARDS = {
         ],
     },
     "B004": {
-        # Held as needs_resolution: accumulation-space headcount is not
-        # exposed in PublicState; decision deferred to Issue #347.
         "post": "left_neighbor_hand",
-        "effects": None,
-        "status": "needs_resolution",
-        "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState に露出していない（Issue #347）"
+        "effects": [
+            effect("on_play",
+                   [gain("wood", per(count("person_on_accumulation_space"), 1))],
+                   optional=False, freq="once_per_play", dur="instant", snap="before_effect"),
         ],
-        "notes": "Gain 1 wood per own person standing on accumulation spaces. Held as needs_resolution: DispatchContext exposes used_spaces but not the number of people on accumulation spaces, so the effect cannot be computed from public state; held per docs/bga-card-effect-vocabulary.md rule 5 (no dummy no-op registration), decision deferred to Issue #347.",
+        "implementation_status": "tested",
+        "notes": "Gain 1 wood per own person currently standing on accumulation spaces (via PublicState.person_on_accumulation_space / B1 foundation). Engine: src/cards/v01_v02_v03.rs.",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
                  {"wood_delta": 2}),
@@ -1331,16 +1332,22 @@ CARDS = {
     # ledger (agricola.cloudfree.jp) and reduced to the documented effect vocabulary.
     "C071": {
         "post": "played_area",
-        "effects": None,
-        "notes": "In the breeding phase of each harvest, breeding 2 or more animal types grants a Sow action (usable in the following harvest).",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: the breeding phase of a harvest is not an event in the trigger vocabulary (wiki: 各収穫の繁殖フェイズに)",
-            "effects[0].conditions: '2 種類以上の家畜を繁殖させた' has no predicate; no animal-types-bred counter exists",
+        "effects": [
+            effect("harvest_breeding_phase",
+                   [special("grant_action", action="sow")],
+                   cond=[cond("animal_types_bred_at_least", n=2)],
+                   optional=True, freq="every_harvest", dur="permanent", snap="after_event",
+                   notes="In the breeding phase of each harvest, if 2 or more animal types bred, grant an optional Sow action."),
         ],
+        "implementation_status": "tested",
+        "notes": "Uses V01 harvest_breeding_phase + V02 animal_types_bred_at_least(2). Engine: src/cards/v01_v02_v03.rs.",
         "tests": [
-            case("C071-normal", {}, {"play": "C071"},
-                 {"review_status": "needs_resolution"}),
+            case("C071-normal", {"animal_types_bred": 2, "grain": 1, "empty_fields": 1},
+                 {"run_harvest_breeding": True, "sow": True},
+                 {"sow_granted": True}),
+            case("C071-one-type", {"animal_types_bred": 1, "grain": 1, "empty_fields": 1},
+                 {"run_harvest_breeding": True},
+                 {"sow_granted": False}),
         ],
     },
     "C072": {
@@ -1408,9 +1415,8 @@ CARDS = {
         "notes": "Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].trigger: a per-round returning-home placement of exactly 1 wood is not represented by any existing spec combination (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger: 'before building a fireplace / cooking hearth / oven' has no trigger; after_improvement carries no built-improvement-kind param",
-            "effects[1].steps: moving up to 4 wood from the card to the supply has no capped partial-move operation",
+            "effects[0].steps: per-round card-storage placement of 1 wood requires V07 add_to_card_storage",
+            "effects[1].steps: moving up to 4 wood from the card to the supply requires V07 take_from_card_storage",
         ],
         "tests": [
             case("C075-normal", {}, {"play": "C075"},
@@ -1517,8 +1523,7 @@ CARDS = {
         "notes": "On play: place 2 material markers of each kind on this card; whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone, you take 1 marker of the matching kind from this card.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].steps: material markers stacked on this card have no vocabulary representation (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger/conditions: watching every player's accumulation takes against per-good thresholds (wood 5 / clay 4 / reed 3 / stone 3) is not in the predicate vocabulary",
+            "effects[0].steps: material markers stacked on this card require V07 add_to_card_storage / take_from_card_storage (V01/V02/V03 trigger & per-good threshold resolved)",
         ],
         "tests": [
             case("C081-normal", {}, {"play": "C081"},
@@ -2782,8 +2787,7 @@ CARDS = {
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "play.prerequisites: unplaced-person requirement (未配置の人物1) not expressible in current vocabulary",
-                    "effects[0].params.requires_unplaced_person: not in vocabulary"
+                    "effects[0].params.requires_unplaced_person: immediate placement of another unplaced person (V05 turn flow) not yet implemented"
                 ],
             },
             "C009": {
@@ -2847,9 +2851,10 @@ CARDS = {
                            [plow(1)],
                            cond=[cond("worker_space_used", spaces=["farmland", "cultivation"])],
                            optional=True, freq="every_use", dur="permanent", snap="after_event",
-                           notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
+                           notes="Each time you use the Farmland or Cultivation action space, plow 1 additional field.")
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。",
+                "implementation_status": "tested",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_gte(9). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field. Engine: src/cards/v01_v02_v03.rs.",
                 "tests": [
                     case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
                          {"fields_delta": 1}),
@@ -2857,16 +2862,14 @@ CARDS = {
                          {"fields_delta": 1}),
                     case("C020-not-triggered", {"empty_spaces": 3}, {"use_space": "forest"},
                          {"fields_delta": 0}),
-                ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.prerequisites: round gate (round 9 or later) not expressible in current vocabulary; not enforced in prerequisites array"
+                    case("C020-prereq-round-8", {"round": 8, "wood": 3, "food": 1}, {"play": "C020"},
+                         {"playable": False}),
                 ],
             },
             "C054": {
                 "post": "played_area",
                 "effects": [
-                    effect("harvest_feeding",
+                    effect("after_field_phase",
                            [exchange(give=[{"good": "grain", "amount": 1}, {"good": "wood", "amount": 1}],
                                      receive=[{"good": "food", "amount": 5}])],
                            optional=True, freq="every_harvest", dur="permanent", snap="after_event",
@@ -2883,9 +2886,8 @@ CARDS = {
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary",
-                    "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-                    "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1"
+                    "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary (V08)",
+                    "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1 (V04)"
                 ],
             },
             "C056": {
@@ -2915,8 +2917,7 @@ CARDS = {
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "effects[0].params: 'last stable' detection (no farmyard space remains / last in game) not in vocabulary",
-                    "effects[1].params.kind: 'build_stable_alternate_cost' per-build alternative payment not in established vocabulary"
+                    "effects[1].params.kind: 'build_stable_alternate_cost' per-build alternative payment not in established vocabulary (V04)"
                 ],
             },
             "C057": {
@@ -4469,14 +4470,20 @@ CARDS = {
                                space="fishing",
                                payment_good="food",
                                payment_amount=1,
-                               taxed_players="all_other_players",
-                               refill_good="food",
-                               refill_amount=2,
-                               refill_phase="returning_home")],
+                               taxed_players="all_other_players")],
                        cond=[cond("worker_space_used", space="fishing"),
                              cond("other_player_only")],
                        freq="every_use", dur="permanent",
-                       notes="Other players must pay owner 1 food before using Fishing; if paid, 2 food goes onto Fishing in that round's returning-home phase (refill modeled within the same trigger; see unresolved).")
+                       notes="Other players must pay owner 1 food before using Fishing (V12 tax_space_use pending)."),
+                effect("after_returning_home",
+                       [special("add_good_to_accumulation",
+                               space="fishing",
+                               good="food",
+                               amount=2,
+                               source="supply")],
+                       cond=[cond("tax_paid_this_round")],
+                       freq="every_round", dur="permanent", snap="after_event", order=1,
+                       notes="If the tax was paid this round, place 2 food on Fishing during returning-home phase (V01/V03 resolved).")
             ],
             "notes": "Cost: 1 reed. Printed points: 1. Effect: Other players must pay owner 1 food before using Fishing accumulation space; if paid, 2 food is placed on Fishing in that round's returning-home phase. Multiplayer tax mechanic (tax_space_use) and returning-home-phase refill not in established vocabulary; modeled with after_worker_space trigger (wiki_literature). Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。",
             "tests": [
@@ -4492,8 +4499,7 @@ CARDS = {
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary",
-                "effects[0].notes: returning-home-phase refill (帰宅フェイズ補充) not expressible in established trigger vocabulary"
+                "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary (V12)"
             ],
         },
         "C052": {
@@ -4525,22 +4531,18 @@ CARDS = {
                        [gain("food", 1)],
                        cond=[cond("cooking_conversion_goods", n=2, source="cooking_improvement")],
                        freq="every_use", dur="permanent",
-                       notes="Each time a cooking improvement turns 2 goods into food at the same time, gain 1 additional food (trigger name descriptive; see unresolved).")
+                       notes="Each time a cooking improvement turns exactly 2 goods into food at the same time, gain 1 additional food.")
             ],
-            "notes": "Cost: 2 clay. Printed points: 1. Effect: each time a cooking improvement (wiki: 鍋進歩) turns exactly 2 goods into food at the same time, gain 1 additional food. Trigger modeled as after_cooking_conversion with cooking_conversion_goods n=2. Both trigger and predicate not in established vocabulary. Verified via BGA Wiki (wiki_literature - trigger/predicate gap). Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "implementation_status": "tested",
+            "notes": "Cost: 2 clay. Printed points: 1. Uses V01 after_cooking_conversion + V02 cooking_conversion_goods(n=2). Engine: src/cards/v01_v02_v03.rs.",
             "tests": [
                 case("C053-normal", {"food": 4}, {"cook": 2},
                      {"food_delta": 1}),
                 case("C053-one-good", {"food": 4}, {"cook": 1},
                      {"food_delta": 0}),
-                case("C053-timing-pending", {"food": 4}, {"cook": 2},
-                     {"review_status": "needs_resolution"},
-                     notes="Fail-closed: the simultaneous-2-goods conversion event has no established trigger."),
-            ],
-            "status": "needs_resolution",
-            "unresolved": [
-                "effects[0].trigger: 'after_cooking_conversion' trigger not in vocabulary",
-                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' predicate not in vocabulary"
+                case("C053-three-goods", {"food": 4}, {"cook": 3},
+                     {"food_delta": 0},
+                     notes="Boundary: converting 3 goods at once does not trigger the exact-2 bonus."),
             ],
         },
     }

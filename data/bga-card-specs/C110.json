@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_feeding",
+      "trigger": "after_field_phase",
       "conditions": [],
       "steps": [
         {
@@ -94,17 +94,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.trigger: 「各収穫の畑フェイズの後」を表す trigger は語彙外（doc で after_field_phase は使用禁止、C054 と同一状況）。C054 の先例に従い harvest_feeding で近似し、phase 確定まで未解決"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C110-normal",
       "C110-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "After the field phase of each harvest, you can use this card to turn exactly 1 grain into your choice of 3 food or 1 bonus point."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "After the field phase of each harvest, you can use this card to turn exactly 1 grain into your choice of 3 food or 1 bonus point. [B1 V01 resolved: after_field_phase + once_per_harvest; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

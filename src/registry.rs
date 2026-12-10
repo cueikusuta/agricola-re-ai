@@ -504,6 +504,25 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
+                crate::cards::CardEffect::EventRule(rule) => match rule.timing {
+                    crate::event_foundation::EventTiming::OnPlay
+                    | crate::event_foundation::EventTiming::AfterOccupation
+                    | crate::event_foundation::EventTiming::AfterImprovement
+                    | crate::event_foundation::EventTiming::BeforePayOccupationCost
+                    | crate::event_foundation::EventTiming::BeforeImprovement => EventKind::CardPlayed,
+                    crate::event_foundation::EventTiming::AfterWorkPhase
+                    | crate::event_foundation::EventTiming::AfterReturningHome => EventKind::WorkPhaseEnd,
+                    crate::event_foundation::EventTiming::BeforeFinalHarvest
+                    | crate::event_foundation::EventTiming::AfterFieldPhase
+                    | crate::event_foundation::EventTiming::HarvestFeedingStart
+                    | crate::event_foundation::EventTiming::HarvestFeedingEnd
+                    | crate::event_foundation::EventTiming::HarvestBreedingPhase
+                    | crate::event_foundation::EventTiming::AfterHarvest => EventKind::Harvest,
+                    crate::event_foundation::EventTiming::BeforeRenovation
+                    | crate::event_foundation::EventTiming::AfterRenovation => EventKind::ClayConstruction,
+                    crate::event_foundation::EventTiming::EndScoring => EventKind::AfterHarvestComplete,
+                    _ => EventKind::WorkerPlaced,
+                },
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
@@ -736,6 +755,7 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        crate::cards::CardEffect::EventRule(_) => 1,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
@@ -1187,6 +1207,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),
+        crate::cards::verified_v01_v02_v03_cards(),
         // B-deck chapter 1: after_worker_space simple gain cards
         // (B017/B047/B051/B060/B063). Minor improvements with bga_checked
         // after_worker_space triggers. Kept out of the A/B two-player preset,

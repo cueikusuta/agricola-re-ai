@@ -58,7 +58,10 @@
             "options": [
               {
                 "action": "pay_and_gain_vegetable",
-                "cost": { "good": "grain", "amount": 1 },
+                "cost": {
+                  "good": "grain",
+                  "amount": 1
+                },
                 "effect": {
                   "operation": "other",
                   "params": {
@@ -94,8 +97,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects[0].steps[0].params.options[0].effect: add_good_to_single_crop_type_fields with max_fields=2 needs vocabulary confirmation",
-      "effects[0].trigger: harvest_field_phase timing for 'before field phase' vs standard harvest_field_phase needs clarification",
-      "effects[0].conditions: how to identify vegetable fields (vegetable_field_count) not in vocabulary"
+      "effects[0].trigger: harvest_field_phase timing for 'before field phase' vs standard harvest_field_phase needs clarification"
     ],
     "test_case_ids": [
       "D070-pay-grain-gain-vegetable",
@@ -103,8 +105,8 @@
       "D070-insufficient-grain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization."
+    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. [B1 V02 resolved: field_state_count(vegetable)]"
   }
 }

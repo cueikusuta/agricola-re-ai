@@ -38,13 +38,13 @@
       {
         "predicate": "occupation_count",
         "params": {
-          "n": 3
+          "min": 3
         }
       },
       {
-        "predicate": "has_improvement",
+        "predicate": "improvement_matches",
         "params": {
-          "type": "bake_bread"
+          "kind": "baking"
         }
       }
     ],
@@ -53,11 +53,14 @@
   },
   "effects": [
     {
-      "trigger": "your_turn_in_work_phase",
+      "trigger": "before_worker_placement",
       "conditions": [
         {
-          "predicate": "all_other_players_have_unplaced_people",
-          "params": {}
+          "predicate": "has_unplaced_person",
+          "params": {
+            "scope": "all_players",
+            "min": 1
+          }
         }
       ],
       "steps": [
@@ -84,18 +87,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'your_turn_in_work_phase' needs formal definition",
-      "predicate 'all_other_players_have_unplaced_people' needs formal definition - 'すべてのプレイヤーが配置していない人物を1人以上残している'",
-      "effect: skip placement to get bake bread action - needs engine support for this turn structure change",
-      "prerequisite '職業3とパン焼き進歩1' = 3 occupations + 1 bake bread improvement"
+      "effect: skip placement to get bake bread action - needs engine support for this turn structure change"
     ],
     "test_case_ids": [
       "E062-use",
       "E062-not-all"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V01/V02 resolved: before_worker_placement + has_unplaced_person + prereq]"
   }
 }

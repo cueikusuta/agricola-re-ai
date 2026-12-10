@@ -33,8 +33,20 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "clay", "amount": 2 } ],
-    "prerequisites": [ { "predicate": "round_lte", "params": { "round": 7 }, "negate": false } ],
+    "cost": [
+      {
+        "good": "clay",
+        "amount": 2
+      }
+    ],
+    "prerequisites": [
+      {
+        "predicate": "round_lte",
+        "params": {
+          "n": 7
+        }
+      }
+    ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
@@ -60,17 +72,22 @@
       "notes": "Places stone room on round 12 space. Conditional free build at round 12 start if in stone house."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area; effect triggers at round 12" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area; effect triggers at round 12"
+  },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: round 12 delayed trigger and conditional free build need formalization",
-      "prerequisites[0]: round_lte predicate needs implementation"
+      "effects[0].steps[0].operation: round 12 delayed trigger and conditional free build need formalization"
     ],
-    "test_case_ids": ["B014-stone-house", "B014-no-stone-house"],
+    "test_case_ids": [
+      "B014-stone-house",
+      "B014-no-stone-house"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: 2 clay. Prereq: must play by round 7. 0 points. Effect: place stone room on round 12; at round 12 start, if in stone house build free else discard. Needs formalization for round-based trigger."
+    "notes": "Cost: 2 clay. Prereq: must play by round 7. 0 points. Effect: place stone room on round 12; at round 12 start, if in stone house build free else discard. Needs formalization for round-based trigger. [B1 V02 resolved: round_lte(7)]"
   }
 }

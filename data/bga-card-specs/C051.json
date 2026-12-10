@@ -66,10 +66,7 @@
             "space": "fishing",
             "payment_good": "food",
             "payment_amount": 1,
-            "taxed_players": "all_other_players",
-            "refill_good": "food",
-            "refill_amount": 2,
-            "refill_phase": "returning_home"
+            "taxed_players": "all_other_players"
           }
         }
       ],
@@ -79,7 +76,36 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Other players must pay owner 1 food before using Fishing; if paid, 2 food goes onto Fishing in that round's returning-home phase (refill modeled within the same trigger; see unresolved)."
+      "notes": "Other players must pay owner 1 food before using Fishing (V12 tax_space_use pending)."
+    },
+    {
+      "trigger": "after_returning_home",
+      "conditions": [
+        {
+          "predicate": "tax_paid_this_round",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "add_good_to_accumulation",
+            "space": "fishing",
+            "good": "food",
+            "amount": 2,
+            "source": "supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "If the tax was paid this round, place 2 food on Fishing during returning-home phase (V01/V03 resolved)."
     }
   ],
   "post_play": {
@@ -88,8 +114,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary",
-      "effects[0].notes: returning-home-phase refill (帰宅フェイズ補充) not expressible in established trigger vocabulary"
+      "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary (V12)"
     ],
     "test_case_ids": [
       "C051-normal",
