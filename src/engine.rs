@@ -8031,13 +8031,12 @@ mod d051_archway_window_tests {
         game.pending = Some(first);
         let food_before = game.public.players[0].supply.food;
         let resolved =
-            game
-                .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
-                    action: Some(Action {
-                        space: Space::DayLaborer,
-                        detail: Detail::None,
-                    }),
-                });
+            game.resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
+                action: Some(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                }),
+            });
         let done = resolved.expect("the first move resolves");
         assert_eq!(game.public.players[0].supply.food, food_before + 2);
         // Frozen queue: the second pair's decision follows in seat order, and
