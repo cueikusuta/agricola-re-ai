@@ -11,7 +11,7 @@ use agricola_re_ai::cards::{
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{
-    Animal, Good, Pasture, Player, RoundSpaceDelivery, RoundSpaceItem, Space,
+    Animal, Good, Improvement, Pasture, Player, RoundSpaceDelivery, RoundSpaceItem, Space,
 };
 use agricola_re_ai::validation::{check_free_action, check_incremental, Verdict};
 use agricola_re_ai::{Config, Game};
@@ -220,9 +220,117 @@ fn new_round_delivery_cards_are_in_the_experimental_pool() {
     for players in 2..=4 {
         let pool = CardPool::new(&registry, players, true);
         let cards = card_set_from_pool(&registry, &pool);
-        for (id, points) in [("A069", 0), ("D057", 3), ("D078", 0)] {
+        for (id, points) in [
+            ("A069", 0),
+            ("D047", 1),
+            ("D057", 3),
+            ("D078", 0),
+            ("E041", 1),
+        ] {
             assert_eq!(cards.definition(id).unwrap().points, points);
         }
+    }
+}
+
+fn set_played_occupations_and_minors(g: &mut Game, count_each: usize) {
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let ids: Vec<_> = g.cards.hands[0]
+            .iter()
+            .skip(1)
+            .filter(|id| {
+                let card = g.card_set.definition(id).unwrap();
+                card.kind == kind
+                    && card.post_play == agricola_re_ai::cards::PostPlayDestination::PlayedArea
+            })
+            .take(count_each)
+            .cloned()
+            .collect();
+        assert_eq!(ids.len(), count_each);
+        for id in ids {
+            mark_played_from_hand(g, &id);
+            let points = g.card_set.definition(&id).unwrap().points;
+            agricola_re_ai::cards::update_card_points_on_play(&mut g.public.players[0], points)
+                .unwrap();
+        }
+    }
+}
+
+fn assert_below_card_count_minimum(g: &mut Game, id: &str) {
+    assert!(!g
+        .detail_hints(Space::MeetingPlace)
+        .minors
+        .contains(&id.into()));
+    let before = g.state_hash();
+    assert!(g
+        .apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor { card_id: id.into() },
+        })
+        .is_err());
+    assert_eq!(g.state_hash(), before);
+}
+
+#[test]
+fn d047_churchyard_requires_ten_cards_and_delivers_two_food() {
+    for (round, expected_rounds) in [(10, vec![11, 12, 13, 14]), (14, vec![])] {
+        let mut g = new_game_with_hand(&["D047"], round);
+        set_played_occupations_and_minors(&mut g, 4);
+        g.public.players[0].supply.stone = 1;
+        g.public.players[0].supply.reed = 1;
+        give_major_improvement(&mut g, Improvement::ClayOven);
+        assert_below_card_count_minimum(&mut g, "D047");
+        give_major_improvement(&mut g, Improvement::StoneOven);
+        assert!(g
+            .detail_hints(Space::MeetingPlace)
+            .minors
+            .contains(&"D047".into()));
+        play_minor(&mut g, "D047");
+        assert_eq!(g.public.players[0].supply.stone, 0);
+        assert_eq!(g.public.players[0].supply.reed, 0);
+        let food = RoundSpaceItem::Good {
+            good: Good::Food,
+            amount: 2,
+        };
+        let expected = expected_rounds
+            .into_iter()
+            .map(|r| (r, vec![food]))
+            .collect();
+        assert_eq!(deliveries_for(&g, 0), expected);
+        assert!(deliveries_for(&g, 1).is_empty());
+        g.validate().unwrap();
+    }
+}
+
+fn give_major_improvement(g: &mut Game, improvement: Improvement) {
+    g.public
+        .improvement_market
+        .retain(|&item| item != improvement);
+    g.public.players[0].improvements.push(improvement);
+}
+
+#[test]
+fn e041_muddy_waters_requires_five_cards_and_alternates_only_future_even_rounds() {
+    for (round, expected_rounds) in [(6, vec![8, 10, 12, 14]), (14, vec![])] {
+        let mut g = new_game_with_hand(&["E041"], round);
+        set_played_occupations_and_minors(&mut g, 2);
+        assert_below_card_count_minimum(&mut g, "E041");
+        give_major_improvement(&mut g, Improvement::Joinery);
+        if round == 14 {
+            give_major_improvement(&mut g, Improvement::Pottery);
+        }
+        assert!(g
+            .detail_hints(Space::MeetingPlace)
+            .minors
+            .contains(&"E041".into()));
+        play_minor(&mut g, "E041");
+        let expected = expected_rounds
+            .into_iter()
+            .zip([Good::Food, Good::Clay].into_iter().cycle())
+            .map(|(r, good)| (r, vec![RoundSpaceItem::Good { good, amount: 1 }]))
+            .collect();
+        assert_eq!(deliveries_for(&g, 0), expected);
+        assert!(deliveries_for(&g, 1).is_empty());
+        g.validate().unwrap();
     }
 }
 

@@ -1,9 +1,10 @@
 //! E-deck band card definitions.
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
-    HarvestFieldRule, PassiveRule, PostPlayDestination, ScoreBonusRule,
+    HarvestFieldRule, PassiveRule, PostPlayDestination, RoundSpacePlacementTrigger,
+    RoundSpaceSchedule, ScoreBonusRule,
 };
-use crate::model::{Animal, Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, RoundSpaceItem, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -585,6 +586,35 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "E041".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCardsInPlay(5),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::RemainingEvenAlternating {
+                        items: vec![
+                            RoundSpaceItem::Good {
+                                good: Good::Food,
+                                amount: 1,
+                            },
+                            RoundSpaceItem::Good {
+                                good: Good::Clay,
+                                amount: 1,
+                            },
+                        ],
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
         },
         // E045 折りたたみはしご (Fruit Ladder): minor improvement, cost 2 wood, 1 VP.
         // Place 1 food on each remaining even-numbered round space.

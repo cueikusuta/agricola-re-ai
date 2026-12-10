@@ -43,7 +43,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "cards_in_play_at_least",
+        "params": {
+          "n": 10
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -82,7 +89,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Place 2 food on each remaining round space."
   }
 }
