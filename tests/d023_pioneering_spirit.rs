@@ -10,8 +10,8 @@
 //! generator alone, so they also pin the "rejection changes nothing" contract.
 
 use agricola_re_ai::cards::{
-    verified_band_b_cards, verified_band_d_cards, verified_basic_card_set, CardDefinition, CardKind,
-    CardSet,
+    verified_band_b_cards, verified_band_d_cards, verified_basic_card_set, CardDefinition,
+    CardKind, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Animal, Config, Good, House, Improvement, Space};
@@ -119,7 +119,9 @@ fn mark_played(g: &mut Game, player: usize, card_id: &str) {
         hand.retain(|id| id != card_id);
     }
     g.cards.undealt.retain(|id| id != card_id);
-    g.public.players[player].played_cards.push(card_id.to_string());
+    g.public.players[player]
+        .played_cards
+        .push(card_id.to_string());
 }
 
 /// D023 in front of `player`.
@@ -180,7 +182,10 @@ fn playing_the_card_is_free_and_enables_the_space_from_round_three() {
     g.apply(action).expect("play D023");
     assert_eq!(g.cards.hands[0].len(), hand_len - 1);
     assert!(
-        g.public.players[0].played_cards.iter().any(|id| id == "D023"),
+        g.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D023"),
         "the played card is in the owner's played area"
     );
     assert!(
@@ -283,8 +288,7 @@ fn the_renovation_band_reaches_round_five_and_stops_there() {
         space: Space::PioneeringSpirit,
         detail: renovate_detail(),
     };
-    g.validate_action(&action)
-        .expect("round 5 still renovates");
+    g.validate_action(&action).expect("round 5 still renovates");
 }
 
 #[test]
@@ -386,7 +390,8 @@ fn round_six_is_the_lower_bound_of_the_goods_band() {
         space: Space::PioneeringSpirit,
         detail: gain_detail(Some(Good::Vegetable), None),
     };
-    g.validate_action(&vegetable).expect("one vegetable is legal");
+    g.validate_action(&vegetable)
+        .expect("one vegetable is legal");
     let before = g.public.players[0].supply.vegetable;
     g.apply(vegetable).expect("apply the vegetable gain");
     assert_eq!(g.public.players[0].supply.vegetable, before + 1);
@@ -447,7 +452,10 @@ fn the_rounds_three_to_five_band_rejects_the_goods_shape() {
     let error = g
         .validate_action(&action)
         .expect_err("round 5 renovates, it does not hand out goods");
-    assert!(error.contains("renovation details"), "unexpected error: {error}");
+    assert!(
+        error.contains("renovation details"),
+        "unexpected error: {error}"
+    );
     assert!(g.apply(action).is_err());
     assert_eq!(g.state_hash(), before);
     assert_eq!(g.public.players[0].supply.vegetable, vegetables);

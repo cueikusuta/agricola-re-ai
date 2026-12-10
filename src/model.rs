@@ -1150,10 +1150,11 @@ impl PublicState {
         // deliberate and matches how the engine already scopes Lessons: this
         // validation must not reject a placement the engine proved legal.
         if card_set_enabled
-            && self
-                .players
-                .iter()
-                .any(|p| p.played_cards.iter().any(|id| id == crate::cards::PIONEERING_SPIRIT))
+            && self.players.iter().any(|p| {
+                p.played_cards
+                    .iter()
+                    .any(|id| id == crate::cards::PIONEERING_SPIRIT)
+            })
         {
             available.insert(Space::PioneeringSpirit);
         }
@@ -4524,10 +4525,11 @@ pub fn validate_search_public(
     // [`PublicState::available_spaces`]; search positions are validated here
     // without the private card definitions, so the check is per seat set.
     if cards_enabled
-        && public
-            .players
-            .iter()
-            .any(|p| p.played_cards.iter().any(|id| id == crate::cards::PIONEERING_SPIRIT))
+        && public.players.iter().any(|p| {
+            p.played_cards
+                .iter()
+                .any(|id| id == crate::cards::PIONEERING_SPIRIT)
+        })
     {
         available.insert(Space::PioneeringSpirit);
     }

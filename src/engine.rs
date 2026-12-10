@@ -2640,10 +2640,7 @@ impl Game {
         // space needs them, so every other action keeps its current cost.
         let (owns_pioneering_spirit, renovation_forbidden) = if space == Space::PioneeringSpirit {
             (
-                self.player_has_passive(
-                    id,
-                    crate::cards::PassiveRule::PioneeringSpiritActionSpace,
-                ),
+                self.player_has_passive(id, crate::cards::PassiveRule::PioneeringSpiritActionSpace),
                 self.player_has_passive(id, crate::cards::PassiveRule::ForbidRenovation),
             )
         } else {
