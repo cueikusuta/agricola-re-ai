@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — プレイ後の非遡及な2/3/4つ目の厩建設イベント順序トリガー（nth_stable_built: 2->cattle, 3->boar, 4->sheep）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D168-2nd-3rd-4th-stable"
@@ -52,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Trigger on 2nd/3rd/4th stable built -> gain 1 cattle/boar/sheep. Same turn allowed. Not retroactive. Stable count tracking unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: 非遡及で、2つ目・3つ目・4つ目の厩を建てたときにそれぞれ牛1・猪1・羊1を得る（同一手番での複数建設も可）。残課題は厩累計数トリガーの基盤不足のみ。"
   }
 }

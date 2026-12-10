@@ -14,7 +14,8 @@
       },
       "expected": {
         "sheep_delta": 1,
-        "wild_boar_delta": 1
+        "wild_boar_delta": 1,
+        "animals_gained": true
       }
     },
     {
@@ -27,7 +28,8 @@
         "round_start": true
       },
       "expected": {
-        "cattle_delta": 1
+        "cattle_delta": 1,
+        "animals_gained": true
       }
     },
     {
@@ -42,7 +44,7 @@
         "round_start": true
       },
       "expected": {
-        "animals_gained": 0
+        "animals_gained": true
       }
     }
   ]

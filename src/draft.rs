@@ -12,12 +12,15 @@
 //!
 //! ## Unconfirmed rules stay configurable
 //!
-//! The 2016 Lookout rulebook documents the normal 7 + 7 deal only. The pass
-//! direction, phase order, and simultaneous-vs-sequential timing of draft
-//! variants are tournament conventions, not confirmed official rules
-//! (`docs/draft-protocol-m11.md`). They are therefore *required* parameters on
-//! [`DraftRuleset`] with no silent default. Callers that have not decided a
-//! convention must not start a draft.
+//! The 2016 Lookout official rulebook (p. 3 / p. 11) documents the normal 7 + 7
+//! deal only, while the 2016 Lookout official Appendix §7 "Variants" (pp. 8–9)
+//! introduces optional drafting variants (7-7 pass-to-the-left, app simultaneous
+//! 7-7, 8-7 with leftover removal, and 10-7 non-passing choice). Physical
+//! tabletop "pass to the left" corresponds to clockwise turn order
+//! (`1P -> 2P -> 3P -> 4P -> 1P`, represented here by [`Direction::Right`]).
+//! The 10-7 passing draft is a BGA/tournament convention rather than a mandatory
+//! base rule (`docs/draft-protocol-m11.md`, `docs/rule-decisions.md`), so
+//! [`DraftRuleset`] keeps convention parameters explicit with no silent default.
 
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -1042,6 +1045,21 @@ impl DraftState {
                 {
                     return Err(format!("seat {seat} final hand is not 7 + 7"));
                 }
+            }
+            // Once a draft completes, every packet must be empty and all
+            // unpicked leftover cards (e.g. 3 per packet in 10-7 modes) must
+            // reside in the private discard pile rather than lingering in a seat's
+            // packet.
+            if self.packets.iter().any(|p| !p.cards.is_empty()) {
+                return Err("completed draft still has unremoved cards in packets".into());
+            }
+            let expected_discarded = (self.mode.dealt_per_kind() - self.mode.final_hand_per_kind())
+                * 2
+                * self.player_count;
+            if self.discarded.len() != expected_discarded {
+                return Err(
+                    "completed draft discard count does not match expected leftover cards".into(),
+                );
             }
         }
         Ok(())
