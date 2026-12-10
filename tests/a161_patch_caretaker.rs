@@ -92,16 +92,19 @@ fn a161_definition_matches_cost_points_and_player_eligibility() {
     assert!(card.cost.is_empty(), "no printed cost");
     assert_eq!(card.points, 0);
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-    assert!(card.effects.contains(&CardEffect::Prerequisite {
-        rule: CardRequirement::MinimumPlayers(4),
-    }));
-    assert!(
-        card.effects
-            .contains(&CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
-                good: Good::Vegetable,
-                amount: 1,
-            })
-    );
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(4),
+        }
+    )));
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+            good: Good::Vegetable,
+            amount: 1,
+        }
+    )));
 
     assert!(card_set_for_game(2, true).definition("A161").is_none());
     assert!(card_set_for_game(3, true).definition("A161").is_none());
