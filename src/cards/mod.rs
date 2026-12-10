@@ -1845,7 +1845,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }
                         | CardEffect::AfterWorkerGainIfUsed { amount, .. }
-                        | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { amount, .. }
+                        | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                            amount, ..
+                        }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }

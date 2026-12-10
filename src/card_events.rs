@@ -2309,14 +2309,7 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
-            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
-                handle_after_worker_gain_same_good_accumulation(
-                    ctx,
-                    good,
-                    *amount,
-                    trigger_data,
-                )?
-            }
+            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => handle_after_worker_gain_same_good_accumulation(ctx, good, *amount, trigger_data)?,
             CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
                 handle_after_worker_gain_other_accumulation_food(
                     ctx,
