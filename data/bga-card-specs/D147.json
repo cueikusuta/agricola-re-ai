@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -55,16 +61,28 @@
           "target": "board",
           "params": {
             "resources_by_round_offset": [
-              { "offset": 1, "good": "food", "amount": 1 },
-              { "offset": 2, "good": "food", "amount": 1 },
-              { "offset": 3, "good": "boar", "amount": 1 }
+              {
+                "offset": 1,
+                "good": "food",
+                "amount": 1
+              },
+              {
+                "offset": 2,
+                "good": "food",
+                "amount": 1
+              },
+              {
+                "offset": 3,
+                "good": "boar",
+                "amount": 1
+              }
             ],
             "note": "Place 1 food on next round's action spaces, 1 food on round after, 1 boar on third round. At start of those rounds, gain the resource. Custom operation: delayed resource placement on future rounds."
           }
         }
       ],
       "optional": false,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "delayed_3_rounds",
       "snapshot": "after_event",
       "order": 0,
@@ -78,11 +96,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: on_action_use for Day Laborer",
-      "effects[0].steps[0].operation: place_resource_on_future_rounds is a custom operation needing formal definition - delayed resource placement on future round action spaces",
-      "effects[0].steps[0].params: resources_by_round_offset structure needs formalization",
-      "effects[0].duration: delayed_3_rounds needs vocabulary definition",
-      "effects[0].notes: whether the resources are placed on the Day Laborer space specifically or on all action spaces of those rounds"
+      "effects: 語彙・基盤不足 — 日雇い労働者使用時に次3ラウンドスペースへ（食料1・食料1・猪1）を予約配置する操作（schedule_future_round_resources）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D147-day-laborer-place-resources",
@@ -91,6 +105,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Day Laborer, place 1 food on next round, 1 food on round after, 1 boar on third round. At start of those rounds, gain the resource. Effect formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1）: 日雇い労働者を使用するたび、次の3ラウンドのラウンドスペース上に順に食料1・食料1・猪1を置き、各ラウンド開始時に獲得する。残課題は予約配置基盤不足のみ。"
   }
 }

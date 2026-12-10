@@ -101,7 +101,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_occurrence",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
