@@ -9,10 +9,10 @@
         "same_good_taken_before": true
       },
       "action": {
-        "use_space": "grain_seeds"
+        "use_space": "forest"
       },
       "expected": {
-        "grain_delta": 1
+        "vegetable_delta": 1
       }
     },
     {
@@ -22,10 +22,10 @@
         "same_good_taken_before": false
       },
       "action": {
-        "use_space": "grain_seeds"
+        "use_space": "forest"
       },
       "expected": {
-        "grain_delta": 0
+        "vegetable_delta": 0
       }
     }
   ]

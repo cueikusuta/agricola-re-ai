@@ -2,6 +2,12 @@
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
+
+type ResumeOutcome = (
+    crate::pending::Transition,
+    Option<Vec<crate::harvest::FeedingPlan>>,
+    Option<Vec<crate::breeding::BreedingPlan>>,
+);
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -287,6 +293,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of [`PlayerHashMaterialV5`]: v5
+    /// `state_hash` values stay identical and legacy saves load with `false`.
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -334,6 +347,19 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Granted extra actions (e.g. A073 農業用肥料's "sow") the owner may
+    /// execute on a later turn without placing a worker. A card grants an
+    /// action when its trigger resolves; the store is consulted at execution
+    /// time and one entry is consumed per granted action.
+    ///
+    /// Serialization follows the `round_space_deliveries` pattern: skipped
+    /// when empty so existing saves keep byte-identical JSON, and the field
+    /// is deliberately NOT part of `PlayerHashMaterialV5` so LOG_VERSION=5
+    /// `state_hash` values stay stable for games that never grant an action.
+    /// The granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
 }
 
 /// What a card places on a future round space.
@@ -396,6 +422,17 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// A single extra action a card has granted to a player. `kind` identifies
+/// the action (e.g. `"sow"`); `source_card` names the card that granted it
+/// (for traceability and per-source accounting). The actual payload (sow
+/// plantings) is supplied at execution time and validated against `can_sow`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -432,12 +469,14 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            granted_actions: Vec::new(),
         }
     }
 
@@ -706,6 +745,54 @@ impl Player {
             }
         }
         0
+    }
+    /// Family-capacity slots that are still free: printed rooms plus the
+    /// card-granted housing (B010 移動住宅 `extra_housing`, A085 家政婦
+    /// `homekeeper_extra_capacity`), minus the current family size. The
+    /// subtraction saturates, so a family that has outgrown its housing
+    /// reports zero free slots instead of underflowing.
+    ///
+    /// This is the ONE housing-capacity expression: the action-space
+    /// legality gates (`engine::can_place` for Family Growth / Modest
+    /// Family Growth) and every Family Growth mutation
+    /// ([`Player::grow_family`]) read it, so the rules cannot drift apart.
+    pub fn empty_rooms(&self) -> usize {
+        (self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity()))
+        .saturating_sub(self.family as usize)
+    }
+    /// Whether the printed/card housing can hold one more family member.
+    /// Equivalent to `empty_rooms() > 0`; named for readability at call sites
+    /// that only ask the yes/no question.
+    pub fn has_room_for_family_growth(&self) -> bool {
+        self.empty_rooms() > 0
+    }
+    /// Grow the family by one newborn: `family += 1`, `newborns += 1`.
+    ///
+    /// `room_required` distinguishes the two printed growth actions:
+    /// - `true` (「部屋がある場合」/ Build Rooms growth): an empty housing
+    ///   slot must exist ([`Player::empty_rooms`]), matching the
+    ///   `FamilyGrowthWithRoom` / `ModestFamilyGrowth` action-space gate.
+    /// - `false` (「部屋がなくても」/ Family Growth without room): no
+    ///   housing check.
+    ///
+    /// The five-person family cap always applies. The engine's own growth
+    /// ([`crate::engine`]'s `grow`) and every card-driven growth handler
+    /// (A021 家族向け住宅, B092 靴下編み, C021 石の心臓) call this method so
+    /// the printed cap can never be checked in one place and violated in
+    /// another. Errors carry the precise reason; the engine maps them to its
+    /// single generic action-validation message.
+    pub fn grow_family(&mut self, room_required: bool) -> Result<(), String> {
+        if self.family >= 5 {
+            return Err("family growth not permitted: family limit reached".into());
+        }
+        if room_required && !self.has_room_for_family_growth() {
+            return Err("family growth not permitted: no empty room".into());
+        }
+        self.family += 1;
+        self.newborns += 1;
+        Ok(())
     }
 }
 
@@ -1011,6 +1098,13 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Every occupant's player index per space, in placement order. Unlike
+    /// `space_occupant_owner` (first occupant only), this also records a
+    /// second entrant admitted by a shared-space card, so B067 can count all
+    /// own people on accumulation spaces. Public information, cleared each
+    /// round, and excluded from the v5 state-hash projection.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_occupant_players: BTreeMap<Space, Vec<usize>>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1430,6 +1524,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            space_occupant_players: BTreeMap::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1861,6 +1956,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.space_occupant_players.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2126,6 +2222,95 @@ impl Game {
                 }
             }
         }
+        // Bookkeeping integrity (cross-cutting audit 4/4). `state_hash`
+        // deliberately omits the Step 3 bookkeeping fields for v5 fixture
+        // compatibility, but the fields that CAN be decided from this state
+        // alone are still bound here. Fields whose legitimacy is history-borne
+        // — `rng`, `log` (including `GameLog::initial_state_hash` and the
+        // event chain), and `pending` (its `state_hash_before` is verified in
+        // the resolve path) — are deliberately NOT checked in this validator:
+        // no same-state invariant can decide them, so their defense lines are
+        // `integrity_hash` (stamped by `save_json`, verified in `load_json`)
+        // and the replay chain, not fabricated checks here.
+        // event_budget is replenished to DEFAULT_EVENT_BUDGET at the start of
+        // every committed action and only ever spent downward, so a value
+        // above the cap cannot be produced by any legitimate history.
+        if self.event_budget > DEFAULT_EVENT_BUDGET {
+            return Err("event budget above replenish cap".into());
+        }
+        // card_use_limits is card data derived deterministically from the
+        // card definitions at construction and never written again.
+        let derived_limits: BTreeMap<String, u32> = self
+            .card_set
+            .definitions
+            .iter()
+            .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
+            .collect();
+        if self.card_use_limits != derived_limits {
+            return Err("card use limits disagree with card definitions".into());
+        }
+        // The use ledger records effect resolutions of played cards; counts
+        // can never exceed the declared per-round limit of a limited card.
+        // (Entries for unlimited cards have no cap, and the ledger is cleared
+        // at each round start, so only these two bounds are decidable here;
+        // mid-round decreases are the incremental validator's concern.)
+        // Keys are "card_id:EventKind" format; extract card_id for limit check.
+        let _played: BTreeSet<&str> = p
+            .players
+            .iter()
+            .flat_map(|player| player.played_cards.iter().map(String::as_str))
+            .collect();
+        for (id, count) in &self.public.card_uses {
+            let card_id = id.split(':').next().unwrap_or(id);
+            // Only enforce the per-round limit; do NOT require the card to be
+            // currently in played_cards. Pass-left cards (e.g., C006) are played
+            // and their effect resolves (incrementing card_uses) but then move
+            // to the left neighbor's hand, so they are not in played_cards at
+            // validation time. The card_use_limits map (derived from card
+            // definitions) is the authoritative source for limits.
+            if let Some(limit) = self.card_use_limits.get(card_id) {
+                if count > limit {
+                    return Err("card use count exceeds its per-round limit".into());
+                }
+            }
+        }
+        // Well schedules name rounds 1..=14 and real player indices; the
+        // round-start payout indexes `players` with these ids, so an
+        // out-of-range entry would be a panic disguised as state. The mirror
+        // correspondence between `well_food_schedule` and `delayed_well` is
+        // deliberately NOT enforced: legacy saves may carry orphan schedule
+        // entries whose delayed_well entry is already gone (P1-4), and both
+        // maps are covered by integrity_hash on save/load.
+        for (round, ids) in self
+            .delayed_well
+            .iter()
+            .chain(self.public.well_food_schedule.iter())
+        {
+            if !(1..=14).contains(round) {
+                return Err("delayed well schedule round out of range".into());
+            }
+            if ids.iter().any(|&id| id >= p.players.len()) {
+                return Err("delayed well schedule names an unknown player".into());
+            }
+        }
+        // Only the three animal markets ever accumulate animals, so any other
+        // key is tampering. (Matched inline rather than via round_for_space,
+        // which panics on non-market spaces — a tampered key must be an Err,
+        // not a panic.) The stronger "key's card is currently revealed"
+        // correlation is deliberately NOT enforced here: engine states always
+        // satisfy it (accumulation entries appear at the reveal round and
+        // revealed only grows), but directly constructed states legitimately
+        // re-swap revealed cards (tests/farm_animals.rs reveal_fencing), so it
+        // is not an invariant of every accepted state. Mid-round growth is the
+        // incremental validator's check 11b instead.
+        for space in self.public.animal_accumulations.keys() {
+            if !matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            ) {
+                return Err("animal accumulation for a non-market space".into());
+            }
+        }
         Ok(())
     }
 
@@ -2182,7 +2367,7 @@ impl Game {
         // decision is put back so it stays resolvable.
         let pending = self.pending.take().expect("checked above");
         match self.apply_pending_resolution(&pending, &decision) {
-            Ok(()) => self.record_pending_resolution(&pending, &decision, false),
+            Ok(()) => self.record_pending_resolution(&pending, &decision, false, None, None),
             Err(err) => {
                 self.pending = Some(pending);
                 Err(err)
@@ -2197,6 +2382,22 @@ impl Game {
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resolve_pending_and_resume_with_harvest_policy(
+            resolution,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+    }
+
+    /// Resolve a pending decision and resume its continuation, using `policy`
+    /// if the resumed work action completes a harvest round without explicit
+    /// plans already attached. Any harvest/breeding plans applied during the
+    /// resume are recorded on the `pending_resolution` event for deterministic
+    /// replay.
+    pub fn resolve_pending_and_resume_with_harvest_policy(
+        &mut self,
+        resolution: PendingResolution,
+        policy: &dyn HarvestDetailPolicy,
     ) -> Result<Transition, String> {
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
@@ -2233,6 +2434,12 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakeBread => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
+                    crate::pending::ChainStep::BeforeBakeBread => {
+                        crate::registry::EventKind::BeforeBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -2313,10 +2520,10 @@ impl Game {
             *self = state_snapshot;
             return Err(err);
         }
-        let transition = match continuation {
-            crate::pending::Continuation::None => Transition::Completed,
+        let (transition, harvest_plans, breeding_plans) = match continuation {
+            crate::pending::Continuation::None => (Transition::Completed, None, None),
             crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
-                Ok(t) => t,
+                Ok(t) => (t, None, None),
                 Err(err) => {
                     *self = state_snapshot;
                     return Err(err);
@@ -2332,20 +2539,26 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
+                match self.resume_post_work(player, resume, *completion, policy) {
                     Err(err) => {
                         // Restore all state on error
                         *self = state_snapshot;
                         return Err(err);
                     }
-                    Ok(t) => t,
+                    Ok(res) => res,
                 }
             }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
-        let record_result = self.record_pending_resolution(&pending, &resolution, true);
+        let record_result = self.record_pending_resolution(
+            &pending,
+            &resolution,
+            true,
+            harvest_plans,
+            breeding_plans,
+        );
         if let Err(err) = record_result {
             // Restore all state on error
             *self = state_snapshot;
@@ -2360,7 +2573,8 @@ impl Game {
         player: usize,
         resume: crate::pending::PostWorkResume,
         completion: crate::pending::WorkCompletion,
-    ) -> Result<Transition, String> {
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<ResumeOutcome, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
         // available into `used`. `available_spaces()` re-applies the same
@@ -2432,6 +2646,8 @@ impl Game {
 
         // Determine which steps remain to run based on where we paused.
         let steps = [
+            crate::pending::ChainStep::BeforeBakeBread,
+            crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -2447,12 +2663,114 @@ impl Game {
             };
 
             // Get the played_cards for this player before creating mutable context.
-            let played_cards = players[player].played_cards.clone();
+            let mut played_cards = players[player].played_cards.clone();
             // Clone players for all_players parameter to avoid borrow checker issues
-            let all_players = players.clone();
+            let mut all_players = players.clone();
 
             match step {
-                crate::pending::ChainStep::AfterHarvestBake => {
+                crate::pending::ChainStep::BeforeBakeBread => {
+                    if resume.phase != crate::card_events::TriggerPhase::Interrupt {
+                        return Err("before-bake resume must be in the Interrupt phase".into());
+                    }
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &card_set,
+                        player: &mut players[player],
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        delayed_well: &mut delayed_well,
+                        round,
+                        start_player: next.public.start_player,
+                        used_spaces: &used_spaces,
+                        accumulations: None,
+                        well_food_schedule: None,
+                        animal_accumulations: None,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                        previous_accumulations: None,
+                        previous_animal_accumulations: None,
+                        worker_ordinal: 0,
+                        fields_gained_this_event: 0,
+                        space_occupant_players: Some(&next.public.space_occupant_players),
+                    };
+                    let trigger = crate::card_events::PhaseTriggerData {
+                        space: None,
+                        improvement: None,
+                        baked: true,
+                        previous_player: None,
+                        used_spaces: used_spaces.clone(),
+                        site: crate::registry::EventKind::BeforeBakeBread,
+                        event_kind: crate::registry::EventKind::BeforeBakeBread,
+                        revealed_round_cards: Vec::new(),
+                        c066_take_food_instead: false,
+                        sow_detail: None,
+                    };
+                    // The automatic Before phase finished before the initial
+                    // pause. Resume only the remaining optional exchanges.
+                    let transition = crate::card_events::resolve_phase_from(
+                        &mut ctx,
+                        player,
+                        crate::card_events::TriggerPhase::Interrupt,
+                        &trigger,
+                        &played_cards,
+                        after,
+                        &all_players,
+                        false,
+                    )?;
+                    if let Transition::Paused(p) = transition {
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        next.pending = pending;
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
+                    }
+
+                    // This was a pre-core pause: the exchange is resolved, so
+                    // execute the frozen Bake Bread action exactly once before
+                    // entering the ordinary post-work chain.
+                    next.public.players = players.clone();
+                    next.cards = cards.clone();
+                    next.public.improvement_market = improvement_market.clone();
+                    next.delayed_well = delayed_well.clone();
+                    next.public.well_food_schedule = well_food_schedule.clone();
+                    next.event_budget = event_budget;
+                    next.public.card_uses = card_uses.clone();
+                    next.public.card_uses_game = card_uses_game.clone();
+                    next.pending = pending.clone();
+                    next.execute_work(player, &completion.action)?;
+
+                    players = next.public.players.clone();
+                    cards = next.cards.clone();
+                    improvement_market = next.public.improvement_market.clone();
+                    delayed_well = next.delayed_well.clone();
+                    well_food_schedule = next.public.well_food_schedule.clone();
+                    event_budget = next.event_budget;
+                    card_uses = next.public.card_uses.clone();
+                    card_uses_game = next.public.card_uses_game.clone();
+                    pending = next.pending.clone();
+                    played_cards = players[player].played_cards.clone();
+                    all_players = players.clone();
+                }
+                crate::pending::ChainStep::AfterBakeBread
+                | crate::pending::ChainStep::AfterHarvestBake => {
+                    let site = if step == crate::pending::ChainStep::AfterBakeBread {
+                        crate::registry::EventKind::AfterBakeBread
+                    } else {
+                        crate::registry::EventKind::Bake
+                    };
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
                         let mut ctx = crate::card_events::DispatchContext {
@@ -2482,6 +2800,8 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            fields_gained_this_event: 0,
+                            space_occupant_players: None,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -2489,8 +2809,8 @@ impl Game {
                             baked: true,
                             previous_player: None,
                             used_spaces: used_spaces.clone(),
-                            site: crate::registry::EventKind::Bake,
-                            event_kind: crate::registry::EventKind::Bake,
+                            site,
+                            event_kind: site,
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
@@ -2538,13 +2858,9 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            return self
+                                .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                                .map(|t| (t, None, None));
                         }
                         // Interrupt phase (resume only for an Interrupt-phase pause).
                         let transition = if let Some(after) = after {
@@ -2590,13 +2906,9 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            return self
+                                .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                                .map(|t| (t, None, None));
                         }
                     }
                 }
@@ -2632,6 +2944,8 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
+                        space_occupant_players: None,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -2685,13 +2999,9 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
                     }
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -2759,6 +3069,8 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
+                        space_occupant_players: None,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -2827,13 +3139,9 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self
+                            .commit_second_pause(next, p.as_ref(), player, step, &completion)
+                            .map(|t| (t, None, None));
                     }
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -2887,12 +3195,14 @@ impl Game {
         next.pending = pending; // Should remain None
 
         // Feeding/breeding plans from the original action (or generated now)
-        let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
                 value
             } else {
                 let mut preview = next.clone();
+                if preview.card_set.enabled() {
+                    preview.dispatch_work_phase_end()?;
+                }
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -2910,8 +3220,10 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            if preview.card_set.enabled() {
+                preview.dispatch_work_phase_end()?;
+            }
+            preview.harvest_through_feeding(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -2951,7 +3263,7 @@ impl Game {
             .map(|p| Transition::Paused(Box::new(p.clone())))
             .unwrap_or(Transition::Completed);
         *self = next;
-        Ok(transition)
+        Ok((transition, harvest_plans, breeding_plans))
     }
 
     /// Commit a second pause during `resume_post_work` (Round 2 P0-1/P2):
@@ -3022,6 +3334,36 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
+    fn apply_bake_bread_optional_exchange(
+        player: &mut Player,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        if !confirmed {
+            return Ok(());
+        }
+        // Payment, resource gain and bonus points commit atomically. A failed
+        // payment or overflow leaves the decision and the player unchanged.
+        let mut next = player.clone();
+        next.supply.pay(give, give_amount)?;
+        let received = next
+            .supply
+            .get(receive)
+            .checked_add(receive_amount)
+            .ok_or("resource overflow")?;
+        next.supply.set(receive, received);
+        next.bonus_points = next
+            .bonus_points
+            .checked_add(bonus_points)
+            .ok_or("bonus points overflow")?;
+        *player = next;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -3059,6 +3401,36 @@ impl Game {
                 }
                 self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::BeforeBakeBreadOptionalExchange { confirmed },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
+            ) => Self::apply_bake_bread_optional_exchange(
+                &mut self.public.players[pending.player],
+                *give,
+                *give_amount,
+                *receive,
+                *receive_amount,
+                *bonus_points,
+                *confirmed,
+            ),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
@@ -3178,6 +3550,8 @@ impl Game {
                     previous_accumulations: None,
                     previous_animal_accumulations: None,
                     worker_ordinal: 0,
+                    fields_gained_this_event: 0,
+                    space_occupant_players: None,
                 };
 
                 // Execute in chosen order
@@ -3455,6 +3829,8 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
         from_resume: bool,
+        harvest_plans: Option<Vec<crate::harvest::FeedingPlan>>,
+        breeding_plans: Option<Vec<crate::breeding::BreedingPlan>>,
     ) -> Result<(), String> {
         if !self.record_events {
             return Ok(());
@@ -3464,6 +3840,8 @@ impl Game {
             decision_id: pending.id,
             resolution: resolution.clone(),
             from_resume,
+            harvest_plans,
+            breeding_plans,
         })
         .map_err(|e| e.to_string())?;
         if let (

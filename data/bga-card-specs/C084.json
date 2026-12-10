@@ -49,22 +49,59 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "round_has_no_harvest",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "breed_animal",
+            "animal_types": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the end of each round without a harvest (R1,2,3,5,6,8,10,12), the owner may pay 1 grain to breed exactly one animal type. Not a breeding phase. The grain must come from the supply (A084 may additionally pay with grain standing in the fields; C084 may not). Eligibility mirrors the normal breeding conditions: at least 2 animals of the type and room for one more (same-species pasture with free capacity, an empty pasture with capacity, a free stable, or a free pet slot). One species is bred per use. The engine resolves the printed 'may' greedily (breeds when able) because the round-end dispatch site cannot carry a player decision; species are chosen in sheep -> boar -> cattle order. This differs from A084 only in the field-grain option. Resolution semantics fixed by parent card t_e19fcf17 (shared A084/C084/D167 helper); not a breeding phase, so no breeding-phase triggers fire."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps: the documented breed_animal kind has no existing spec to anchor its params; a paid breeding of exactly 1 animal type cannot be encoded without guessing",
-      "effects[0].frequency: the card is not a breeding-phase effect, so breeding-phase frequency values do not apply"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C084-normal"
+      "C084-normal",
+      "C084-not-triggered",
+      "C084-no-grain",
+      "C084-field-grain-not-allowed",
+      "C084-capacity-full-picks-other",
+      "C084-no-capacity"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "At the end of each harvest-less round: may pay 1 grain to breed exactly 1 animal type (this is not treated as a breeding phase)."
+    "implementation_status": "tested",
+    "notes": "At the end of each harvest-less round: pay 1 grain (from the supply only) to breed exactly 1 animal type (same-species >= 2 plus free capacity). Not a breeding phase. Effects were previously needs_resolution; resolved per parent card t_e19fcf17 (shared A084/C084/D167 special-breed helper) and implemented with tests."
   }
 }
