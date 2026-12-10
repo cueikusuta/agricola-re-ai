@@ -278,6 +278,37 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E120 くず回収者 (Scrap Collector): occupation, 0 cost, 0 printed points.
+        // On play, place 1 wood and 1 clay alternately on the next 6 round spaces
+        // starting with wood (rounds > 14 discarded). At the start of those
+        // rounds, gain the resource.
+        CardDefinition {
+            use_limit: None,
+            id: "E120".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::NextRounds(6),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Wood,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                    ],
+                    action: None,
+                    from_supply: false,
+                    repeat_payloads: true,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

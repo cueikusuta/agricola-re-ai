@@ -44,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: anytime trigger window undefined (free action API not specified); classification stage 4 P7 round reservation + start of round gain"
+      "effects: anytime trigger window undefined (free action API not specified); V09 current+2 placement with overflow>14 discard is resolved"
     ],
     "test_case_ids": [
       "D106-basic-reservation",
@@ -53,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Anytime free action window (trigger timing, consecutive execution, cancellation, replay hash) not defined per vocabulary. Classification: stage 4 P7 (anytime + round reservation + start of round gain). Uses PS, TR-SITE, STACK. MQ-08: round 14+ reservation handling unresolved."
+    "notes": "Anytime free action window (V10) not yet defined. V09 schedule (current_round+2, 4 food, rounds past 14 discarded) is resolved."
   }
 }

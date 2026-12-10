@@ -49,7 +49,11 @@
             "kind": "place_on_round_spaces",
             "good": "wood",
             "amount": 1,
-            "rounds": 5
+            "schedule": {
+              "mode": "next_n",
+              "n": 5,
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -92,17 +96,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.modeling: カード上に5ラウンド分の木材を予約配置するモデリング未確定（ラウンドスペースへの配置）"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C118-normal",
-      "C118-edge"
+      "C118-edge",
+      "C118-overflow"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "Place 1 wood on each of the next 5 round spaces. At the start of these rounds, you get the wood."
+    "implementation_status": "implemented",
+    "notes": "Place 1 wood on each of the next 5 round spaces (rounds past 14 discarded). At the start of these rounds, you get the wood."
   }
 }

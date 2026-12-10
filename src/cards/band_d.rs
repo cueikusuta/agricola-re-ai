@@ -413,6 +413,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
                     action: None,
                     from_supply: false,
+                    repeat_payloads: false,
                     payloads: vec![
                         crate::model::RoundSpacePayload::Good {
                             good: Good::Food,
@@ -435,6 +436,48 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D091 鋤手 (Plowman): occupation, 0 cost, 0 printed points.
+        // On play, place 1 field tile on round spaces current+4, +7, +10
+        // (rounds > 14 discarded). At the start of each of those rounds, may
+        // pay 1 food to plow 1 field (or decline).
+        CardDefinition {
+            use_limit: None,
+            id: "D091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets(vec![4, 7, 10]),
+                payloads: vec![crate::model::RoundSpacePayload::FieldTile],
+                action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 1 }),
+                from_supply: false,
+                repeat_payloads: false,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D111 内装業者 (Interior Decorator): occupation, 0 cost, 0 printed points.
+        // Each time you renovate, place 1 food on each of the next 6 round spaces
+        // (rounds > 14 discarded; multiple renovations stack). At the start of
+        // those rounds, gain the food.
+        CardDefinition {
+            use_limit: None,
+            id: "D111".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::NextRounds(6),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    repeat_payloads: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

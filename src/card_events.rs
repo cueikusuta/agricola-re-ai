@@ -188,6 +188,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
@@ -1199,6 +1200,18 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationBuildStable { free_stables } => {
                     handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
                 }
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    targets,
+                    payloads,
+                    repeat_payloads,
+                } => handle_after_renovation_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    targets,
+                    payloads,
+                    *repeat_payloads,
+                    trigger_data,
+                )?,
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
@@ -1364,6 +1377,7 @@ fn resolve_phase_scan(
                     payloads,
                     action,
                     from_supply,
+                    repeat_payloads,
                 } => handle_on_play_place_on_round_spaces(
                     ctx,
                     card_id,
@@ -1371,6 +1385,7 @@ fn resolve_phase_scan(
                     payloads,
                     action.as_ref(),
                     *from_supply,
+                    *repeat_payloads,
                 )?,
                 // A019/B020 (+ A044/A047/D043): collect this card's own
                 // deliveries for the round that just opened.
@@ -1778,7 +1793,9 @@ fn effect_condition_holds(
         // the pre-action snapshot); no new event kind or event field is
         // added. Adding rooms to a clay house and the first wooden house are
         // NOT renovations, so neither fires these cards.
-        CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
+        CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationBuildStable { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger)
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
@@ -2615,6 +2632,18 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                targets,
+                payloads,
+                repeat_payloads,
+            } => handle_after_renovation_place_on_round_spaces(
+                ctx,
+                &trigger.card_id,
+                targets,
+                payloads,
+                *repeat_payloads,
+                trigger_data,
+            )?,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
@@ -2780,6 +2809,7 @@ pub fn execute_chosen_triggers(
                 payloads,
                 action,
                 from_supply,
+                repeat_payloads,
             } => handle_on_play_place_on_round_spaces(
                 ctx,
                 card_id,
@@ -2787,6 +2817,7 @@ pub fn execute_chosen_triggers(
                 payloads,
                 action.as_ref(),
                 *from_supply,
+                *repeat_payloads,
             )?,
             // A019/B020 (+ A044/A047/D043): collect this card's own
             // deliveries for the round that just opened.
@@ -6348,6 +6379,28 @@ fn handle_start_round_place_food_on_next_round_spaces(
 /// stored for a round that never starts or grants nothing. Multiple cards
 /// may target the same round; each entry names its own card, so collection
 /// ([`handle_start_round_collect_own_round_space`]) stays per card.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    repeat_payloads: bool,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger_data) {
+        return Ok(EffectResult::Resolved);
+    }
+    handle_on_play_place_on_round_spaces(
+        ctx,
+        card_id,
+        targets,
+        payloads,
+        None,
+        false,
+        repeat_payloads,
+    )
+}
+
 fn handle_on_play_place_on_round_spaces(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -6355,6 +6408,7 @@ fn handle_on_play_place_on_round_spaces(
     payloads: &[crate::model::RoundSpacePayload],
     action: Option<&crate::model::RoundSpaceAction>,
     from_supply: bool,
+    repeat_payloads: bool,
 ) -> Result<EffectResult, String> {
     if payloads.is_empty() {
         return Ok(EffectResult::Resolved);
@@ -6376,6 +6430,8 @@ fn handle_on_play_place_on_round_spaces(
         let Some(round) = round else { continue };
         let payload = if payloads.len() == 1 {
             payloads[0]
+        } else if repeat_payloads {
+            payloads[index % payloads.len()]
         } else {
             match payloads.get(index) {
                 Some(payload) => *payload,
@@ -6454,6 +6510,12 @@ fn handle_start_round_collect_own_round_space(
                 // permissive (置ける / 耕せる) and a full farm must not fail
                 // the round-start dispatch.
                 let _ = ctx.player.plow_field();
+            }
+            crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                let plan = auto_animal_plan(ctx.player, animal, amount);
+                crate::engine::place_animals(ctx.player, &plan, amount)
+                    .map_err(|e| format!("round-space animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
