@@ -190,6 +190,7 @@ PREREQ = {
     "A033": [cond("farmyard_all_used")],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
+    "A069": [cond("occupation_count", n=2)],
     "B006": [cond("occupation_count", n=1)],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
@@ -218,6 +219,7 @@ PREREQ = {
     "C081": [cond("resource_at_least", good="reed", n=1),
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
+    "D078": [cond("occupation_count", n=3)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -2015,16 +2017,17 @@ CARDS = {
     },
     "D057": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=1, rounds="remaining")]),
         ],
         "notes": "Place 1 food on each remaining round space.",
         "tests": [
-            case("D057-normal", {"round": 9}, {"play": "D057"},
-                 {"rounds_with_food": 6, "food_per_space": 1}),
+            case("D057-normal", {"round": 11}, {"play": "D057"},
+                 {"rounds_with_food": 3, "food_per_space": 1}),
             case("D057-last-round", {"round": 14}, {"play": "D057"},
-                 {"rounds_with_food": 1}),
+                 {"rounds_with_food": 0}),
         ],
     },
     "D061": {
@@ -2541,6 +2544,7 @@ CARDS = {
     },
     "D078": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="reed", amount=1, rounds=3)]),
         ],
@@ -2549,7 +2553,7 @@ CARDS = {
             case("D078-normal", {"round": 5}, {"play": "D078"},
                  {"rounds_with_reed": 3, "reed_per_space": 1}),
             case("D078-late", {"round": 13}, {"play": "D078"},
-                 {"rounds_with_reed": 2}),
+                 {"rounds_with_reed": 1}),
         ],
     },
     "D079": {
@@ -3704,16 +3708,17 @@ CARDS = {
     },
     "A069": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="vegetable", amount=1,
                                        offsets=[4, 7, 9])]),
         ],
         "notes": "Place 1 vegetable on the round spaces current+4, +7 and +9.",
         "tests": [
-            case("A069-normal", {"round": 3}, {"play": "A069"},
-                 {"marked_rounds": [7, 10, 12]}),
+            case("A069-normal", {"round": 5}, {"play": "A069"},
+                 {"marked_rounds": [9, 12, 14]}),
             case("A069-late", {"round": 8}, {"play": "A069"},
-                 {"marked_rounds": [12, 15, 17]}),
+                 {"marked_rounds": [12]}),
         ],
     },
     "A115": {
