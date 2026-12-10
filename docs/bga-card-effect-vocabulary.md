@@ -419,3 +419,24 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 
 ### 仕様不一致により今回見送ったカードに関する記録
 - `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。
+
+## 2026-12-09追補：E140 荷馬車の運転手（プレイ翌ラウンド限定・採取量比例の食料）
+
+本節はカード仕様JSON `data/bga-card-specs/E140.json` と Rust 実装の対応を記録する。
+
+### 新しい `CardEffect` バリアント
+| バリアント | フィールド | 意味 |
+|---|---|---|
+| `AfterWorkerGainPerBuildingResourceTaken` | `amount_per_resource: u32` | 所有者が建築資材の累積スペースを使ったとき、その使用で実際に取った建築資材1個につき `amount_per_resource` 食料を得る。発動は「プレイしたラウンドの翌ラウンド」に限る。 |
+
+### 語彙
+- 発動条件（trigger）: `after_worker_space`（`EventKind::WorkerPlaced`、`dispatch_after_worker` から発火）。
+- 条件判定（predicate）: 仕様JSONでは `custom` の `params.kind` に `next_round_after_play`（プレイ翌ラウンド限定）と `building_resource_accumulation_space`（建築資材の累積スペース限定）を書く。既存語彙に対応する述語がないため、どちらも `custom` として記録する。
+- 原子操作（operation）: `gain_resource`（食料）。獲得量は `custom` の `count` / `building_resources_taken_from_space`（その使用で取った建築資材の個数）で表す。
+- 建築資材の累積スペース: `src/cards/mod.rs` の `building_resource_accumulation_spaces()` が唯一の定義で、森林（`Forest`、木3）・雑木林（`Copse`、木1）・木立（`Grove`、木2）・粘土坑（`ClayPit`、粘土1）・窪地（`Hollow`、粘土1。4人時は2）・葦原（`ReedBank`、葦1）・西部採石場（`WesternQuarry`、石1）・東部採石場（`EasternQuarry`、石1）の8スペース。資源市場（`ResourceMarket`）は建築資材を出すが、固定取引であり累積スペースではないため含めない。
+
+### 状態の持ち方（プレイ翌ラウンドの判定）
+- `Player::card_play_rounds: BTreeMap<String, u8>`（カードID → プレイしたラウンド番号）を新設した。`card_field_tiles` と同じく `#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]` を付け、`PlayerHashMaterialV5` からは外してある。そのため E140 を使わないゲームのセーブJSONと `state_hash` は従来と1バイトも変わらない。
+- 書き込みは `dispatch_play`（`src/card_events.rs`）の Before フェーズ完了直後、ゾーン移動を呼び出し側が済ませた後に行う。プレイのトランザクションと同じ処理単位なので、「場に E140 があるのにプレイしたラウンドが無い」状態はセーブにも現れない。
+- 採取量は `PhaseTriggerData::previous_player`（アクション前の所有者スナップショット）との差で測る。B015 工作台と同じ計測方法で、`PublicState::accumulations` は使わない（エンジンはこの時点で既に累積を取り除いている）。木材・粘土・葦・石材の4種類だけを数える。
+- プレイしたラウンドの記録が無い場合は発動しない（初期化前の状態で推測しない）。

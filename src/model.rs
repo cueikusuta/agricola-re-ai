@@ -427,6 +427,21 @@ pub struct Player {
     /// game's remaining tiles are part of the real state.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_field_tiles: BTreeMap<String, u32>,
+    /// E140 荷馬車の運転手 (Carter): the round number in which each
+    /// next-round-only card was played, keyed by card id. E140's printed text
+    /// ("Next round, each time you use a building resource accumulation
+    /// space ...") describes a window that covers exactly the round after the
+    /// play, so the trigger needs the play round to recognise it. Storing the
+    /// play round per card (instead of one boolean per card) keeps the data
+    /// meaningful for future cards with the same window shape.
+    /// `skip_serializing_if` keeps every pre-E140 save byte-identical, and the
+    /// field is deliberately OUTSIDE `PlayerHashMaterialV5`, so LOG_VERSION=5
+    /// `state_hash` values are unchanged for games without E140 (the
+    /// `card_field_tiles` pattern). The write happens in the same
+    /// uninterruptible play transaction as the card's own zone move, so a save
+    /// can never observe a played E140 without its play round.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_play_rounds: BTreeMap<String, u8>,
 }
 
 /// An action granted by an on-play `grant_action` card effect
@@ -507,6 +522,7 @@ impl Player {
             harvest_skip_pending: false,
             pending_grants: vec![],
             card_field_tiles: BTreeMap::new(),
+            card_play_rounds: BTreeMap::new(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -3657,8 +3673,13 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
-                            .map_err(|e| format!("granted minor move failed: {e}"))?;
+                        crate::card_zones::play_from_hand_in_round(
+                            &mut ctx,
+                            pending.player,
+                            card_id,
+                            self.public.round,
+                        )
+                        .map_err(|e| format!("granted minor move failed: {e}"))?;
                     }
                     let player = &mut self.public.players[pending.player];
                     crate::cards::update_card_points_on_play(player, points)?;
@@ -3985,8 +4006,13 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
-                        .map_err(|e| format!("granted occupation move failed: {e}"))?;
+                    crate::card_zones::play_from_hand_in_round(
+                        &mut ctx,
+                        pending.player,
+                        card_id,
+                        self.public.round,
+                    )
+                    .map_err(|e| format!("granted occupation move failed: {e}"))?;
                 }
                 let player = &mut self.public.players[pending.player];
                 crate::cards::update_card_points_on_play(player, points)?;
@@ -4088,8 +4114,13 @@ impl Game {
                         players: &mut self.public.players,
                         improvement_market: &mut self.public.improvement_market,
                     };
-                    crate::card_zones::play_from_hand(&mut ctx, owner, card_id)
-                        .map_err(|e| format!("puppeteer occupation move failed: {e}"))?;
+                    crate::card_zones::play_from_hand_in_round(
+                        &mut ctx,
+                        owner,
+                        card_id,
+                        self.public.round,
+                    )
+                    .map_err(|e| format!("puppeteer occupation move failed: {e}"))?;
                 }
                 crate::cards::update_card_points_on_play(&mut self.public.players[owner], points)?;
                 let mut on_play_pending = None;
