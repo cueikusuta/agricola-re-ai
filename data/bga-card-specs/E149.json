@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-10",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Resolved by comparing the printed 2016 Revised Edition text with the BGA card page; the wording agrees, and BGA takes precedence if sources conflict. The engine applies its deterministic default by building the largest legal pasture within the available fence-piece budget."
   }
 }
