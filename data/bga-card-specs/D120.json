@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 D120 entry: Place 1 clay on each remaining space for rounds 6 to 14. At the start of these rounds, you get the clay."
       }
     ]
   },
@@ -53,20 +47,10 @@
           "target": "owner",
           "params": {
             "kind": "place_on_round_spaces",
-            "good": "clay",
+            "good": "brick",
             "amount": 1,
-            "rounds": [
-              6,
-              7,
-              8,
-              9,
-              10,
-              11,
-              12,
-              13,
-              14
-            ],
-            "marker_kind": "clay"
+            "rounds": [6, 7, 8, 9, 10, 11, 12, 13, 14],
+            "marker_kind": "brick"
           }
         }
       ],
@@ -76,7 +60,7 @@
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, place 1 clay on each unplayed round space from 6 to 14. At start of each of those rounds, gain the clay."
+      "notes": "On play, place 1 brick on each unplayed round space from 6 to 14. At start of each of those rounds, gain the brick."
     }
   ],
   "post_play": {
@@ -91,8 +75,8 @@
       "D120-played-late-rounds"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Classification: stage 4 P7 (round reservation + start of round gain). Uses PS, TR-SITE, STACK. On play: place 1 clay on rounds 6-14 (9 clay if played before round 6). At round_start of each, gain 1 clay. Rounds already played are skipped (unplayed round spaces)."
+    "notes": "Classification: stage 4 P7 (round reservation + start of round gain). Uses PS, TR-SITE, STACK. On play: place 1 brick on rounds 6-14 (9 bricks if played before round 6). At round_start of each, gain 1 brick. Rounds already played are skipped (unplayed round spaces)."
   }
 }

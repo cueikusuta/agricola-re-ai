@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 E004 entry: mandatory immediate removal of all grain from one field."
       }
     ]
   },
@@ -64,12 +58,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -80,11 +74,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E004-normal",
-      "E004-no-grain-field"
+      "E004-declined"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]"
+    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left."
   }
 }

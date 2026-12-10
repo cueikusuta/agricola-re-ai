@@ -3,7 +3,7 @@
   "card_id": "C048",
   "identity": {
     "kind": "minor_improvement",
-    "name_ja": "\u8fb2\u5712",
+    "name_ja": "農園",
     "name_en": "Farmstead"
   },
   "bga": {
@@ -84,7 +84,7 @@
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3041. Free card (no cost)."
   }
 }

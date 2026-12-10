@@ -1,71 +1,113 @@
 {
-  "schema_version": 1,
-  "card_id": "D050",
-  "identity": {
-    "kind": "minor_improvement",
-    "name_ja": "対外援助",
-    "name_en": "Foreign Aid"
+ "schema_version": 1,
+ "card_id": "D050",
+ "identity": {
+  "kind": "minor_improvement",
+  "name_ja": "対外援助",
+  "name_en": "Foreign Aid"
+ },
+ "bga": {
+  "listed": "yes",
+  "playable": "yes",
+  "ban_status": "none",
+  "base_2016": "no",
+  "eligibility": {
+   "2": "yes",
+   "3": "yes",
+   "4": "yes"
   },
-  "bga": {
-    "listed": "yes",
-    "playable": "yes",
-    "ban_status": "none",
-    "base_2016": "no",
-    "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
-    },
-    "references": [
-      {
-        "url": "https://agricola.cloudfree.jp/?p=2871",
-        "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
-      }
-    ]
-  },
-  "play": {
-    "action": "minor_improvement",
-    "cost": [],
-    "prerequisites": [
-      {
-        "predicate": "custom",
-        "params": {
-          "note": "ラウンド11以前に出す"
-        },
-        "negate": false
-      }
-    ],
-    "printed_points": 0
-  },
-  "effects": null,
-  "post_play": {
-    "destination": "left_neighbor_hand"
-  },
-  "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 特定ラウンド帯のアクションスペースカード使用禁止制約（forbid_action_space_cards: rounds 12-14）が語彙・エンジンに未定義"
-    ],
-    "test_case_ids": [
-      "D050-cost-prereq"
-    ],
-    "checked_by": "AI source comparison",
+  "references": [
+   {
+    "url": "https://agricola.cloudfree.jp/?p=2871",
+    "language": "ja",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "解釈確定（Compendium v4.1 / BGA #65179）: プレイ時に即座に食料6を得るが、ゲーム終了までラウンド12〜14のアクションスペースカードを使用できない（基本スペースやR1〜11カードは使用可）。残課題は使用禁止制約の基盤不足のみ。"
+    "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+   },
+   {
+    "url": "https://agricola.cloudfree.jp/cardlist_en/",
+    "language": "en",
+    "checked_on": "2026-11-14",
+    "note": "English list page row used to cross-check the card id and name"
+   }
+  ]
+ },
+ "play": {
+  "action": "minor_improvement",
+  "cost": [],
+  "prerequisites": [
+   {
+    "predicate": "round_at_most",
+    "params": {
+     "max": 11
+    },
+    "negate": false
+   }
+  ],
+  "printed_points": 0
+ },
+ "effects": [
+  {
+   "trigger": "on_play",
+   "conditions": [],
+   "steps": [
+    {
+     "operation": "gain_resource",
+     "target": "owner",
+     "params": {
+      "good": "food",
+      "amount": 6
+     }
+    }
+   ],
+   "optional": false,
+   "frequency": "once_per_play",
+   "duration": "instant",
+   "snapshot": "after_event",
+   "order": 0,
+   "decision_owner": "none"
+  },
+  {
+   "trigger": "passive",
+   "conditions": [],
+   "steps": [
+    {
+     "operation": "other",
+     "target": "owner",
+     "params": {
+      "kind": "forbid_round_spaces",
+      "rounds": [
+       12,
+       13,
+       14
+      ]
+     }
+    }
+   ],
+   "optional": false,
+   "frequency": "always",
+   "duration": "permanent",
+   "snapshot": "live_state",
+   "order": 1,
+   "decision_owner": "none",
+   "notes": "Until game end the owner may not use the action spaces of rounds 12-14."
   }
+ ],
+ "post_play": {
+  "destination": "played_area",
+  "notes": "Stays in front of the owner: the card image has no travel arrow (unlike travel cards such as B002)."
+ },
+ "review": {
+  "status": "bga_checked",
+  "unresolved_fields": [],
+  "test_case_ids": [
+   "D050-cost-prereq",
+   "D050-food-gain",
+   "D050-round12-space-blocked",
+   "D050-ban-persists-round13"
+  ],
+  "checked_by": "AI source comparison",
+  "checked_on": "2026-11-14",
+  "implementation_status": "implemented",
+  "notes": "On play gain 6 food. Until game end the owner may not use the round-12/13/14 action spaces; the printed condition 「ラウンド11以前に出します」 caps the play window at round 11. Implemented with CardRequirement::RoundAtMost(11), OnPlayGain and PassiveRule::ForbidRoundSpaces (legal_spaces filter + transactional reject in execute_work; tests/issue574_play_constraints.rs). Third-party BGA wiki cross-check only; not official Lookout verification."
+ }
 }

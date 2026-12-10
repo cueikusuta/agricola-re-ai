@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -56,23 +50,73 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "place_field_tiles_on_card",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "farmland",
+              "cultivation"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "plow_extra_from_card",
+            "max": 2
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Tiles are consumed from the card as they are plowed."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent field-placement + extra-plowing ability"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — カード上への畑タイル2枚保管（card_field_tile_storage）および農地/耕作使用時にカード上の畑タイルを消費して追加耕作する操作が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D020-normal",
       "D020-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に畑タイル2枚をこのカード上に置き、農地または耕作を使用するたびにカード上の畑タイルを最大2枚まで消費して追加で耕せる（消費式）。残課題は語彙・エンジン基盤不足のみ。"
+    "implementation_status": "implemented",
+    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution. | Issue #595 engine: Resolved: PlaceFieldTilesOnCard(2) + PlowFieldTilesFromCard(WorkerSpaces[farmland, cultivation], max 2); tiles are consumed from the card as they are plowed."
   }
 }

@@ -64,7 +64,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Board space, granted Major/Minor Improvement actions and the combined renovation use all qualify."
+      "notes": "発火条件はアクションの種類で判定する（置いたマスは問わない）。大進歩または小進歩アクションのときに手札から小進歩を出した場合に発火。改築との併用、大進歩の購入、家族成長・レッスン等の経路で小進歩を出した場合は発火しない。集会所（Meeting Place）経路の扱いは決定文に矛盾があり Issue #390 で未確定。"
     }
   ],
   "post_play": {
@@ -75,12 +75,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A109-normal",
-      "A109-renovation-combined",
+      "A109-renovation-combined-not-triggered",
+      "A109-major-purchase-not-triggered",
       "A109-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Playing an improvement from hand through a Major-or-Minor Improvement action (including the renovation-combined use) gives 3 food."
+    "implementation_status": "not_started",
+    "notes": "発火条件（2026-11-30 確定判断, Issue #390）: 大進歩または小進歩アクションのときに、手札から小進歩を出した場合に3食料。改築併用・大進歩購入・家族成長/レッスン等の経路は不発。集会所経路は Issue #390 で未確定。"
   }
 }

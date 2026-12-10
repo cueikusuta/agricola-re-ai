@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -51,10 +45,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "clay_pit",
-              "hollow"
-            ]
+            "spaces": ["clay_accumulation", "stone_accumulation"]
           }
         }
       ],
@@ -81,10 +72,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "western_quarry",
-              "eastern_quarry"
-            ]
+            "spaces": ["stone_accumulation"]
           }
         }
       ],
@@ -111,8 +99,12 @@
     "notes": "継続効果: レンガ累積スペース利用で食料1、石材累積スペース利用で小麦1追加獲得（実装済: cards.rs）"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].conditions / effects[1].conditions: worker_space_used で 'clay_accumulation'（レンガ累積）と 'stone_accumulation'（石材累積）スペースをどう特定するか",
+      "effects: レンガ累積で食料、石材累積で小麦という区別は実装済み（cards.rs）だが、仕様JSONでのスペース識別が語彙に依存する",
+      "classification: 実装済（cards.rs）。#375 の段階は「外」だが実装済を独立区分。TR-WS 基盤記号"
+    ],
     "test_case_ids": [
       "D105-clay-accumulation-gain-food",
       "D105-stone-accumulation-gain-grain",
@@ -121,6 +113,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "implemented",
-    "notes": "Cost: none. Using any clay accumulation space (Clay Pit / Hollow) grants +1 food; using any stone accumulation space (Western Quarry / Eastern Quarry) grants +1 grain. Fixed effects[0] so stone spaces do not also grant food. Implemented in cards.rs; verified against Compendium v4.1."
+    "notes": "Cost: none. Prereq: none. Points: 0. Effect: Using Clay Accumulation space -> +1 food. Using Stone Accumulation space -> +1 grain. Implemented in cards.rs. Trigger: after_worker_space (Clay/Stone accumulation). Unresolved: exact space identification in vocabulary."
   }
 }

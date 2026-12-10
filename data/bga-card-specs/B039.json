@@ -26,13 +26,13 @@
   },
   "effects": [
     {
-      "trigger": "harvest_field_phase",
+      "trigger": "each_field_phase",
       "conditions": [],
       "steps": [
         { "operation": "gain_resource", "target": "owner", "params": { "good": "food", "amount": 1 } }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "each_time",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -40,13 +40,13 @@
       "notes": "Each field phase: if 1/4/7 sheep -> gain 1/2/3 food"
     },
     {
-      "trigger": "end_scoring",
+      "trigger": "scoring",
       "conditions": [],
       "steps": [
         { "operation": "gain_resource", "target": "owner", "params": { "good": "bonus_points", "amount": 1 } }
       ],
       "optional": false,
-      "frequency": "end_of_game",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,

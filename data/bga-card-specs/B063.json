@@ -20,14 +20,38 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3194",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and pre-occupation-cost exchange timing"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and pre-occupation-cost wording"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "Lookout 2016 Revised Edition rulebook pp. 10-11: anytime 1 grain -> 1 food conversion, card text precedence over general rules, and base/extension Lessons action spaces"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "Lookout 2016 Revised Edition appendix pp. 2, 5-8: using an action space places a person first before resolving the action; occupation cost is the food paid on base and 3p/4p Lessons spaces"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Lumin Sperling, 2024-01-10): B063 Tasting triggers on any Lessons action space before paying the occupation cost"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/1911407/paper-maker-timing-question",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "BGG timing Q&A contrasting B109 Paper Maker ('before playing') with cards explicitly timed 'before paying the occupation cost' so exchanged food can pay the Lessons fee"
       }
     ]
   },
@@ -44,7 +68,7 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
+      "trigger": "before_worker_space",
       "conditions": [
         {
           "predicate": "worker_space_used",
@@ -76,10 +100,10 @@
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use the Lessons space, before paying the occupation cost, you may exchange 1 grain for 4 food."
+      "notes": "Fires upon placing a person on any Lessons action space (both base Space::Lessons and 3p/4p Space::ExtraLessons) before occupation-cost validation and payment; the 4 food gained from exchanging 1 grain can pay the occupation cost (1 or 2 food) and any additional food cost on the played occupation."
     }
   ],
   "post_play": {
@@ -90,12 +114,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B063-normal",
+      "B063-pay-occupation-cost",
+      "B063-extra-lessons-2food",
       "B063-decline",
       "B063-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost 2 wood. On Lessons use, optional exchange 1 grain for 4 food before paying occupation cost. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "Cost 2 wood, 1 VP. Optional 1 grain -> 4 food exchange triggers before_worker_space (snapshot before_event) on any Lessons action space (base Space::Lessons and 3p/4p Space::ExtraLessons) before paying the occupation cost, allowing a player with 0 food and >=1 grain to afford a 1-food or 2-food Lessons occupation cost. Confirmed 2026-11-30 against Lookout 2016 Revised rulebook/appendix, Unofficial Revised Compendium v4.1, BGA card wiki, and BGG timing rulings; see Issue #525."
   }
 }

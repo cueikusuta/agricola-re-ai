@@ -33,7 +33,12 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
@@ -46,12 +51,15 @@
         {
           "operation": "discount_cost",
           "target": "owner",
-          "params": { "cost_type": "wooden_room", "amount": 2 }
+          "params": {
+            "cost_type": "wooden_room",
+            "amount": 2
+          }
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
-      "duration": "permanent",
+      "frequency": "once",
+      "duration": "persistent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
@@ -70,7 +78,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "each_time",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
@@ -78,17 +86,20 @@
       "notes": "After using wood accumulation space, can build 1 pasture with that wood only"
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area with persistent effects" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area with persistent effects"
+  },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1].trigger: on_use_wood_accumulation needs formal trigger definition",
-      "effects[1].steps[0].operation: building pasture with only newly gained wood needs precise rules"
+    "status": "partial",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B015-wooden-room-discount",
+      "B015-pasture-from-wood"
     ],
-    "test_case_ids": ["B015-wooden-room-discount", "B015-pasture-from-wood"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Strong ban status. Effects: (1) Wooden room cost -2 wood persistent. (2) After using wood accumulation space, may build 1 pasture using only that wood. Second effect needs formalization."
+    "implementation_status": "implemented",
+    "notes": "Cost: 1 wood. 0 points. Strong ban status. Effects: (1) Wooden room cost -2 wood persistent. (2) After using wood accumulation space, may build 1 pasture using only that wood. Second effect needs formalization. Implemented (PR): trigger formalized as after_worker_space on forest/copse/grove; granted single-cell pasture build with 1 free fence segment and a 'gained wood only' cap (charged segments <= wood paid out by the space use, measured against the engine pre-action snapshot). Printed wooden-room discount modeled as Passive WoodenRoomCost."
   }
-}
+}

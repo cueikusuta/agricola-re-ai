@@ -96,13 +96,13 @@
           }
         }
       ],
-      "optional": false,
-      "frequency": "every_use",
+      "optional": true,
+      "frequency": "every_occurrence",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none",
-      "notes": "When the last vegetable is harvested from this field, plow 1 field."
+      "decision_owner": "owner",
+      "notes": "When the last vegetable is harvested from this field, the owner MAY plow 1 field (ledger text: 畑1を耕すことができる — optional, owner decides). Declining, or having no legal cell, is a no-op."
     }
   ],
   "post_play": {

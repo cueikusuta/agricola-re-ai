@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C135 entry; effect semantics confirmed"
       }
     ]
   },
@@ -177,7 +171,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1: global end-scoring award (+3 pts to each player with zero negative points including begging cards, negative printed VP, category negatives, unused spaces) lacks all-players zero-negative predicate (rule semantics confirmed in docs/rule-decisions.md)"
+      "effects: exact calculation of 'rounds remaining' at time of play",
+      "effects: whether wood gains are cumulative (1/2/3/4) or separate thresholds",
+      "effects: whether 'no negative points' includes begging cards or just category negatives"
     ],
     "test_case_ids": [
       "C135-normal",
@@ -185,9 +181,9 @@
       "C135-late-play",
       "C135-scoring-no-negatives"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: single-tier wood 1/2/3/4 for 1/3/6/9 complete rounds left; at scoring each player with no negative points (including begging markers and -VP cards) gets 3 pts. Kept needs_resolution due to global scoring predicate gap."
+    "notes": "On play: gain wood based on rounds remaining (1/2/3/4 for 1+/3+/6+/9+ rounds). At scoring: all players with no negative points gain 1 bonus point. Not available in 2-player games."
   }
 }

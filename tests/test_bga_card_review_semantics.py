@@ -61,13 +61,11 @@ class ReviewedCardContracts(unittest.TestCase):
             [(2, 3), (3, 6), (4, 9)],
         )
 
-    def test_ox_skull_resolved_with_on_play_food(self) -> None:
+    def test_ox_skull_source_conflict_is_fail_closed(self) -> None:
         spec = read(SPECS, "E037")
-        self.assertEqual(spec["review"]["status"], "bga_checked")
-        self.assertEqual(spec["review"]["unresolved_fields"], [])
-        self.assertEqual(spec["effects"][0]["trigger"], "on_play")
-        self.assertEqual(spec["effects"][0]["steps"][0]["params"],
-                         {"good": "food", "amount": 1})
+        self.assertEqual(spec["review"]["status"], "needs_resolution")
+        self.assertIn("on_play_food_ja_en_discrepancy",
+                      spec["review"]["unresolved_fields"])
 
 
 if __name__ == "__main__":

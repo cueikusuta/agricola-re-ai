@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -57,7 +51,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 石の家への改築直前トリガー（before_renovation_to_stone）と、同イベント内での追加の部屋建設アクション付与（extra_room_build_action）が語彙・エンジンに未定義"
+      "effects: \"石の家に改築する直前にレンガ2と葦1を得る\" - timing relative to renovation action and resource grant need formalization",
+      "effects: \"部屋の建設アクションを行える\" - grant of an extra room-building action needs definition",
+      "effects: whether this is a one-time or per-renovation trigger is not stated on the wiki page"
     ],
     "test_case_ids": [
       "D014-normal"
@@ -65,6 +61,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "Cost 1 wood. Effect: immediately before renovating to a stone house, gain brick2 and reed1; also perform a room-building action. Exact trigger timing needs resolution."
   }
 }

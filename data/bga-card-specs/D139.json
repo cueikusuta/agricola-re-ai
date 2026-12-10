@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -75,7 +69,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
@@ -89,7 +83,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの会合場所使用のアクション解決前トリガー（before_other_player_worker_space）および双方同時食料1獲得が語彙・エンジンに未定義"
+      "effects[0].conditions: action_space_name predicate needs to be in vocabulary",
+      "effects[0].trigger: on_other_player_action timing - 'before they act' needs formal definition relative to action resolution",
+      "effects[0].steps: dual target (owner and acting_player) needs confirmation that both gains happen atomically"
     ],
     "test_case_ids": [
       "D139-other-player-meeting",
@@ -99,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーが会合場所を使う際、そのアクション解決前にそのプレイヤーと所有者の双方が食料1を得る。所有者自身が会合場所を使った場合は所有者が食料1を得る。残課題は語彙・基盤不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When another player uses Meeting Place, before they act, both gain 1 food. If owner uses Meeting Place, owner gains 1 food. Effect formalization needs resolution."
   }
 }

@@ -1,10 +1,12 @@
 # Agricola Revised AI
 
-アグリコラ（2016年改訂版）の**2〜4人対戦と強い対戦AI**を目指すRustプロジェクト。M1〜M7のルール・評価関数・MCTS・カード対応は段階的に統合済み。全カード実装やブラウザ14ラウンド操作検証は今後の課題です。
+アグリコラ（2016年改訂版）の**2〜4人対戦と強い対戦AI**を目指すRustプロジェクト。
 
-**現在の開発計画（2026-11-06）**：[M7以降の長期ロードマップ（完成版）](docs/roadmap-m7-onward.md)。新M8はルール正確性・合法詳細行動API・評価基盤、M9は日本語UIとPlaywright、M10は4人カードプール、M11は7-7/10-7ドラフト、M12〜M15はAIの測定・探索・学習強化。既存のM1〜M7番号は変更しません。
+**現在地（2026-12-10更新）**：M1〜M9（ルール基盤・評価関数・MCTS・日本語Web UI・詳細行動API・Playwright基盤）は段階的に統合済み。現在の主軸は **M10（A〜E全840枚のカード仕様棚卸し・共通語彙実行時基盤・バンド別カード実装）** および **M13（Direct PUCT MCTS・評価基盤強化）** です。
 
-現在の作業入口：[M7-C #107](https://github.com/cueikusuta/agricola-re-ai/issues/107)／[M8-1 #108](https://github.com/cueikusuta/agricola-re-ai/issues/108)／[M8-2 #109](https://github.com/cueikusuta/agricola-re-ai/issues/109)／[M8-3 #110](https://github.com/cueikusuta/agricola-re-ai/issues/110)。カード・ドラフトは既存の [#105](https://github.com/cueikusuta/agricola-re-ai/issues/105)／[#104](https://github.com/cueikusuta/agricola-re-ai/issues/104) を再利用します。
+- 最新PR・CI状況の確認：`python scripts/pr_brief.py`（または `gh pr list`）
+- カード実装台帳（機械可読）：`data/bga-card-base-ledger.csv` / `data/bga-card-specs/`
+- 長期ロードマップ（2026-11-06策定）：[M7以降の長期ロードマップ](docs/roadmap-m7-onward.md)
 
 - M1: 2人戦ルールの正確な14ラウンド・再現性テスト
 - M2: 評価関数AI
@@ -92,12 +94,16 @@ cargo run --release --locked -- --web
 
 `cargo test --locked --test web_startup` が、実プロセスの起動・HTTP応答・終了・ポート解放と、ポート衝突時の原因/対処表示を自動確認します。
 
-公式資料（ルールブック本文・画像・公式カード原文はリポジトリへ収録しない。台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に転記した第三者Wikiの日本語参照文は除く）:
+公式資料（ルールブック本文・画像・カード原文はリポジトリへ収録しない）:
 
 - https://lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
 - https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
 
-## 初回セットアップ用の参考手順（完了済み）
+## 初期マイルストーン履歴（M1〜M4・完了済み参考）
+
+> 以下はリポジトリ立ち上げ時（M1〜M4）の完了済み参考記録です。現行の開発・検証手順は `AGENTS.md` および `docs/roadmap-m7-onward.md` を参照してください。
+
+### 初回セットアップ用の参考手順（完了済み）
 
 GitHub CLI `gh` のインストールと `gh auth login` の実行後、展開した
 プロジェクトのルートから `./scripts/bootstrap-github.ps1` を実行してください。

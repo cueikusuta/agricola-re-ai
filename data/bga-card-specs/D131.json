@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "ongoing",
       "conditions": [],
       "steps": [
         {
@@ -53,7 +53,7 @@
         }
       ],
       "optional": false,
-      "frequency": "always",
+      "frequency": "continuous",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -65,18 +65,23 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: rule modification allowing Major Improvements to be built via Minor Improvement action needs action-type remapping formalization",
-      "effects: 'lower supply board row' scope needs precise supply-board region definition"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D131-on-play-gain-stone",
-      "D131-major-improvement-via-minor-action"
+      "D131-buy-joinery-at-meetingplace",
+      "D131-buy-pottery-at-meetingplace",
+      "D131-buy-basketry-at-meetingplace",
+      "D131-buy-clay-oven-at-meetingplace-not-allowed",
+      "D131-buy-stone-oven-at-meetingplace-not-allowed",
+      "D131-buy-fireplace-at-meetingplace-not-allowed",
+      "D131-buy-well-at-meetingplace-not-allowed",
+      "D131-must-afford-cost",
+      "D131-bottom-row-improvement-without-materials-conditional"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. On play gain 1 stone. Ongoing: Major improvements in the lower row of the supply board can be built using a Minor Improvement action. Status: needs_resolution due to action-type remapping formalization."
+    "implementation_status": "implemented",
+    "notes": "Gain 1 stone on play; major improvements on the supply-board bottom row (Improvement::is_bottom_row: ClayOven/StoneOven/Joinery/Pottery/Basketry) can be built with the Minor Improvement (MeetingPlace) action at the normal cost (engine: AllowMajorViaMinorBottomRow). Ledger card_text + BGA ?p=2790."
   }
 }

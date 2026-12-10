@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -49,9 +43,9 @@
       "trigger": "on_action_use",
       "conditions": [
         {
-          "predicate": "action_space_name_in",
+          "predicate": "action_space_used_by_owner_in",
           "params": {
-            "names": [
+            "spaces": [
               "fishing",
               "reed_bank",
               "day_laborer"
@@ -66,24 +60,25 @@
           "params": {
             "good": "reed",
             "amount": 1
-          }
+          },
+          "notes": "Printed 「葦1を得る」; the gain is from the general supply."
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When using Fishing, Reed Bank, or Day Laborer action spaces, gain 1 additional reed."
+      "notes": "漁 / 葦原 / 日雇い労働者のいずれかを使用するたび、葦1を得る。Implemented as CardEffect::AfterWorkerGainAnySpace (space list + good + amount)."
     },
     {
       "trigger": "on_action_use",
       "conditions": [
         {
-          "predicate": "round_number",
+          "predicate": "space_is_round_card_of_round",
           "params": {
-            "number": 4
+            "round": 4
           }
         }
       ],
@@ -94,26 +89,25 @@
           "params": {
             "good": "reed",
             "amount": 1
-          }
+          },
+          "notes": "The space opened by the round-4 card, gained again on every later use."
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "When using any action space revealed in Round 4, gain 1 reed."
+      "notes": "4ラウンド目のアクションスペースを使用するたび、葦1を得る。Implemented as CardEffect::AfterWorkerGainIfSpaceRevealedInRound{revealed_in_round: 4}, which reads PublicState::revealed[3]. `frequency` is per_use, not once_per_game: the card names the space, not the round, so reusing it in round 7 still pays."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 漁および隣接3スペース（葦原・日雇い労働者・ラウンド4のアクションスペースカード）を判定する述語（round_4_action_space_card）が語彙に未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D144-fishing-gain-reed",
       "D144-reed-bank-gain-reed",
@@ -121,9 +115,9 @@
       "D144-round4-action-gain-reed",
       "D144-other-action-no-gain"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #187826）: 漁、葦原、日雇い労働者、およびボード上で漁に直交隣接するラウンド4のアクションスペースカード使用後に葦1を得る（ラウンド4の全アクションではない）。残課題は語彙不足のみ。"
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 3+ players (Consul Dirigens deck-D eligibility rule). Printed text resolves to two independent per-use reed gains: the three named accumulation-ish spaces (漁/葦原/日雇い労働者) and whichever action space the round-4 round card opened. The exact space is read from public state, so no board geometry is needed. Implemented in src/cards/band_d.rs verified_band_d_high_count_cards(); scenario tests in tests/d_high_count_occupations.rs cover each named space, the round-4 space, a stage-4 space that is NOT the round-4 card, an unlisted space, and the actor-only branch."
   }
 }

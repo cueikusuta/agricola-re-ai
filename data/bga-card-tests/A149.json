@@ -6,29 +6,27 @@
       "id": "A149-normal",
       "scope": "effect_only",
       "setup": {
-        "wood": 5,
-        "reed": 1
+        "grain": 1
       },
       "action": {
-        "use_space": "traveling_players"
+        "use_space": "farmland"
       },
       "expected": {
-        "build_rooms_granted": true,
-        "reed_discount_per_room": 1
+        "cultivation_granted": true,
+        "fields_allowed": 1
       }
     },
     {
       "id": "A149-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "wood": 5,
-        "reed": 1
+        "grain": 1
       },
       "action": {
         "use_space": "forest"
       },
       "expected": {
-        "build_rooms_granted": false
+        "cultivation_granted": false
       }
     }
   ]

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A149 entry: Each time you use Traveling Players, you also get a Build Rooms action; each room built costs 1 reed less."
       }
     ]
   },
@@ -60,19 +54,17 @@
           "target": "owner",
           "params": {
             "action": "build_rooms",
-            "discount": {
-              "reed": 1,
-              "per_room": true
-            }
+            "reed_discount_per_room": 1
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "none",
+      "notes": "Each use of the Small Theater (小劇場, engine space traveling_players) grants a Build Rooms action whose reed cost is 1 less per room."
     }
   ],
   "post_play": {
@@ -86,8 +78,8 @@
       "A149-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Each time using Traveling Players, also get a Build Rooms action with 1 reed discount per room."
+    "checked_on": "2026-11-09",
+    "implementation_status": "implemented",
+    "notes": "Each Farmland use also grants a Cultivation action limited to 1 field. Implemented (PR): 小劇場 binds to the engine's traveling_players space (A155 奇術師 precedent); grants a BuildRoomsAction with reed_discount_per_room=1."
   }
 }

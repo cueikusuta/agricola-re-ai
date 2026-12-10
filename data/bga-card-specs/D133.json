@@ -40,24 +40,41 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "on_harvest_feeding",
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "action": "During harvest feeding phase: may use this card to convert 1 wood + 1 grain into 1 bonus point + 2 food."
+            "give": [
+              {
+                "good": "wood",
+                "amount": 1
+              },
+              {
+                "good": "grain",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ],
+            "receive_points": 1
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "1 bonus point + 2 food; both payments must be available together."
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "optional": true,
+      "frequency": "per_harvest",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "収穫の食料供給フェイズで、このカードを使って木材1小麦1をボーナス1点食料2に換えられる。Implemented plan-driven: FeedingPlan::d133_brew selects the exchange in harvest::feed; the point goes to Player::bonus_points (card_points is reserved for printed card points)."
     }
   ],
   "post_play": {
@@ -65,18 +82,15 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: feeding-phase conversion with specific resource costs (1 wood + 1 grain) for 1 VP + 2 food needs phase-scoped action formalization",
-      "effects: 'use this card' implies optional activation; decision_owner and frequency (once per harvest?) needs clarification"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D133-feeding-phase-convert-wood-grain",
       "D133-optional-activation"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. During harvest feeding phase, may convert 1 wood + 1 grain into 1 bonus VP + 2 food. Optional. Synergizes with Brewery Pond (醸造所の池) and Magician (奇術師). Status: needs_resolution due to feeding-phase action formalization."
+    "checked_by": "Rust implementation audit (D-band high-count PR)",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prerequisite, 0 VP, 3+ players (deck-D 127-147 rule). 「収穫の食料供給フェイズで、このカードを使って木材1小麦1をボーナス1点食料2に換えられる」 (agricola.cloudfree.jp ?p=2788). Optional. The card is not printed with a use limit; the recorded plan performs one exchange per harvest, which is the resolved reading the spec asked for (decision_owner: owner, frequency: per_harvest). Implemented through FeedingPlan::d133_brew; the point is awarded as a bonus point, never as a printed card point. Tests: the full exchange, a half-available payment (nothing spends), and legacy plan deserialization."
   }
 }
