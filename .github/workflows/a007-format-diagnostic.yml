@@ -1,0 +1,19 @@
+name: A007 format diagnostic
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Report A007 formatting changes as an annotation
+        shell: bash
+        run: |
+          cargo fmt --all
+          python3 - <<'PY'
+          import subprocess
+          diff = subprocess.check_output(['git', 'diff', '--', 'src/cards/band_a.rs', 'src/cards/mod.rs', 'src/card_events.rs', 'src/policy.rs', 'tests/a007_gardeners_knife.rs'], text=True)
+          escaped = diff.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::notice title=A007 format diff::' + (escaped or 'No formatting changes'))
+          PY
