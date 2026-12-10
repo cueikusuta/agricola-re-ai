@@ -111,7 +111,10 @@ fn d051_cost_missing_clay_rejected() {
     s.give_hand_card(0, "D051");
     assert!(s.play_minor("D051").is_err(), "1 clay cannot pay clay:2");
     assert_eq!(s.good(0, Good::Clay), 1);
-    assert!(s.hand(0).iter().any(|id| id == "D051"), "card stays in hand");
+    assert!(
+        s.hand(0).iter().any(|id| id == "D051"),
+        "card stays in hand"
+    );
 }
 
 /// D051-cost-prereq (reject 2): the printed prerequisite is "no occupation",
@@ -150,8 +153,9 @@ fn d051_one_person_per_copy_per_round() {
     let mut s = Scenario::new(2);
     s.set_good(0, Good::Food, 0);
     s.place_played_card(0, "D051");
-    s.must_apply(Space::Fishing, Detail::None); // P0
-    s.must_apply(Space::Archway, Detail::None); // P1 occupies the only copy
+    // P0 takes Fishing; P1 occupies the only copy of the card space.
+    s.must_apply(Space::Fishing, Detail::None);
+    s.must_apply(Space::Archway, Detail::None);
     // The base rule: no second person on the used space.
     assert!(s.apply(Space::Archway, Detail::None).is_err());
     // Occupy-ignoring share effects are NOT synergistic: the printed window
@@ -182,7 +186,11 @@ fn d051_window_move_resolves_target_action() {
         })
         .expect("the move to DayLaborer resolves");
     assert!(matches!(done, Transition::Completed));
-    assert_eq!(s.good(1, Good::Food), 1 + 2, "1 (card use) + 2 (target action)");
+    assert_eq!(
+        s.good(1, Good::Food),
+        1 + 2,
+        "1 (card use) + 2 (target action)"
+    );
     assert_eq!(s.game.public.round, 2, "the round completed");
     assert!(s.game.pending.is_none());
     s.game.validate().expect("game state valid after the move");
@@ -202,7 +210,9 @@ fn d051_window_decline_completes_round() {
     assert!(matches!(done, Transition::Completed));
     assert_eq!(s.good(1, Good::Food), 1, "only the earlier card use");
     assert_eq!(s.game.public.round, 2);
-    s.game.validate().expect("game state valid after the decline");
+    s.game
+        .validate()
+        .expect("game state valid after the decline");
 }
 
 /// D051-window-no-unoccupied-space (scenario half): with nobody on the card
@@ -234,14 +244,14 @@ fn d051_window_occupied_target_rejected_then_decline_works() {
     let transition = finish_with_last_placement(&mut s);
     let _decision = archway_pause(transition);
     // Forest holds P1's own last placement — occupied, never a target.
-    let rejected = s
-        .game
-        .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
-            action: Some(Action {
-                space: Space::Forest,
-                detail: Detail::None,
-            }),
-        });
+    let rejected =
+        s.game
+            .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
+                action: Some(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                }),
+            });
     assert!(rejected.is_err(), "an occupied target is rejected");
     assert!(s.game.pending.is_some(), "the decision stays resolvable");
     let done = s
@@ -262,7 +272,12 @@ fn d051_window_targets_exclude_occupied_and_card_space() {
     let PendingKind::MovePersonToUnoccupiedSpace { valid_targets, .. } = &decision.kind else {
         panic!("expected the archway window decision");
     };
-    for occupied in [Space::Fishing, Space::ClayPit, Space::Forest, Space::Archway] {
+    for occupied in [
+        Space::Fishing,
+        Space::ClayPit,
+        Space::Forest,
+        Space::Archway,
+    ] {
         assert!(
             !valid_targets.contains(&occupied),
             "{occupied:?} must not be a target"
@@ -274,7 +289,9 @@ fn d051_window_targets_exclude_occupied_and_card_space() {
     );
     let _ = s
         .game
-        .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace { action: None });
+        .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
+            action: None,
+        });
 }
 
 /// D051-window-headless-default-decline: the one-shot apply cannot represent a
@@ -366,7 +383,7 @@ fn d051_window_two_players_two_cards_seat_order() {
     s.must_apply(Space::Archway, Detail::None); // P0's person (copy slot 1)
     s.must_apply(Space::Archway, Detail::None); // P1's person (copy slot 2)
     s.must_apply(Space::ClayPit, Detail::None); // P0's second
-    let transition = finish_with_last_placement(&mut s); // P1's last
+    let transition = finish_with_last_placement(&mut s);
     // First decision: seat order starts with P0.
     let first = match transition {
         Transition::Paused(p) => *p,
@@ -404,7 +421,10 @@ fn d051_window_two_players_two_cards_seat_order() {
             }),
         })
         .expect("P1's move resolves");
-    assert!(matches!(done, Transition::Completed), "queue spent: no third move");
+    assert!(
+        matches!(done, Transition::Completed),
+        "queue spent: no third move"
+    );
     assert_eq!(s.good(0, Good::Food), 1 + 2, "P0: card use + DayLaborer");
     assert_eq!(s.good(1, Good::Grain), 1, "P1: GrainSeeds target action");
     s.game.validate().expect("game state valid with two copies");
@@ -421,7 +441,10 @@ fn d051_window_fires_in_non_harvest_round() {
         .game
         .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace { action: None })
         .expect("decline completes the non-harvest round");
-    assert!(matches!(done, Transition::Completed), "no harvest in round 3");
+    assert!(
+        matches!(done, Transition::Completed),
+        "no harvest in round 3"
+    );
     assert_eq!(s.game.public.round, 4);
 }
 
@@ -466,7 +489,11 @@ fn d051_window_precedes_harvest() {
     // Feeding (family 2 -> 4 food) ran AFTER the move, so the +2 food from
     // DayLaborer is already in the supply that fed: 10 + 1 (card) + 2 (move)
     // - 4 (feeding) = 9.
-    assert_eq!(s.good(1, Good::Food), 9, "harvest fed after the window move");
+    assert_eq!(
+        s.good(1, Good::Food),
+        9,
+        "harvest fed after the window move"
+    );
     assert_eq!(s.game.public.round, 5);
     s.game.validate().expect("game state valid");
 }

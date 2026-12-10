@@ -4499,7 +4499,7 @@ impl Game {
                             list.remove(pos);
                         }
                         if let Some(&first) = list.first() {
-                            self.public.space_occupant_owner.insert(card_space, first);
+                            self.public.space_occupant_owner.insert(*card_space, first);
                         }
                     }
                 }

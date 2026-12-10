@@ -912,7 +912,7 @@ impl Game {
     /// never move twice.
     pub(crate) fn archway_window_queue(&self) -> Vec<(Space, usize)> {
         let mut queue: Vec<(Space, usize)> = Vec::new();
-        for &space in self.public.card_action_spaces() {
+        for space in self.public.card_action_spaces() {
             // One decision per PERSON on the space: per-copy capacity means a
             // space can hold several people and each move belongs to that
             // person's own player (the full occupant list, not just the first
@@ -957,7 +957,7 @@ impl Game {
         &self,
         queue: Vec<(Space, usize)>,
         completion: &crate::pending::WorkCompletion,
-    ) -> Result<Option<Box<crate::pending::PendingDecision>>, String> {
+    ) -> Result<Option<Box<crate::pending::PendingDecision>>> {
         let mut rest = queue;
         while let Some(&(space, owner)) = rest.first() {
             rest.remove(0);
@@ -7874,9 +7874,7 @@ mod d051_archway_window_tests {
             game.public.used.insert(space);
             game.public.space_occupants.insert(space, 1);
             game.public.space_occupant_owner.insert(space, 1);
-            game.public
-                .space_occupant_players
-                .insert(space, vec![1]);
+            game.public.space_occupant_players.insert(space, vec![1]);
         }
         let queue = game.archway_window_queue();
         assert_eq!(queue, vec![(Space::Archway, 0)]);
