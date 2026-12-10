@@ -22,6 +22,10 @@ fn card_accumulations_field_exists_and_serializes() {
         revealed: vec![],
         accumulations: std::collections::BTreeMap::new(),
         animal_accumulations: std::collections::BTreeMap::new(),
+        space_occupants: std::collections::BTreeMap::new(),
+        // New field - will cause compile error until added
+        first_non_accum_space_used: None,
+        space_occupant_owner: std::collections::BTreeMap::new(),
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],
@@ -30,8 +34,10 @@ fn card_accumulations_field_exists_and_serializes() {
         finished: false,
         well_food_schedule: std::collections::BTreeMap::new(),
         card_uses: std::collections::BTreeMap::new(),
+        card_uses_game: std::collections::BTreeMap::new(),
         // New field - will cause compile error until added
         card_accumulations: std::collections::BTreeMap::new(),
+        round_space_deliveries: std::collections::BTreeMap::new(),
     };
 
     // Test serde round-trip

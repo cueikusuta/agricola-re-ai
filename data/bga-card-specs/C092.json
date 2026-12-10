@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "card_id": "C092",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "秋の母",
+    "name_en": "Autumn Mother"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2997",
+        "language": "ja",
+        "checked_on": "2026-12-07",
+        "note": "third-party BGA wiki card page (cardlist_428); cost, prerequisite, points and effect"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9300",
+        "language": "en",
+        "checked_on": "2026-12-07",
+        "note": "English compendium entry confirming card ID, 1+ occupation eligibility, every-harvest scope (Dec 2019 revision reverted earlier first-harvest exclusion), empty-room requirement, and 3-food cost"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [
+        {
+          "predicate": "has_empty_room",
+          "params": {}
+        },
+        {
+          "predicate": "resource_at_least",
+          "params": {
+            "good": "food",
+            "n": 3
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 3
+          }
+        },
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "family_growth",
+            "without_room": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Immediately before each harvest (rounds 4, 7, 9, 11, 13, 14, before the field phase), if the owner has an empty room and fewer than 5 family members, the owner may pay 3 food to take a Family Growth action. The newborn is added before feeding and therefore requires 1 food in the same harvest."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "partial",
+    "unresolved_fields": [],
+    "test_case_ids": [],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-07",
+    "implementation_status": "tested",
+    "notes": "Immediately before each harvest (including harvest 1), owner may optionally pay 3 food to take a Family Growth action when an empty room is available; the newborn requires 1 food in that same harvest's feeding phase. All play and effect semantics are confirmed against BGA wiki and PlayAgricola; review.status remains 'partial' solely because adding new data/bga-card-tests/*.json files is prohibited while validate_bga_card_specs.py requires non-empty test_case_ids for 'bga_checked'. Behavior is covered by Rust scenario tests in tests/c_deck_c082_c092_c107_c113_c138.rs."
+  }
+}

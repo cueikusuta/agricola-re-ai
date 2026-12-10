@@ -14,21 +14,27 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     // preset (41 -> 44); A157 is 4 players only and stays out.
     // D054 マスの池 joins from main (+1 minor: 44 -> 45).
     // D026 大工の敷地 / E024 野心 add 2 more minors: 45 + 2 = 47 total.
-    // C141 moved to 3+ pool only (eligible_2=no) → 47 - 1 = 46 total (occupations 19 -> 18, minors 28).
-    assert_eq!(set.definitions.len(), 46);
+    // C013 Wood Slide Hammer (PR #487 merge) adds 1 more minor: 47 -> 48 total.
+    // Renovation follow-up (D081/B016/A037) joins via
+    // verified_round_and_harvest_cards: 48 -> 51 total (minors +3).
+    // PR #472 merge: A025/A026 (minors) + A085/A087 (occupations) join via
+    // verified_passive_cards: 51 -> 55 total (minors +2, occupations +2).
+    // C141 moved to 3+ pool only (eligible_2=no): 55 -> 54 total
+    // (occupations 21 -> 20, minors 34).
+    assert_eq!(set.definitions.len(), 54);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        18
+        20
     );
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count(),
-        28
+        34
     );
     assert!(verified_basic_card_set(3).is_err());
 }

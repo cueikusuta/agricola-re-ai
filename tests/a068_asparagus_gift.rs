@@ -59,6 +59,7 @@ fn dispatch(
     let mut well = BTreeMap::new();
     let mut budget = 100;
     let mut uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
     let used = BTreeSet::new();
@@ -73,15 +74,20 @@ fn dispatch(
         &mut market,
         &mut well,
         round,
+        0,
         &used,
         &accumulations,
         &animal_accumulations,
         &mut budget,
         &mut uses,
+        &mut card_uses_game,
         &limits,
         &mut pending,
         false,
         previous,
+        None,
+        &[],
+        false,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players
@@ -247,7 +253,7 @@ fn a068_play_precondition_requires_truly_empty_fields() {
     // No field: cannot play.
     let bare = Player::new(0, 0);
     assert!(
-        !can_play(&set, &card, &bare, 0),
+        !can_play(&set, &card, &bare, 0, 0),
         "no empty field must block play"
     );
 
@@ -257,7 +263,7 @@ fn a068_play_precondition_requires_truly_empty_fields() {
         remaining: 0,
     });
     assert!(
-        can_play(&set, &card, &empty, 0),
+        can_play(&set, &card, &empty, 0, 0),
         "one empty field is the printed precondition"
     );
 
@@ -269,7 +275,7 @@ fn a068_play_precondition_requires_truly_empty_fields() {
     let mut stone = stone;
     stone.farm[1].field_stones = 1;
     assert!(
-        !can_play(&set, &card, &stone, 0),
+        !can_play(&set, &card, &stone, 0, 0),
         "a stone field is not an empty field"
     );
 
@@ -279,7 +285,7 @@ fn a068_play_precondition_requires_truly_empty_fields() {
         remaining: 1,
     });
     assert!(
-        !can_play(&set, &card, &sown, 0),
+        !can_play(&set, &card, &sown, 0, 0),
         "a sown field is not an empty field"
     );
 }

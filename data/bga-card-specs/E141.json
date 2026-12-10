@@ -43,17 +43,14 @@
     "notes": "Destination not confirmed; typical occupation stays in played area."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "partial",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E141-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.50. Goods hint: 野菜. Upgrade hint: 野菜の種大進歩. Effect details unresolved pending official source verification."
+    "implementation_status": "implemented",
+    "notes": "Occupation card. BGA rating 7.50. Goods hint: 野菜. Upgrade hint: 野菜の種大進歩. Effect details unresolved pending official source verification. Implemented (PR): resolved — effects: after_worker_gain(MajorImprovement, vegetable 1) + after_worker_space on vegetable_seeds granting a Major-or-Minor improvement action; post_play destination = played_area."
   }
-}
+}

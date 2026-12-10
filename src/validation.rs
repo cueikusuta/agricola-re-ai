@@ -203,14 +203,34 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
-    if added.len() != expect.used_added {
+    let used_added_ok = if added.len() == expect.used_added {
+        true
+    } else if added.is_empty() && expect.worker_delta == 1 {
+        // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
+        // already-used space, so `used` doesn't grow but `workers_placed` does.
+        // Legal only when the engine's own shared-entry gate proves it for the
+        // space the worker actually landed on (review P1): the single occupant
+        // must be a DIFFERENT player (`space_occupant_owner`), and the
+        // Bassinet's once-per-round / first-non-accumulating-space conditions
+        // (or the Sleeping Corner space match) must hold. Checking only the
+        // played_cards presence here previously let a self-share through.
+        let placed_space = post.public.space_occupants.iter().find_map(|(space, &n)| {
+            (pre.public.space_occupants.get(space).copied().unwrap_or(0) + 1 == n).then_some(*space)
+        });
+        placed_space
+            .map(|space| pre.passive_shared_space_allowed(actor, space))
+            .unwrap_or(false)
+    } else {
+        false
+    };
+    if !used_added_ok {
         return Verdict::Fail(if expect.used_added == 1 {
             "a work move must add exactly one used space".into()
         } else {
             "a resumed completion must not add a used space".into()
         });
     }
-    if expect.used_added == 1 {
+    if expect.used_added == 1 && added.len() == 1 {
         let added_space = added[0];
         // 6b. The added space must be available (same logic as full validation).
         // Pre is assumed valid, so we only need to check the newly added space.
@@ -531,9 +551,13 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if !std::sync::Arc::ptr_eq(&post.card_set, &pre.card_set) {
         return Verdict::Unsure;
     }
-    // 14. post.delayed_well: Well purchase adds entries; engine path is complex.
+    // 14. post.public.well_food_schedule: Well purchase adds entries; engine path is complex.
     //     Downgrade to Unsure→full (soundness: Fail only for proven violations).
-    if post.delayed_well != pre.delayed_well {
+    if post.public.well_food_schedule != pre.public.well_food_schedule {
+        return Verdict::Unsure;
+    }
+    // 14b. post.public.round_space_deliveries: card effects may schedule future deliveries.
+    if post.public.round_space_deliveries != pre.public.round_space_deliveries {
         return Verdict::Unsure;
     }
     Verdict::Pass
@@ -749,6 +773,13 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
     }
+    // 11c. C019 耕運鋤's field-tile stack is card-effect bookkeeping only: the
+    //      free executor (CookAnimal/DiscardGood/...) never plays a card or
+    //      resolves a plow, so any change is a definite violation (the same
+    //      contract as 11b).
+    if post.public.players[actor].card_field_tiles != pre.public.players[actor].card_field_tiles {
+        return Verdict::Fail("card_field_tiles changed in free action".into());
+    }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {
         return Verdict::Fail("active_player changed in free action".into());
@@ -822,9 +853,13 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if !std::sync::Arc::ptr_eq(&post.card_set, &pre.card_set) {
         return Verdict::Unsure;
     }
-    // 15. post.delayed_well: Well purchase not possible in free action, but downgrade.
-    if post.delayed_well != pre.delayed_well {
+    // 15. post.public.well_food_schedule: Well purchase not possible in free action, but downgrade.
+    if post.public.well_food_schedule != pre.public.well_food_schedule {
         return Verdict::Unsure;
+    }
+    // 15b. post.public.round_space_deliveries must not change in a free action.
+    if post.public.round_space_deliveries != pre.public.round_space_deliveries {
+        return Verdict::Fail("round_space_deliveries changed in free action".into());
     }
     Verdict::Pass
 }
@@ -1392,11 +1427,13 @@ mod tests {
         assert_eq!(check_incremental(&post, &pre), Verdict::Unsure);
     }
 
-    /// P1-A: mutating `post.delayed_well` (hidden ledger) is not proved -> Unsure.
+    /// P1-A: mutating `post.public.well_food_schedule` (public ledger) is not proved -> Unsure.
     #[test]
-    fn tampered_delayed_well_declines() {
+    fn tampered_well_food_schedule_declines() {
         let (pre, mut post) = mid_round_pair();
-        post.delayed_well.insert(5, vec![pre.public.active_player]);
+        post.public
+            .well_food_schedule
+            .insert(5, vec![pre.public.active_player]);
         assert_eq!(check_incremental(&post, &pre), Verdict::Unsure);
     }
 
@@ -1655,7 +1692,10 @@ mod tests {
         let game = Game::with_cards(
             Config {
                 players: 2,
-                seed: 19,
+                // PR #472 merge: the verified pool grew to 21 occupations +
+                // 34 minors, so the seed-19 deal no longer plays a 0-point
+                // card within 50 moves; seed 1 does (re-measured).
+                seed: 1,
                 additional_action_space_enabled: false,
             },
             set,

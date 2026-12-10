@@ -1,18 +1,62 @@
 {
-  "schema_version": 1,
-  "card_id": "D050",
-  "cases": [
-    {
-      "id": "D050-cost-prereq",
-      "scope": "legal_play",
-      "setup": {},
-      "action": {
-        "play": "D050"
-      },
-      "expected": {
-        "can_play": true
-      },
-      "notes": "Verify cost and prerequisite for D050"
-    }
-  ]
+ "schema_version": 1,
+ "card_id": "D050",
+ "cases": [
+  {
+   "id": "D050-cost-prereq",
+   "scope": "legal_play",
+   "setup": {},
+   "action": {
+    "play": "D050"
+   },
+   "expected": {
+    "can_play": true
+   },
+   "notes": "Verify cost and prerequisite for D050"
+  },
+  {
+   "id": "D050-food-gain",
+   "scope": "effect_only",
+   "setup": {
+    "round": 11
+   },
+   "action": {
+    "play": "D050"
+   },
+   "expected": {
+    "food_delta": 6
+   },
+   "notes": "On play the owner immediately gains 6 food."
+  },
+  {
+   "id": "D050-round12-space-blocked",
+   "scope": "legal_play",
+   "setup": {
+    "round": 12,
+    "card_played_round": 11
+   },
+   "action": {
+    "use_space_of_round": 12
+   },
+   "expected": {
+    "space_use_rejected": true
+   },
+   "notes": "Once round 12 begins, its action space is revealed and the D050 owner may not use it (transactional reject)."
+  },
+  {
+   "id": "D050-ban-persists-round13",
+   "scope": "legal_play",
+   "setup": {
+    "round": 13,
+    "card_played_round": 11
+   },
+   "action": {
+    "use_space_of_round": 13
+   },
+   "expected": {
+    "space_use_rejected": true
+   },
+   "notes": "The ban lasts until game end; every later round space is barred as it is revealed."
+  }
+ ]
 }

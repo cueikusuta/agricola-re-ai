@@ -58,3 +58,37 @@
 1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+
+## 2026-12-02 C116 調度品職人「職業コスト」の範囲（PR #340 レビュー由来・決定待ち）
+
+PR #340（P1-1 カードプレイ順序の統一）の独立レビューで、C116 `AfterOccupationGainPerFoodCost`
+の解釈が実装ごとに食い違っていることが分かった。PR 本文は「解釈は変更しない」としているが、
+実際には3軸で挙動が変わる。決定するまで現行 `main` の解釈を維持する（AGENTS.md 第3項）。
+
+| 軸 | 現行 `main` | PR #340（`a46b002`） | 仕様・台帳の文言 |
+|---|---|---|---|
+| 倍率に何を数えるか | Lessons/ExtraLessons で払う食料のみ | カード印刷の食料コスト + Lessons の費用 | `data/bga-card-specs/C116.json` は `per_food_paid_as_occupation_cost`。台帳 `card_text` は「職業コストとして払う食料1につき木材1」 |
+| 自分自身を数えるか | 数えない（新カードを除く） | 数える | spec の条件は `occupation_played_after_this` |
+| 小進歩のプレイで発火するか | 発火しない（職業のみ） | 発火する | 「この後**職業**を出すたび」 |
+
+- 根拠（現行 `main` 側）: 2016年版付録の "occupation cost" は Lessons スペースで払う食料を指し、
+  カード自身に印刷された "individual cost" は別物という読み方。`src/card_events.rs` の
+  `handle_after_occupation_gain_per_food_cost` 系コメントと `data/bga-card-base-ledger.csv` の
+  C116 行がこの読み方で揃っている。
+- 根拠（BGA テスト契約側）: `data/bga-card-tests/C116.json` の `C116-edge` は
+  `occupation_cost_food_paid: 2` を setup に置き `wood_delta: 2` を期待する。文言だけ読むと
+  「支払った食料」全体とも読める。
+- 影響範囲: C116 を抱えた状態での職業プレイ（`src/card_events.rs` の After スキャン、
+  `src/cards/mod.rs` の `apply_after_play_effects`、`src/evaluation.rs` の投影）。
+  小進歩発火を許すと、食料コスト付き小進歩（A002 食料2、C004/C005/D005 食料1 等）でも
+  木材が入るため、印刷根拠のない資源差になる。
+
+### 決定候補（人間の決定待ち）
+
+1. 現行 `main` を維持する（Lessons の費用のみ・自分を除く・職業のみ）。
+2. 印刷コストも含める（BGA テスト契約の `occupation_cost_food_paid` に寄せる）。
+3. 「そのプレイで払った食料」と定義し、spec の `amount` と台帳 `card_text` の双方を更新する。
+
+いずれを採る場合も「自分自身は対象外」「小進歩では発火しない」は現行どおりでよい。
+
+参考: Issue #623（PR #340 から分離した rebase 手順・回帰テスト差し替えも同 Issue にまとめた）。

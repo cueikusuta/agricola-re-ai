@@ -68,7 +68,12 @@ pub fn score(p: &Player) -> Score {
     );
     c.insert(
         "boar".into(),
-        at_least(p.animal_count(Animal::Boar), &[1, 3, 5, 7]),
+        // C148 泥だらけの入居者: boars kept ON the card count in the boar
+        // scoring category (spec note), so they are added here.
+        at_least(
+            p.animal_count(Animal::Boar) + p.card_animal_count(Animal::Boar),
+            &[1, 3, 5, 7],
+        ),
     );
     c.insert(
         "cattle".into(),
@@ -103,7 +108,11 @@ pub fn score(p: &Player) -> Score {
         p.improvements.iter().map(|i| i.points()).sum(),
     );
     c.insert("craft_bonus".into(), craft_bonus(p));
-    c.insert("cards".into(), p.card_points);
+    c.insert(
+        "cards".into(),
+        p.card_points + p.animal_acquisition_bonus_points,
+    );
+    c.insert("bonus_points".into(), p.bonus_points);
     c.insert("begging".into(), -(p.begging as i32) * 3);
     let total = c.values().sum();
     Score {

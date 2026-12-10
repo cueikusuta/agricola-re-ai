@@ -51,9 +51,25 @@ pub struct ChainPosition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
+    BeforePostWork,
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// Interactive triggers owned by players OTHER than the acting worker
+    /// (e.g., A128 岸辺の建築士, C152 人形使い), evaluated after `AfterWorker`.
+    AfterWorkerOtherPlayers,
+}
+
+/// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
+/// will run next after the current pre-work pending decision resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeforeWorkStage {
+    /// Acting player's own pre-work triggers (e.g., C112 脱穀者).
+    Actor,
+    /// Other players' pre-work triggers (e.g., A132 居酒屋の店主), scanned in
+    /// seat order starting from `next_owner`.
+    OtherPlayers,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -116,6 +132,15 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a work action that paused BEFORE `execute_work` (e.g. C112 脱穀者
+    /// or A132 居酒屋の店主). Once remaining pre-work offers finish, `execute_work`
+    /// and the full post-work chain run.
+    BeforeWork {
+        player: usize,
+        stage: BeforeWorkStage,
+        next_owner: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -137,8 +162,8 @@ pub enum PendingKind {
         options: Vec<PaymentOption>,
     },
     /// Delayed well relief choice (public information per rules).
-    /// Finding A from PR #265: delayed_well is hidden ledger but well purchases
-    /// are PUBLIC actions. The schedule is mirrored in Observation.
+    /// The well food schedule is public state (Layer-0 aggregation). The schedule
+    /// is mirrored in Observation.
     DelayedWellRelief {
         /// Round when food is granted.
         round: u8,
@@ -176,6 +201,226 @@ pub enum PendingKind {
         /// Total amount of animals to place.
         amount: u32,
     },
+    /// A015 Carpenter's Axe: choose where to build a stable (costs 1 wood).
+    BuildStable {
+        /// Source card ID (always "A015").
+        source_card: String,
+        /// Valid farm indices where a stable can be built.
+        valid_sites: Vec<usize>,
+        /// Wood cost to build the stable.
+        wood_cost: u32,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+    },
+    /// A018 Wheel Plow (and the repeated-use plow cards B090/B091/A091/E019):
+    /// choose which fields to plow.
+    PlowFields {
+        /// Source card ID ("A018", "C019", and Issue #580 plow cards).
+        source_card: String,
+        /// Valid farm indices where fields can be plowed.
+        valid_sites: Vec<usize>,
+        /// Number of fields to plow.
+        amount: u32,
+        /// C019 耕運鋤 prints "up to 2 more fields", so its offer accepts any
+        /// non-empty choice of at most `amount` fields. A018 plows exactly
+        /// `amount`. Appended at the enum tail with a serde default so saves
+        /// written before C019 keep loading (their A018 decisions are exact).
+        #[serde(default)]
+        up_to: bool,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether this is the first (and only) use this game.
+        once_per_game: bool,
+        /// Food paid when the granted plow is taken (C091/D090: 1).
+        /// Defaults to 0 for saves written before Issue #580.
+        #[serde(default)]
+        food_cost: u32,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
+    },
+    /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
+    ImprovementAction {
+        /// Source card ID ("A023" and the Issue #580 improvement cards).
+        source_card: String,
+        /// Available improvements with their indices and costs.
+        available_improvements: Vec<ImprovementOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether the improvement must cost at least 1 stone.
+        must_spend_stone: bool,
+        /// E130 やり手: one chosen cost component is lowered by this amount;
+        /// the discounted variants are separate entries of
+        /// `available_improvements`. Defaults to 0 (no discount).
+        #[serde(default)]
+        cost_discount: u32,
+        /// B131 装備品揃え / A095 釣り師 / E141 野菜販売人: hand minor
+        /// improvement cards additionally offered by the granted action.
+        #[serde(default)]
+        minor_card_ids: Vec<String>,
+    },
+    /// A024 Threshing Board: additional Bake Bread action.
+    BakeBread {
+        /// Source card ID (always "A024").
+        source_card: String,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+    },
+    /// B016 解体ハンマー (Mining Hammer): after a renovation the owner MAY build
+    /// `free_stables` stables without paying wood. The decision carries the farm
+    /// cells that were legal stable sites when the renovation resolved; the
+    /// player answers with one cell or declines. Appended at the enum tail so
+    /// pre-B016 saves keep loading.
+    AfterRenovationBuildStable {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Stable constructions the printed effect still owes the owner.
+        free_stables: u32,
+        /// Legal stable sites computed when the decision was created.
+        cells: Vec<usize>,
+    },
+    /// Issue #580 A115/D112/E115: granted sow action. The resolution carries
+    /// the plantings (empty = decline); sites are empty fields at creation.
+    SowAction {
+        /// Source card ID.
+        source_card: String,
+        /// Empty-field farm indices offered for sowing.
+        valid_sites: Vec<usize>,
+    },
+    /// Issue #580 A149 塗装美術家: granted build-rooms action (reed discount
+    /// per room). The resolution carries the chosen room sites (empty =
+    /// decline).
+    BuildRoomsAction {
+        /// Source card ID.
+        source_card: String,
+        /// Legal room sites (empty cells adjacent to a room).
+        valid_room_sites: Vec<usize>,
+        /// Reed discount per built room (A149: 1).
+        reed_discount_per_room: u32,
+    },
+    /// Issue #580 B087 日雇い農夫: choose one room build OR one renovation,
+    /// each at the full printed cost; both declined = no-op.
+    BuildRoomOrRenovate {
+        /// Source card ID.
+        source_card: String,
+        /// Legal room sites (empty cells adjacent to a room).
+        valid_room_sites: Vec<usize>,
+    },
+    /// Issue #580 B128 配管工: granted renovation with the material payment
+    /// reduced. `take: false` declines; legality is re-checked at resolution.
+    RenovateDiscount {
+        /// Source card ID.
+        source_card: String,
+        /// Material reduction (B128: 2).
+        discount_amount: u32,
+    },
+    /// Issue #580 C028/D028/C131/E131: play one occupation from hand for a
+    /// flat food cost. `card_ids` are the hand occupations playable at that
+    /// cost when the decision was created; `None` declines.
+    PlayOccupationAction {
+        /// Source card ID.
+        source_card: String,
+        /// Flat food cost of the granted play (C028: 1, D028: 2).
+        food_cost: u32,
+        /// Playable occupation ids from the owner's hand.
+        card_ids: Vec<String>,
+    },
+    /// Issue #580 C015 猟師の囲い: granted Build Fences action at the normal
+    /// cost. One offered one-cell pasture candidate; `None` declines.
+    BuildFencesAction {
+        /// Source card ID.
+        source_card: String,
+        /// The offered one-cell pasture (empty when no legal site exists,
+        /// in which case the decision is never created).
+        pasture_cell: usize,
+    },
+    /// C072 収穫祭計画 (Harvest Festival Planning) / A139 窪地のみはり /
+    /// D002 住居計画 / D003 あぜの溝: on-play grant_action effect. The owner
+    /// receives an extra action (Major Improvement, Minor Improvement,
+    /// Renovation, or Sow). The granted action resolves in the normal action
+    /// window with full legality checks.
+    GrantAction {
+        /// Source card ID that printed the grant_action effect.
+        source_card: String,
+        /// The type of action granted.
+        action_type: GrantActionType,
+    },
+    /// Unified `operation: spend_resource` decision: the owner may choose one
+    /// of `options` (paying its resource costs and receiving its reward), or
+    /// decline (`option_index: None`) when `optional` is true.
+    SpendResource {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Offered spend options (cost + reward).
+        options: Vec<crate::cards::SpendOption>,
+        /// Whether declining (`option_index: None`) is permitted.
+        optional: bool,
+        /// Triggering space (used when a cost returns goods to an accumulation
+        /// space, e.g. B017 Forest Plow).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trigger_space: Option<crate::model::Space>,
+        /// Legal farmyard site indices when any option rewards `PlowField`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        valid_plow_sites: Vec<usize>,
+    },
+    /// A128 岸辺の建築士: another player used Reed Bank; the card owner may
+    /// build 1 room with clay/stone discount (or decline with `room_site: None`).
+    BuildRoomDiscountAction {
+        source_card: String,
+        valid_room_sites: Vec<usize>,
+        clay_discount: u32,
+        stone_discount: u32,
+    },
+    /// C152 人形使い: another player used Traveling Players; the card owner may
+    /// pay `food_to_actor` food to `actor` to play one of `playable_occupations`
+    /// at 0 occupation cost (or decline with `card_id: None`).
+    PayActorPlayFreeOccupation {
+        source_card: String,
+        actor: usize,
+        food_to_actor: u32,
+        playable_occupations: Vec<String>,
+    },
+    /// C112 脱穀者: immediately before using Grain Utilization, Farmland, or
+    /// Cultivation, the actor may pay `pay_amount` of `pay_good` to gain
+    /// `gain_amount` of `gain_good`.
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        /// Headless one-shot `apply` default: true only when the actor needs
+        /// the bought grain to execute Grain Utilization with 0 grain in hand.
+        #[serde(default)]
+        auto_take: bool,
+    },
+    /// A132 居酒屋の店主: immediately before `actor` takes an unconditional Sow
+    /// action, the card owner may give `amount` of `good` to `actor` for
+    /// `bonus_points` bonus points.
+    BeforeOtherPlayerSowGift {
+        source_card: String,
+        actor: usize,
+        good: Good,
+        amount: u32,
+        bonus_points: i32,
+    },
+}
+
+/// Type of action granted by an on-play grant_action effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantActionType {
+    /// A Major Improvement action (possibly restricted to fireplaces).
+    MajorImprovement,
+    /// A Minor Improvement action.
+    MinorImprovement,
+    /// Either a Major or Minor Improvement action (C072).
+    MajorOrMinorImprovement,
+    /// A Renovation action (D002).
+    Renovation,
+    /// A Sow action limited to `fields` fields (D003).
+    Sow { fields: u8 },
 }
 
 /// A single gain option.
@@ -189,6 +434,19 @@ pub struct GainOption {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentOption {
     pub cost: BTreeMap<Good, u32>,
+}
+
+/// An available improvement option for A023.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImprovementOption {
+    /// Index in the improvement market.
+    pub index: usize,
+    /// Name/ID of the improvement.
+    pub improvement_id: String,
+    /// Cost of the improvement.
+    pub cost: BTreeMap<Good, u32>,
+    /// Whether this improvement costs at least 1 stone.
+    pub costs_stone: bool,
 }
 
 /// A pending decision awaiting resolution.
@@ -211,12 +469,229 @@ pub struct PendingDecision {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PendingResolution {
-    ChooseGain { chosen: GainOption },
-    ChoosePayment { chosen: PaymentOption },
-    DelayedWellRelief { confirmed: bool },
-    ChooseTriggerOrder { chosen_order: Vec<usize> },
-    Custom { payload: serde_json::Value },
-    ChooseAnimalPlacement { plan: crate::engine::AnimalPlan },
+    ChooseGain {
+        chosen: GainOption,
+    },
+    ChoosePayment {
+        chosen: PaymentOption,
+    },
+    DelayedWellRelief {
+        confirmed: bool,
+    },
+    ChooseTriggerOrder {
+        chosen_order: Vec<usize>,
+    },
+    Custom {
+        payload: serde_json::Value,
+    },
+    ChooseAnimalPlacement {
+        plan: crate::engine::AnimalPlan,
+    },
+    /// A015: chosen site index to build a stable, or `None` to decline the
+    /// optional effect (spec A015 is `optional: true`).
+    BuildStable {
+        site_index: Option<usize>,
+    },
+    /// A018: chosen site indices to plow. Empty = decline the optional effect
+    /// (spec A018 is `optional: true`); otherwise exactly `amount` sites.
+    PlowFields {
+        site_indices: Vec<usize>,
+    },
+    /// A023: chosen improvement index; Issue #580 adds the alternative hand
+    /// minor card choice (`minor_card_id` wins when set).
+    ImprovementAction {
+        improvement_index: usize,
+        /// B131/A095/E141: play this hand minor improvement instead of buying
+        /// from the market. Defaults to None for older saves.
+        #[serde(default)]
+        minor_card_id: Option<String>,
+    },
+    /// A024: confirmed to take the bake bread action.
+    BakeBread {
+        confirmed: bool,
+    },
+    /// B016 解体ハンマー stable placement: one of the offered farm cells, or
+    /// `None` to decline the optional (printed "may") construction.
+    AfterRenovationBuildStable {
+        cell: Option<usize>,
+    },
+    /// Issue #580 granted sow: plantings applied through `engine::sow`
+    /// (empty = decline the optional action).
+    SowAction {
+        plantings: Vec<crate::engine::Plant>,
+    },
+    /// Issue #580 granted build rooms: chosen room sites (empty = decline).
+    BuildRoomsAction {
+        rooms: Vec<usize>,
+    },
+    /// Issue #580 B087: one of a room build (`room_site` set) or a renovation
+    /// (`renovate` true); both empty/false declines.
+    BuildRoomOrRenovate {
+        room_site: Option<usize>,
+        renovate: bool,
+    },
+    /// Issue #580 B128: `take` accepts the discounted renovation.
+    RenovateDiscount {
+        take: bool,
+    },
+    /// Issue #580 C028/D028/C131/E131: the occupation to play (None = decline).
+    PlayOccupationAction {
+        card_id: Option<String>,
+    },
+    /// Issue #580 C015: build the offered one-cell pasture (None = decline).
+    BuildFencesAction {
+        take: bool,
+    },
+    /// GrantAction: the chosen action type (for MajorOrMinorImprovement) and
+    /// any additional parameters. For other action types, the parameters are
+    /// determined at execution time.
+    GrantAction {
+        chosen_action: GrantActionResolution,
+    },
+    /// Resolution for [`PendingKind::SpendResource`].
+    SpendResource {
+        /// Chosen option index into `PendingKind::SpendResource::options`, or
+        /// `None` to decline when `optional == true`.
+        option_index: Option<usize>,
+        /// Positions into `valid_plow_sites` when the chosen option rewards
+        /// `SpendReward::PlowField`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        plow_site_indices: Vec<usize>,
+        /// Optional explicit `AnimalPlan` when the chosen option rewards
+        /// `SpendReward::Animal` (defaults to `auto_animal_plan` when `None`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
+    },
+    /// Resolution for `BuildRoomDiscountAction` (A128): index into
+    /// `valid_room_sites`, or `None` to decline.
+    BuildRoomDiscountAction {
+        room_site: Option<usize>,
+    },
+    /// Resolution for `PayActorPlayFreeOccupation` (C152): card ID to play
+    /// from hand, or `None` to decline.
+    PayActorPlayFreeOccupation {
+        card_id: Option<String>,
+    },
+    /// Resolution for `BeforeWorkerExchange` (C112): whether to perform the
+    /// exchange before the action space executes.
+    BeforeWorkerExchange {
+        take: bool,
+    },
+    /// Resolution for `BeforeOtherPlayerSowGift` (A132): whether to give the
+    /// resource to the sowing player for bonus points.
+    BeforeOtherPlayerSowGift {
+        give: bool,
+    },
+}
+
+/// Resolution for a GrantAction decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GrantActionResolution {
+    MajorImprovement,
+    MinorImprovement,
+    Renovation,
+    Sow,
+}
+
+impl PendingKind {
+    /// Deterministic headless default for a decision (PR #392).
+    ///
+    /// The one-shot `apply` API (`apply` / `apply_with_harvest_policy`,
+    /// which the AI, headless runners and batch simulations use) cannot
+    /// represent a paused state. Decisions that have an obvious *legal*
+    /// default — the A-deck `after_worker_space` cards, whose handlers only
+    /// ever offer legal options — are resolved with that default inside the
+    /// same transaction, so a headless game never stalls on them. The
+    /// default is recorded as a real `pending_resolution` event, so replay
+    /// and the re-run hash stay exact.
+    ///
+    /// Returns `None` for decisions that genuinely need a player choice
+    /// (gain selection, payment selection, trigger order, animal
+    /// placement): those keep the precise "cannot represent an interrupt"
+    /// error on the one-shot path.
+    pub fn default_resolution(&self) -> Option<PendingResolution> {
+        match self {
+            // A015: the handler only lists legal stable sites; take the first.
+            Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
+                site_index: Some(0),
+            }),
+            // A018: take the first `amount` offered candidate POSITIONS, in offer
+            // order. The resolution addresses the offered list by position
+            // (the engine maps positions back to farm sites), so the default
+            // must be positions, not the farm indices themselves.
+            Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
+                site_indices: (0..*amount as usize).collect(),
+            }),
+            // A023 + Issue #580: the handler only lists affordable
+            // candidates; take the first one.
+            Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
+                improvement_index: 0,
+                minor_card_id: None,
+            }),
+            // A024: the granted action is baking; take it.
+            Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            // B016: the optional (printed "may") stable build is DECLINED on
+            // the one-shot headless path, matching the pre-split
+            // `pause_permitted = false` dispatcher behavior. The decline
+            // travels as a real `pending_resolution` event, so replay and the
+            // re-run hash stay exact.
+            Self::AfterRenovationBuildStable { .. } => {
+                Some(PendingResolution::AfterRenovationBuildStable { cell: None })
+            }
+            // Issue #580 granted sub-actions: the deterministic headless
+            // default takes the offered action when it is legal, mirroring
+            // the A015/A023 "take the first offered candidate" convention.
+            // Sow plants one grain on the first offered field (vegetable when
+            // no grain is in supply); declines keep every ledger untouched.
+            Self::SowAction { .. } => None,
+            Self::BuildRoomsAction { .. } => None,
+            Self::BuildRoomOrRenovate { .. } => None,
+            Self::RenovateDiscount { .. } => None,
+            Self::PlayOccupationAction { .. } => None,
+            Self::BuildFencesAction { .. } => None,
+            // GrantAction: on the headless path, take the granted action.
+            // For MajorOrMinorImprovement, default to MajorImprovement.
+            Self::GrantAction { action_type, .. } => {
+                let chosen = match action_type {
+                    GrantActionType::MajorOrMinorImprovement => {
+                        GrantActionResolution::MajorImprovement
+                    }
+                    GrantActionType::MajorImprovement => GrantActionResolution::MajorImprovement,
+                    GrantActionType::MinorImprovement => GrantActionResolution::MinorImprovement,
+                    GrantActionType::Renovation => GrantActionResolution::Renovation,
+                    GrantActionType::Sow { .. } => GrantActionResolution::Sow,
+                };
+                Some(PendingResolution::GrantAction {
+                    chosen_action: chosen,
+                })
+            }
+            // Unified spend_resource: on the one-shot headless path, decline
+            // optional offers so MCTS/AI never stall; mandatory offers require
+            // explicit resolution.
+            Self::SpendResource { optional: true, .. } => Some(PendingResolution::SpendResource {
+                option_index: None,
+                plow_site_indices: Vec::new(),
+                animal_plan: None,
+            }),
+            Self::SpendResource {
+                optional: false, ..
+            } => None,
+            Self::BuildRoomDiscountAction { .. } => {
+                Some(PendingResolution::BuildRoomDiscountAction { room_site: None })
+            }
+            Self::PayActorPlayFreeOccupation { .. } => {
+                Some(PendingResolution::PayActorPlayFreeOccupation { card_id: None })
+            }
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            Self::BeforeOtherPlayerSowGift { .. } => {
+                Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            _ => None,
+        }
+    }
 }
 
 impl PendingDecision {
@@ -284,6 +759,313 @@ impl PendingDecision {
             (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
+            ) => Ok(()),
+            (
+                PendingKind::BuildStable { valid_sites, .. },
+                PendingResolution::BuildStable { site_index },
+            ) => {
+                // `None` declines the optional effect (spec A015 is
+                // `optional: true`); a chosen site must be an offered one.
+                match site_index {
+                    None => Ok(()),
+                    Some(i) if *i < valid_sites.len() => Ok(()),
+                    Some(_) => Err("invalid site index for stable".into()),
+                }
+            }
+            (
+                PendingKind::PlowFields {
+                    valid_sites,
+                    amount,
+                    up_to,
+                    ..
+                },
+                PendingResolution::PlowFields { site_indices },
+            ) => {
+                // An empty choice declines the optional effect (spec A018 is
+                // `optional: true`). Otherwise exactly `amount` sites must be
+                // chosen, all offered and without duplicates — except for the
+                // "up to N" printed shape (C019), which accepts fewer.
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                let count_ok = if *up_to {
+                    site_indices.len() <= *amount as usize
+                } else {
+                    site_indices.len() == *amount as usize
+                };
+                if !count_ok {
+                    return Err(if *up_to {
+                        "must choose at most the required number of fields to plow".into()
+                    } else {
+                        "must choose exactly the required number of fields to plow".into()
+                    });
+                }
+                // Check all chosen sites are in valid_sites
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for plow".into());
+                    }
+                }
+                // Check no duplicates
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if seen[idx] {
+                        return Err("duplicate site index for plow".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ImprovementAction {
+                    available_improvements,
+                    minor_card_ids,
+                    ..
+                },
+                PendingResolution::ImprovementAction {
+                    improvement_index,
+                    minor_card_id,
+                },
+            ) => {
+                if let Some(card) = minor_card_id {
+                    if minor_card_ids.contains(card) {
+                        return Ok(());
+                    }
+                    return Err("minor card was not offered by the granted action".into());
+                }
+                if *improvement_index < available_improvements.len() {
+                    Ok(())
+                } else {
+                    Err("invalid improvement index".into())
+                }
+            }
+            (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::AfterRenovationBuildStable { cells, .. },
+                PendingResolution::AfterRenovationBuildStable { cell },
+            ) => {
+                // Declining is always legal; a chosen cell must be one of the
+                // stable sites the decision offered when it was created.
+                match cell {
+                    None => Ok(()),
+                    Some(cell) if cells.contains(cell) => Ok(()),
+                    Some(_) => {
+                        Err("chosen stable site was not offered by the renovation decision".into())
+                    }
+                }
+            }
+            (
+                PendingKind::SowAction { valid_sites, .. },
+                PendingResolution::SowAction { plantings },
+            ) => {
+                // Empty plantings decline the optional action; otherwise every
+                // planting must target one offered empty field, without
+                // duplicates.
+                if plantings.is_empty() {
+                    return Ok(());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for planting in plantings {
+                    let pos = valid_sites
+                        .iter()
+                        .position(|&s| s == planting.cell)
+                        .ok_or("sow site was not offered by the granted action")?;
+                    if seen[pos] {
+                        return Err("duplicate sow site".into());
+                    }
+                    seen[pos] = true;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuildRoomsAction {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomsAction { rooms },
+            ) => {
+                // Rooms address the offered candidate list by position (the
+                // A018 convention); empty = decline.
+                for &r in rooms {
+                    if r >= valid_room_sites.len() {
+                        return Err("room site was not offered by the granted action".into());
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BuildRoomOrRenovate {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomOrRenovate {
+                    room_site,
+                    renovate,
+                },
+            ) => {
+                if *renovate && room_site.is_some() {
+                    return Err("choose either a room build or a renovation, not both".into());
+                }
+                match room_site {
+                    None => Ok(()),
+                    Some(site) if *site < valid_room_sites.len() => Ok(()),
+                    Some(_) => Err("room site was not offered by the granted action".into()),
+                }
+            }
+            (PendingKind::RenovateDiscount { .. }, PendingResolution::RenovateDiscount { .. }) => {
+                Ok(())
+            }
+            (
+                PendingKind::PlayOccupationAction { card_ids, .. },
+                PendingResolution::PlayOccupationAction { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if card_ids.contains(id) => Ok(()),
+                Some(_) => Err("occupation was not offered by the granted action".into()),
+            },
+            (
+                PendingKind::BuildFencesAction { .. },
+                PendingResolution::BuildFencesAction { .. },
+            ) => Ok(()),
+            (
+                PendingKind::GrantAction { action_type, .. },
+                PendingResolution::GrantAction { chosen_action },
+            ) => {
+                // Validate that the chosen action matches the granted action type.
+                match (action_type, chosen_action) {
+                    (
+                        GrantActionType::MajorOrMinorImprovement,
+                        GrantActionResolution::MajorImprovement,
+                    )
+                    | (
+                        GrantActionType::MajorOrMinorImprovement,
+                        GrantActionResolution::MinorImprovement,
+                    )
+                    | (
+                        GrantActionType::MajorImprovement,
+                        GrantActionResolution::MajorImprovement,
+                    )
+                    | (
+                        GrantActionType::MinorImprovement,
+                        GrantActionResolution::MinorImprovement,
+                    )
+                    | (GrantActionType::Renovation, GrantActionResolution::Renovation)
+                    | (GrantActionType::Sow { .. }, GrantActionResolution::Sow) => Ok(()),
+                    _ => Err("chosen action does not match granted action type".into()),
+                }
+            }
+            (
+                PendingKind::SpendResource {
+                    options,
+                    optional,
+                    valid_plow_sites,
+                    ..
+                },
+                PendingResolution::SpendResource {
+                    option_index,
+                    plow_site_indices,
+                    animal_plan,
+                },
+            ) => match option_index {
+                None => {
+                    if !*optional {
+                        return Err("cannot decline mandatory spend_resource decision".into());
+                    }
+                    if !plow_site_indices.is_empty() || animal_plan.is_some() {
+                        return Err(
+                            "declined spend_resource must not include plow sites or animal plan"
+                                .into(),
+                        );
+                    }
+                    Ok(())
+                }
+                Some(idx) => {
+                    let Some(chosen) = options.get(*idx) else {
+                        return Err("spend_resource option index out of range".into());
+                    };
+                    match chosen.reward {
+                        crate::cards::SpendReward::PlowField { amount } => {
+                            if animal_plan.is_some() {
+                                return Err(
+                                    "animal_plan is not allowed for a plow spend_resource option"
+                                        .into(),
+                                );
+                            }
+                            if plow_site_indices.len() != amount as usize {
+                                return Err(format!(
+                                    "spend_resource plow requires exactly {amount} site(s)"
+                                ));
+                            }
+                            let mut seen = std::collections::BTreeSet::new();
+                            for &pos in plow_site_indices {
+                                if pos >= valid_plow_sites.len() {
+                                    return Err(
+                                        "spend_resource plow site index out of range".into()
+                                    );
+                                }
+                                if !seen.insert(pos) {
+                                    return Err("duplicate spend_resource plow site index".into());
+                                }
+                            }
+                            Ok(())
+                        }
+                        crate::cards::SpendReward::Animal { animal, .. } => {
+                            if !plow_site_indices.is_empty() {
+                                return Err(
+                                    "plow_site_indices not allowed for an animal spend_resource option"
+                                        .into(),
+                                );
+                            }
+                            if let Some(plan) = animal_plan {
+                                if plan.animal != animal {
+                                    return Err(
+                                        "spend_resource animal_plan species mismatch".into()
+                                    );
+                                }
+                            }
+                            Ok(())
+                        }
+                        crate::cards::SpendReward::Good { .. }
+                        | crate::cards::SpendReward::GoodPerCount { .. } => {
+                            if !plow_site_indices.is_empty() || animal_plan.is_some() {
+                                return Err(
+                                    "good spend_resource option must not include plow sites or animal plan"
+                                        .into(),
+                                );
+                            }
+                            Ok(())
+                        }
+                    }
+                }
+            },
+            (
+                PendingKind::BuildRoomDiscountAction {
+                    valid_room_sites, ..
+                },
+                PendingResolution::BuildRoomDiscountAction { room_site },
+            ) => match room_site {
+                None => Ok(()),
+                Some(idx) if *idx < valid_room_sites.len() => Ok(()),
+                Some(_) => Err("build_room_discount_action room_site out of range".into()),
+            },
+            (
+                PendingKind::PayActorPlayFreeOccupation {
+                    playable_occupations,
+                    ..
+                },
+                PendingResolution::PayActorPlayFreeOccupation { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if playable_occupations.iter().any(|c| c == id) => Ok(()),
+                Some(_) => {
+                    Err("pay_actor_play_free_occupation card_id not in playable_occupations".into())
+                }
+            },
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            ) => Ok(()),
+            (
+                PendingKind::BeforeOtherPlayerSowGift { .. },
+                PendingResolution::BeforeOtherPlayerSowGift { .. },
             ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -735,6 +1517,7 @@ mod tests {
         let mut market = vec![];
         let mut well = std::collections::BTreeMap::new();
         let mut uses = std::collections::BTreeMap::new();
+        let mut uses_game = std::collections::BTreeMap::new();
         let card_use_limits = std::collections::BTreeMap::new();
         let mut pending = None;
         let mut budget = 64u32;
@@ -751,9 +1534,11 @@ mod tests {
             &std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
+            &mut uses_game,
             &card_use_limits,
             &mut pending,
             &[],
+            0,
         )
         .unwrap();
         assert_eq!(players[0].supply.food, 5);
@@ -770,6 +1555,7 @@ mod tests {
             players2[0].played_cards.push("LOOP".into());
         }
         let mut uses2 = std::collections::BTreeMap::new();
+        let mut uses_game2 = std::collections::BTreeMap::new();
         let mut budget2 = 2u32;
         let mut pending2 = None;
         let err = dispatch_start_round(
@@ -783,9 +1569,11 @@ mod tests {
             &std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
+            &mut uses_game2,
             &card_use_limits,
             &mut pending2,
             &[],
+            0,
         )
         .unwrap_err();
         assert!(err.contains("budget exhausted"), "got: {err}");
