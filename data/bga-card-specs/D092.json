@@ -18,16 +18,46 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=2829",
+        "url": "https://agricola.cloudfree.jp/cardlist_596/",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA向けWikiの個別ページ。コスト・前提・印刷点・効果を照合"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "英語一覧のID・名称・効果の概要を照合"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D092.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "印刷カード画像。OCRで効果文を抽出し、マイナス点の表示はBGA本文と相互確認"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/D092/",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "二次カードデータベース。ID・名称・効果を照合"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "Lookout 2016年改訂版ルール。家族増加アクション自体に食料・資源コストはなく、カード本文が一般規則より優先される"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "Lookout 2016年改訂版付録。空き部屋判定には配置済みの新生児も含め、帰宅フェイズで新生児を部屋に置く"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2807981/card-question-about-child-ombudsman-and-recruitmen",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA運用側がUwe Rosenbergらと協議した後の裁定記録。児童相談員は授業で出した同じ人物アクションでも発動可能"
       }
     ]
   },
@@ -55,14 +85,14 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "grant_action",
           "target": "owner",
           "params": {
-            "kind": "allow_family_member_to_act",
-            "action": "family_growth_without_room_cost",
-            "cost_food": 2,
-            "notes": "After a person's action ends, if there is an empty room, that person may perform family growth. If so, -2 points."
-          }
+            "action": "family_growth",
+            "without_person": true,
+            "must_pay_cost": false
+          },
+          "notes": "直前に行動した人物を親として家族増加を行う。追加の人物配置は不要で、食料・資源コストはない。新生児は当日まだ行動できず、人数判定には直ちに含まれる"
         },
         {
           "operation": "gain_points",
@@ -70,7 +100,7 @@
           "params": {
             "points": -2
           },
-          "notes": "累積マイナス2点"
+          "notes": "家族増加を行った場合のみマイナス2点"
         }
       ],
       "optional": true,
@@ -78,28 +108,32 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "ラウンド5以降、空き部屋があれば各人物アクションの終了時に、その人物で家族増加を任意に行える。授業でこのカードを出した同じアクションでも発動する"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: ラウンド5以降の各アクション後に空き部屋があれば家族増加可能（-2点）"
+    "notes": "職業としてプレイ済み領域に置く"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0]: allow_family_member_to_act の詳細仕様（食料支払い窓・新生児状態・同ラウンド内の他人物行動との整合）が未確定",
-      "effects[0].trigger: after_worker_space で「人物のアクション終了時」をどう表現するか（人物単位のトリガーか全体のトリガーか）",
-      "classification: 段階3（部屋・空き部屋）だが、家族増加アクションの実行窓・コスト支払いタイミングが文献で確定できない"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
+      "D092-legal-play",
       "D092-family-growth-with-empty-room",
+      "D092-family-size-does-not-add-food-cost",
       "D092-no-empty-room",
-      "D092-before-round-5"
+      "D092-before-round-5",
+      "D092-decline-no-points",
+      "D092-max-family",
+      "D092-other-player-action",
+      "D092-same-turn-lessons",
+      "D092-newborn-counts-toward-room"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_by": "AI source comparison（印刷カード画像OCR・BGA Wiki・AgricolaDB・Lookout規則・BGA運用裁定）",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Ban: strong. Effect: From round 5 onward, if there is an empty room after a person's action, that person may do family growth (costs 2 food, -2 points). Triggers on after_worker_space with has_empty_room and round_number>=5. Unresolved: family growth window, food payment timing, newborn state recording."
+    "notes": "コストなし・前提なし・印刷点0。ラウンド5以降、空き部屋があれば人物アクション終了後に、その人物で家族増加でき、行った場合のみマイナス2点。家族増加アクション自体に食料コストはなく、新生児は当日行動できない。授業で出した同じアクションでの発動はBGA運用側の最新裁定で認められている。"
   }
 }
