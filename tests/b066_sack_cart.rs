@@ -191,7 +191,11 @@ fn b066_definition_matches_spec_and_ledger() {
     assert_eq!(card.cost, vec![(Good::Wood, 2)], "printed cost is 2 wood");
     assert_eq!(card.points, 0, "printed points are 0");
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-    assert_eq!(card.effects.len(), 3, "prerequisite + placement + collection");
+    assert_eq!(
+        card.effects.len(),
+        3,
+        "prerequisite + placement + collection"
+    );
     assert!(matches!(
         &card.effects[0],
         CardEffect::Prerequisite {
@@ -224,7 +228,10 @@ fn b066_definition_matches_spec_and_ledger() {
         }
         other => panic!("expected OnPlayPlaceOnRoundSpaces, got {other:?}"),
     }
-    assert_eq!(card.effects[1].public_tag(), "on_play_place_on_round_spaces");
+    assert_eq!(
+        card.effects[1].public_tag(),
+        "on_play_place_on_round_spaces"
+    );
     assert!(matches!(
         card.effects[2],
         CardEffect::StartRoundCollectOwnRoundSpace
@@ -349,7 +356,11 @@ fn b066_round_start_grants_grain_and_keeps_other_deliveries() {
 
     let player = start_round(&player, 5);
     assert_eq!(player.supply.get(Good::Grain), 1, "round 5 pays 1 grain");
-    assert_eq!(player.supply.get(Good::Food), 0, "other cards keep their goods");
+    assert_eq!(
+        player.supply.get(Good::Food),
+        0,
+        "other cards keep their goods"
+    );
     assert_eq!(scheduled_rounds(&player, "B066"), vec![8, 11, 14]);
     assert_eq!(
         scheduled_payload(&player, "OTHER", 5),
@@ -590,7 +601,11 @@ fn b066_engine_round_starts_deliver_grain_in_full_game() {
             .contains(&"B066".to_owned()),
         "B066 must sit in the played area"
     );
-    assert_eq!(game.public.players[0].supply.get(Good::Wood), 0, "cost paid");
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Wood),
+        0,
+        "cost paid"
+    );
     assert_eq!(
         game.public.players[0]
             .round_space_deliveries
