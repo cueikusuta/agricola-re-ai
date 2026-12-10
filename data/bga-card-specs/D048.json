@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -57,8 +63,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "whether 'hand' means unplayed cards",
-      "exact comparison criteria"
+      "effects: 語彙・基盤不足 — 手札の未プレイ職業枚数 > 未プレイ小進歩枚数（hand_occupation_count > hand_minor_improvement_count）の比較述語が語彙に未定義"
     ],
     "test_case_ids": [
       "D048-cost-prereq"
@@ -66,6 +71,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At the start of each round, if you have more occupations than improvements in hand, gain 1 food."
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足のみ。"
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -178,8 +184,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether pre-rounds wood gains are cumulative (1+2+3+4=10 wood at 9 pre-rounds) or only the highest applies",
-      "effects: tie-breaking for 'most vegetables' bonus"
+      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多野菜タイ全員2点（most_category_tie_all_score）が語彙に未定義"
     ],
     "test_case_ids": [
       "E135-pre-rounds",
@@ -188,6 +193,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Pre-rounds: if 1/3/6/9+ pre-rounds, gain 1/2/3/4 wood respectively (cumulative?). Scoring: most vegetables = 3 bonus points (tied players all get it). Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、野菜最多プレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。"
   }
 }

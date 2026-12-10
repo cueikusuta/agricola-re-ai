@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Playing an improvement from hand through a Major-or-Minor Improvement action (including the renovation-combined use) gives 3 food."
   }
 }
