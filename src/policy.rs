@@ -88,6 +88,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
                 7
             }
         }
+        Space::HardworkingMan => 20,
         Space::FarmExpansion => {
             if p.supply.reed >= crate::engine::room_build_reed_cost(p)
                 && p.supply.wood >= 5
@@ -359,6 +360,7 @@ impl DetailPolicy for SimpleDetails {
             | Space::ReedBank
             | Space::Fishing
             | Space::DayLaborer
+            | Space::HardworkingMan
             | Space::GrainSeeds
             | Space::VegetableSeeds
             | Space::WesternQuarry
@@ -1149,6 +1151,7 @@ fn card_priority(
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                                  CardEffect::RoundEndGain { .. } => 5,
+                                                                 CardEffect::PersonalActionSpaceHardworkingMan { .. } => 8,
                                                             };
     }
     Some(value)

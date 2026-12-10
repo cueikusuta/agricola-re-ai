@@ -224,6 +224,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         }
         // Non-optional round-end goods gains resolve in the After phase.
         CardEffect::RoundEndGain { .. } => TriggerPhase::After,
+        CardEffect::PersonalActionSpaceHardworkingMan { .. } => TriggerPhase::After,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
@@ -1634,7 +1635,8 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | CardEffect::PersonalActionSpaceHardworkingMan { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2338,7 +2340,8 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::PersonalActionSpaceHardworkingMan { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3782,7 +3785,8 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+            | CardEffect::PersonalActionSpaceHardworkingMan { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.

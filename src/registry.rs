@@ -621,6 +621,7 @@ impl CardRegistryBuilder {
                 }
                 // Non-optional round-end / returning-home goods gains.
                 crate::cards::CardEffect::RoundEndGain { .. } => EventKind::RoundEnd,
+                crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1005,6 +1006,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { .. } => 1,
                                             };
                                             amount == 0 || amount > 30
                 })

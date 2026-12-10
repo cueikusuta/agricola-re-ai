@@ -65,21 +65,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: card becomes exclusive action space with compound action (3 actions in one) needs action-space formalization",
-      "effects: condition 'every other player has more rooms' needs precise room-count comparison predicate",
-      "effects: 'Day Laborer' action here does not trigger day-laborer combos (e.g., Furrow Assistant) per wiki note",
-      "effects: Major Improvement only (no Minor Improvement) restriction needs action-type filter"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D127-condition-met-take-all-three",
       "D127-condition-not-met-cannot-use",
       "D127-no-day-laborer-combo"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization."
+    "checked_by": "AI source comparison & Rust implementation",
+    "checked_on": "2026-12-10",
+    "implementation_status": "implemented",
+    "notes": "Occupation (3+ players). Printed text: 'This card is an action space only you can use. If every other player has more rooms than you, you may take Day Laborer, Build Room, AND Major Improvement actions (all three).' Implemented as CardEffect::PersonalActionSpaceHardworkingMan { space: Space::HardworkingMan } in src/cards/band_d.rs verified_band_d_high_count_cards() and Detail::HardworkingMan in src/engine.rs. Enforces owner exclusivity, strict room comparison against every other player, Major Improvement only (rejects Minor Improvement), and does not trigger Space::DayLaborer combos. Scenario tests in tests/card_scenarios/band_d.rs."
   }
 }
