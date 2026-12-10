@@ -174,7 +174,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => TriggerPhase::After,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => TriggerPhase::After,
-        // A019/A044/A047/B020/D043: the placement is instantaneous at play
+        // A019/A044/A047/B020/B045/D043: the placement is instantaneous at play
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
         CardEffect::OnPlayPlaceOnRoundSpaces { .. } => TriggerPhase::Before,
@@ -1357,7 +1357,7 @@ fn resolve_phase_scan(
                     *num_spaces,
                     trigger_data,
                 )?,
-                // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
+                // A019/A044/A047/B020/B045/D043: place the payload(s) on the upcoming
                 // round spaces and record them on the owner.
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets,
@@ -1372,7 +1372,7 @@ fn resolve_phase_scan(
                     action.as_ref(),
                     *from_supply,
                 )?,
-                // A019/B020 (+ A044/A047/D043): collect this card's own
+                // A019/B020 (+ A044/A047/B045/D043): collect this card's own
                 // deliveries for the round that just opened.
                 CardEffect::StartRoundCollectOwnRoundSpace => {
                     handle_start_round_collect_own_round_space(ctx, card_id)?
@@ -1884,7 +1884,7 @@ fn effect_condition_holds(
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
-        // A019/A044/A047/B020/D043: the placement writes the owner's
+        // A019/A044/A047/B020/B045/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
         // triggerable for the play that just resolved.
@@ -1999,7 +1999,7 @@ fn effect_condition_holds(
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
         }
-        // A019/A044/A047/B020/D043: collection happens at every round start
+        // A019/A044/A047/B020/B045/D043: collection happens at every round start
         // for the card's own scheduled deliveries; whether anything stands
         // on this round's space is judged inside the handler (like B106's
         // goods check), so a card with nothing scheduled spends no budget.
@@ -2773,7 +2773,7 @@ pub fn execute_chosen_triggers(
                 *num_spaces,
                 trigger_data,
             )?,
-            // A019/A044/A047/B020/D043: place the payload(s) on the upcoming
+            // A019/A044/A047/B020/B045/D043: place the payload(s) on the upcoming
             // round spaces and record them on the owner.
             CardEffect::OnPlayPlaceOnRoundSpaces {
                 targets,
@@ -2788,7 +2788,7 @@ pub fn execute_chosen_triggers(
                 action.as_ref(),
                 *from_supply,
             )?,
-            // A019/B020 (+ A044/A047/D043): collect this card's own
+            // A019/B020 (+ A044/A047/B045/D043): collect this card's own
             // deliveries for the round that just opened.
             CardEffect::StartRoundCollectOwnRoundSpace => {
                 handle_start_round_collect_own_round_space(ctx, card_id)?
@@ -2952,6 +2952,21 @@ fn handle_prerequisite(
             p.animal_count(*animal) < *number
         }
         crate::cards::CardRequirement::MinimumCropFields { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    )
+                })
+                .count()
+                >= usize::from(*number)
+        }
+        crate::cards::CardRequirement::MinimumFieldsWithCrop { crop, number } => {
             p.farm
                 .iter()
                 .filter(|cell| {
@@ -6331,16 +6346,15 @@ fn handle_start_round_place_food_on_next_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
-/// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+/// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
 /// (spec `place_on_round_spaces`): write the card's payload(s) into the
 /// owner's round-space schedule.
 ///
 /// The target rounds are OFFSETS from the round in which the card is played
 /// (offset 1 = the next round), which is what the source texts describe for
-/// A019 ("現在のラウンドに5を足し"), B020 ("7、8、9を足す"), A044/A047 ("これ以降
-/// の3ラウンド" / "この先のラウンド") and D043 ("この先4ラウンド"). A047's
-/// count is the number of fences the owner has already built at play time, so
-/// it is resolved here once instead of per round.
+/// A019/B020 use fixed offsets; A044/B045 use the next three round spaces,
+/// A047 uses one space per fence already built, and D043 uses four successive
+/// spaces. A047's count is resolved once at play time instead of per round.
 ///
 /// The schedule is the owner's public state
 /// ([`crate::model::Player::round_space_deliveries`]) and never carries a
@@ -6412,7 +6426,7 @@ fn handle_on_play_place_on_round_spaces(
 }
 
 /// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
-/// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
+/// `take_field_from_round_space` / `plow_field`; A044/A047/B045/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///

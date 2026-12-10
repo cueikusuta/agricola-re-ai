@@ -322,7 +322,7 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
+    /// A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋): round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
     /// are consumed when their round starts.
@@ -341,7 +341,7 @@ pub struct Player {
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpacePayload {
     /// Goods the owner collects when that round starts (A044 池の小屋 /
-    /// A047 格子垣 / D043 ウサギ小屋).
+    /// A047 格子垣 / B045 イチゴ花壇 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
     /// A field tile the owner plows when that round starts (A019 手押し鋤 /
     /// B020 鎖状農具).
@@ -1541,7 +1541,7 @@ impl Game {
     /// compatibility): empty ledger uses the 8-element tuple, non-empty ledger
     /// uses the 9-element tuple and any tampering is detected. The round-space
     /// delivery schedule (`Player::round_space_deliveries`, the
-    /// `place_on_round_spaces` cards A019/A044/A047/B020/D043) follows the same
+    /// `place_on_round_spaces` cards A019/A044/A047/B020/B045/D043) follows the same
     /// non-empty pattern: a game where every seat scheduled nothing keeps the
     /// 8-element tuple, and any non-empty schedule adds the per-seat material
     /// so a tampered future-round delivery is rejected on load. `card_uses_game`

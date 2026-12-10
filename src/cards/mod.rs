@@ -975,7 +975,7 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+    /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
     /// ([`crate::model::Player::round_space_deliveries`]). `targets` is always
@@ -983,7 +983,7 @@ pub enum CardEffect {
     /// (offset 1 = the next round), never "the rounds that remain".
     ///
     /// `payloads.len()` is either 1 (every target round receives the same
-    /// payload — A019's field tile, A044's food, A047's food) or equals the
+    /// payload — A019's field tile, A044/A047/B045's food) or equals the
     /// number of target rounds (D043 ウサギ小屋 places 0, 1, 2, 3 food). A
     /// target round past the last one (14) is dropped by the schedule helper,
     /// as is a zero-amount payload: nothing is stored for a round that never
@@ -1018,8 +1018,9 @@ pub enum CardEffect {
     /// fails here, so no PendingDecision is needed at the round-start
     /// dispatcher, which cannot represent a pause.
     ///
-    /// Only this card's own deliveries are taken, so two overlapping cards
-    /// never consume each other's markers. Appended at the enum tail so
+    /// Food delivery cards include A044/A047/B045/D043; field-tile cards are
+    /// A019/B020. Only this card's own deliveries are taken, so two overlapping
+    /// cards never consume each other's markers. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
@@ -1031,7 +1032,7 @@ pub enum CardEffect {
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpaceTargets {
     /// Explicit offsets (A019 手押し鋤: current round + 5; B020 鎖状農具:
-    /// +7/+8/+9; A044 池の小屋 / D043 ウサギ小屋: +1..+N).
+    /// +7/+8/+9; A044 池の小屋 / B045 イチゴ花壇 / D043 ウサギ小屋: +1..+N).
     Offsets(Vec<u8>),
     /// A047 格子垣: one offset per fence the owner has already built at play
     /// time (1..=fence count) — the printed count is read from
@@ -1335,7 +1336,7 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
-            // Round-space placement chapter (A019/A044/A047/B020/D043)
+            // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
         }
@@ -1587,6 +1588,14 @@ pub enum CardRequirement {
     AnimalCountLess {
         animal: Animal,
         number: u32,
+    },
+    /// B045 Strawberry Patch: at least `number` fields must contain a planted
+    /// crop of exactly `crop`. Unlike `MinimumCropFields`, C006 stone markers
+    /// do not count as a vegetable/grain crop for this printed prerequisite.
+    /// Appended to preserve the serialized names of existing variants.
+    MinimumFieldsWithCrop {
+        crop: Crop,
+        number: u8,
     },
 }
 
@@ -1920,7 +1929,7 @@ impl CardSet {
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
-                        // Round-space placement (A019/A044/A047/B020/D043):
+                        // Round-space placement (A019/A044/A047/B020/B045/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
                         // placement pays no good and reports the neutral
@@ -2488,6 +2497,16 @@ pub fn can_play(
                     .filter(|cell| {
                         matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
                             || cell.field_stones > 0
+                    })
+                    .count()
+                    >= usize::from(*number)
+            }
+            CardRequirement::MinimumFieldsWithCrop { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
                     })
                     .count()
                     >= usize::from(*number)
