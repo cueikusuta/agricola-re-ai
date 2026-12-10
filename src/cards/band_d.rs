@@ -620,6 +620,24 @@ pub fn verified_band_d_high_count_cards(players: usize) -> Vec<CardDefinition> {
         }
     }
     vec![
+        // D127 稼ぎ頭 (Hardworking Man): no cost, 3+ players.
+        // Personal action space only the owner can use. Usable only when every
+        // other player has strictly more rooms than the owner. Grants Day
+        // Laborer (+2 food, without triggering Space::DayLaborer combos),
+        // Build Room, and Major Improvement (major only, not minor).
+        card(
+            "D127",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::PersonalActionSpaceHardworkingMan {
+                    space: Space::HardworkingMan,
+                },
+            ],
+        ),
         // D144 水辺の労働者 (Water Worker): no cost, 3+ players. Using 漁 /
         // 葦原 / 日雇い労働者, or the action space the round-4 card opened,
         // yields 1 reed (agricola.cloudfree.jp ?p=2772; the BGA list names the

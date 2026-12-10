@@ -804,6 +804,8 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    /// Personal action space granted by D127 稼ぎ頭 (Hardworking Man).
+    HardworkingMan,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {

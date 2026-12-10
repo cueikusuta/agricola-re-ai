@@ -1476,6 +1476,14 @@ pub enum CardEffect {
         amount: u32,
         condition: RoundEndCondition,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): this card is an action space (`space`)
+    /// only the owner can use, usable only when every other player has strictly
+    /// more rooms than the owner. Grants Day Laborer (+2 food, without
+    /// triggering `Space::DayLaborer` combos), optional Build Room, and
+    /// optional Major Improvement (major only, not minor) in one worker turn.
+    PersonalActionSpaceHardworkingMan {
+        space: Space,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
