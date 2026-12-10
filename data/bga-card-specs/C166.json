@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C166 entry; place 1 cattle on round spaces current+5 and current+8 (up to round 14)"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.2; future round spaces beyond round 14 are ignored"
       }
     ]
   },
@@ -38,21 +50,49 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "cattle",
+            "amount": 1,
+            "offsets": [
+              5,
+              8
+            ],
+            "relative_to": "current_play_round",
+            "max_round": 14,
+            "overflow": "ignore"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Place 1 cattle on round spaces current+5 and current+8 (ignoring rounds >14); gain them at those round starts."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effect: 現在のラウンドに5、8を足し、対応するラウンドスペースに牛1ずつ置く。これらのラウンドのはじめにその牛を得る。 - full effect semantics not yet encoded in established vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C166-normal"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "現在のラウンドに5、8を足し、対応するラウンドスペースに牛1ずつ置く。これらのラウンドのはじめにその牛を得る。"
+    "notes": "Encoded using established place_on_round_spaces vocabulary per Compendium v4.1 and Appendix p.2 (rounds >14 ignored). See docs/rule-decisions.md."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -61,8 +67,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "exact scoring thresholds",
-      "whether clay conversion is once per turn"
+      "effects: 語彙・基盤不足 — 任意タイミングでの無制限変換（1レンガ→2食料、V04/V10）、終了時段階的支払いコスト消費、およびプレイ時の製陶所返却コスト（V08）が未定義 [V06 終了時段階ボーナス計算枠はB6で解消]"
     ],
     "test_case_ids": [
       "D060-cost-prereq"
@@ -70,6 +75,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At any time: 1 clay->2 food. At scoring: 3/5/6/7 clay -> 1/2/3 bonus points. Returns a Pottery."
+    "notes": "解釈確定（Compendium v4.1 / BGA #126647）: 製陶所を返却して建設。いつでも回数制限なくレンガ1→食料2に変換でき、終了時にレンガ3/5/6/7個を支払って1/2/3/4ボーナス点を得られる。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

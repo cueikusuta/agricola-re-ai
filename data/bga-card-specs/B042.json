@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B042 entry; confirms 5/7/9 wood -> 8 wood + 2/4/7 food is a 3-way player choice, not player-count-dependent; other players pay owner 1 food first"
       }
     ]
   },
@@ -100,43 +106,67 @@
       ],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "give": [
+            "kind": "choice",
+            "options": [
               {
-                "good": "wood",
-                "amount": {
-                  "op": "table",
-                  "args": [
-                    "player_count",
-                    {
-                      "2": 5,
-                      "3": 7,
-                      "4": 9
-                    }
-                  ]
-                }
-              }
-            ],
-            "receive": [
-              {
-                "good": "wood",
-                "amount": 8
+                "operation": "exchange",
+                "give": [
+                  {
+                    "good": "wood",
+                    "amount": 5
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "wood",
+                    "amount": 8
+                  },
+                  {
+                    "good": "food",
+                    "amount": 2
+                  }
+                ]
               },
               {
-                "good": "food",
-                "amount": {
-                  "op": "table",
-                  "args": [
-                    "player_count",
-                    {
-                      "2": 2,
-                      "3": 4,
-                      "4": 7
-                    }
-                  ]
-                }
+                "operation": "exchange",
+                "give": [
+                  {
+                    "good": "wood",
+                    "amount": 7
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "wood",
+                    "amount": 8
+                  },
+                  {
+                    "good": "food",
+                    "amount": 4
+                  }
+                ]
+              },
+              {
+                "operation": "exchange",
+                "give": [
+                  {
+                    "good": "wood",
+                    "amount": 9
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "wood",
+                    "amount": 8
+                  },
+                  {
+                    "good": "food",
+                    "amount": 7
+                  }
+                ]
               }
             ]
           }
@@ -146,9 +176,9 @@
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "Player using the space exchanges wood for 8 wood + food (amounts by player count: 2p=5w->8w+2f, 3p=7w->8w+4f, 4p=9w->8w+7f). Other players must pay owner 1 food first."
+      "order": 1,
+      "decision_owner": "affected_player",
+      "notes": "User chooses one of three exchanges: 5/7/9 wood -> 8 wood + 2/4/7 food. Non-owner users must first pay owner 1 food."
     }
   ],
   "post_play": {
@@ -157,17 +187,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.public_space: the 'grant_public_action_space' kind has no established encoding; modeled provisionally",
-      "effects.1.player_count_table: the 5/7/9 and 2/4/7 exchange amounts are interpreted as player-count-dependent; alternative reading (choice of three exchanges) cannot be ruled out from the wiki text alone"
+      "effects.0.public_space: 'grant_public_action_space' (V13) is not yet implemented [V12 mandatory pre-use 1-food tax resolved by B6 SpaceUseTax]"
     ],
     "test_case_ids": [
       "B042-legal-play",
       "B042-too-late",
       "B042-tax"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Public action space: any player may use it to exchange wood for wood+food (amounts vary by player count). Other players pay owner 1 food first. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Interpretation confirmed (Compendium v4.1): 5/7/9 wood -> 8 wood + 2/4/7 food is a 3-way choice for the acting player (not player-count-dependent); non-owners pay owner 1 food first. Kept needs_resolution due to missing public action space & tax vocabulary."
   }
 }

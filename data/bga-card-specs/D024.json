@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -51,9 +57,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"ちょうど人物4人でいる間\" - exact-4-people condition needs formalization",
-      "effects: \"3人目と4人目の人物を同時に配置できる\" - simultaneous placement and same-action-space permission need definition",
-      "effects: whether effect ends when people count changes from 4 need confirmation"
+      "effects: 語彙・基盤不足 — 人物数ちょうど4人の継続条件（exact_people_count == 4）および3人目・4人目の同時配置・同一スペース配置許可（simultaneous_worker_placement / allow_same_space）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D024-four-people",
@@ -62,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost food1. Effect: while exactly 4 people are present, place the 3rd and 4th person simultaneously each work phase (same action space allowed). Condition formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1）: 人物がちょうど4人の間のみ有効（5人になると無効）。労働フェイズで3人目と4人目を同時に配置でき、同じアクションスペースへの配置も許可される。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

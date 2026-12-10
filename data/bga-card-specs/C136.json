@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C136 entry; effect semantics confirmed"
       }
     ]
   },
@@ -40,21 +46,24 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 3
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 2
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         }
       ],
@@ -63,108 +72,46 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "On play: if 3+ rounds remaining, gain 2 wood"
+      "decision_owner": "none"
     },
     {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "On play: if 6+ rounds remaining, gain additional 1 wood (total 3)"
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "On play: if 9+ rounds remaining, gain additional 1 wood (total 4)"
-    },
-    {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
-          "target": "owner",
+          "target": "all_tied_most",
           "params": {
-            "source": "highest_animal_capacity",
-            "points": 3,
-            "tie_break": "shared"
+            "metric": "max_single_pasture_capacity",
+            "require_positive": true,
+            "points": 3
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
+      "frequency": "end_of_game",
       "duration": "instant",
       "snapshot": "after_event",
-      "order": 3,
+      "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, player(s) with highest animal capacity gain 3 bonus points"
+      "notes": "Each player tied for a pasture of highest capacity gains 3 bonus points."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' at time of play",
-      "effects: whether wood gains are 2/3/4 for 3+/6+/9+ rounds remaining",
-      "effects: exact definition of 'animal capacity' (pastures + stables + other?)",
-      "effects: tie-breaking for highest capacity"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C136-normal",
       "C136-early-play",
       "C136-late-play",
       "C136-scoring-highest-capacity"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: gain wood based on rounds remaining (2/3/4 for 3+/6+/9+ rounds). At scoring: player(s) with highest animal capacity gain 3 bonus points. Not available in 2-player games."
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: single-tier wood 2/3/4 for 3/6/9 complete rounds left; at scoring each player tied for a pasture of highest capacity gets 3 pts. Kept needs_resolution due to global comparison vocabulary gap. Implemented via B6 CrossPlayerBonus (AllTiedMost max_single_pasture_capacity) and verified by Rust scenario tests."
   }
 }

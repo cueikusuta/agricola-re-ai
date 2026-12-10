@@ -435,7 +435,10 @@
                 "multiply",
                 "min",
                 "max",
-                "custom"
+                "custom",
+                "ceil_div",
+                "per_entity_threshold_sum",
+                "player_count_threshold"
               ]
             },
             "args": {
@@ -501,7 +504,14 @@
             "selected_player",
             "card",
             "board",
-            "other"
+            "other",
+            "acting_player",
+            "all_players",
+            "all_tied_most",
+            "sole_most",
+            "all_tied_least",
+            "sole_least",
+            "matching_players"
           ]
         },
         "params": {

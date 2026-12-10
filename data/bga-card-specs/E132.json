@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -98,8 +104,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact scoring conversion - wiki says '1/2/3 [小麦+野菜]=1x=>2/4/6点' meaning 1 pair=2pts, 2 pairs=4pts, 3 pairs=6pts (not cumulative)",
-      "effects: whether harvest conversion and scoring conversion use same pairs or separate"
+      "effects: 語彙・基盤不足 — 収穫時の1小麦+1野菜→6食料変換（V04/N01）が未定義 [V06 終了時非累積段階ボーナス計算枠はB6で解消]"
     ],
     "test_case_ids": [
       "E132-harvest",
@@ -108,6 +113,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Harvest: once, convert 1 wheat+1 vegetable to 6 food. Scoring: convert up to 3 wheat+veg pairs to 2/4/6 points. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1 / BGA #98497）: 収穫時に小麦1と野菜1を食料6に変換可。終了時、小麦と野菜の組1/2/3組以上で非累積の2/4/6ボーナス点。残課題は語彙・基盤不足のみ。"
   }
 }

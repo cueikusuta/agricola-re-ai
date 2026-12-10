@@ -40,24 +40,29 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "At scoring: for any number of unused farm spaces, pay 1 food per space; those spaces don't give negative points."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "kind": "negate_unused_space_penalty",
+            "cost_per_space": {
+              "good": "food",
+              "amount": 1
+            },
+            "max_spaces": "any"
+          }
         }
       ],
-      "optional": false,
-      "frequency": "continuous",
-      "duration": "permanent",
+      "optional": true,
+      "frequency": "end_of_game",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "At scoring, pay 1 food per unused farm space to negate its -1 VP penalty (never yields positive VP; contributes to zero-negative checks)."
     }
   ],
   "post_play": {
@@ -65,20 +70,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: scoring-phase optional food payment to negate unused-farm-space penalties needs scoring integration",
-      "effects: 'any number' choice per space needs decision_owner",
-      "effects: wiki notes this allows Village Chief (村長) achievement since penalty is negated, not converted to positive"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D132-scoring-pay-food-negate-penalty",
       "D132-scoring-choose-spaces",
       "D132-village-chief-achievement"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. At scoring, for each unused farm space you may pay 1 food to prevent its -1 VP penalty. Does not give positive VP; only negates penalty. Allows Village Chief achievement. Status: needs_resolution due to scoring-phase integration."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Occupation. At scoring, for each unused farm space you may pay 1 food to prevent its -1 VP penalty. Does not give positive VP; only negates penalty. Allows Village Chief achievement. Status: needs_resolution due to scoring-phase integration. Implemented via B6 CrossPlayerBonus (NegateUnusedSpacePenaltyWithFood) and verified by Rust scenario tests."
   }
 }

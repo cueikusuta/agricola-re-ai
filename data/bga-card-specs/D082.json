@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -81,11 +87,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: OR cost (return 1 boar OR cook 1 boar) - 'cook' meaning unresolved (MQ-12), ledger has cost=unknown",
-      "play.cost: cost structure unknown, needs formal OR cost representation",
-      "effects[0].steps[0].params: substitute_cost for renovation improvements (material 1 per) needs vocabulary",
-      "effects[0].steps[1].params: substitute_cost for farm redevelopment fences (3 wood per fence) needs vocabulary",
-      "effects[0].trigger: passive with two substitute_cost effects needs confirmation"
+      "play.cost: 語彙・基盤不足 — ORコスト（猪1をストックに返す OR 調理して食料にする）の表現が語彙に未定義",
+      "effects: 語彙・基盤不足 — 改築時の進歩コスト置換（建設資材各1→レンガ代替）および農場再開発時の柵コスト置換（木材軽減）のコスト置換語彙が未定義"
     ],
     "test_case_ids": [
       "D082-pay-return-boar",
@@ -96,6 +99,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: return 1 wild boar OR cook 1 wild boar (OR cost, Stage 1, PROVISIONAL - 'cook' meaning unresolved per MQ-12). Printed points: 1. Effect: (1) When building improvements during renovation, each building resource costs 1 clay less (substitute). (2) When building fences via farm redevelopment, each fence costs 3 wood less. Ongoing passive effect stays in play area."
+    "notes": "解釈確定（Compendium v4.1）: プレイコストは「猪1を返すか調理する（Return or Cook 1 Wild Boar）」。残課題はORコストおよびコスト置換効果の語彙・エンジン基盤不足。"
   }
 }
