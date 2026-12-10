@@ -381,7 +381,10 @@ fn d051_window_two_players_two_cards_seat_order() {
     s.set_good(1, Good::Food, 0);
     s.set_good(1, Good::Grain, 0);
     s.place_played_card(0, "D051");
-    s.place_played_card(1, "D051"); // two copies: two person slots
+    // The harness helper removes earlier zones' copy of the same card id (one
+    // physical card), so the second copy in play is registered directly: the
+    // printed card is a shared action space PER COPY IN PLAY.
+    s.game.public.players[1].played_cards.push("D051".to_string()); // two copies: two person slots
     s.must_apply(Space::Archway, Detail::None); // P0's person (copy slot 1)
     s.must_apply(Space::Archway, Detail::None); // P1's person (copy slot 2)
     s.must_apply(Space::ClayPit, Detail::None); // P0's second
