@@ -176,7 +176,7 @@ fn dispatch_aw(
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.delayed_well,
+        &mut game.public.well_food_schedule,
         game.public.round,
         start_player,
         &game.public.used,
@@ -791,6 +791,7 @@ fn a023_resolve_improvement_action_plays_stone_improvement() {
         &mut game,
         PendingResolution::ImprovementAction {
             improvement_index: position,
+            minor_card_id: None,
         },
     )
     .unwrap();

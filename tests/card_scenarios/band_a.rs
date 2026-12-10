@@ -1456,6 +1456,7 @@ fn a157_round_start_food_when_lessons_was_used() {
             &limits,
             &mut pending,
             &[],
+            0,
         )
         .expect("round-start dispatch");
         assert_eq!(

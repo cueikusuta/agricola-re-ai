@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
-    "notes": "After Major Improvement or Renovation: 1 food to play 1 extra occupation."
+    "implementation_status": "implemented",
+    "notes": "After Major Improvement or Renovation: 1 food to play 1 extra occupation. Implemented (PR): after_worker_space on major_improvement/house_redevelopment grants a PlayOccupationAction pending (flat 1 food)."
   }
-}
+}

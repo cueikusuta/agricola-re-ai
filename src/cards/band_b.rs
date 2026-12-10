@@ -1,9 +1,9 @@
 //! B-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule,
-    PostPlayDestination, ScoreBonusRule,
+    CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
+    CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -18,6 +18,54 @@ use crate::model::{Animal, Good, Space};
 /// card below). Because every built-in review entry is fail-closed
 /// `unverified`, no pool gate admits these cards until official eligibility
 /// is recorded, and the experimental pool only ever grants the on-play half.
+/// B033 暖炉 (Mantlepiece): printed -3 points; on play +1 bonus point per
+/// COMPLETE round left to play (2016 Lookout glossary: the current round is
+/// not a "completed" round, so the count is 14 - round); the owner may no
+/// longer renovate (`PassiveRule::ForbidRenovation`, consulted by the
+/// renovation legality gates). Prerequisite: clay or stone house.
+pub fn b033_mantlepiece() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B033".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Stone, 1)],
+        points: -3,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HouseIs(vec![House::Clay, House::Stone]),
+            },
+            CardEffect::OnPlayGainPointsPerRoundsLeft {
+                points_per_round: 1,
+            },
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidRenovation,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// B036 ガラスビン (Bottles): cost (1 clay + 1 food) per family member,
+/// paid at play (`DynamicCost::PerFamilyMember`); 4 printed points; no
+/// other effect. The card image carries no travel arrow, so it stays in
+/// the owner's played area (2016 appendix: only "traveling" cards are
+/// passed left, shown by the arrow next to the illustration).
+pub fn b036_bottles() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "B036".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 4,
+        effects: vec![CardEffect::DynamicCost(
+            crate::cards::DynamicCost::PerFamilyMember {
+                per: vec![(Good::Clay, 1), (Good::Food, 1)],
+            },
+        )],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 pub fn verified_band_b_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -25,6 +73,124 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // ===== Issue #595: card-on-counter cards =====
+        // B019 突き鋤 (Moldboard Plow): 2 field tiles on the card; twice per
+        // game, using Farmland also plows 1 from the card.
+        CardDefinition {
+            use_limit: None,
+            id: "B019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::PlowFieldTilesFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![Space::Farmland]),
+                    max: 1,
+                    game_limit: Some(2),
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B021 干し草小屋 (Hayloft Barn): 4 food on the card; each grain
+        // storage takes 1 food from the card to the owner's supply (wiki 寸評:
+        // the grant fires the moment wheat has been stored 4 times, so the
+        // stored wheat CONSUMES the card food); empty card grants family
+        // growth without room (engine policy: applied once, the moment the
+        // card empties).
+        CardDefinition {
+            use_limit: None,
+            id: "B021".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 4,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::GrainStored,
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B048 森の石 (Forest Stone): 2 food on the card; wood accumulation
+        // spaces take 1 food off the card; stone accumulation spaces add 2.
+        CardDefinition {
+            use_limit: None,
+            id: "B048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 2,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::Forest,
+                        Space::Copse,
+                        Space::Grove,
+                    ]),
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+                CardEffect::AddGoodsToCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::WesternQuarry,
+                        Space::EasternQuarry,
+                    ]),
+                    good: Good::Food,
+                    amount: 2,
+                    from_supply: true,
+                    point_per_unit_capped_by_rooms: false,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B055 整備保証 (Maintenance Premium): 3 food on the card; wood
+        // accumulation spaces take 1 food; each renovation restocks to 3.
+        CardDefinition {
+            use_limit: None,
+            id: "B055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceGoodsOnCard {
+                    good: Good::Food,
+                    amount: 3,
+                    from_supply: true,
+                },
+                CardEffect::TakeGoodsFromCard {
+                    when: CardCounterWhen::WorkerSpaces(vec![
+                        Space::Forest,
+                        Space::Copse,
+                        Space::Grove,
+                    ]),
+                    good: Good::Food,
+                    take: CardCounterTake::Amount(1),
+                    to_owner: true,
+                },
+                CardEffect::RestockGoodsOnCard {
+                    when: CardCounterWhen::AfterRenovation,
+                    good: Good::Food,
+                    refill_to: 3,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.
@@ -491,6 +657,210 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B090 組合の鋤手 (Guild Tiller): while Grain Seeds is occupied, each
+        // Cultivation use may additionally plow 1 field (spec B090,
+        // bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Cultivation],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: Some(Space::GrainSeeds),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B091 鋤手助手 (Assistant Tiller): each Day Laborer use may additionally
+        // plow 1 field (spec B091, bga_checked).
+        CardDefinition {
+            use_limit: None,
+            id: "B091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::DayLaborer],
+                amount: 1,
+                cost: None,
+                requires_occupied_space: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        b033_mantlepiece(),
+        b036_bottles(),
+        // B017 森林鋤 (Forest Plow) — minor improvement (Cost: 1 wood, 0 VP):
+        // Each time you use a wood accumulation space (Forest/Copse/Grove), you
+        // can pay 2 wood to plow 1 field; place the paid wood on that
+        // accumulation space for the next visitor.
+        CardDefinition {
+            use_limit: None,
+            id: "B017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::SpendResource {
+                trigger: crate::cards::SpendTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                },
+                optional: true,
+                options: vec![crate::cards::SpendOption {
+                    costs: vec![crate::cards::ResourceSpend {
+                        good: Good::Wood,
+                        amount: 2,
+                        destination: crate::cards::SpendDestination::UsedAccumulationSpace,
+                    }],
+                    reward: crate::cards::SpendReward::PlowField { amount: 1 },
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B123 屋根付け (Roof Ballaster) — occupation (0 VP):
+        // When you play this card, you can immediately pay 1 food (in addition
+        // to the occupation cost) to get 1 stone for each room you have.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpendResource {
+                trigger: crate::cards::SpendTrigger::OnPlay,
+                optional: true,
+                options: vec![crate::cards::SpendOption {
+                    costs: vec![crate::cards::ResourceSpend {
+                        good: Good::Food,
+                        amount: 1,
+                        destination: crate::cards::SpendDestination::Supply,
+                    }],
+                    reward: crate::cards::SpendReward::GoodPerCount {
+                        good: Good::Stone,
+                        amount_per_unit: 1,
+                        count: crate::cards::CountKind::Rooms,
+                    },
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B047 ニシン鍋 (Herring Pot): minor improvement, cost 1 clay, 0 VP.
+        // Each time you use the Fishing accumulation space, place 1 food on
+        // each of the next 3 round spaces.
+        CardDefinition {
+            id: "B047".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::AfterWorkerSpace(Space::Fishing),
+                schedule: crate::cards::RoundSpaceSchedule::NextRounds {
+                    count: 3,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B066 荷車 (Sack Cart): minor improvement, cost 2 wood, 0 VP, req 2 occupations.
+        // Place 1 grain on each remaining round space for rounds 5, 8, 11, and 14.
+        CardDefinition {
+            id: "B066".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                    schedule: crate::cards::RoundSpaceSchedule::FixedRemaining {
+                        rounds: vec![5, 8, 11, 14],
+                        item: crate::model::RoundSpaceItem::Good {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B125 借地農夫 (Estate Worker): occupation, 0 VP.
+        // Place 1 wood, 1 clay, 1 reed, and 1 stone in this order on the next 4 round spaces.
+        CardDefinition {
+            id: "B125".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::Sequence(vec![
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Wood,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Clay,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Reed,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Stone,
+                        amount: 1,
+                    },
+                ]),
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
+/// B-deck after_worker_space food-scheduling chapter (B060 仕込み水).
+///
+/// Kept as its own chapter (mirroring the pre-rollback
+/// `verified_b_afterworker_simple_cards` split) so the B017/B047/B051/B063
+/// siblings that other open PRs own stay out of this function.
+pub fn verified_b_afterworker_schedule_cards() -> Vec<CardDefinition> {
+    vec![
+        // B060 仕込み水 (Brewing Water): free minor improvement; each time
+        // the owner uses the Fishing accumulation space they may pay 1 grain
+        // to reserve 1 food on each of the next 6 round spaces (capped at
+        // round 14); the food is granted at each of those round starts.
+        // Printed text (data/bga-card-base-ledger.csv card_text):
+        // 「累積スペース「漁」を使うたびに、小麦1を払ればその先6ラウンドスペースに
+        // 食料1ずつ置ける。各ラウンドのはじめにその食料を得る。」 Spec
+        // data/bga-card-specs/B060.json (bga_checked; optional, decision_owner
+        // owner, frequency every_use; eligibility 2/3/4 = yes; cost none,
+        // printed points 0). Contract data/bga-card-tests/B060.json
+        // (B060-normal / B060-decline / B060-late); scenario tests in
+        // tests/card_scenarios/b060_brewing_water.rs.
+        CardDefinition {
+            use_limit: None,
+            id: "B060".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPayToScheduleFood {
+                space: Space::Fishing,
+                pay_good: Good::Grain,
+                pay_amount: 1,
+                rounds: 6,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -756,7 +1126,7 @@ mod verified_band_b_tests {
         for players in [2, 3, 4] {
             let p = Player::new(0, 0);
             assert!(
-                can_play(&set, card, &p, 0),
+                can_play(&set, card, &p, 0, 0),
                 "B122 should be playable at {players} players"
             );
         }
@@ -809,7 +1179,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B142 should be playable via can_play"
         );
     }
@@ -860,7 +1230,7 @@ mod verified_band_b_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0),
+            can_play(&set, card, &p, 0, 0),
             "B144 should be playable via can_play"
         );
     }
@@ -898,6 +1268,7 @@ mod verified_band_b_tests {
             "B068",
             CardKind::MinorImprovement,
             0,
+            0,
         )
         .unwrap();
         assert_eq!(p.fields(), 1, "B068 should create 1 field");
@@ -925,6 +1296,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -958,6 +1330,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -995,6 +1368,7 @@ mod verified_band_b_tests {
             &mut p,
             "B068",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -1064,6 +1438,7 @@ mod verified_band_b_tests {
             &mut p,
             "B058",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();

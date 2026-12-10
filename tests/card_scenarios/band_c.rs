@@ -412,6 +412,7 @@ fn c067_round_start_grain_with_sheep_on_non_harvest_rounds() {
             &limits,
             &mut pending,
             &[],
+            0,
         )
         .expect("round-start dispatch");
         assert_eq!(
@@ -551,6 +552,7 @@ fn c111_round_start_food_threshold_tracks_the_round() {
             &limits,
             &mut pending,
             &[],
+            0,
         )
         .expect("round-start dispatch");
         assert_eq!(players[0].supply.food, 1, "1 food < round 2 -> no gain");
@@ -665,7 +667,7 @@ fn c147_owner_cattle_market_extra_cattle() {
         // The after-worker phase of the same placement: C147 pauses for the
         // bonus cattle's placement choice.
         let mut market = s.game.public.improvement_market.clone();
-        let mut delayed_well = s.game.delayed_well.clone();
+        let mut delayed_well = s.game.public.well_food_schedule.clone();
         let used = s.game.public.used.clone();
         let accumulations = s.game.public.accumulations.clone();
         let animal_accumulations = s.game.public.animal_accumulations.clone();

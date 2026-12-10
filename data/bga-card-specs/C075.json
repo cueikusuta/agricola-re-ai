@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "card_id": "C075",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "薪",
+    "name_en": "Firewood"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "English list page row used for the card id, name, cost and effect text"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist/",
+        "language": "ja",
+        "checked_on": "2026-12-08",
+        "note": "Japanese list page row used to cross-check the printed effect"
+      }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [
+      {
+        "good": "food",
+        "amount": 2
+      }
+    ],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "stack_goods_on_card",
+            "good": "wood",
+            "amount_per_use": 1,
+            "source": "general_supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Engine timing: applied at the next round start (homecoming-phase equivalent)."
+    },
+    {
+      "trigger": "before_improvement_built",
+      "conditions": [
+        {
+          "predicate": "improvement_is_cooking",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "take_goods_from_card",
+            "good": "wood",
+            "take": "up_to_4",
+            "to_owner": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Fires before the cooking improvement (fireplace/hearth/oven) cost is paid."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "C075-homecoming-wood",
+      "C075-prebuild-wood-move",
+      "C075-move-cap-4"
+    ],
+    "checked_by": "lb-worker",
+    "checked_on": "2026-12-08",
+    "implementation_status": "implemented",
+    "notes": "Cost 2 food transcribed from the ledger (base_2016 columns; wiki list row shows the wood column as the round-placement good, not the cost). Homecoming-phase placement is applied at the next round start in the engine (equivalent inter-phase timing). Pre-build move: pre-payment hook before a cooking improvement cost is paid, UpTo(4) wood to stock."
+  }
+}

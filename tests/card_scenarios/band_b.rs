@@ -873,13 +873,17 @@ fn b016_after_renovation_accept_builds_one_free_stable() {
             event_kind: EventKind::ClayConstruction,
             revealed_round_cards: vec![],
             c066_take_food_instead: false,
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
         };
         let mut ctx = DispatchContext {
             card_set: &s.game.card_set,
             player: &mut s.game.public.players[0],
             cards: &mut cards,
             improvement_market: &mut market,
-            delayed_well: &mut delayed_well,
+            well_food_schedule: &mut delayed_well,
+            round_space_deliveries: None,
             round: s.game.public.round,
             start_player: 0,
             used_spaces: &s.game.public.used,
@@ -894,6 +898,7 @@ fn b016_after_renovation_accept_builds_one_free_stable() {
             card_owner: 0,
             beneficiary: 0,
             pause_permitted: true,
+            last_person_of_round: false,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -1006,6 +1011,7 @@ fn b114_round_start_food_with_exactly_two_family() {
                 &limits,
                 &mut pending,
                 &[],
+                0,
             )
             .expect("round-start dispatch");
             assert_eq!(
