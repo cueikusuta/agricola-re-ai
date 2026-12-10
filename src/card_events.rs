@@ -222,11 +222,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::WorkPhaseEndOfferSow { .. } | CardEffect::WorkPhaseEndOfferRenovate { .. } => {
             TriggerPhase::After
         }
+        // Non-optional round-end goods gains resolve in the After phase.
+        CardEffect::RoundEndGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
             RoundSpacePlacementTrigger::OnPlay => TriggerPhase::Before,
             RoundSpacePlacementTrigger::AfterWorkerSpace(_) => TriggerPhase::After,
+            RoundSpacePlacementTrigger::AfterRenovation => TriggerPhase::After,
         },
         CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
         // Issue #595 card-on-counter foundation. On-play placements run in
@@ -799,6 +802,10 @@ fn resolve_phase_scan(
                 // scan (effect_condition_holds routes neither).
                 CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
                 CardEffect::DynamicCost(_) => EffectResult::Resolved,
+                CardEffect::RoundEndGain { good, amount, .. } => {
+                    ctx.player.supply.gain(*good, *amount);
+                    EffectResult::Resolved
+                }
                 // Never fires via the generic phase scan; dispatch_play's after-play
                 // scan for improvements owns it.
                 CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -1491,9 +1498,18 @@ fn resolve_phase_scan(
                     *rounds_per_field,
                     *food_per_space,
                 )?,
-                CardEffect::PlaceOnRoundSpaces { trigger, schedule } => {
-                    handle_place_on_round_spaces(ctx, card_id, *trigger, schedule, trigger_data)?
-                }
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger,
+                    schedule,
+                    once_per_game,
+                } => handle_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    *trigger,
+                    schedule,
+                    *once_per_game,
+                    trigger_data,
+                )?,
                 CardEffect::OnPlayGainIfPlayerCount {
                     players,
                     good,
@@ -2060,6 +2076,20 @@ fn effect_condition_holds(
         // A054's payment fires from the engine's round transition; dynamic
         // costs are payment metadata. Neither is ever phase-dispatched.
         CardEffect::RoundEndPayOrBegging { .. } => false,
+        CardEffect::RoundEndGain { condition, .. } => {
+            if trigger.site != EventKind::RoundEnd {
+                return false;
+            }
+            match condition {
+                crate::cards::RoundEndCondition::Always => true,
+                crate::cards::RoundEndCondition::ClayGreaterThanWood => {
+                    player.supply.get(Good::Clay) > player.supply.get(Good::Wood)
+                }
+                crate::cards::RoundEndCondition::SpacesOccupied { spaces } => {
+                    spaces.iter().all(|space| used_spaces.contains(space))
+                }
+            }
+        }
         CardEffect::DynamicCost(_) => false,
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
@@ -2184,6 +2214,9 @@ fn effect_condition_holds(
             RoundSpacePlacementTrigger::OnPlay => trigger.site == EventKind::CardPlayed,
             RoundSpacePlacementTrigger::AfterWorkerSpace(space) => {
                 trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            }
+            RoundSpacePlacementTrigger::AfterRenovation => {
+                trigger.site == EventKind::AfterRenovation
             }
         },
         CardEffect::OnPlayGainIfPlayerCount { .. } => true,
@@ -2909,6 +2942,10 @@ pub fn execute_chosen_triggers(
             // dispatched here (see effect_condition_holds).
             CardEffect::RoundEndPayOrBegging { .. } => EffectResult::Resolved,
             CardEffect::DynamicCost(_) => EffectResult::Resolved,
+            CardEffect::RoundEndGain { good, amount, .. } => {
+                ctx.player.supply.gain(*good, *amount);
+                EffectResult::Resolved
+            }
             // Never fires via the generic phase scan; dispatch_play's after-play
             // scan for improvements owns it.
             CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
@@ -3620,9 +3657,18 @@ pub fn execute_chosen_triggers(
                 *rounds_per_field,
                 *food_per_space,
             )?,
-            CardEffect::PlaceOnRoundSpaces { trigger, schedule } => {
-                handle_place_on_round_spaces(ctx, card_id, *trigger, schedule, trigger_data)?
-            }
+            CardEffect::PlaceOnRoundSpaces {
+                trigger,
+                schedule,
+                once_per_game,
+            } => handle_place_on_round_spaces(
+                ctx,
+                card_id,
+                *trigger,
+                schedule,
+                *once_per_game,
+                trigger_data,
+            )?,
             CardEffect::OnPlayGainIfPlayerCount {
                 players,
                 good,
@@ -4144,6 +4190,7 @@ fn handle_place_on_round_spaces(
     card_id: &str,
     trigger: RoundSpacePlacementTrigger,
     schedule: &RoundSpaceSchedule,
+    once_per_game: bool,
     trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let matches_trigger = match trigger {
@@ -4151,22 +4198,32 @@ fn handle_place_on_round_spaces(
         RoundSpacePlacementTrigger::AfterWorkerSpace(space) => {
             trigger_data.site == EventKind::WorkerPlaced && trigger_data.space == Some(space)
         }
+        RoundSpacePlacementTrigger::AfterRenovation => {
+            trigger_data.site == EventKind::AfterRenovation
+        }
     };
     if !matches_trigger {
         return Ok(EffectResult::Resolved);
     }
+    let use_key = format!("{card_id}:place_on_round_spaces");
+    if once_per_game && ctx.card_uses_game.get(&use_key).copied().unwrap_or(0) > 0 {
+        return Ok(EffectResult::Resolved);
+    }
     let placements = resolve_round_space_schedule(ctx.round, ctx.player, schedule);
     if let Some(deliveries) = ctx.round_space_deliveries.as_deref_mut() {
-        for (target_round, item) in placements {
+        for (target_round, item) in &placements {
             deliveries
-                .entry(target_round)
+                .entry(*target_round)
                 .or_default()
                 .push(RoundSpaceDelivery {
                     player: ctx.player.id,
-                    item,
+                    item: *item,
                     source_card: Some(card_id.to_string()),
                 });
         }
+    }
+    if once_per_game && !placements.is_empty() {
+        ctx.card_uses_game.insert(use_key, 1);
     }
     Ok(EffectResult::Resolved)
 }
@@ -9344,6 +9401,194 @@ pub fn dispatch_after_clay_construction(
         allow_choose_trigger_order_pause,
     )? {
         return Ok(Transition::Paused(p));
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch `after_renovation` effects for the player who just renovated.
+///
+/// The event is separate from `ClayConstruction`: the latter also fires for a
+/// room build or an improvement purchase, while this site must fire only when
+/// the house material changed. The engine calls it after the clay-construction
+/// scan and before the after-worker scan, with the round-space delivery map so
+/// A045/A120 can schedule goods.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_renovation(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round_space_deliveries: &mut BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let house_after = players[player].house;
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterRenovation,
+        event_kind: EventKind::AfterRenovation,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        actor_workers_placed: None,
+        house_after: Some(house_after),
+        rooms_after: None,
+    };
+
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        well_food_schedule,
+        round_space_deliveries: Some(round_space_deliveries),
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        last_person_of_round: false,
+    };
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        well_food_schedule,
+        round_space_deliveries: Some(round_space_deliveries),
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        last_person_of_round: false,
+    };
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch the non-optional `round_end` / `returning_home_phase` gains.
+///
+/// Called after the harvest and after A054's mandatory payment, while the
+/// round's occupancy is still recorded (`start_round` has not cleared it yet).
+/// Effects are evaluated per owner in seat order. This foundation deliberately
+/// exposes no optional round-end decision: every registered variant either
+/// grants goods or does nothing, so the transition never has to pause here.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_round_end(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    for player in 0..players.len() {
+        let all_players = players.to_vec();
+        let trigger = PhaseTriggerData {
+            space: None,
+            improvement: None,
+            baked: false,
+            previous_player: None,
+            used_spaces: used_spaces.clone(),
+            site: EventKind::RoundEnd,
+            event_kind: EventKind::RoundEnd,
+            revealed_round_cards: Vec::new(),
+            c066_take_food_instead: false,
+            actor_workers_placed: None,
+            house_after: None,
+            rooms_after: None,
+        };
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            well_food_schedule,
+            round_space_deliveries: None,
+            round,
+            start_player: player,
+            used_spaces,
+            accumulations: None,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            last_person_of_round: false,
+        };
+        if let Transition::Paused(_) = resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false,
+        )? {
+            return Err("round_end effects must not pause".into());
+        }
     }
     Ok(Transition::Completed)
 }

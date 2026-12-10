@@ -1050,6 +1050,7 @@ CARDS = {
     },
     "A120": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_renovation",
                    [special("place_on_round_spaces", good="clay", amount=2, rounds=5)],
@@ -1983,6 +1984,7 @@ CARDS = {
     },
     "D052": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("round_end", [gain("food", 1)],
                    cond=[cond("resource_greater_than", good="clay", than="wood")],
@@ -3421,6 +3423,7 @@ CARDS = {
     },
     "A045": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_renovation",
                    [special("place_on_round_spaces", good="food", amount=1, rounds=6)],
@@ -4013,6 +4016,7 @@ CARDS = {
     },
     "A141": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("returning_home_phase", [gain("vegetable", 1)],
                    cond=[cond("space_occupied", space="day_laborer"),
