@@ -257,7 +257,9 @@ fn a006_spec_json_matches_implementation() {
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(spec["card_id"], "A006");
     assert_eq!(spec["play"]["printed_points"], 0);
-    assert_eq!(spec["play"]["printed_eligibility"], "234");
+    assert_eq!(spec["bga"]["eligibility"]["2"], "yes");
+    assert_eq!(spec["bga"]["eligibility"]["3"], "yes");
+    assert_eq!(spec["bga"]["eligibility"]["4"], "yes");
 
     let expected_pairs = [
         ("well", "stone"),
@@ -265,9 +267,13 @@ fn a006_spec_json_matches_implementation() {
         ("pottery", "clay"),
         ("basketmakers_workshop", "reed"),
     ];
-    let pairs = spec["play"]["effects"][0]["gain_matching_improvement"]
+    assert_eq!(
+        spec["effects"][0]["steps"][0]["params"]["kind"],
+        "gain_matching_improvement"
+    );
+    let pairs = spec["effects"][0]["steps"][0]["params"]["pairs"]
         .as_array()
-        .expect("A006 spec must carry gain_matching_improvement");
+        .expect("A006 spec must carry gain_matching_improvement pairs");
     assert_eq!(pairs.len(), expected_pairs.len(), "pair count parity");
     for (pair, (improvement, good)) in pairs.iter().zip(expected_pairs) {
         assert_eq!(
@@ -312,8 +318,8 @@ fn a006_spec_json_matches_implementation() {
         "played A006 passes to the left neighbour's hand"
     );
     assert_eq!(spec["post_play"]["destination"], "left_neighbor_hand");
-    assert_eq!(spec["trigger"], "on_play");
-    let effect = &spec["play"]["effects"][0];
+    assert_eq!(spec["effects"][0]["trigger"], "on_play");
+    let effect = &spec["effects"][0];
     assert_eq!(effect["optional"], false, "printed effect is mandatory");
 }
 
