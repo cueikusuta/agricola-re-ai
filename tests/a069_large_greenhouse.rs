@@ -19,11 +19,7 @@ fn a069_test_set() -> CardSet {
         .into_iter()
         .filter(|card| matches!(card.id.as_str(), "A069" | "A099" | "A101"))
         .collect();
-    assert_eq!(
-        definitions.len(),
-        3,
-        "A069 and its occupation fixtures exist"
-    );
+    assert_eq!(definitions.len(), 3, "A069 and its occupation fixtures exist");
     CardSet { definitions }
 }
 
@@ -39,7 +35,11 @@ fn play_a069_for_dispatch(round: u8) -> (CardSet, Vec<Player>) {
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     // A099/A101 are occupations in the test set and meet A069's printed
     // prerequisite. The A069 card is already in the played zone for dispatch.
-    players[0].played_cards = vec!["A099".to_owned(), "A101".to_owned(), "A069".to_owned()];
+    players[0].played_cards = vec![
+        "A099".to_owned(),
+        "A101".to_owned(),
+        "A069".to_owned(),
+    ];
     let mut cards = CardState::default();
     let mut improvement_market = Vec::new();
     let mut delayed_well = BTreeMap::new();
@@ -224,7 +224,10 @@ fn a069_definition_matches_the_cost_prerequisite_and_effect_contract() {
     );
     assert!(action.is_none());
     assert!(!*from_supply);
-    assert_eq!(card.effects[2], CardEffect::StartRoundCollectOwnRoundSpace);
+    assert_eq!(
+        card.effects[2],
+        CardEffect::StartRoundCollectOwnRoundSpace
+    );
 }
 
 /// A069-normal: the play schedules +4/+7/+9 and the owner receives nothing
@@ -234,10 +237,7 @@ fn a069_schedules_and_collects_one_vegetable_at_each_live_round_start() {
     let (set, mut players) = play_a069_for_dispatch(3);
     assert_eq!(scheduled_rounds(&players[0]), vec![7, 10, 12]);
     assert_eq!(players[0].supply.vegetable, 0, "no immediate gain");
-    assert_eq!(
-        players[1].supply.vegetable, 0,
-        "the other player gains nothing"
-    );
+    assert_eq!(players[1].supply.vegetable, 0, "the other player gains nothing");
     for round in [7, 10, 12] {
         let delivery = &players[0].round_space_deliveries[&round][0];
         assert_eq!(delivery.card_id, "A069");
@@ -320,8 +320,7 @@ fn a069_engine_play_enforces_occupations_and_wood_cost_transactionally() {
     );
 
     game.public.players[0].supply.wood = 2;
-    game.apply(action)
-        .expect("A069 is legal with two occupations and wood");
+    game.apply(action).expect("A069 is legal with two occupations and wood");
     assert_eq!(game.public.players[0].supply.wood, 0);
     assert!(game.public.players[0]
         .played_cards
@@ -368,10 +367,7 @@ fn a069_can_play_checks_wood_and_occupation_thresholds() {
     let mut player = Player::new(0, 0);
     player.played_cards.push("A099".to_owned());
     player.supply.wood = 2;
-    assert!(
-        !can_play(&set, card, &player, 3, 0),
-        "one occupation is short"
-    );
+    assert!(!can_play(&set, card, &player, 3, 0), "one occupation is short");
 
     player.played_cards.push("A101".to_owned());
     assert!(can_play(&set, card, &player, 3, 0));
