@@ -8,13 +8,42 @@
       "setup": {},
       "action": {
         "play": "B156",
-        "event": "use_material_market",
-        "choose": "brick"
+        "event": "use_resource_market",
+        "choose": "clay"
       },
       "expected": {
-        "brick_delta": 1
+        "clay_delta": 1
       },
-      "notes": "Using Material Market: gain brick 1 or grain 1 (choosing brick)."
+      "notes": "Using the Resource Market (「資材市場」): gain clay 1 or grain 1 (choosing clay)."
+    },
+    {
+      "id": "B156-grain-choice",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "play": "B156",
+        "event": "use_resource_market",
+        "choose": "grain"
+      },
+      "expected": {
+        "grain_delta": 1
+      },
+      "notes": "Using the Resource Market: gain clay 1 or grain 1 (choosing grain)."
+    },
+    {
+      "id": "B156-other-space-no-effect",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "play": "B156",
+        "event": "use_traveling_players",
+        "choose": "clay"
+      },
+      "expected": {
+        "clay_delta": 0,
+        "grain_delta": 0
+      },
+      "notes": "Only the Resource Market triggers the bonus, not 小劇場 (Traveling Players)."
     }
   ]
 }

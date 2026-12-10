@@ -46,12 +46,12 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "Allow sowing on up to 2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space."
+            "description": "Allow sowing on pastures of 1-2 farm spaces. A sown pasture also counts as a field, and its animal capacity is reduced by 1 per farm space. The printed text sets no limit on how many pastures may be sown."
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "once_per_play",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -59,7 +59,7 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
@@ -71,6 +71,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "You may sow on 1-2 farm space pastures. If you do, that pasture also counts as a field, and its animal capacity is reduced by 1 or 2 respectively."
+    "notes": "You may sow on pastures of 1-2 farm spaces. If you do, that pasture also counts as a field, and its animal capacity is reduced by 1 per farm space. The earlier spec wording capped this at 2 pastures; that cap is not in the printed text (ledger card_text 「農場スペース1か2の牧場には種をまくことができる。そうしたなら、その牧場は畑としても扱い、飼える家畜の数はそれぞれ1頭と2頭少なくなる。」) and is removed."
   }
 }

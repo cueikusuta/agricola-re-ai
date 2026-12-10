@@ -54,6 +54,20 @@
         "play_allowed": false,
         "error": "prerequisite_not_met"
       }
+    },
+    {
+      "id": "B051-hollow",
+      "scope": "effect_only",
+      "setup": {
+        "wild_boar": 2
+      },
+      "action": {
+        "use_space": "hollow"
+      },
+      "expected": {
+        "food_delta": 2
+      },
+      "notes": "Hollow is also a brick (clay) accumulation space; the ledger card_text says the trigger is every brick accumulation space (plural)."
     }
   ]
 }

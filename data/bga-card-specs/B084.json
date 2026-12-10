@@ -59,7 +59,7 @@
           "target": "owner",
           "params": {
             "schedule": {
-              "resource": "boar",
+              "resource": "wild_boar",
               "amount": 1,
               "rounds_ahead": [
                 1,
@@ -70,7 +70,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "once_per_play",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -78,7 +78,7 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
@@ -89,6 +89,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Place 1 boar on each of the next 2 round spaces. Gain that boar at the start of each round."
+    "notes": "Place 1 wild boar on each of the next 2 round spaces. Gain that wild boar at the start of each round."
   }
 }

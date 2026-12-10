@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -61,8 +67,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "whether skipped person is lost for the round",
-      "exact timing in worker placement phase"
+      "effects: 語彙・基盤不足 — 2人目の人物配置スキップ（skip_nth_worker_placement: n=2）と後続手番での再配置維持（Appendix p.5 Skipping）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D053-cost-prereq"
@@ -70,6 +75,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Once per round, you may skip placing your 2nd person and instead gain 1 food."
+    "notes": "解釈確定（Compendium v4.1 / Official Appendix p.5）: 1ラウンドに1回、2人目の人物を配置する手番をスキップして食料1を得られる。スキップした人物は失われず、同ラウンド内の後続手番で配置する。残課題はスキップ機構の基盤不足のみ。"
   }
 }

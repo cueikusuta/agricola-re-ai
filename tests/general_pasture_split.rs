@@ -24,6 +24,8 @@ fn bridged_pasture(enabled: bool) -> Game {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2, 6, 7, 8, 9, 13, 14]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();

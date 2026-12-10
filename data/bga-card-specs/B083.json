@@ -56,7 +56,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "once_per_play",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -64,7 +64,7 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",

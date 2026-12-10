@@ -44,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "material_market"
+            "space": "resource_market"
           }
         }
       ],
@@ -58,7 +58,7 @@
               {
                 "kind": "gain_resource",
                 "params": {
-                  "good": "brick",
+                  "good": "clay",
                   "amount": 1
                 }
               },
@@ -79,7 +79,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Whenever Material Market is used: gain additionally brick 1 or grain 1."
+      "notes": "Whenever the Resource Market (「資材市場」) is used: gain additionally clay 1 or grain 1."
     }
   ],
   "post_play": {
@@ -88,10 +88,14 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B156-normal"],
+    "test_case_ids": [
+      "B156-normal",
+      "B156-grain-choice",
+      "B156-other-space-no-effect"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Material Market used: gain brick 1 or grain 1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "notes": "Resource Market used: gain clay 1 or grain 1. The 2026-12-06 batch fixes the space id (material_market -> resource_market; the engine space is Space::ResourceMarket and the printed text says 「資材市場」) and the resource name (brick -> clay). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

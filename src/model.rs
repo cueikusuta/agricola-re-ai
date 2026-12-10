@@ -287,6 +287,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of [`PlayerHashMaterialV5`]: v5
+    /// `state_hash` values stay identical and legacy saves load with `false`.
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -334,6 +341,19 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Granted extra actions (e.g. A073 農業用肥料's "sow") the owner may
+    /// execute on a later turn without placing a worker. A card grants an
+    /// action when its trigger resolves; the store is consulted at execution
+    /// time and one entry is consumed per granted action.
+    ///
+    /// Serialization follows the `round_space_deliveries` pattern: skipped
+    /// when empty so existing saves keep byte-identical JSON, and the field
+    /// is deliberately NOT part of `PlayerHashMaterialV5` so LOG_VERSION=5
+    /// `state_hash` values stay stable for games that never grant an action.
+    /// The granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
 }
 
 /// What a card places on a future round space.
@@ -396,6 +416,17 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// A single extra action a card has granted to a player. `kind` identifies
+/// the action (e.g. `"sow"`); `source_card` names the card that granted it
+/// (for traceability and per-source accounting). The actual payload (sow
+/// plantings) is supplied at execution time and validated against `can_sow`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -432,12 +463,14 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            granted_actions: Vec::new(),
         }
     }
 
@@ -706,6 +739,54 @@ impl Player {
             }
         }
         0
+    }
+    /// Family-capacity slots that are still free: printed rooms plus the
+    /// card-granted housing (B010 移動住宅 `extra_housing`, A085 家政婦
+    /// `homekeeper_extra_capacity`), minus the current family size. The
+    /// subtraction saturates, so a family that has outgrown its housing
+    /// reports zero free slots instead of underflowing.
+    ///
+    /// This is the ONE housing-capacity expression: the action-space
+    /// legality gates (`engine::can_place` for Family Growth / Modest
+    /// Family Growth) and every Family Growth mutation
+    /// ([`Player::grow_family`]) read it, so the rules cannot drift apart.
+    pub fn empty_rooms(&self) -> usize {
+        (self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity()))
+        .saturating_sub(self.family as usize)
+    }
+    /// Whether the printed/card housing can hold one more family member.
+    /// Equivalent to `empty_rooms() > 0`; named for readability at call sites
+    /// that only ask the yes/no question.
+    pub fn has_room_for_family_growth(&self) -> bool {
+        self.empty_rooms() > 0
+    }
+    /// Grow the family by one newborn: `family += 1`, `newborns += 1`.
+    ///
+    /// `room_required` distinguishes the two printed growth actions:
+    /// - `true` (「部屋がある場合」/ Build Rooms growth): an empty housing
+    ///   slot must exist ([`Player::empty_rooms`]), matching the
+    ///   `FamilyGrowthWithRoom` / `ModestFamilyGrowth` action-space gate.
+    /// - `false` (「部屋がなくても」/ Family Growth without room): no
+    ///   housing check.
+    ///
+    /// The five-person family cap always applies. The engine's own growth
+    /// ([`crate::engine`]'s `grow`) and every card-driven growth handler
+    /// (A021 家族向け住宅, B092 靴下編み, C021 石の心臓) call this method so
+    /// the printed cap can never be checked in one place and violated in
+    /// another. Errors carry the precise reason; the engine maps them to its
+    /// single generic action-validation message.
+    pub fn grow_family(&mut self, room_required: bool) -> Result<(), String> {
+        if self.family >= 5 {
+            return Err("family growth not permitted: family limit reached".into());
+        }
+        if room_required && !self.has_room_for_family_growth() {
+            return Err("family growth not permitted: no empty room".into());
+        }
+        self.family += 1;
+        self.newborns += 1;
+        Ok(())
     }
 }
 
@@ -2126,6 +2207,95 @@ impl Game {
                 }
             }
         }
+        // Bookkeeping integrity (cross-cutting audit 4/4). `state_hash`
+        // deliberately omits the Step 3 bookkeeping fields for v5 fixture
+        // compatibility, but the fields that CAN be decided from this state
+        // alone are still bound here. Fields whose legitimacy is history-borne
+        // — `rng`, `log` (including `GameLog::initial_state_hash` and the
+        // event chain), and `pending` (its `state_hash_before` is verified in
+        // the resolve path) — are deliberately NOT checked in this validator:
+        // no same-state invariant can decide them, so their defense lines are
+        // `integrity_hash` (stamped by `save_json`, verified in `load_json`)
+        // and the replay chain, not fabricated checks here.
+        // event_budget is replenished to DEFAULT_EVENT_BUDGET at the start of
+        // every committed action and only ever spent downward, so a value
+        // above the cap cannot be produced by any legitimate history.
+        if self.event_budget > DEFAULT_EVENT_BUDGET {
+            return Err("event budget above replenish cap".into());
+        }
+        // card_use_limits is card data derived deterministically from the
+        // card definitions at construction and never written again.
+        let derived_limits: BTreeMap<String, u32> = self
+            .card_set
+            .definitions
+            .iter()
+            .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
+            .collect();
+        if self.card_use_limits != derived_limits {
+            return Err("card use limits disagree with card definitions".into());
+        }
+        // The use ledger records effect resolutions of played cards; counts
+        // can never exceed the declared per-round limit of a limited card.
+        // (Entries for unlimited cards have no cap, and the ledger is cleared
+        // at each round start, so only these two bounds are decidable here;
+        // mid-round decreases are the incremental validator's concern.)
+        // Keys are "card_id:EventKind" format; extract card_id for limit check.
+        let _played: BTreeSet<&str> = p
+            .players
+            .iter()
+            .flat_map(|player| player.played_cards.iter().map(String::as_str))
+            .collect();
+        for (id, count) in &self.public.card_uses {
+            let card_id = id.split(':').next().unwrap_or(id);
+            // Only enforce the per-round limit; do NOT require the card to be
+            // currently in played_cards. Pass-left cards (e.g., C006) are played
+            // and their effect resolves (incrementing card_uses) but then move
+            // to the left neighbor's hand, so they are not in played_cards at
+            // validation time. The card_use_limits map (derived from card
+            // definitions) is the authoritative source for limits.
+            if let Some(limit) = self.card_use_limits.get(card_id) {
+                if count > limit {
+                    return Err("card use count exceeds its per-round limit".into());
+                }
+            }
+        }
+        // Well schedules name rounds 1..=14 and real player indices; the
+        // round-start payout indexes `players` with these ids, so an
+        // out-of-range entry would be a panic disguised as state. The mirror
+        // correspondence between `well_food_schedule` and `delayed_well` is
+        // deliberately NOT enforced: legacy saves may carry orphan schedule
+        // entries whose delayed_well entry is already gone (P1-4), and both
+        // maps are covered by integrity_hash on save/load.
+        for (round, ids) in self
+            .delayed_well
+            .iter()
+            .chain(self.public.well_food_schedule.iter())
+        {
+            if !(1..=14).contains(round) {
+                return Err("delayed well schedule round out of range".into());
+            }
+            if ids.iter().any(|&id| id >= p.players.len()) {
+                return Err("delayed well schedule names an unknown player".into());
+            }
+        }
+        // Only the three animal markets ever accumulate animals, so any other
+        // key is tampering. (Matched inline rather than via round_for_space,
+        // which panics on non-market spaces — a tampered key must be an Err,
+        // not a panic.) The stronger "key's card is currently revealed"
+        // correlation is deliberately NOT enforced here: engine states always
+        // satisfy it (accumulation entries appear at the reveal round and
+        // revealed only grows), but directly constructed states legitimately
+        // re-swap revealed cards (tests/farm_animals.rs reveal_fencing), so it
+        // is not an invariant of every accepted state. Mid-round growth is the
+        // incremental validator's check 11b instead.
+        for space in self.public.animal_accumulations.keys() {
+            if !matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            ) {
+                return Err("animal accumulation for a non-market space".into());
+            }
+        }
         Ok(())
     }
 
@@ -2482,6 +2652,7 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            fields_gained_this_event: 0,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -2632,6 +2803,7 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -2759,6 +2931,7 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3178,6 +3351,7 @@ impl Game {
                     previous_accumulations: None,
                     previous_animal_accumulations: None,
                     worker_ordinal: 0,
+                    fields_gained_this_event: 0,
                 };
 
                 // Execute in chosen order

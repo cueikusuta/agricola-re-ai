@@ -7,14 +7,15 @@
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "boar": 0,
+        "wild_boar": 0,
         "current_round": 3
       },
       "action": {},
       "expected": {
-        "boar_gained_round_4": 1,
-        "boar_gained_round_5": 1
-      }
+        "wild_boar_gained_round_4": 1,
+        "wild_boar_gained_round_5": 1
+      },
+      "notes": "Place 1 wild boar on each of the next 2 round spaces; gain it at the start of each round."
     }
   ]
 }

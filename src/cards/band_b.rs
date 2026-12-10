@@ -43,6 +43,46 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B134 名家録の編纂者 (Housebook Master): after the owner renovates
+        // to the stone house, the round decides the payout — rounds 1-11
+        // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
+        // grants 1/1, later rounds nothing. The stone-house renovation is a
+        // once-per-game event by the wood->clay->stone ladder, so the rows
+        // cannot repeat. Only available at 3+ players (spec eligibility
+        // "2": "no" -> the B142/B144 MinimumPlayers(3) prerequisite).
+        // Spec: data/bga-card-specs/B134.json (after_renovation × house_is
+        // stone × round_in rows -> gain_resource food + gain_points).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 1,
+                    max_round: 11,
+                    food: 3,
+                    points: 3,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 12,
+                    max_round: 12,
+                    food: 2,
+                    points: 2,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 13,
+                    max_round: 13,
+                    food: 1,
+                    points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B142 八百屋 (Greengrocer): grain_seeds grants 1 vegetable.
         // Only available at 3+ players.
         CardDefinition {
@@ -839,7 +879,12 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-        // after using Clay Pit, gain food equal to the number of wild boars.
+        // after using a brick (clay) accumulation space, gain food equal to the
+        // number of wild boars on the farm. The ledger card_text names the brick
+        // accumulation spaces in the plural (「レンガの累積スペースを使うたびに」), and
+        // the base game has two of them: Clay Pit and Hollow (see B122/B144, which
+        // list the same pair). `AfterWorkerGainPerAnimal` carries one space, so the
+        // two spaces are two effect entries; each fires on its own space only.
         CardDefinition {
             use_limit: None,
             id: "B051".to_owned(),
@@ -852,6 +897,11 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerGainPerAnimal {
                     space: Space::ClayPit,
+                    good: Good::Food,
+                    per: 1,
+                },
+                CardEffect::AfterWorkerGainPerAnimal {
+                    space: Space::Hollow,
                     good: Good::Food,
                     per: 1,
                 },
@@ -888,6 +938,27 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 give_amount: 1,
                 receive: Good::Food,
                 receive_amount: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
+        // Printed text (data/bga-card-base-ledger.csv card_text, sourced from
+        // agricola.cloudfree.jp ?p=3165): 「ラウンド5から、累積スペース
+        // 「羊市場」を使うたびに、追加で「住む場所があれば家族を増やす」
+        // アクションを得る。」 — from round 5 on, each use of the Sheep Market
+        // accumulation space grants an extra "grow the family when there is
+        // room" action. The spec marks it `optional: false`, so the shared
+        // growth handler applies it without a decision. Eligibility 2/3/4 =
+        // yes (spec B092.json).
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom {
+                space: Space::SheepMarket,
+                min_round: 5,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1885,7 +1956,42 @@ mod verified_b_afterworker_simple_tests {
     }
 
     // B051 採掘シャベル (Digging Spade): cost 1 wood; playable from round 7;
-    // after using Clay Pit, gain food equal to the number of wild boars.
+    // after using a brick (clay) accumulation space (Clay Pit / Hollow), gain
+    // food equal to the number of wild boars.
+    #[test]
+    fn b051_gains_food_per_boar_on_hollow() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 3,
+        });
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 3); // 3 boars * 1
+    }
+
+    #[test]
+    fn b051_hollow_and_clay_pit_do_not_stack_on_one_use() {
+        let s = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("B051".into());
+        p.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 4],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+        // One Clay Pit use must fire only the Clay Pit entry (food 2, not 4).
+        after_worker_simple(&s, &mut p, Space::ClayPit);
+        assert_eq!(p.supply.food, 2);
+        // A later Hollow use fires the Hollow entry once more.
+        after_worker_simple(&s, &mut p, Space::Hollow);
+        assert_eq!(p.supply.food, 4);
+    }
+
     #[test]
     fn b051_gains_food_per_boar_on_clay_pit() {
         let s = set();
