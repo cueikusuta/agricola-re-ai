@@ -68,7 +68,7 @@
 | `build_improvement` | `options`（カード名配列）, `cost`。指定コストで大進歩を建設 |
 | `fence_pasture` | `spaces`, `wood_cost`, `must_be_adjacent`。柵で牧場を作る |
 | `rebuild_fences` | `add_up_to`, `keep_animals`。全柵を撤去して建て直す |
-| `place_on_round_spaces` | `good`, `amount` または `amounts`, `rounds`, `marker_kind`。以後のラウンドスペースに品物・しるしを置く。`rounds` は整数 / `"remaining"` / `"remaining_even"` / `"remaining_odd"` / 閾値表 |
+| `place_on_round_spaces` | `good`, `amount` または `amounts`, `rounds`, `marker_kind`。以後のラウンドスペースに品物・しるしを置く。`rounds` が `"remaining_even_alternating"` の場合、残りの偶数ラウンドに `amounts` の先頭から順に1項目ずつ置く。ほかに整数、`"remaining"`、`"remaining_even"`、`"remaining_odd"`、閾値表を使用する |
 | `stack_goods_on_card` | `goods`（下から順）。カード上に品物を積む |
 | `take_top_good_from_card` | カード上の一番上の品物を得る |
 | `gain_matching_improvement` | `pairs`。対応する大進歩を所有していれば品物を得る |
@@ -159,7 +159,7 @@
 | `stone_rooms_exceed_people` | — | 石の部屋数 > 人物数 |
 | `goods_in_fields_before_final_harvest_at_least` | `n` | 最後の収穫前に畑上にあった品物が `n` 以上 |
 | `accumulation_at_least` | `space`, `n` | 対象の累積スペースに品物が `n` 以上ある |
-| `cards_in_play_at_least` | `n` | 自分の前のカード（職業＋進歩）が `n` 枚以上 |
+| `cards_in_play_at_least` | `n` | プレイ前に自分の前にある職業・小進歩・大進歩が合計 `n` 枚以上。手札や左隣に渡した進歩は含めない |
 | `fences_built_at_least` | `n` | 建設済みの柵が `n` 本以上 |
 | `worker_on_space` | `space` | 自分の人物がそのスペースに置かれている |
 | `grain_harvested_at_least` | `n` | 畑フェイズで収穫した小麦が `n` 以上 |

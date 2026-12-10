@@ -2370,7 +2370,7 @@ pub enum CardRequirement {
     RoundAtMost(u8),
     /// C032 張出便所 (Abort Oriel): no player (the owner included) may have
     /// `n` or more cards in front (played occupations + minor improvements +
-    /// purchased major improvements; same count as `improvement_count_in_front`).
+    /// purchased major improvements).
     /// Needs the whole table, so the single-player `can_play` treats it as
     /// satisfied and the check is enforced by `cards_playable` and
     /// `handle_prerequisite` (both see every player).
@@ -2382,6 +2382,8 @@ pub enum CardRequirement {
     /// unplayable there); unused farmyard spaces reuse the scoring
     /// definition (empty cells without a stable). Needs the game round.
     UnplayedRoundsExceedUnusedFarmyardSpaces,
+    /// At least this many occupations and improvements currently in front of the owner.
+    MinimumCardsInPlay(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -3360,7 +3362,7 @@ pub fn cards_playable(
         match rule {
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
                 .iter()
-                .all(|p| p.played_cards.len() + p.improvements.len() < usize::from(*max)),
+                .all(|p| cards_in_play_count(p) < usize::from(*max)),
             _ => true,
         }
     })
@@ -3480,6 +3482,9 @@ pub fn can_play(
             }
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
+            }
+            CardRequirement::MinimumCardsInPlay(min) => {
+                cards_in_play_count(player) >= usize::from(*min)
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             // Issue #595: plowed fields of any sowing state.
@@ -4967,6 +4972,11 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     let set = CardSet { definitions };
     set.validate(players)?;
     Ok(set)
+}
+
+/// Occupations and minor improvements still in the played area, plus owned majors.
+pub(crate) fn cards_in_play_count(player: &Player) -> usize {
+    player.played_cards.len() + player.improvements.len()
 }
 
 /// Improvements in front of a player: base improvements plus played

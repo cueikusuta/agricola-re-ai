@@ -3916,6 +3916,13 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
+        crate::cards::CardRequirement::MinimumCardsInPlay(min) => {
+            // The work executor may have moved this card into play on its
+            // transaction clone before dispatching the prerequisite.
+            let includes_new_card = p.played_cards.iter().any(|id| id == card_id);
+            crate::cards::cards_in_play_count(p) - usize::from(includes_new_card)
+                >= usize::from(*min)
+        }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
@@ -3951,7 +3958,7 @@ fn handle_prerequisite(
         // resolve_phase (all_players).
         crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
             .iter()
-            .all(|other| other.played_cards.len() + other.improvements.len() < usize::from(*max)),
+            .all(|other| crate::cards::cards_in_play_count(other) < usize::from(*max)),
     };
 
     if !ok {

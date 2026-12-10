@@ -219,6 +219,7 @@ PREREQ = {
     "C081": [cond("resource_at_least", good="reed", n=1),
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
+    "D047": [cond("cards_in_play_at_least", n=10)],
     "D078": [cond("occupation_count", n=3)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
@@ -230,6 +231,7 @@ PREREQ = {
     "E036": [cond("pasture_count", n=1)],
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
     "E039": [cond("animal_count_at_least", animal="wild_boar", n=1)],
+    "E041": [cond("cards_in_play_at_least", n=5)],
 }
 
 # --- curated card table --------------------------------------------------
@@ -1972,16 +1974,17 @@ CARDS = {
     },
     "D047": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
                    [special("place_on_round_spaces", good="food", amount=2, rounds="remaining")]),
         ],
         "notes": "Place 2 food on each remaining round space.",
         "tests": [
-            case("D047-normal", {"round": 10}, {"play": "D047"},
-                 {"rounds_with_food": 5, "food_per_space": 2}),
-            case("D047-last-round", {"round": 14}, {"play": "D047"},
-                 {"rounds_with_food": 1}),
+            case("D047-normal", {"round": 10, "cards_in_play": 10}, {"play": "D047"},
+                 {"rounds_with_food": 4, "food_per_space": 2}),
+            case("D047-last-round", {"round": 14, "cards_in_play": 10}, {"play": "D047"},
+                 {"rounds_with_food": 0}),
         ],
     },
     "D052": {
@@ -2648,18 +2651,18 @@ CARDS = {
     },
     "E041": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("on_play",
-                   [special("place_on_round_spaces", good="food", amount=1, rounds="remaining_even"),
-                    special("place_on_round_spaces", good="clay", amount=1, rounds="remaining_even")],
-                   notes="food first, then clay, alternating over remaining even rounds"),
+                   [special("place_on_round_spaces", rounds="remaining_even_alternating",
+                            amounts=[{"good": "food", "amount": 1}, {"good": "clay", "amount": 1}])]),
         ],
         "notes": "Alternate 1 food and 1 clay on each remaining even round space, starting with food.",
         "tests": [
-            case("E041-normal", {"round": 5, "cards_in_play": 5}, {"play": "E041"},
-                 {"even_rounds_marked": 5}),
+            case("E041-normal", {"round": 6, "cards_in_play": 5}, {"play": "E041"},
+                 {"even_rounds_marked": 4}),
             case("E041-last", {"round": 14, "cards_in_play": 5}, {"play": "E041"},
-                 {"even_rounds_marked": 1}),
+                 {"even_rounds_marked": 0}),
         ],
     },
     "E042": {

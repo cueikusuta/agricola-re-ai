@@ -521,6 +521,29 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         d037_sculpture(),
         d050_foreign_aid(),
         CardDefinition {
+            id: "D047".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCardsInPlay(10),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::AllRemaining {
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 2,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
             id: "D057".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1), (Good::Vegetable, 2)],
