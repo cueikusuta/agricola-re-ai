@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           cargo fmt --all
           git diff > "$RUNNER_TEMP/fmt.diff"
-          cat "$RUNNER_TEMP/fmt.diff"
+          { echo '```diff'; cat "$RUNNER_TEMP/fmt.diff"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
