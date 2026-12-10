@@ -92,6 +92,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Worker completion triggers — After phase
         CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
@@ -177,7 +178,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A019/A044/A047/B020/D043: the placement is instantaneous at play
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
@@ -859,6 +861,14 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
+                    handle_after_worker_gain_same_good_accumulation(
+                        ctx,
+                        good,
+                        *amount,
+                        trigger_data,
+                    )?
+                }
                 CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
                     handle_after_worker_gain_other_accumulation_food(
                         ctx,
@@ -1372,6 +1382,9 @@ fn resolve_phase_scan(
                     action.as_ref(),
                     *from_supply,
                 )?,
+                // B041's user choice is materialized by the action layer before
+                // play dispatch; a raw metadata effect is intentionally inert.
+                CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
                 // A019/B020 (+ A044/A047/D043): collect this card's own
                 // deliveries for the round that just opened.
                 CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -1689,6 +1702,18 @@ fn effect_condition_holds(
                 && trigger.space == Some(*space)
                 && used_spaces.contains(required_space)
         }
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space| {
+                    space.accumulation().is_some_and(|(trigger_good, _)| {
+                        player.work_phase_used_spaces.iter().any(|prior| {
+                            prior
+                                .accumulation()
+                                .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                        })
+                    })
+                })
+        }
         // A140 ショベル運搬人: fires on the owner's own use of either clay
         // accumulation space; the amount is read from accumulations in the
         // handler, so the condition only gates the site and space.
@@ -1888,7 +1913,10 @@ fn effect_condition_holds(
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
         // triggerable for the play that just resolved.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
@@ -2281,6 +2309,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
+                handle_after_worker_gain_same_good_accumulation(ctx, good, *amount, trigger_data)?
+            }
             CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
                 handle_after_worker_gain_other_accumulation_food(
                     ctx,
@@ -2788,6 +2819,9 @@ pub fn execute_chosen_triggers(
                 action.as_ref(),
                 *from_supply,
             )?,
+            // B041's user choice is materialized by the action layer before
+            // play dispatch; a raw metadata effect is intentionally inert.
+            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
             // A019/B020 (+ A044/A047/D043): collect this card's own
             // deliveries for the round that just opened.
             CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -3450,6 +3484,24 @@ fn handle_after_worker_gain_if_used(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// A161 菜園の世話人: one vegetable when the current accumulation-space
+/// goods kind has already been taken earlier in this work phase.
+fn handle_after_worker_gain_same_good_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -6416,10 +6468,10 @@ fn handle_on_play_place_on_round_spaces(
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///
-/// Goods go to the owner's supply; a field tile is plowed with the engine's
-/// deterministic placement policy (`Player::plow_field` places the first
-/// legal cell, the same vocabulary `engine::auto_plow_fields` documents) so a
-/// full farm leaves the printed "may" unsatisfied without failing the round.
+/// Goods go to the owner's supply, animals use the deterministic automatic
+/// placement plan, and a field tile is plowed with the engine's deterministic
+/// policy (`Player::plow_field` places the first legal cell) so a full farm
+/// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched.
 fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
@@ -6446,6 +6498,10 @@ fn handle_start_round_collect_own_round_space(
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
                 ctx.player.supply.set(good, next);
+            }
+            crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                let plan = auto_animal_plan(ctx.player, animal, amount);
+                crate::engine::place_animals(ctx.player, &plan, amount)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
