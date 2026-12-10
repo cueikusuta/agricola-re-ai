@@ -164,5 +164,50 @@ class CostGateIntegrationTests(unittest.TestCase):
         self.assertEqual(cost_errors, [])
 
 
+    def test_play_action_mismatch_fails(self) -> None:
+        """A spec may not re-label the ledger's play action.
+
+        Regression for the multi_type conflict: D025 魔女の踊り場 is
+        ``action: special`` in ``data/bga-card-base-ledger.csv`` (a
+        field / occupation / oven multi-role card, playable only via the
+        minor-improvement action). A Phase 3 candidate spec wrote
+        ``play.action: minor_improvement`` and passed the snapshot gate,
+        because the gate compared identity, cost and points but never the
+        action column. Pin the action so that regression is caught here.
+        """
+        card_id = "D025"
+        spec_path = self.specs_dir / f"{card_id}.json"
+        with self.base_ledger.open(encoding="utf-8-sig", newline="") as f:
+            import csv
+            rows = {row["card_id"]: row for row in csv.DictReader(f)}
+        self.assertEqual(rows[card_id]["action"], "special")
+
+        # Restore the exact committed bytes: re-serializing would silently
+        # rewrite the file (trailing newline, key order) as a test side effect.
+        original_text = spec_path.read_text(encoding="utf-8")
+        modified = json.loads(original_text)
+        modified["play"]["action"] = "minor_improvement"
+        with spec_path.open("w", encoding="utf-8") as f:
+            json.dump(modified, f, ensure_ascii=False, indent=2)
+        try:
+            exit_code, output = self._run_validator()
+            self.assertNotEqual(exit_code, 0, "action re-labelling must fail the gate")
+            self.assertIn("play.action differs from the base ledger", output)
+        finally:
+            spec_path.write_text(original_text, encoding="utf-8")
+
+    def test_every_committed_spec_matches_the_ledger_action(self) -> None:
+        """Baseline: all 840 committed specs already agree with the ledger."""
+        with self.base_ledger.open(encoding="utf-8-sig", newline="") as f:
+            import csv
+            rows = {row["card_id"]: row for row in csv.DictReader(f)}
+        mismatches = []
+        for path in sorted(self.specs_dir.glob("*.json")):
+            spec = json.loads(path.read_text(encoding="utf-8"))
+            ledger_action = rows[spec["card_id"]]["action"]
+            if spec["play"]["action"] != ledger_action:
+                mismatches.append((spec["card_id"], spec["play"]["action"], ledger_action))
+        self.assertEqual(mismatches, [], "spec play.action must equal the base ledger action")
+
 if __name__ == "__main__":
     unittest.main()
