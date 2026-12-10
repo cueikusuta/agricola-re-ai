@@ -14,6 +14,6 @@ mod card_scenarios {
     mod band_b;
     mod band_c;
     mod band_d;
-    
+
     pub mod harness;
 }

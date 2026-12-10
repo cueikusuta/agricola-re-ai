@@ -6,7 +6,7 @@ use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Animal, Crop, Game, Good, House, Improvement, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
 // A008 食材かご (Food Basket): cost 1 reed; prereq 2 occs + 2 imps; +1 grain, +1 veg.
@@ -1368,10 +1368,7 @@ fn a050_cattle_market_owner_and_others_food() {
             .animal_accumulations
             .insert(Space::CattleMarket, 1);
         // P0 used MeetingPlace -> active is P1.
-        s.must_apply(
-            Space::CattleMarket,
-            Detail::Animals(cattle_market_plan()),
-        );
+        s.must_apply(Space::CattleMarket, Detail::Animals(cattle_market_plan()));
         assert_eq!(s.good(0, Good::Food), 3, "owner gains 3 food");
         assert_eq!(s.good(1, Good::Food), 1, "using player gains 1 food");
         assert_eq!(s.good(2, Good::Food), 1, "non-using other gains 1 food");
@@ -1394,11 +1391,8 @@ fn a050_cattle_market_owner_and_others_food() {
             .insert(Space::CattleMarket, 1);
         s.must_apply(Space::DayLaborer, Detail::None); // P1 #1
         s.must_apply(Space::Forest, Detail::None); // P2 #1
-        // Active rotates back to P0 for the second placement.
-        s.must_apply(
-            Space::CattleMarket,
-            Detail::Animals(cattle_market_plan()),
-        );
+                                                   // Active rotates back to P0 for the second placement.
+        s.must_apply(Space::CattleMarket, Detail::Animals(cattle_market_plan()));
         assert_eq!(s.good(0, Good::Food), 3, "owner gains 3 food");
         // P1 took the Day Laborer (2 food) plus the A050 other-player gain.
         assert_eq!(s.good(1, Good::Food), 3, "2 (Day Laborer) + 1 (A050 other)");

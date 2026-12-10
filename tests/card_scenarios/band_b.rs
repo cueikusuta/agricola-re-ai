@@ -765,3 +765,253 @@ fn b160_on_play_gain() {
         assert_eq!(s.good(0, Good::Grain), 1);
     }
 }
+
+// ---------------------------------------------------------------------------
+// B016 解体ハンマー (Mining Hammer): cost 1 wood; on play +1 food; after each
+// renovation the owner MAY build 1 stable without paying wood. The optional
+// build is a real pause decision; the one-shot `Game::apply` path auto-declines
+// it via the kind's default resolution, so the decline path is pinned through
+// the engine and the accept path through the public phase dispatcher.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b016_on_play_food_and_renovation_decline_default() {
+    // On play -> +1 food (1 wood paid).
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::HouseRedevelopment)
+            .set_good(0, Good::Wood, 1)
+            .set_good(0, Good::Food, 0)
+            .give_hand_card(0, "B016");
+        s.play_minor("B016").expect("B016 should play for 1 wood");
+        assert_eq!(s.good(0, Good::Wood), 0);
+        assert_eq!(s.good(0, Good::Food), 1);
+    }
+
+    // After renovation the optional free stable auto-declines on the one-shot
+    // path: no stable is built, no wood is paid, the renovation completes.
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::HouseRedevelopment)
+            .place_played_card(0, "B016")
+            .set_house(0, House::Wood)
+            .set_rooms(0, 2)
+            .set_good(0, Good::Reed, 1)
+            .set_good(0, Good::Clay, 2);
+        s.must_apply(
+            Space::HouseRedevelopment,
+            Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        );
+        assert_eq!(s.player(0).house, House::Clay);
+        assert!(
+            s.game.pending().is_none(),
+            "the optional build auto-declines"
+        );
+        assert!(
+            !s.player(0).farm.iter().any(|c| c.stable),
+            "no stable was built for free"
+        );
+        assert_eq!(
+            s.good(0, Good::Wood),
+            0,
+            "the stable wood cost is not charged"
+        );
+    }
+}
+
+#[test]
+fn b016_after_renovation_accept_builds_one_free_stable() {
+    use agricola_re_ai::card_events::{resolve_phase, DispatchContext, PhaseTriggerData};
+    use agricola_re_ai::cards::CardState;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+    use agricola_re_ai::registry::EventKind;
+
+    let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::HouseRedevelopment)
+        .place_played_card(0, "B016")
+        .set_house(0, House::Wood)
+        .set_rooms(0, 2)
+        .set_good(0, Good::Reed, 1)
+        .set_good(0, Good::Clay, 2);
+    // Snapshot BEFORE the renovation: the phase dispatcher compares the
+    // previous house material against the current one.
+    let before = s.player(0).clone();
+    s.must_apply(
+        Space::HouseRedevelopment,
+        Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    );
+    assert_eq!(s.player(0).house, House::Clay);
+
+    // Drive the renovation-tail phase manually with the public dispatcher:
+    // the house changed since the previous snapshot, so B016 offers the
+    // optional free stable as a real pause decision.
+    let mut budget = 100u32;
+    let mut card_uses = std::collections::BTreeMap::new();
+    let mut card_uses_game = std::collections::BTreeMap::new();
+    let limits = std::collections::BTreeMap::new();
+    let mut pending = None;
+    let mut cards = CardState::default();
+    let mut market = s.game.public.improvement_market.clone();
+    let mut delayed_well = std::collections::BTreeMap::new();
+    {
+        let used = s.game.public.used.clone();
+        let trigger = PhaseTriggerData {
+            space: Some(Space::HouseRedevelopment),
+            improvement: None,
+            baked: false,
+            previous_player: Some(before.clone()),
+            used_spaces: used,
+            site: EventKind::ClayConstruction,
+            event_kind: EventKind::ClayConstruction,
+            revealed_round_cards: vec![],
+            c066_take_food_instead: false,
+        };
+        let mut ctx = DispatchContext {
+            card_set: &s.game.card_set,
+            player: &mut s.game.public.players[0],
+            cards: &mut cards,
+            improvement_market: &mut market,
+            delayed_well: &mut delayed_well,
+            round: s.game.public.round,
+            start_player: 0,
+            used_spaces: &s.game.public.used,
+            accumulations: None,
+            animal_accumulations: None,
+            event_budget: &mut budget,
+            card_uses: &mut card_uses,
+            card_uses_game: &mut card_uses_game,
+            card_use_limits: &limits,
+            pending: &mut pending,
+            actor: 0,
+            card_owner: 0,
+            beneficiary: 0,
+            pause_permitted: true,
+        };
+        let transition = resolve_phase(
+            &mut ctx,
+            0,
+            agricola_re_ai::card_events::TriggerPhase::After,
+            &trigger,
+            &[before.clone(), before.clone()],
+            false,
+        )
+        .expect("phase dispatch");
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "B016 must pause for the optional stable, got {transition:?}"
+        );
+    }
+    let pending = pending.expect("pause carries the decision");
+    assert!(matches!(
+        pending.kind,
+        PendingKind::AfterRenovationBuildStable {
+            free_stables: 1,
+            ..
+        }
+    ));
+
+    // Accept: build the free stable at cell 4 (empty, adjacent to the rooms).
+    s.game.pending = Some(pending);
+    let hash = s.game.state_hash();
+    if let Some(p) = s.game.pending.as_mut() {
+        p.state_hash_before = hash;
+    }
+    s.game
+        .resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable { cell: Some(2) })
+        .expect("accept the free stable");
+    assert!(
+        s.player(0).farm[2].stable,
+        "the accepted free stable must stand"
+    );
+    assert_eq!(s.good(0, Good::Wood), 0, "no wood is charged");
+}
+
+// ---------------------------------------------------------------------------
+// B114 子なし (Childless): occupation, free; at round start with EXACTLY 2
+// family members and 3+ rooms, gain 1 food. NOTE: the spec's second step
+// (choose 1 grain or 1 vegetable) has no choice slot at this trigger and is
+// unwired on current main (recorded as needs_resolution) — only the fixed
+// food gain ships, and only that is pinned here.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn b114_round_start_food_with_exactly_two_family() {
+    // Exactly 2 family, 3 rooms -> +1 food at the round-2 start.
+    {
+        let mut s = Scenario::new(2);
+        s.set_rooms(0, 3)
+            .set_good(0, Good::Food, 0)
+            .give_hand_card(0, "B114");
+        s.play_occupation("B114").expect("B114 plays for free");
+        s.must_apply(Space::DayLaborer, Detail::None); // P1
+        s.must_apply(Space::Forest, Detail::None); // P0 (2nd)
+        s.must_apply(Space::Fishing, Detail::None); // P1 (2nd) -> round 2
+        assert_eq!(s.game.public.round, 2);
+        assert_eq!(s.good(0, Good::Food), 1, "round-2 start fires B114");
+    }
+
+    // Negative boundaries through the public round-start dispatcher (the
+    // engine fallback placements in `finish_round` pick up food on their own,
+    // so the negatives are pinned directly at the dispatch level):
+    // family 3 (not exactly 2) and 2 rooms (< 3) never fire.
+    {
+        use agricola_re_ai::card_events::dispatch_start_round;
+        use agricola_re_ai::cards::{card_set_full_catalog, CardState};
+        use agricola_re_ai::model::Player;
+
+        let set = card_set_full_catalog();
+        for (family, rooms) in [(3u8, 3usize), (2u8, 2usize)] {
+            let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+            players[0].family = family;
+            // Clear the default starting rooms (cells 0 and 5), then place
+            // exactly `rooms` rooms so rooms() is exact.
+            for cell in players[0].farm.iter_mut() {
+                cell.tile = agricola_re_ai::model::Tile::Empty;
+            }
+            for cell in players[0].farm.iter_mut().take(rooms) {
+                cell.tile = agricola_re_ai::model::Tile::Room;
+            }
+            players[0].played_cards.push("B114".into());
+            players[0].supply.food = 0;
+            let mut cards = CardState::default();
+            let mut market = vec![];
+            let mut delayed_well = std::collections::BTreeMap::new();
+            let used = std::collections::BTreeSet::new();
+            let accumulations = std::collections::BTreeMap::new();
+            let mut budget = 100u32;
+            let mut card_uses = std::collections::BTreeMap::new();
+            let mut card_uses_game = std::collections::BTreeMap::new();
+            let limits = std::collections::BTreeMap::new();
+            let mut pending = None;
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut market,
+                &mut delayed_well,
+                2,
+                &used,
+                &accumulations,
+                &mut budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &limits,
+                &mut pending,
+                &[],
+            )
+            .expect("round-start dispatch");
+            assert_eq!(
+                players[0].supply.food, 0,
+                "family {family}, {rooms} rooms must not fire B114"
+            );
+        }
+    }
+}
