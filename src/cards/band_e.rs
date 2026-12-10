@@ -606,6 +606,61 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E050 野草 (Wild Greens): minor improvement, cost 0, 0 VP.
+        // After sowing, gain 1 food for each distinct crop type sown (1 or 2).
+        CardDefinition {
+            id: "E050".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGain {
+                good: Good::Food,
+                amount: 1,
+                unconditional_only: false,
+                condition: crate::cards::AfterSowCondition::PerDistinctCropType,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E071 牛糞 (Cow Patty): minor improvement, cost 0, 1 VP, req >= 1 cattle.
+        // Each time you sow in a field orthogonally adjacent to a pasture, place
+        // 1 additional good of the planted type on that field.
+        CardDefinition {
+            id: "E071".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::AfterSowAdjacentPastureExtraGood {
+                    unconditional_only: false,
+                    extra_amount: 1,
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E079 土起こしシャベル (Field Spade): minor improvement, cost 1 wood, 0 VP.
+        // Each time after you sow in at least 1 field, gain 1 stone.
+        CardDefinition {
+            id: "E079".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGain {
+                good: Good::Stone,
+                amount: 1,
+                unconditional_only: false,
+                condition: crate::cards::AfterSowCondition::Always,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

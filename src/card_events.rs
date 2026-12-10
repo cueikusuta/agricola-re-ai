@@ -195,6 +195,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::BeforeSowGain { .. } => TriggerPhase::Before,
+        CardEffect::AfterSowGain { .. }
+        | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
+        | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => TriggerPhase::After,
         CardEffect::AfterOtherRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleExchange { .. } => TriggerPhase::After,
@@ -1290,6 +1294,12 @@ fn resolve_phase_scan(
                 // C144 葦屋根の改装業者: handled across non-actor players in
                 // `dispatch_after_renovation_other_players`.
                 CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+                // Sow-hook foundation effects are dispatched directly by
+                // `apply_before_sow_gains` and `dispatch_after_sow`.
+                CardEffect::BeforeSowGain { .. }
+                | CardEffect::AfterSowGain { .. }
+                | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
+                | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => EffectResult::Resolved,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1976,6 +1986,10 @@ fn effect_condition_holds(
         // AfterOtherRenovationGain is handled in dispatch_after_renovation_other_players
         // across non-actor players; not via the generic phase scan.
         CardEffect::AfterOtherRenovationGain { .. } => false,
+        CardEffect::BeforeSowGain { .. }
+        | CardEffect::AfterSowGain { .. }
+        | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
+        | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => false,
         // Issue #595 card-on-counter conditions. Manual-site variants
         // (play scans, feeding phase, room construction, pre-payment) report
         // false here so the generic scan never double-fires them.
@@ -3444,6 +3458,10 @@ pub fn execute_chosen_triggers(
             // C144 葦屋根の改装業者: handled across non-actor players in
             // dispatch_after_renovation_other_players.
             CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
+            CardEffect::BeforeSowGain { .. }
+            | CardEffect::AfterSowGain { .. }
+            | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
+            | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => EffectResult::Resolved,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -8709,6 +8727,221 @@ pub fn dispatch_after_worker_other_players_interactive(
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Extracts the slice of `Plant` entries when `action` performs an
+/// unconditional Sow action (`GrainUtilization` or `Cultivation` with at least
+/// one planting).
+pub fn unconditional_sow_plantings(
+    action: &crate::engine::Action,
+) -> Option<&[crate::engine::Plant]> {
+    match (action.space, &action.detail) {
+        (
+            Space::GrainUtilization,
+            crate::engine::Detail::Sow { plantings, .. }
+            | crate::engine::Detail::SowDetailed { plantings, .. },
+        ) if !plantings.is_empty() => Some(plantings.as_slice()),
+        (Space::Cultivation, crate::engine::Detail::Cultivate { plantings, .. })
+            if !plantings.is_empty() =>
+        {
+            Some(plantings.as_slice())
+        }
+        _ => None,
+    }
+}
+
+/// Apply `CardEffect::BeforeSowGain` effects for `player` immediately before
+/// `sow(player, plantings)` executes (e.g. A065 ペレット種子).
+pub fn apply_before_sow_gains(
+    card_set: &CardSet,
+    player: &mut Player,
+    is_unconditional: bool,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if !card_set.enabled() {
+        return Ok(());
+    }
+    let played = player.played_cards.clone();
+    for card_id in &played {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::BeforeSowGain {
+                good,
+                amount,
+                unconditional_only,
+            } = effect
+            {
+                if *unconditional_only && !is_unconditional {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::BeforeSow, limit)?;
+                player.supply.gain(*good, *amount);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Dispatch `after_sow` foundation effects for `player` after `plantings` have
+/// been sown (`!plantings.is_empty()`). Supports pausing on `ChooseGain` (e.g.
+/// C073 海藻肥料 from round 11 onward) and resuming after `resume_after`.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow(
+    card_set: &CardSet,
+    player_idx: usize,
+    player: &mut Player,
+    plantings: &[crate::engine::Plant],
+    is_unconditional: bool,
+    round: u8,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    resume_after: Option<crate::pending::ChainPosition>,
+) -> Result<Transition, String> {
+    if !card_set.enabled() || plantings.is_empty() {
+        return Ok(Transition::Completed);
+    }
+    let veg_planted = plantings
+        .iter()
+        .filter(|p| p.crop == crate::model::Crop::Vegetable)
+        .count() as u32;
+    let grain_planted = plantings
+        .iter()
+        .filter(|p| p.crop == crate::model::Crop::Grain)
+        .count() as u32;
+    let distinct_crop_types = u32::from(grain_planted > 0) + u32::from(veg_planted > 0);
+
+    let played = player.played_cards.clone();
+    for (card_idx, card_id) in played.iter().enumerate() {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for (eff_idx, effect) in card.effects.iter().enumerate() {
+            if let Some(after) = resume_after {
+                if card_idx < after.card_index
+                    || (card_idx == after.card_index && eff_idx <= after.effect_index)
+                {
+                    continue;
+                }
+            }
+            match effect {
+                CardEffect::AfterSowGain {
+                    good,
+                    amount,
+                    unconditional_only,
+                    condition,
+                } => {
+                    if *unconditional_only && !is_unconditional {
+                        continue;
+                    }
+                    let total = match condition {
+                        crate::cards::AfterSowCondition::Always => *amount,
+                        crate::cards::AfterSowCondition::VegetablesPlantedAtLeast(min) => {
+                            if veg_planted >= *min {
+                                *amount
+                            } else {
+                                0
+                            }
+                        }
+                        crate::cards::AfterSowCondition::PerDistinctCropType => {
+                            amount.saturating_mul(distinct_crop_types)
+                        }
+                    };
+                    if total == 0 {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::AfterSow, limit)?;
+                    player.supply.gain(*good, total);
+                }
+                CardEffect::AfterSowRoundThresholdChoiceGain {
+                    unconditional_only,
+                    default_good,
+                    default_amount,
+                    alt_from_round,
+                    alt_good,
+                    alt_amount,
+                } => {
+                    if *unconditional_only && !is_unconditional {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::AfterSow, limit)?;
+                    if round < *alt_from_round {
+                        player.supply.gain(*default_good, *default_amount);
+                    } else {
+                        let kind = crate::pending::PendingKind::ChooseGain {
+                            source_card: card_id.clone(),
+                            options: vec![
+                                crate::pending::GainOption {
+                                    good: *default_good,
+                                    amount: *default_amount,
+                                },
+                                crate::pending::GainOption {
+                                    good: *alt_good,
+                                    amount: *alt_amount,
+                                },
+                            ],
+                        };
+                        let decision = PendingDecision::new(
+                            0,
+                            player_idx,
+                            kind,
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "card_index": card_idx,
+                                "effect_index": eff_idx,
+                            }),
+                        );
+                        return Ok(Transition::Paused(Box::new(decision)));
+                    }
+                }
+                CardEffect::AfterSowAdjacentPastureExtraGood {
+                    unconditional_only,
+                    extra_amount,
+                } => {
+                    if *unconditional_only && !is_unconditional {
+                        continue;
+                    }
+                    let mut matched_cells = Vec::new();
+                    for p in plantings {
+                        let adjacent_pasture =
+                            crate::model::neighbors(p.cell).into_iter().any(|n| {
+                                matches!(player.farm[n].tile, crate::model::Tile::Pasture { .. })
+                            });
+                        if adjacent_pasture {
+                            matched_cells.push(p.cell);
+                        }
+                    }
+                    if matched_cells.is_empty() {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::AfterSow, limit)?;
+                    for cell in matched_cells {
+                        if let crate::model::Tile::Field { remaining, .. } =
+                            &mut player.farm[cell].tile
+                        {
+                            *remaining = remaining
+                                .saturating_add(u8::try_from(*extra_amount).unwrap_or(u8::MAX));
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }

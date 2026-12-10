@@ -737,6 +737,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C073 海藻肥料 (Seaweed Fertilizer): minor improvement, cost 2 food, 0 VP.
+        // After taking an unconditional Sow action, gain 1 grain (from round 11
+        // onward, you may take 1 vegetable instead of the grain).
+        CardDefinition {
+            id: "C073".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::AfterSowRoundThresholdChoiceGain {
+                unconditional_only: true,
+                default_good: Good::Grain,
+                default_amount: 1,
+                alt_from_round: 11,
+                alt_good: Good::Vegetable,
+                alt_amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

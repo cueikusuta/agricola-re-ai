@@ -69,6 +69,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        "before_sow",
+        "after_sow",
     }
 )
 
@@ -128,6 +130,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        "sow_unconditional",
     }
 )
 
