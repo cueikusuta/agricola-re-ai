@@ -1,0 +1,33 @@
+name: Temporary fmt report
+
+# Temporary debugging aid: captures the `cargo fmt` patch as an artifact so the
+# branches without a local Rust toolchain can apply it. Removed before merge.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fmt-report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fmt-report
+      - name: Show rustfmt diff and save it
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          git diff > "$RUNNER_TEMP/fmt.diff"
+          cat "$RUNNER_TEMP/fmt.diff"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fmt-diff
+          path: ${{ runner.temp }}/fmt.diff
+          if-no-files-found: ignore
+          retention-days: 1
