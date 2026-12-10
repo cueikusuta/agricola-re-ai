@@ -69,6 +69,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        "after_animal_accommodation",
+        "before_sow",
     }
 )
 
@@ -81,6 +83,7 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "build_stable",
         "exchange",
         "spend_resource",
+        "plow_field",
         "other",  # Checked further via other.kind.
     }
 )
@@ -128,6 +131,8 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        "all_accumulated_animals_accommodated",
+        "sow_unconditional",
     }
 )
 

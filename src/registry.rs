@@ -621,6 +621,14 @@ impl CardRegistryBuilder {
                 }
                 // Non-optional round-end / returning-home goods gains.
                 crate::cards::CardEffect::RoundEndGain { .. } => EventKind::RoundEnd,
+                crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
+                    crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
+                    crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+                    | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
+                    | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                        EventKind::WorkerPlaced
+                    }
+                },
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1005,6 +1013,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::PlowField { amount, .. } => *amount,
                                             };
                                             amount == 0 || amount > 30
                 })

@@ -293,6 +293,7 @@ fn round_start_trigger_data_structure() {
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // These fields are used by the handlers:

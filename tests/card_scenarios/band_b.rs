@@ -876,6 +876,7 @@ fn b016_after_renovation_accept_builds_one_free_stable() {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: false,
         };
         let mut ctx = DispatchContext {
             card_set: &s.game.card_set,

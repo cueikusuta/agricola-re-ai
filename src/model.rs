@@ -112,14 +112,27 @@ pub enum Animal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpaceItem {
-    Good { good: Good, amount: u32 },
-    Animal { animal: Animal, amount: u32 },
+    Good {
+        good: Good,
+        amount: u32,
+    },
+    Animal {
+        animal: Animal,
+        amount: u32,
+    },
+    /// A field tile placed on a future round space (e.g. B020 Chain Float),
+    /// plowed automatically at the start of that round when a legal site exists.
+    FieldTile {
+        amount: u32,
+    },
 }
 
 impl RoundSpaceItem {
     pub fn amount(self) -> u32 {
         match self {
-            RoundSpaceItem::Good { amount, .. } | RoundSpaceItem::Animal { amount, .. } => amount,
+            RoundSpaceItem::Good { amount, .. }
+            | RoundSpaceItem::Animal { amount, .. }
+            | RoundSpaceItem::FieldTile { amount } => amount,
         }
     }
 }
@@ -1838,6 +1851,28 @@ impl Game {
                             crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p);
                     }
                 }
+                RoundSpaceItem::FieldTile { amount } if amount > 0 => {
+                    let prev_farm = self.public.players[delivery.player].farm.clone();
+                    let placed = crate::engine::auto_plow_fields(
+                        &mut self.public.players[delivery.player],
+                        amount,
+                        true,
+                        false,
+                    )
+                    .unwrap_or(0);
+                    if placed > 0 && self.card_set.enabled() {
+                        let _ = crate::card_events::dispatch_after_other_player_adjacent_fields(
+                            &self.card_set,
+                            delivery.player,
+                            &prev_farm,
+                            &mut self.public.players,
+                            self.public.round,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                        );
+                    }
+                }
                 _ => {}
             }
         }
@@ -2461,6 +2496,7 @@ impl Game {
                             actor_workers_placed: None,
                             house_after: None,
                             rooms_after: None,
+                            all_accumulated_animals_accommodated: false,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2611,6 +2647,7 @@ impl Game {
                         actor_workers_placed: None,
                         house_after: None,
                         rooms_after: None,
+                        all_accumulated_animals_accommodated: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -2779,6 +2816,10 @@ impl Game {
                         actor_workers_placed: None,
                         house_after: None,
                         rooms_after: None,
+                        all_accumulated_animals_accommodated:
+                            crate::engine::action_accommodated_all_accumulated_animals(
+                                &completion.action,
+                            ),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3012,6 +3053,7 @@ impl Game {
                 &next.public.players,
                 &mut next.event_budget,
                 &mut next.public.card_uses,
+                &mut next.public.card_uses_game,
                 &next.card_use_limits,
                 stage,
                 next_owner,

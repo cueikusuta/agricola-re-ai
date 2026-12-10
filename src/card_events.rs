@@ -264,6 +264,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        CardEffect::PlowField { trigger, .. } => match trigger {
+            crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
+            crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
+            | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                TriggerPhase::After
+            }
+        },
     }
 }
 
@@ -605,6 +613,7 @@ fn resolve_phase_scan(
             actor_workers_placed: trigger_data.actor_workers_placed,
             house_after: trigger_data.house_after,
             rooms_after: trigger_data.rooms_after,
+            all_accumulated_animals_accommodated: false,
         };
 
         // Collect all players for snapshot
@@ -1635,6 +1644,22 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
                 | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                CardEffect::PlowField {
+                    trigger,
+                    amount,
+                    optional,
+                    once_per_game,
+                    cost,
+                } => handle_plow_field(
+                    ctx,
+                    card_id,
+                    trigger,
+                    *amount,
+                    *optional,
+                    *once_per_game,
+                    *cost,
+                    trigger_data,
+                )?,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1791,6 +1816,11 @@ pub struct PhaseTriggerData {
     /// The actor's room count AFTER the action (D163 stone-room builds).
     #[serde(skip)]
     pub rooms_after: Option<u32>,
+    /// True when the triggering worker action took animals from an animal
+    /// accumulation space (`SheepMarket`/`PigMarket`/`CattleMarket`) and
+    /// accommodated all of them on the farm without cooking or discarding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_accumulated_animals_accommodated: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1809,6 +1839,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             event_kind: Option<EventKind>,
             revealed_round_cards: Option<Vec<crate::model::RoundCard>>,
             c066_take_food_instead: Option<bool>,
+            #[serde(default)]
+            all_accumulated_animals_accommodated: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1830,6 +1862,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
         })
     }
 }
@@ -2339,6 +2372,33 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        CardEffect::PlowField {
+            trigger: plow_trigger,
+            amount,
+            cost,
+            ..
+        } => {
+            if let Some((good, cost_amt)) = cost {
+                if player.supply.get(*good) < *cost_amt {
+                    return false;
+                }
+            }
+            if valid_plow_sites_for_player(player).len() < *amount as usize {
+                return false;
+            }
+            match plow_trigger {
+                crate::cards::PlowFieldTrigger::OnPlay => trigger.site == EventKind::CardPlayed,
+                crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                }
+                crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.all_accumulated_animals_accommodated
+                }
+                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+            }
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2841,6 +2901,7 @@ pub fn handle_card_counter_manual(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
     let _ = &trigger;
     handle_card_counter(ctx, 0, card_id, effect, false)?;
@@ -3783,6 +3844,22 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
             | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            CardEffect::PlowField {
+                trigger,
+                amount,
+                optional,
+                once_per_game,
+                cost,
+            } => handle_plow_field(
+                ctx,
+                card_id,
+                trigger,
+                *amount,
+                *optional,
+                *once_per_game,
+                *cost,
+                trigger_data,
+            )?,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5748,6 +5825,127 @@ fn queue_plow_fields_decision(
         serde_json::json!({ "card": card_id, "space": space, "amount": amount, "food_cost": food_cost }),
     );
     EffectResult::Pending(decision)
+}
+
+/// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
+/// Supports `OnPlay` (deterministic auto-plow at play time), `AfterWorkerSpaces`,
+/// and `AfterAccumulatedAnimalsAccommodated` (interactive `PendingKind::PlowFields`
+/// decision with optional cost and `once_per_game` tracking). `BeforeUnconditionalSow`
+/// is dispatched pre-work via `dispatch_before_work_step`.
+#[allow(clippy::too_many_arguments)]
+fn handle_plow_field(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    plow_trigger: &crate::cards::PlowFieldTrigger,
+    amount: u32,
+    optional: bool,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if once_per_game && ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some((good, cost_amt)) = cost {
+        if ctx.player.supply.get(good) < cost_amt {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    match plow_trigger {
+        crate::cards::PlowFieldTrigger::OnPlay => {
+            if trigger.site != EventKind::CardPlayed {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some((good, cost_amt)) = cost {
+                if optional && ctx.player.supply.get(good) < cost_amt {
+                    return Ok(EffectResult::Resolved);
+                }
+                ctx.player.supply.pay(good, cost_amt)?;
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
+            Ok(EffectResult::Resolved)
+        }
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if !spaces.contains(&space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            Ok(queue_plow_fields_decision(
+                ctx,
+                card_id,
+                valid_sites,
+                amount,
+                space,
+                once_per_game,
+                0,
+                cost,
+            ))
+        }
+        crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+            if trigger.site != EventKind::WorkerPlaced
+                || !trigger.all_accumulated_animals_accommodated
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            Ok(queue_plow_fields_decision(
+                ctx,
+                card_id,
+                valid_sites,
+                amount,
+                space,
+                once_per_game,
+                0,
+                cost,
+            ))
+        }
+        crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
+    }
 }
 
 /// B090/B091/A091/E019: every time the owner uses one of `spaces`, optionally
@@ -7958,6 +8156,7 @@ fn dispatch_play_inner(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -8743,6 +8942,7 @@ pub fn dispatch_before_work_step(
     players: &[Player],
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     stage: crate::pending::BeforeWorkStage,
     start_owner: usize,
@@ -8751,52 +8951,127 @@ pub fn dispatch_before_work_step(
         return Ok(None);
     }
     if stage == crate::pending::BeforeWorkStage::Actor {
-        for card_id in &players[actor].played_cards {
+        for (card_idx, card_id) in players[actor]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(start_owner)
+        {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::BeforeWorkerSpaceOptionalExchange {
-                    spaces,
-                    pay_good,
-                    pay_amount,
-                    gain_good,
-                    gain_amount,
-                } = effect
-                {
-                    if !spaces.contains(&action.space)
-                        || players[actor].supply.get(*pay_good) < *pay_amount
-                    {
-                        continue;
+                match effect {
+                    CardEffect::BeforeWorkerSpaceOptionalExchange {
+                        spaces,
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        if !spaces.contains(&action.space)
+                            || players[actor].supply.get(*pay_good) < *pay_amount
+                        {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let auto_take = action.space == Space::GrainUtilization
+                            && *gain_good == crate::model::Good::Grain
+                            && players[actor].supply.grain == 0;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::BeforeWorkerExchange {
+                                source_card: card_id.clone(),
+                                pay_good: *pay_good,
+                                pay_amount: *pay_amount,
+                                gain_good: *gain_good,
+                                gain_amount: *gain_amount,
+                                auto_take,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "stage": "actor",
+                            }),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                        )));
                     }
-                    consume_budget(event_budget)?;
-                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
-                    check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
-                    let auto_take = action.space == Space::GrainUtilization
-                        && *gain_good == crate::model::Good::Grain
-                        && players[actor].supply.grain == 0;
-                    let decision = PendingDecision::new(
-                        0,
-                        actor,
-                        crate::pending::PendingKind::BeforeWorkerExchange {
-                            source_card: card_id.clone(),
-                            pay_good: *pay_good,
-                            pay_amount: *pay_amount,
-                            gain_good: *gain_good,
-                            gain_amount: *gain_amount,
-                            auto_take,
-                        },
-                        String::new(),
-                        serde_json::json!({
-                            "card": card_id,
-                            "stage": "actor",
-                        }),
-                    );
-                    return Ok(Some((
-                        decision,
-                        crate::pending::BeforeWorkStage::OtherPlayers,
-                        0,
-                    )));
+                    CardEffect::PlowField {
+                        trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                        amount,
+                        once_per_game,
+                        cost,
+                        ..
+                    } => {
+                        if *amount == 0 || !is_unconditional_sow_action(action) {
+                            continue;
+                        }
+                        if *once_per_game && card_uses_game.get(card_id).copied().unwrap_or(0) >= 1
+                        {
+                            continue;
+                        }
+                        if let Some((good, cost_amt)) = cost {
+                            if players[actor].supply.get(*good) < *cost_amt {
+                                continue;
+                            }
+                        }
+                        let mut valid_sites = valid_plow_sites_for_player(&players[actor]);
+                        if valid_sites.len() < *amount as usize {
+                            continue;
+                        }
+                        if let crate::engine::Detail::Cultivate {
+                            plow: Some(planned),
+                            ..
+                        } = &action.detail
+                        {
+                            if let Some(pos) = valid_sites.iter().position(|&s| s == *planned) {
+                                if valid_sites.len() > 1 {
+                                    let cell = valid_sites.remove(pos);
+                                    valid_sites.push(cell);
+                                }
+                            }
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        if *once_per_game {
+                            *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
+                        }
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::PlowFields {
+                                source_card: card_id.clone(),
+                                valid_sites,
+                                amount: *amount,
+                                up_to: false,
+                                trigger_space: action.space,
+                                once_per_game: *once_per_game,
+                                food_cost: 0,
+                                cost: *cost,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "stage": "actor",
+                                "space": action.space,
+                                "amount": amount,
+                            }),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                        )));
+                    }
+                    _ => {}
                 }
             }
         }
@@ -8972,6 +9247,7 @@ pub fn dispatch_after_worker_with_previous(
         actor_workers_placed,
         revealed_round_cards,
         last_person_of_round,
+        false,
     )
 }
 
@@ -9000,6 +9276,7 @@ pub fn dispatch_after_worker_with_previous_and_deliveries(
     actor_workers_placed: Option<u8>,
     revealed_round_cards: &[crate::model::RoundCard],
     last_person_of_round: bool,
+    all_accumulated_animals_accommodated: bool,
 ) -> Result<Transition, String> {
     dispatch_after_worker_inner(
         card_set,
@@ -9025,6 +9302,7 @@ pub fn dispatch_after_worker_with_previous_and_deliveries(
         actor_workers_placed,
         revealed_round_cards,
         last_person_of_round,
+        all_accumulated_animals_accommodated,
     )
 }
 
@@ -9061,6 +9339,7 @@ fn dispatch_after_worker_inner(
     // the engine (quota vs placed counts); direct dispatcher probes default
     // to `false` through `dispatch_after_worker`.
     last_person_of_round: bool,
+    all_accumulated_animals_accommodated: bool,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -9078,6 +9357,7 @@ fn dispatch_after_worker_inner(
         revealed_round_cards: revealed_round_cards.to_vec(),
         c066_take_food_instead: false,
         actor_workers_placed,
+        all_accumulated_animals_accommodated,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase. A pause here
@@ -9246,6 +9526,7 @@ pub fn dispatch_start_round(
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: false,
         };
 
         resolve_phase(
@@ -9338,6 +9619,7 @@ pub fn dispatch_after_clay_construction(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -9446,6 +9728,7 @@ pub fn dispatch_after_renovation(
         actor_workers_placed: None,
         house_after: Some(house_after),
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     let mut ctx = DispatchContext {
@@ -9555,6 +9838,7 @@ pub fn dispatch_round_end(
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: false,
         };
         let mut ctx = DispatchContext {
             card_set,
@@ -9699,6 +9983,7 @@ pub fn dispatch_harvest_field(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     resolve_phase(
@@ -9791,6 +10076,7 @@ pub fn dispatch_after_harvest_complete(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     resolve_phase(
@@ -9873,6 +10159,7 @@ pub fn dispatch_after_harvest_bake(
         actor_workers_placed: None,
         house_after: None,
         rooms_after: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -16561,6 +16848,7 @@ mod a052_throwing_axe_tests {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: false,
         };
         resolve_phase(
             &mut ctx,
@@ -16624,6 +16912,7 @@ mod e026_e087_round_gate_tests {
             actor_workers_placed: None,
             house_after: None,
             rooms_after: None,
+            all_accumulated_animals_accommodated: false,
         };
         let player = Player::new(0, 0);
         effect_condition_holds(

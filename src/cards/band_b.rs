@@ -825,6 +825,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B020 鎖状農具 (Chain Float): minor improvement, cost 3 wood, 0 VP, no prerequisite.
+        // Add 7, 8, and 9 to the current round and place 1 field on each corresponding
+        // round space. At the start of these rounds, plow the field.
+        CardDefinition {
+            id: "B020".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::Offsets(vec![
+                    (7, crate::model::RoundSpaceItem::FieldTile { amount: 1 }),
+                    (8, crate::model::RoundSpaceItem::FieldTile { amount: 1 }),
+                    (9, crate::model::RoundSpaceItem::FieldTile { amount: 1 }),
+                ]),
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
