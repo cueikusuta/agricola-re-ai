@@ -1101,7 +1101,7 @@ fn card_priority(
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 // Round-space placement chapter
-                                // (A019/A044/A047/B020/D043): the scheduled
+                                // (A019/A044/A047/B020/B045/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
                                 // payload is valued at the per-remaining-round
                                 // discount the sibling scheduled-food arm

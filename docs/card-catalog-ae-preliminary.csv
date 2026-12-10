@@ -211,7 +211,7 @@
 "B042","B","小進歩","森の宿屋","Forest Inn","資源交換・食料化／手札・カード操作／他プレイヤー","5","相手・手札・譲渡などの横断処理","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "B043","B","小進歩","料理店","Chophouse","ラウンド効果","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "B044","B","小進歩","ひな小屋","Chick Stable","ラウンド効果","2","繰返し・静的効果","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
-"B045","B","小進歩","イチゴ花壇","Strawberry Patch","ラウンド効果","2","繰返し・静的効果","YES","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
+"B045","B","小進歩","イチゴ花壇","Strawberry Patch","ラウンド効果","2","繰返し・静的効果","YES","コード内に定義あり（配布対象要照合）","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "B046","B","小進歩","会館","Club House","ラウンド効果","2","繰返し・静的効果","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "B047","B","小進歩","ニシン鍋","Herring Pot","ラウンド効果","3","発動条件・計算を伴う","YES","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "B048","B","小進歩","森の石","Forest Stone","要分類","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
