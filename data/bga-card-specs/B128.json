@@ -89,7 +89,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
+  "implementation_status": "implemented",
   "notes": "Discount modeled as discount_cost clay_or_stone 2 + grant_action renovation; discount applies only to the granted renovation. Third-party BGA wiki check only; not official Lookout verification."
  }
 }

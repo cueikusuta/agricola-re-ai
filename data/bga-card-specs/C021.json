@@ -62,7 +62,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_occurrence",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "On each new stone-quarry space reveal, a free-room owner gets Family Growth without placing a person."
   }
 }

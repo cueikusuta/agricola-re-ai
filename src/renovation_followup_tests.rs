@@ -5,10 +5,10 @@
 // renovation helpers are reachable. These 11 lib tests cover the dispatcher
 // and definition surface end-to-end (there is no separate `tests/renovation_followup.rs`).
 
-use crate::cards::{verified_basic_card_set, CardKind};
+use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind, CardSet};
 use crate::engine::{Action, Detail};
 use crate::harvest::SimpleHarvestDetails;
-use crate::model::{Config, Game, Good, House, RoundCard, Space, Tile, Player};
+use crate::model::{Config, Game, Good, House, Improvement, RoundCard, Space, Tile, Player};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
 const SEED: u64 = 0x5EED_1234;
@@ -40,8 +40,7 @@ fn play_card_by_zone_move(game: &mut Game, card_id: &str) {
     game.cards.hands[seat].retain(|id| id != card_id);
     game.public.players[0].played_cards.push(card_id.to_string());
 }
-fn build_game(target: RoundCard, minors: &[&str]) -> Game {
-    let set = verified_basic_card_set(2).expect("verified 2-player set");
+fn build_game(set: CardSet, target: RoundCard, minors: &[&str]) -> Game {
     let all_minors: Vec<String> = set
         .definitions
         .iter()
@@ -124,6 +123,19 @@ fn build_game(target: RoundCard, minors: &[&str]) -> Game {
     game
 }
 
+/// Build a 2-player card set that includes A041 (band A) on top of the
+/// player-count-projected basic preset, so A041 is a known, playable card at
+/// 2 players without pulling in cards that lose all effects at 2 players.
+fn a041_card_set() -> CardSet {
+    let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+    let a041 = verified_band_a_cards()
+        .into_iter()
+        .find(|c| c.id == "A041")
+        .expect("A041 is registered in band A");
+    set.definitions.push(a041);
+    set
+}
+
 // ----- engine unit helpers --------------------------------------------------------
 
 #[cfg(test)]
@@ -194,7 +206,7 @@ mod renovation_engine_unit_tests {
 
 #[test]
 fn d081_plays_and_renovates_with_zero_reed_gaining_stone() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
     play_minor(&mut game, "D081");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 0; // the discount waives the reed entirely
@@ -232,7 +244,7 @@ fn d081_plays_and_renovates_with_zero_reed_gaining_stone() {
 
 #[test]
 fn d081_discount_applies_to_clay_to_stone_upgrade_too() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
     play_minor(&mut game, "D081"); // wood 1 paid, the PassiveRule applies the discount
     {
         let player = &mut game.public.players[0];
@@ -260,7 +272,7 @@ fn d081_discount_applies_to_clay_to_stone_upgrade_too() {
 
 #[test]
 fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
     play_minor(&mut game, "D081");
     // Add rooms (not a renovation: house material unchanged).
     game.public.active_player = 0;
@@ -280,7 +292,7 @@ fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
 
     // Fresh game: D081 played, wooden house -> wood->clay IS a renovation
     // (material change), so stone IS granted.
-    let mut game2 = build_game(RoundCard::HouseRedevelopment, &["D081"]);
+    let mut game2 = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081"]);
     play_card_by_zone_move(&mut game2, "D081");
     game2.public.players[0].supply.clay = 2;
     game2.public.players[0].supply.reed = 1;
@@ -303,7 +315,7 @@ fn d081_stays_dormant_on_room_addition_and_first_wooden_house() {
 
 #[test]
 fn b016_plays_and_pauses_for_the_optional_stable() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
     game.public.players[0].supply.food = 0;
     play_minor(&mut game, "B016");
     let p = &game.public.players[0];
@@ -363,7 +375,7 @@ fn b016_plays_and_pauses_for_the_optional_stable() {
 
 #[test]
 fn b016_decline_leaves_the_farm_unchanged() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
     play_minor(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
@@ -404,7 +416,7 @@ fn b016_decline_leaves_the_farm_unchanged() {
 
 #[test]
 fn b016_with_full_stable_capacity_resolves_without_a_decision() {
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["B016"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["B016"]);
     play_minor(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.reed = 1;
@@ -435,7 +447,7 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
     // D081's passive reed discount applied through the real play path; B016's
     // printed on-play gain is covered by the dedicated B016 test, so this
     // fixture keeps the zone-move push documented above.
-    let mut game = build_game(RoundCard::HouseRedevelopment, &["D081", "B016"]);
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["D081", "B016"]);
     play_minor(&mut game, "D081");
     play_card_by_zone_move(&mut game, "B016");
     game.public.players[0].supply.clay = 2;
@@ -492,13 +504,105 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
 }
 
 #[test]
-fn a037_remains_unimplemented_and_does_not_alter_anything() {
+fn a037_registers_typed_optional_post_renovation_exchange() {
     let set = verified_basic_card_set(2).expect("verified 2-player set");
     let card = set.definition("A037").expect("A037 is registered");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Wood, 1)]);
     assert_eq!(card.points, 0);
-    // The exchange effect (pay wood -> gain grain + point) is deliberately not
-    // implemented yet: recorded as needs_resolution in the PR body.
-    assert!(card.effects.is_empty(), "A037's effects stay empty until resolved");
+    assert!(matches!(
+        card.effects.as_slice(),
+        [crate::cards::CardEffect::AfterRenovationGrantExchange {
+            give: Good::Wood,
+            give_amount: 1,
+            receive: Good::Grain,
+            receive_amount: 1,
+            points: 1,
+        }]
+    ));
+}
+
+// A041 キッチンスライサー (Vegetable Slicer): fireplace -> cooking-hearth
+// upgrade gain. The gain fires on the ClayConstruction After scan when a
+// Fireplace2/Fireplace3 is replaced by a Hearth4/Hearth5 (the engine's
+// PurchaseMode::Auto exchange). Not retroactive: merely buying a fireplace, or
+// any other clay construction, does not pay out.
+#[test]
+fn a041_normal_fireplace_to_hearth_gains_wood_and_vegetable() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041"); // cost: wood 1
+    let p = &game.public.players[0];
+    assert!(
+        p.played_cards.iter().any(|id| id == "A041"),
+        "A041 must be played"
+    );
+    assert_eq!(p.supply.wood, 0, "A041 costs wood 1");
+
+    // The player already owns a fireplace. Keep the major-improvement multiset
+    // consistent (market + player tables == Improvement::ALL): remove it from
+    // the market as the engine's purchase path would. Mere fireplace
+    // ownership is not an upgrade, so no payout yet.
+    let idx = game
+        .public
+        .improvement_market
+        .iter()
+        .position(|&i| i == Improvement::Fireplace2)
+        .expect("fireplace is in the improvement market");
+    game.public.improvement_market.remove(idx);
+    game.public.players[0].improvements.push(Improvement::Fireplace2);
+    let p = &game.public.players[0];
+    assert!(p.improvements.contains(&Improvement::Fireplace2));
+    assert_eq!(p.supply.wood, 0, "no gain yet: mere fireplace ownership");
+    assert_eq!(p.supply.vegetable, 0, "no gain yet: mere fireplace ownership");
+
+    // Upgrade the fireplace to a cooking hearth (Auto mode exchanges the
+    // fireplace): A041 pays out 2 wood and 1 vegetable immediately.
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Hearth4,
+            instant_bake: 0,
+        },
+    })
+    .expect("hearth exchange purchase is legal");
+    let p = &game.public.players[0];
+    assert!(
+        !p.improvements.contains(&Improvement::Fireplace2),
+        "fireplace is exchanged away"
+    );
+    assert!(
+        p.improvements.contains(&Improvement::Hearth4),
+        "cooking hearth is acquired"
+    );
+    assert_eq!(p.supply.wood, 2, "A041 grants wood 2 on the upgrade");
+    assert_eq!(p.supply.vegetable, 1, "A041 grants vegetable 1 on the upgrade");
+    game.validate().expect("state stays valid");
+}
+
+#[test]
+fn a041_not_triggered_on_plain_fireplace_purchase() {
+    let mut game = build_game(a041_card_set(), RoundCard::MajorImprovement, &["A041"]);
+    play_minor(&mut game, "A041"); // cost: wood 1
+    game.public.players[0].supply.clay = 2;
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    })
+    .expect("fireplace purchase is legal");
+    let p = &game.public.players[0];
+    assert!(p.improvements.contains(&Improvement::Fireplace2));
+    assert_eq!(
+        p.supply.wood, 0,
+        "no wood gain: buying a fireplace is not an upgrade"
+    );
+    assert_eq!(
+        p.supply.vegetable, 0,
+        "no vegetable gain: buying a fireplace is not an upgrade"
+    );
+    game.validate().expect("state stays valid");
 }
