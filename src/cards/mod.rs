@@ -692,6 +692,21 @@ pub enum CardEffect {
         threshold: u32,
         amount: u32,
     },
+    /// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with
+    /// each paired major improvement the owner already owns — the printed
+    /// 「大きい進歩の井戸、家具製作所、製陶所、カゴ製作所のいずれかがあれば、
+    /// すぐに石材、木材、レンガ、葦の対応する1つをそれぞれ得る」 is the
+    /// spec's `gain_matching_improvement` pair list (Well→stone,
+    /// Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed). Judged
+    /// against the owner's built majors (`Player::improvements`) at play
+    /// time: every owned pair grants exactly 1 of its good, unowned pairs
+    /// and other improvements (fireplaces, ovens) grant nothing. Mandatory
+    /// (spec `optional: false`), so no choice/decline branch exists.
+    /// Mirrored by `apply_on_play_effects` and the play dispatcher's
+    /// Before scan. Spec: data/bga-card-specs/A006.json.
+    OnPlayGainPerMatchingImprovement {
+        pairs: Vec<(Improvement, Good)>,
+    },
     /// D054 マスの池 (Trout Pool): at each round start, if the `space`
     /// accumulation holds at least `min`, gain `amount` of `good` from the
     /// general supply. Unlike A049 営巣地 (`StartRoundGainIfAccumulationGrew`)
@@ -1241,6 +1256,9 @@ impl CardEffect {
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::OnPlayGainEachWithAtLeast { .. } => "on_play_gain_each_with_at_least",
+            CardEffect::OnPlayGainPerMatchingImprovement { .. } => {
+                "on_play_gain_per_matching_improvement"
+            }
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
@@ -1870,6 +1888,10 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
+                        // A006 納屋: every matching pair grants one unit, so
+                        // the per-effect ceiling is 1 (same convention as the
+                        // tier-row variants below).
+                        CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -2945,6 +2967,18 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         None => opt.amount,
                     };
                     safe_gain(player, opt.good, amount)?;
+                }
+            }
+            // A006 納屋 (Storage Barn): gain 1 of the paired good for each
+            // paired major improvement already built in front of the owner
+            // (spec `gain_matching_improvement` pairs). Owned-pair check only,
+            // no hand or market dependency, so the projection path resolves
+            // the same gains as the play dispatcher.
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                for (improvement, good) in pairs {
+                    if player.improvements.contains(improvement) {
+                        safe_gain(player, *good, 1)?;
+                    }
                 }
             }
             CardEffect::PostPlayPassLeft => {

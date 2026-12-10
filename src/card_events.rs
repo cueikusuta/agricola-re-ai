@@ -87,6 +87,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => TriggerPhase::Before,
+        // A006 納屋: per-matching-improvement gain is instantaneous at play
+        // time — Before phase, same as the other on-play gains.
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
         // Passive effects are continuous — model as Before (no choices)
         CardEffect::Passive { .. } => TriggerPhase::Before,
         // Worker completion triggers — After phase
@@ -841,6 +844,9 @@ fn resolve_phase_scan(
                     amount,
                 } => {
                     handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?
+                }
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
                 }
                 CardEffect::AfterWorkerGain {
                     space,
@@ -2003,6 +2009,10 @@ fn effect_condition_holds(
         CardEffect::OnPlayChoiceGain { .. } => true,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
+        // A006 納屋: whether any pair matches needs the owner's built majors,
+        // which this scan does not carry; the handler performs the owned-pair
+        // check (E111/A140 pattern), so the scan holds trivially.
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
@@ -2290,6 +2300,9 @@ pub fn execute_chosen_triggers(
                 threshold,
                 amount,
             } => handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?,
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+            }
             CardEffect::AfterWorkerGain {
                 space,
                 good,
@@ -4234,6 +4247,33 @@ fn handle_on_play_gain_each_with_at_least(
                 .supply
                 .get(*good)
                 .checked_add(amount)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with each
+// paired major improvement the owner already owns (spec
+// `gain_matching_improvement` pairs: Well→stone, Joinery→wood, Pottery→clay,
+// Basketmaker's Workshop→reed). Each owned pair grants exactly 1; unowned
+// pairs and improvements outside the pair list grant nothing. The
+// owned-pair judgement needs `Player::improvements`, which the generic
+// condition scan does not carry (E111/A140 pattern), so it happens here.
+// Mandatory printed effect (spec `optional: false`), no player decision.
+fn handle_on_play_gain_per_matching_improvement(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    pairs: &[(crate::model::Improvement, Good)],
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for (improvement, good) in pairs {
+        if p.improvements.contains(improvement) {
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(1)
                 .ok_or("resource overflow")?;
             p.supply.set(*good, next);
         }
@@ -7770,6 +7810,21 @@ pub mod legacy {
                         .checked_add(bonus)
                         .ok_or("resource overflow")?;
                     player.supply.set(*good, next);
+                }
+                // A006 納屋: per-matching-improvement gain, mirrored from the
+                // dispatcher handler so the legacy equivalence path grants the
+                // same goods (owned pairs only, 1 unit each).
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    for (improvement, good) in pairs {
+                        if player.improvements.contains(improvement) {
+                            let next = player
+                                .supply
+                                .get(*good)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            player.supply.set(*good, next);
+                        }
+                    }
                 }
                 CardEffect::Passive { rule } => match rule {
                     crate::cards::PassiveRule::PastureCapacity(n) => {
