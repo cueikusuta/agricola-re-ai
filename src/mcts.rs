@@ -1214,7 +1214,7 @@ mod tests {
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "6db4003048d638c1c2da8bfca5355b9d12b45c1f875bfb098016da443bbf4a8e",
             "sample_game distribution changed — update this test only if intentional"
         );
     }

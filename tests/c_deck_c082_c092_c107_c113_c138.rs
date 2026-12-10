@@ -215,9 +215,9 @@ fn registry_eligibility_and_pinned_basic_pool() {
         assert_eq!(rec.points, 0);
     }
 
-    // Pinned 2-player basic preset remains unchanged at 55 cards.
+    // Pinned 2-player basic preset has 54 cards (C141 moved to 3+ pool only).
     let basic = verified_basic_card_set(2).expect("basic 2p set");
-    assert_eq!(basic.definitions.len(), 55);
+    assert_eq!(basic.definitions.len(), 54);
 }
 
 #[test]

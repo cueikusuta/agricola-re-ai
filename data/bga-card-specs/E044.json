@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "field_count",
+        "params": {
+          "n": 3
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -69,11 +76,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E044-normal",
-      "E044-last"
+      "E044-last",
+      "E044-too-few-fields"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Place 1 food on each remaining odd-numbered round space."
+    "implementation_status": "implemented",
+    "notes": "Requires at least 3 field tiles. Reserve 1 food for each future odd-numbered round."
   }
 }

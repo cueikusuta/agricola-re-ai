@@ -54,6 +54,7 @@ pub enum ChainStep {
     BeforePostWork,
     AfterHarvestBake,
     AfterClayConstruction,
+    AfterSow,
     AfterWorker,
     /// Interactive triggers owned by players OTHER than the acting worker
     /// (e.g., A128 岸辺の建築士, C152 人形使い), evaluated after `AfterWorker`.

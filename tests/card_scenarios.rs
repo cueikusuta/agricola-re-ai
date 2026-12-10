@@ -22,6 +22,7 @@ mod card_scenarios {
     mod band_b;
     mod band_c;
     mod band_d;
+    mod c030_stone_house_bonus;
     mod d051_archway;
     pub mod harness;
 }

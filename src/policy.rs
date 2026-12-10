@@ -715,6 +715,13 @@ fn card_priority(
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
                 | CardEffect::AfterOtherRenovationGain { good, amount }
+                | CardEffect::BeforeSowGain { good, amount, .. }
+                | CardEffect::AfterSowGain { good, amount, .. }
+                | CardEffect::AfterSowRoundThresholdChoiceGain {
+                    default_good: good,
+                    default_amount: amount,
+                    ..
+                }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -1158,6 +1165,7 @@ fn card_priority(
                                                                 // action space (use = 1 food +
                                                                 // window move) as card value.
                                                                 CardEffect::CardActionSpace { .. } => 12,
+                                CardEffect::AfterSowAdjacentPastureExtraGood { extra_amount, .. } => i64::from(*extra_amount) * 4 * horizon / 2,
                                                             };
     }
     Some(value)

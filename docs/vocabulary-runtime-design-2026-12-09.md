@@ -838,3 +838,20 @@ print(len(eff), len(blocked), len(terms), sum(len(m) for m in blocked.values()))
 | 仕様JSON変更 | なし | なし |
 
 本PRは #922 の316項目を再ランキングしない。#922 が持つ「どの語彙が何枚を止めているか」の一覧はそのまま参照し、本PRは「その語彙を実行時にどう支えるか」を設計する。
+
+## 2026-12-10 追記：D051 アーチ道の語彙（実装済み・語彙名の対応表）
+
+D051 アーチ道（Archway）の実装（PR: D051 アーチ道）で仕様JSONに使う新語彙4件を記録する。
+**この4件は共通機構（本設計案のランタイム）ではなく、エンジンに構造的に実装済み**であり、
+`scripts/analyze_card_unlocks.py` の `SUPPORTED_TRIGGERS` / `SUPPORTED_PREDICATES` /
+`SUPPORTED_OTHER_KINDS` に同名で登録してある（名前は必ずこの表と一致させること）。
+
+| 語彙名（analyzer 登録名） | 種別 | 本設計案の分類 | 意味 | Rust 実装（構造的） |
+|---|---|---|---|---|
+| `before_returning_home_phase` | trigger | T1（ラウンド・フェイズ・ゲーム進行） | 帰宅フェイズの直前＝労働フェイズとその終了時トリガーの後、収穫より前。全ラウンドに1回。 | 労働完了時（`workers_placed == work_quota`）に開くウィンドウ（`Continuation::ArchwayWindow` の凍結キュー）。`round_end`（収穫後）とは別タイミングなのでエイリアスしない。 |
+| `person_on_this_card` | predicate | P2（スペース・占有・累積） | カード定義アクションスペースの上に誰かの家族が立っている。 | ウィンドウ開始時の `space_occupants > 0` 判定（`space_occupant_players` で人物ごとに記録）。 |
+| `create_action_space` | other.kind | O3（アクション付与・人物配置） | プレイされたカードが、全プレイヤーが使用できるアクションスペースを立ち上げる。 | `CardEffect::CardActionSpace { space }` マーカー＋`model::CARD_ACTION_SPACES` 対応表＋`Space::Archway`。使用時の獲得（`use_gain`）は `execute_work` で解決。 |
+| `move_person_to_unoccupied_space` | other.kind | O3（アクション付与・人物配置） | カード上の家族を未占有のアクションスペースへ移動させ、そのスペースのアクションを使用したのと同じ形で解決する。 | `PendingKind` / `PendingResolution::MovePersonToUnoccupiedSpace`（`None` は辞退）＋`Continuation::ArchwayWindow`。対象は真に未占有のスペースのみ。 |
+
+この実装は本設計案の汎用ランタイム（`GamePhase` / `SpaceQuery` / `ActionGrant` 等）を先行するものではなく、
+将来これらを共通機構へ移す際は上表の語彙名を保ったまま置き換えること。

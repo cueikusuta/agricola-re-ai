@@ -55,6 +55,19 @@ pub enum RoundSpacePlacementTrigger {
     AfterRenovation,
 }
 
+/// Condition attached to [`CardEffect::AfterSowGain`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AfterSowCondition {
+    /// Fires whenever at least 1 field was sown.
+    Always,
+    /// Fires when at least `min` vegetables were planted in this sow action.
+    VegetablesPlantedAtLeast(u32),
+    /// Fires when at least 1 field was sown; grants `amount` per distinct crop
+    /// type planted in this sow action (1 for grain-only or vegetable-only, 2
+    /// when both grain and vegetable are planted).
+    PerDistinctCropType,
+}
+
 /// Condition attached to [`CardEffect::RoundEndGain`].
 ///
 /// The round-end dispatcher evaluates this once per owner after the harvest
@@ -914,6 +927,41 @@ pub enum CardEffect {
     AfterRenovationGain {
         good: Good,
         amount: u32,
+    },
+    /// `trigger: before_sow`: immediately before the owner executes a Sow
+    /// action, grant `amount` of `good` (e.g. A065 ペレット種子).
+    BeforeSowGain {
+        good: Good,
+        amount: u32,
+        unconditional_only: bool,
+    },
+    /// `trigger: after_sow`: immediately after the owner executes a Sow action
+    /// satisfying `condition`, grant `amount` of `good` (e.g. A079 園芸用くわ,
+    /// E050 野草, E079 土起こしシャベル).
+    AfterSowGain {
+        good: Good,
+        amount: u32,
+        unconditional_only: bool,
+        condition: AfterSowCondition,
+    },
+    /// `trigger: after_sow`: immediately after the owner executes a Sow action,
+    /// grant `default_amount` of `default_good` before `alt_from_round`, or
+    /// offer a choice between `(default_good, default_amount)` and
+    /// `(alt_good, alt_amount)` from `alt_from_round` onward (e.g. C073 海藻肥料).
+    AfterSowRoundThresholdChoiceGain {
+        unconditional_only: bool,
+        default_good: Good,
+        default_amount: u32,
+        alt_from_round: u8,
+        alt_good: Good,
+        alt_amount: u32,
+    },
+    /// `trigger: after_sow`: for each field sown that is orthogonally adjacent
+    /// to a pasture, add `extra_amount` additional good of the planted type onto
+    /// that field (e.g. E071 牛糞).
+    AfterSowAdjacentPastureExtraGood {
+        unconditional_only: bool,
+        extra_amount: u32,
     },
     /// C144 葦屋根の改装業者 (Reed Roof Renovator): each time ANOTHER player
     /// renovates, the card owner immediately gains `amount` of `good`.
@@ -2020,6 +2068,14 @@ impl CardEffect {
                 "after_worker_gain_if_animal_accumulation_at_least"
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
+            CardEffect::BeforeSowGain { .. } => "before_sow_gain",
+            CardEffect::AfterSowGain { .. } => "after_sow_gain",
+            CardEffect::AfterSowRoundThresholdChoiceGain { .. } => {
+                "after_sow_round_threshold_choice_gain"
+            }
+            CardEffect::AfterSowAdjacentPastureExtraGood { .. } => {
+                "after_sow_adjacent_pasture_extra_good"
+            }
             CardEffect::AfterOtherRenovationGain { .. } => "after_other_renovation_gain",
             CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
                 "on_play_add_good_to_single_good_fields"
@@ -2382,7 +2438,7 @@ pub enum CardRequirement {
     RoundAtMost(u8),
     /// C032 張出便所 (Abort Oriel): no player (the owner included) may have
     /// `n` or more cards in front (played occupations + minor improvements +
-    /// purchased major improvements; same count as `improvement_count_in_front`).
+    /// purchased major improvements).
     /// Needs the whole table, so the single-player `can_play` treats it as
     /// satisfied and the check is enforced by `cards_playable` and
     /// `handle_prerequisite` (both see every player).
@@ -2394,6 +2450,10 @@ pub enum CardRequirement {
     /// unplayable there); unused farmyard spaces reuse the scoring
     /// definition (empty cells without a stable). Needs the game round.
     UnplayedRoundsExceedUnusedFarmyardSpaces,
+    /// At least this many occupations and improvements currently in front of the owner.
+    MinimumCardsInPlay(u8),
+    /// At least this many stables on the owner's farm, fenced or unfenced.
+    MinimumStables(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2495,6 +2555,13 @@ pub enum ScoreBonusRule {
     /// `field_stones == 0`). Non-cumulative. Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     EmptyFieldsTiered,
+    /// C030 木骨の屋敷 (Half-Timbered House): 1 bonus point per stone room at
+    /// end scoring. Stone rooms exist only while the owner lives in a stone
+    /// house. C030 and D034 (`StoneRoomsExceedPeople`) form the
+    /// `stone_house_bonus` exclusive group: only the highest-scoring card pays,
+    /// with C030 winning a tie. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    StoneRooms,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2701,6 +2768,16 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::BeforeSowGain { amount, .. }
+                        | CardEffect::AfterSowGain { amount, .. } => *amount,
+                        CardEffect::AfterSowRoundThresholdChoiceGain {
+                            default_amount,
+                            alt_amount,
+                            ..
+                        } => (*default_amount).max(*alt_amount),
+                        CardEffect::AfterSowAdjacentPastureExtraGood { extra_amount, .. } => {
+                            *extra_amount
+                        }
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..
@@ -3368,7 +3445,7 @@ pub fn cards_playable(
         match rule {
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => all_players
                 .iter()
-                .all(|p| p.played_cards.len() + p.improvements.len() < usize::from(*max)),
+                .all(|p| cards_in_play_count(p) < usize::from(*max)),
             _ => true,
         }
     })
@@ -3489,9 +3566,13 @@ pub fn can_play(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::MinimumCardsInPlay(min) => {
+                cards_in_play_count(player) >= usize::from(*min)
+            }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             // Issue #595: plowed fields of any sowing state.
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -4060,6 +4141,15 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// scale with the size of the card pool.
 pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    // C030 and D034 are the two members of the stone_house_bonus group. Their
+    // printed exclusivity is resolved by scoring every played candidate and
+    // awarding only the highest one, independent of play order. The second
+    // tuple item is a stable tie priority: C030 (1) beats D034 (0).
+    let mut stone_house_bonus = None::<(i32, u8)>;
+    let mut record_stone_house_bonus = |points: i32, tie_priority: u8| {
+        let candidate = (points, tie_priority);
+        stone_house_bonus = Some(stone_house_bonus.map_or(candidate, |best| best.max(candidate)));
+    };
     let mut negative_end_game_bonuses = 0u32;
     let mut negative_caps: Vec<u32> = Vec::new();
     let mut total = player
@@ -4189,11 +4279,22 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     };
-                    if stone_rooms > player.family as usize {
+                    let points = if stone_rooms > player.family as usize {
                         4
                     } else {
                         0
-                    }
+                    };
+                    record_stone_house_bonus(points, 0);
+                    0
+                }
+                ScoreBonusRule::StoneRooms => {
+                    let points = if matches!(player.house, House::Stone) {
+                        player.rooms() as i32
+                    } else {
+                        0
+                    };
+                    record_stone_house_bonus(points, 1);
+                    0
                 }
                 ScoreBonusRule::FarmyardAllUsed => {
                     if farmyard_all_used(player) {
@@ -4327,7 +4428,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
             total += i32::try_from(negative_total.min(cap)).unwrap_or(i32::MAX);
         }
     }
-    total
+    total + stone_house_bonus.map_or(0, |(points, _)| points)
 }
 
 fn negative_points_total(definitions: &[CardDefinition], player: &Player) -> u32 {
@@ -4955,6 +5056,11 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     let set = CardSet { definitions };
     set.validate(players)?;
     Ok(set)
+}
+
+/// Occupations and minor improvements still in the played area, plus owned majors.
+pub(crate) fn cards_in_play_count(player: &Player) -> usize {
+    player.played_cards.len() + player.improvements.len()
 }
 
 /// Improvements in front of a player: base improvements plus played
@@ -5641,7 +5747,7 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
+            "434757e2209ac7752345d4aa38ab9fac1da4ed4110cc58e7c2ede4ba26f47a96",
             "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
         );
 

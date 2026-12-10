@@ -69,6 +69,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "round_end",
         "after_renovation",
+        "before_sow",
+        "after_sow",
         # D051 アーチ道 window (engine-driven; see docs/bga-card-effect-vocabulary.md).
         "before_returning_home_phase",
     }
@@ -106,6 +108,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "all_animal_types",
         "at_least_fields",
         "field_count",
+        "stable_count",
         "empty_field_count",
         "grain_field_count",
         "grain_harvested_at_least",
@@ -130,6 +133,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "other_player_uses",
         "min_players",
         "max_players",
+        "sow_unconditional",
         # D051 アーチ道 (person standing on the card-defined action space).
         "person_on_this_card",
     }

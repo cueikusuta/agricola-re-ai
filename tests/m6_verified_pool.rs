@@ -9,7 +9,7 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     let set = verified_basic_card_set(2).unwrap();
     // PR #385 added A118/C066; review fix (e) removed A145 (3+ players only).
     // After merge with main (PR #393 etc.), additional cards are included:
-    // C141, A050, D061, C083, C147, A109, etc.
+    // A050, D061, C083, C147, A109, etc.
     // StartRoundGainIf* wave (B114/A157/A049/C067): B114/A049/C067 join the
     // preset (41 -> 44); A157 is 4 players only and stays out.
     // D054 マスの池 joins from main (+1 minor: 44 -> 45).
@@ -19,15 +19,15 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     // verified_round_and_harvest_cards: 48 -> 51 total (minors +3).
     // PR #472 merge: A025/A026 (minors) + A085/A087 (occupations) join via
     // verified_passive_cards: 51 -> 55 total (minors +2, occupations +2).
-    // (Union of both sides' intentional pool changes; counts re-measured
-    // on the merge tree below.)
-    assert_eq!(set.definitions.len(), 55);
+    // C141 moved to 3+ pool only (eligible_2=no): 55 -> 54 total
+    // (occupations 21 -> 20, minors 34).
+    assert_eq!(set.definitions.len(), 54);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        21
+        20
     );
     assert_eq!(
         set.definitions

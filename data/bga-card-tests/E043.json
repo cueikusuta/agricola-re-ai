@@ -27,6 +27,33 @@
       "expected": {
         "rounds_with_food": 5
       }
+    },
+    {
+      "id": "E043-no-stable",
+      "scope": "effect_only",
+      "setup": {
+        "stables": 0
+      },
+      "action": {
+        "play": "E043"
+      },
+      "expected": {
+        "playable": false
+      }
+    },
+    {
+      "id": "E043-late",
+      "scope": "effect_only",
+      "setup": {
+        "round": 13,
+        "stables": 4
+      },
+      "action": {
+        "play": "E043"
+      },
+      "expected": {
+        "rounds_with_food": 1
+      }
     }
   ]
 }
