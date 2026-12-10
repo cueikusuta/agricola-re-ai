@@ -9,10 +9,10 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Good, Player};
+use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Unique ID for a pending decision (monotonically increasing).
 pub type DecisionId = u64;
@@ -405,6 +405,23 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// E148 怠け者 (Lazybones): on play, choose up to `max_stables` distinct
+    /// spaces from `candidate_spaces` (`GrainSeeds`, `Farmland`, `DayLaborer`,
+    /// `FarmExpansion`) on which to place unbuilt stables from personal supply.
+    ReserveStablesOnActionSpaces {
+        source_card: String,
+        candidate_spaces: Vec<Space>,
+        max_stables: usize,
+    },
+    /// E148 怠け者 (Lazybones): when another player uses one of the reserved
+    /// action spaces while the owner has at least one legal stable site
+    /// (`Empty` or unstabled `Pasture`), place that stable onto a chosen site
+    /// in `valid_sites` at 0 wood cost (mandatory).
+    PlaceTriggeredReservedStable {
+        source_card: String,
+        trigger_space: Space,
+        valid_sites: Vec<usize>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +599,16 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for `ReserveStablesOnActionSpaces` (E148): subset of distinct
+    /// spaces from `candidate_spaces` (size `0..=max_stables`).
+    ReserveStablesOnActionSpaces {
+        spaces: Vec<Space>,
+    },
+    /// Resolution for `PlaceTriggeredReservedStable` (E148): position into
+    /// `valid_sites` where the free stable is placed (mandatory).
+    PlaceTriggeredReservedStable {
+        site_index: usize,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -688,6 +715,24 @@ impl PendingKind {
             }
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
+            }
+            // E148: on the headless one-shot path, reserve up to `max_stables`
+            // candidate spaces in canonical order.
+            Self::ReserveStablesOnActionSpaces {
+                candidate_spaces,
+                max_stables,
+                ..
+            } => Some(PendingResolution::ReserveStablesOnActionSpaces {
+                spaces: candidate_spaces
+                    .iter()
+                    .copied()
+                    .take(*max_stables)
+                    .collect(),
+            }),
+            // E148: mandatory free stable placement when legal sites exist;
+            // default to the first legal site.
+            Self::PlaceTriggeredReservedStable { .. } => {
+                Some(PendingResolution::PlaceTriggeredReservedStable { site_index: 0 })
             }
             _ => None,
         }
@@ -1067,6 +1112,45 @@ impl PendingDecision {
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
             ) => Ok(()),
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                if spaces.len() > *max_stables {
+                    return Err(format!(
+                        "reserve_stables_on_action_spaces selected {} spaces, max is {}",
+                        spaces.len(),
+                        max_stables
+                    ));
+                }
+                let mut seen = BTreeSet::new();
+                for space in spaces {
+                    if !candidate_spaces.contains(space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces space {space:?} not in candidate_spaces"
+                        ));
+                    }
+                    if !seen.insert(*space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces duplicate space {space:?}"
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                if *site_index >= valid_sites.len() {
+                    return Err("place_triggered_reserved_stable site_index out of range".into());
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

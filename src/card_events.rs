@@ -252,7 +252,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::LazybonesReserveStables { .. } => TriggerPhase::After,
     }
 }
 
@@ -1602,7 +1603,8 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | CardEffect::LazybonesReserveStables { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2283,7 +2285,8 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::LazybonesReserveStables { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3711,7 +3714,8 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+            | CardEffect::LazybonesReserveStables { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -7929,6 +7933,36 @@ pub fn dispatch_play(
                         break;
                     }
                 }
+                if let CardEffect::LazybonesReserveStables { spaces } = effect {
+                    let max_stables = players[player].available_stables().min(spaces.len());
+                    if max_stables > 0 {
+                        let candidate_spaces: Vec<Space> = spaces
+                            .iter()
+                            .copied()
+                            .filter(|s| !players[player].e148_reserved_spaces.contains(s))
+                            .collect();
+                        if !candidate_spaces.is_empty() {
+                            let max_stables = max_stables.min(candidate_spaces.len());
+                            *pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::ReserveStablesOnActionSpaces {
+                                    source_card: new_card_id.to_string(),
+                                    candidate_spaces,
+                                    max_stables,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card": new_card_id,
+                                    "card_index": player,
+                                    "effect_index": 0,
+                                    "phase": "Interrupt",
+                                }),
+                            ));
+                            break;
+                        }
+                    }
+                }
             }
             if pending.is_none() && new_card.kind == crate::cards::CardKind::MinorImprovement {
                 let played = players[player].played_cards.clone();
@@ -8276,7 +8310,7 @@ pub fn dispatch_after_worker_other_players_interactive(
     actor: usize,
     action_space: Space,
     cards: &crate::cards::CardState,
-    players: &[Player],
+    players: &mut [Player],
     round: u8,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
@@ -8290,7 +8324,8 @@ pub fn dispatch_after_worker_other_players_interactive(
         if owner == actor {
             continue;
         }
-        for card_id in &players[owner].played_cards {
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
@@ -8374,6 +8409,46 @@ pub fn dispatch_after_worker_other_players_interactive(
                                 actor,
                                 food_to_actor: *food_to_actor,
                                 playable_occupations,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "card_index": owner,
+                                "effect_index": 0,
+                                "phase": "Interrupt",
+                            }),
+                        );
+                        return Ok(Transition::Paused(Box::new(decision)));
+                    }
+                    CardEffect::LazybonesReserveStables { spaces }
+                        if spaces.contains(&action_space)
+                            && players[owner].e148_reserved_spaces.contains(&action_space) =>
+                    {
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        // Single-use consumption on trigger: remove the space from
+                        // E148's reserved set immediately, releasing the stable back
+                        // into the owner's available unbuilt supply.
+                        players[owner].e148_reserved_spaces.remove(&action_space);
+                        let valid_sites = crate::engine::free_stable_site_candidates(
+                            &players[owner],
+                            crate::cards::StablePlacementScope::AnySite,
+                        );
+                        // Full-board fallback (BGA ruling #136140): if no legal
+                        // farm site (`Empty` or unstabled `Pasture`) exists, do
+                        // not pause or error — the released stable simply stays
+                        // in the owner's unbuilt supply.
+                        if valid_sites.is_empty() {
+                            continue;
+                        }
+                        let decision = PendingDecision::new(
+                            0,
+                            owner,
+                            crate::pending::PendingKind::PlaceTriggeredReservedStable {
+                                source_card: card_id.clone(),
+                                trigger_space: action_space,
+                                valid_sites,
                             },
                             String::new(),
                             serde_json::json!({

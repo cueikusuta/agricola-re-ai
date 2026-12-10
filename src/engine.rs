@@ -473,10 +473,11 @@ fn room_build_cost(p: &Player) -> u32 {
 }
 /// A stable does not occupy a room/field tile. A fenced pasture is still
 /// a legal site (2016 Lookout revised rulebook, p. 8).
-/// This predicate checks the site and stable supply, but not wood payment.
+/// This predicate checks the site and available unbuilt stable supply
+/// (`available_stables() > 0`), but not wood payment.
 pub(crate) fn stable_site_available(p: &Player, i: usize) -> bool {
     i < FARM_CELLS
-        && p.occupied_stables() < 4
+        && p.available_stables() > 0
         && !p.farm[i].stable
         && matches!(p.farm[i].tile, Tile::Empty | Tile::Pasture { .. })
 }
@@ -734,20 +735,21 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
-        // Interactive triggers owned by other players (A128 岸辺の建築士, C152 人形使い).
+        // Interactive triggers owned by other players (A128 岸辺の建築士, C152 人形使い, E148 怠け者).
         let other_result = crate::card_events::dispatch_after_worker_other_players_interactive(
             &self.card_set,
             player,
             action.space,
             &self.cards,
-            &self.public.players,
+            &mut self.public.players,
             self.public.round,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
             0,
         )?;
-        if let Transition::Paused(_) = other_result {
+        if let Transition::Paused(ref p) = other_result {
+            self.pending = Some((**p).clone());
             return Ok((
                 other_result,
                 Some(crate::pending::ChainStep::AfterWorkerOtherPlayers),
