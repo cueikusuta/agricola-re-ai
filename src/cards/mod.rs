@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_state::{CardSpaceEffect, CardSpaceResetTrigger, StoredItem, VirtualFieldCrop};
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1023,6 +1024,109 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
+    /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
+    /// renovation that leaves the house no longer wooden (the spec's
+    /// `after_renovation` trigger with the negated `house_is: wood`
+    /// condition), place `amount` of `good` on each of the next `rounds`
+    /// round spaces and collect it when each of those rounds starts.
+    ///
+    /// This is the renovation-triggered placement half of the same
+    /// `place_on_round_spaces` mechanism `OnPlayPlaceOnRoundSpaces` drives
+    /// from a card play: both write the owner's public schedule
+    /// ([`crate::model::Player::round_space_deliveries`]) and both are paid
+    /// out by [`CardEffect::StartRoundCollectOwnRoundSpace`], so the two
+    /// cards never consume each other's markers. The engine drops rounds
+    /// past the last one (14), so a late renovation simply schedules fewer
+    /// rounds. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterRenovationPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C084 ライ麦飼料 (Perennial Rye) family (A084 穀物飼料 / D167 family):
+    /// at the end of each round WITHOUT a harvest, the owner may pay `grain`
+    /// grain to breed exactly one eligible species (1 offspring). This is
+    /// NOT a breeding phase: nothing here reads or triggers breeding-phase
+    /// logic, and each call breeds at most one species. Eligibility mirrors
+    /// the normal breeding conditions (>=2 animals of the species plus room
+    /// for one more). With `allow_field_grain` (A084 only) the grain may be
+    /// taken from grain standing in the fields; C084 pays from the supply
+    /// only. D167 pays no grain at all (`grain` = 0).
+    ///
+    /// Fired by the round-end dispatcher (`EventKind::RoundEnd`) with the
+    /// `round_has_no_harvest` gate inside the condition scan. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    SpecialBreed {
+        grain: u32,
+        allow_field_grain: bool,
+    },
+    /// A041 キッチンスライサー (Vegetable Slicer): each time the owner
+    /// upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+    /// (Hearth4/Hearth5), immediately gain `wood` wood and `vegetable`
+    /// vegetables (printed card: 2 wood + 1 vegetable). Not retroactive:
+    /// the gain fires only on the upgrade event, never for a hearth
+    /// already owned when this card is played. Fired from the existing
+    /// clay-construction After scan (`EventKind::ClayConstruction`); the
+    /// handler detects the upgrade by comparing the pre-action player
+    /// snapshot's improvements with the post-action set (a fireplace
+    /// present before and gone now, a hearth present now and absent
+    /// before), so no new event kind or event field is added. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterFireplaceUpgradeGain {
+        wood: u32,
+        vegetable: u32,
+    },
+    /// V07: On play, store `amount` of `item` on this card (e.g. B055 Maintenance Premium: 3 food).
+    OnPlayStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+        capacity: Option<u32>,
+    },
+    /// V07: After placing a worker on one of `spaces`, take up to `amount` of `item`
+    /// from this card's storage into the owner's supply (e.g. B055 wood spaces -> 1 food).
+    AfterWorkerTakeStored {
+        spaces: Vec<Space>,
+        item: StoredItem,
+        amount: u32,
+    },
+    /// V07: After each renovation, refill this card's stored `item` up to `refill_to`
+    /// (e.g. B055 Maintenance Premium refills food to 3).
+    AfterRenovationRefillStored {
+        item: StoredItem,
+        refill_to: u32,
+    },
+    /// V14: On play, register `sow_slots` virtual field slots on this card,
+    /// of which `counts_as_fields` count toward `Player::fields()`.
+    OnPlayRegisterVirtualField {
+        allowed: VirtualFieldCrop,
+        sow_slots: u8,
+        counts_as_fields: u8,
+    },
+    /// V13: On play, register this card as a public or owner-only action space.
+    OnPlayRegisterCardActionSpace {
+        owner_only: bool,
+        effect: CardSpaceEffect,
+        accumulation: Option<(Good, u32)>,
+        reset_on_reveal: Option<CardSpaceResetTrigger>,
+    },
+    /// V07: At harvest start, owner may place `amount` of `item` from supply onto this card
+    /// (e.g. E110 Dentist: 1 wood, irretrievable). Executed via `FeedingPlan` in `harvest.rs`.
+    HarvestStartStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+    },
+    /// V07: During harvest feeding phase, gain `gain_per_item` of `gain_good` per stored `item`
+    /// on this card (e.g. E110 Dentist: 1 food per wood on card). Executed in `harvest.rs`.
+    HarvestFeedingGainPerStoredItem {
+        item: StoredItem,
+        gain_good: Good,
+        gain_per_item: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1338,6 +1442,22 @@ impl CardEffect {
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                "after_renovation_place_on_round_spaces"
+            }
+            CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::OnPlayStoreItem { .. } => "on_play_store_item",
+            CardEffect::AfterWorkerTakeStored { .. } => "after_worker_take_stored",
+            CardEffect::AfterRenovationRefillStored { .. } => "after_renovation_refill_stored",
+            CardEffect::OnPlayRegisterVirtualField { .. } => "on_play_register_virtual_field",
+            CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                "on_play_register_card_action_space"
+            }
+            CardEffect::HarvestStartStoreItem { .. } => "harvest_start_store_item",
+            CardEffect::HarvestFeedingGainPerStoredItem { .. } => {
+                "harvest_feeding_gain_per_stored_item"
+            }
         }
     }
 }
@@ -1451,6 +1571,9 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    /// E161 パン職人の長老 (Elder Baker): allows building Stone Oven when taking
+    /// a Minor Improvement action (MeetingPlace).
+    AllowStoneOvenViaMinor,
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.
@@ -1937,6 +2060,29 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // A120 レンガ大工: the scheduled clay pays per round,
+                        // so the per-round payload amount bounds the check.
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
+                        // Special breed: the grain cost is a payment, not a
+                        // grant; bound it like any other amount (0 is valid
+                        // for D167 純血種の育成者, so map to a neutral 1).
+                        CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        // A041 キッチンスライサー: two goods are granted per
+                        // upgrade; the larger printed amount bounds the check.
+                        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                            (*wood).max(*vegetable)
+                        }
+                        CardEffect::OnPlayStoreItem { amount, .. } => *amount,
+                        CardEffect::AfterWorkerTakeStored { amount, .. } => *amount,
+                        CardEffect::AfterRenovationRefillStored { refill_to, .. } => *refill_to,
+                        CardEffect::OnPlayRegisterVirtualField { sow_slots, .. } => {
+                            u32::from(*sow_slots)
+                        }
+                        CardEffect::OnPlayRegisterCardActionSpace { .. } => 1,
+                        CardEffect::HarvestStartStoreItem { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainPerStoredItem { gain_per_item, .. } => {
+                            *gain_per_item
+                        }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2841,7 +2987,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::AllowMajorViaMinor { .. } => {}
+                PassiveRule::AllowMajorViaMinor { .. } | PassiveRule::AllowStoneOvenViaMinor => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

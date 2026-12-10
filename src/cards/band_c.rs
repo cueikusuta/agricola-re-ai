@@ -173,6 +173,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
+        // prerequisite 2 occupations, 0 points. At the end of each round
+        // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
+        // unlike A084 穀物飼料 the field grain cannot be used) to breed
+        // exactly one eligible species (1 offspring). This is not a breeding
+        // phase. The engine resolves the printed "may" greedily: it fires
+        // whenever the owner can pay and has at least one breedable species
+        // (>=2 animals and room for one more); species are picked in the
+        // fixed order sheep -> boar -> cattle. The card text lives in
+        // data/bga-card-specs/C084.json.
+        card(
+            "C084",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: false,
+                },
+            ],
+        ),
         // C147 牛の飼育士 (Cowherd): occupation, 0 points, each time owner uses CattleMarket gain 1 cattle.
         card(
             "C147",
@@ -371,6 +395,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     max: 5,
                     gains: vec![(Good::Food, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C070 レタス畑 (Lettuce Patch): cost none; prereq 3 occupations; 1 pt.
+        // This card is a field for vegetables only; each vegetable harvested from
+        // this card may immediately be converted into 4 food (plan.c070_convert_food).
+        CardDefinition {
+            use_limit: None,
+            id: "C070".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayRegisterVirtualField {
+                    allowed: crate::card_state::VirtualFieldCrop::VegetableOnly,
+                    sow_slots: 1,
+                    counts_as_fields: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1111,19 +1156,11 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(

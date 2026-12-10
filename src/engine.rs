@@ -954,7 +954,43 @@ impl Game {
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
         }
+        let active = self.public.active_player;
+        for def in self.public.card_action_spaces.values() {
+            if !def.owner_only || def.owner == active {
+                list.push(Space::Card(def.id));
+            }
+        }
         list
+    }
+
+    /// Register any V13 card action spaces declared on `card_id` for `owner`.
+    fn register_card_action_spaces_for_card(&mut self, owner: usize, card_id: &str) {
+        let Some(card) = self.card_set.definition(card_id) else {
+            return;
+        };
+        let specs: Vec<_> = card
+            .effects
+            .iter()
+            .filter_map(|ef| match ef {
+                crate::cards::CardEffect::OnPlayRegisterCardActionSpace {
+                    owner_only,
+                    effect,
+                    accumulation,
+                    reset_on_reveal,
+                } => Some((*owner_only, effect.clone(), *accumulation, *reset_on_reveal)),
+                _ => None,
+            })
+            .collect();
+        for (owner_only, effect, accumulation, reset_on_reveal) in specs {
+            self.public.register_card_action_space(
+                card_id,
+                owner,
+                owner_only,
+                effect,
+                accumulation,
+                reset_on_reveal,
+            );
+        }
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -1339,6 +1375,29 @@ impl Game {
         Ok(())
     }
 
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
     /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
@@ -1416,7 +1475,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -1448,6 +1507,13 @@ impl Game {
                         }
                     )
                 })
+                .chain(
+                    me.virtual_fields
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, vf)| vf.is_empty())
+                        .map(|(idx, _)| FARM_CELLS + idx),
+                )
                 .collect();
         }
         let occupations = me
@@ -2549,6 +2615,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
+                        self.register_card_action_spaces_for_card(player, card_id);
                         return Ok(());
                     }
                     _ => return Err("detail does not match a granted action".into()),
@@ -2648,6 +2715,13 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
         }
         if self.public.round == 14 {
             self.public.finished = true
@@ -2771,6 +2845,7 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        self.register_card_action_spaces_for_card(id, card_id);
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
                         {
@@ -2844,6 +2919,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
+                        self.register_card_action_spaces_for_card(id, card_id);
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
                         {
@@ -2966,6 +3042,28 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                self.register_card_action_spaces_for_card(id, card_id);
+            }
+            Space::Card(card_space_id) => {
+                require_none(detail)?;
+                let def = self
+                    .public
+                    .card_action_spaces
+                    .get(&card_space_id)
+                    .ok_or("unknown card action space")?
+                    .clone();
+                if def.owner_only && def.owner != id {
+                    return Err("card action space is restricted to its owner".into());
+                }
+                match def.effect {
+                    crate::card_state::CardSpaceEffect::TakeAccumulated { good } => {
+                        let taken = self.public.accumulations.remove(&space).unwrap_or(0);
+                        p.supply.gain(good, taken);
+                    }
+                    crate::card_state::CardSpaceEffect::GainResource { good, amount } => {
+                        p.supply.gain(good, amount);
+                    }
+                }
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -3075,6 +3173,7 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                     )?;
+                    self.register_card_action_spaces_for_card(id, card_id);
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
                     // family growth.
@@ -3211,6 +3310,7 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
+                    self.register_card_action_spaces_for_card(id, card_id);
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
                     {
@@ -3288,6 +3388,7 @@ impl Game {
                         &mut self.pending,
                         false,
                     )?;
+                    self.register_card_action_spaces_for_card(id, card_id);
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(
                         &mut self.public.players[id],
@@ -3628,7 +3729,7 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
         return Err("field needs empty tile".into());
     }
     if adjacent
-        && p.fields() > 0
+        && p.farm_fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -3669,7 +3770,7 @@ pub fn auto_plow_fields(
             matches!(p.farm[i].tile, Tile::Empty)
                 && !p.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || p.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -3745,16 +3846,27 @@ fn renovate(p: &mut Player) -> Result<()> {
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
-        if a.cell >= FARM_CELLS
-            || !visited.insert(a.cell)
-            || !matches!(
-                p.farm[a.cell].tile,
-                Tile::Field {
-                    crop: None,
-                    remaining: 0
-                }
-            )
-        {
+        if !visited.insert(a.cell) {
+            return Err("invalid empty field".into());
+        }
+        if a.cell >= FARM_CELLS {
+            let vf_idx = a.cell - FARM_CELLS;
+            let vf = p.virtual_fields.get(vf_idx).ok_or("invalid empty field")?;
+            if !vf.is_empty() {
+                return Err("invalid empty field".into());
+            }
+            let (good, remaining) = vf.allowed.sow_spec(a.crop)?;
+            p.supply.pay(good, 1)?;
+            p.virtual_fields[vf_idx].plant(good, remaining)?;
+            continue;
+        }
+        if !matches!(
+            p.farm[a.cell].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) {
             return Err("invalid empty field".into());
         }
         // B068 マメ畑 (Beanfield): the field the card becomes accepts only
@@ -3911,6 +4023,14 @@ fn major_improvement_allowed_via_minor(
     played_cards.iter().any(|card_id| {
         card_set.definition(card_id).is_some_and(|card| {
             card.effects.iter().any(|e| {
+                if matches!(
+                    e,
+                    crate::cards::CardEffect::Passive {
+                        rule: crate::cards::PassiveRule::AllowStoneOvenViaMinor,
+                    }
+                ) {
+                    return improvement == Improvement::StoneOven;
+                }
                 if let crate::cards::CardEffect::Passive {
                     rule:
                         crate::cards::PassiveRule::AllowMajorViaMinor {
