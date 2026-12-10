@@ -1035,6 +1035,16 @@ pub enum CardEffect {
         first: RoundSpacePayload,
         second: RoundSpacePayload,
     },
+    /// A161 菜園の世話人: after the owner uses an accumulation space, gain
+    /// `amount` of `good` if an earlier-used accumulation space in this work
+    /// phase carries the same kind of goods. The generic relation is evaluated
+    /// against `Space::accumulation()` rather than enumerating board spaces.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` remain stable.
+    AfterWorkerGainIfSameGoodAccumulationUsed {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1188,6 +1198,9 @@ impl CardEffect {
                 "harvest_field_points_if_farmyard_full"
             }
             CardEffect::AfterWorkerGainIfUsed { .. } => "after_worker_gain_if_used",
+            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+                "after_worker_gain_if_same_good_accumulation_used"
+            }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterHarvestBakeGain { .. } => "after_harvest_bake_gain",
@@ -1832,6 +1845,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }
                         | CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { amount, .. }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
@@ -3726,6 +3740,19 @@ pub fn after_worker_if_used(
             } = effect
             {
                 if *trigger == space && used.contains(required_space) {
+                    safe_gain(player, *good, *amount)?;
+                }
+            }
+            if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect
+            {
+                let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
+                    player.work_phase_used_spaces.iter().any(|prior| {
+                        prior
+                            .accumulation()
+                            .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                    })
+                });
+                if same_good_was_used {
                     safe_gain(player, *good, *amount)?;
                 }
             }

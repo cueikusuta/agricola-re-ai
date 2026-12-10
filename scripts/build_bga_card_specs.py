@@ -4174,17 +4174,18 @@ CARDS = {
     "A161": {
         "post": "played_area",
         "effects": [
-            effect("after_worker_space", [gain("grain", 1)],
-                   cond=[cond("worker_space_used", space="grain_seeds"),
+            effect("after_worker_space", [gain("vegetable", 1)],
+                   cond=[cond("worker_space_used", space="any_accumulation"),
                          cond("same_good_already_taken_this_work_phase")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Taking a good from an accumulation that was already taken from this work phase: 1 grain.",
+        "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable.",
+        "implementation_status": "implemented",
         "tests": [
-            case("A161-normal", {"same_good_taken_before": True}, {"use_space": "grain_seeds"},
-                 {"grain_delta": 1}),
+            case("A161-normal", {"same_good_taken_before": True}, {"use_space": "copse"},
+                 {"vegetable_delta": 1}, notes="A prior Forest wood accumulation was used earlier in the same work phase; the current Copse use grants one vegetable."),
             case("A161-not-triggered", {"same_good_taken_before": False},
-                 {"use_space": "grain_seeds"}, {"grain_delta": 0}),
+                 {"use_space": "clay_pit"}, {"vegetable_delta": 0}, notes="No earlier clay accumulation was taken; a prior accumulation of another good would not qualify."),
         ],
     },
     "A162": {

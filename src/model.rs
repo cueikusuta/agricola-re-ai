@@ -233,6 +233,12 @@ pub struct Player {
     pub improvements: Vec<Improvement>,
     #[serde(default)]
     pub played_cards: Vec<String>,
+    /// Action spaces this player has personally used in the current work phase.
+    /// Tracked only for owners of cards that inspect their prior work-phase
+    /// actions (currently A161); empty sets are omitted to keep legacy saves
+    /// and hashes unchanged for games that do not use such effects.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub work_phase_used_spaces: BTreeSet<Space>,
     #[serde(default)]
     pub card_points: i32,
     /// Bonus points earned during the game by card effects that grant points
@@ -419,6 +425,7 @@ impl Player {
             fences: BTreeSet::new(),
             improvements: vec![],
             played_cards: vec![],
+            work_phase_used_spaces: BTreeSet::new(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
@@ -1864,6 +1871,7 @@ impl Game {
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
+            p.work_phase_used_spaces.clear();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
         // first-occupant identities).
