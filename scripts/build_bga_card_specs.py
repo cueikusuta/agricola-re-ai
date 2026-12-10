@@ -3032,8 +3032,8 @@ CARDS = {
             "A004": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [gain("wood", per(count("room"), 1)),
-                               gain("wood", 1)],
+            effect("on_play", [gain("wood", per(count("room"), 1))], order=0),
+            effect("on_play", [gain("wood", 1)],
                    cond=[cond("rooms_exceed_people")], order=1),
         ],
         "notes": "Gain 1 wood per room; if rooms exceed people, gain 1 extra wood; pass left.",
