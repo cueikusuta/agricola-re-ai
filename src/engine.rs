@@ -1,6 +1,6 @@
 //! Transactional rule application. Detail policies live outside this module.
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play;
+use crate::card_events::{dispatch_play, dispatch_play_with_space};
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -2559,12 +2559,20 @@ impl Game {
                 if required == RoundSpaceGrantedAction::Sow {
                     self.dispatch_granted_sow_effects(player, detail, true)?;
                 }
-                self.execute_work(
+                // A card-granted Minor Improvement action is not played via the
+                // board's Major Improvement action space (B059 must grant 2, not 4).
+                let granted_play_space = if required == RoundSpaceGrantedAction::MinorImprovement {
+                    None
+                } else {
+                    Some(space)
+                };
+                self.execute_work_with_play_space(
                     player,
                     &Action {
                         space,
                         detail: detail.clone(),
                     },
+                    granted_play_space,
                 )?;
                 if required == RoundSpaceGrantedAction::Sow {
                     self.dispatch_granted_sow_effects(player, detail, false)?;
@@ -2657,6 +2665,15 @@ impl Game {
         Ok(())
     }
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+        self.execute_work_with_play_space(id, act, Some(act.space))
+    }
+
+    fn execute_work_with_play_space(
+        &mut self,
+        id: usize,
+        act: &Action,
+        play_space: Option<Space>,
+    ) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
@@ -2682,12 +2699,13 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result = self.execute_work(
+            let result = self.execute_work_with_play_space(
                 id,
                 &Action {
                     space,
                     detail: ordinary,
                 },
+                play_space,
             );
             self.card_set = original;
             return result;
@@ -2754,7 +2772,7 @@ impl Game {
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
-                        dispatch_play(
+                        dispatch_play_with_space(
                             &self.card_set,
                             id,
                             card_id,
@@ -2770,6 +2788,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             true, // is_improvement_action
+                            play_space,
                         )?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
@@ -2827,7 +2846,7 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
-                        dispatch_play(
+                        dispatch_play_with_space(
                             &self.card_set,
                             id,
                             card_id,
@@ -2843,6 +2862,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             false,
+                            play_space,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -2949,7 +2969,7 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play(
+                dispatch_play_with_space(
                     &self.card_set,
                     id,
                     card_id,
@@ -2965,6 +2985,7 @@ impl Game {
                     &self.card_use_limits,
                     &mut self.pending,
                     false, // is_improvement_action
+                    play_space,
                 )?;
             }
             Space::DayLaborer => {
@@ -3058,7 +3079,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
-                    dispatch_play(
+                    dispatch_play_with_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3074,6 +3095,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         false, // is_improvement_action
+                        play_space,
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
@@ -3194,7 +3216,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
-                    dispatch_play(
+                    dispatch_play_with_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3210,6 +3232,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         true, // is_improvement_action
+                        play_space,
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
@@ -3271,7 +3294,7 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    dispatch_play(
+                    dispatch_play_with_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3287,6 +3310,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         false,
+                        play_space,
                     )?;
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(
