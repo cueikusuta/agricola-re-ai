@@ -5626,7 +5626,7 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
+            "434757e2209ac7752345d4aa38ab9fac1da4ed4110cc58e7c2ede4ba26f47a96",
             "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
         );
 

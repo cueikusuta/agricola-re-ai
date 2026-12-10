@@ -595,9 +595,9 @@ fn c141_sheep_market_any_player_grains_the_owner() {
         assert_eq!(s.good(1, Good::Grain), 0, "the using player gains none");
     }
 
-    // The owner's own use counts too.
+    // The owner's own use counts too (C141 is 3+ players only).
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.add_pasture(0, 0, vec![2, 3], None, 0)
             .set_good(0, Good::Grain, 0)
             .reveal_round_card(RoundCard::SheepMarket)
@@ -608,6 +608,7 @@ fn c141_sheep_market_any_player_grains_the_owner() {
             .insert(Space::SheepMarket, 1);
         s.play_occupation("C141").expect("C141 plays for free"); // P0 Lessons
         s.must_apply(Space::DayLaborer, Detail::None); // P1
+        s.must_apply(Space::Fishing, Detail::None); // P2
         s.must_apply(Space::SheepMarket, Detail::Animals(sheep_market_plan())); // P0 (2nd)
         assert_eq!(s.good(0, Good::Grain), 1, "the owner's own use fires C141");
     }
