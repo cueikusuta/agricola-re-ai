@@ -88,6 +88,57 @@
           }
         ]
       }
+    },
+    {
+      "id": "B041-boar-first-late",
+      "scope": "effect_only",
+      "setup": {
+        "round": 13
+      },
+      "action": {
+        "play": "B041",
+        "choose": "boar_first"
+      },
+      "expected": {
+        "marked_rounds": [
+          14
+        ],
+        "goods_per_space": [
+          {
+            "wild_boar": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "B041-prerequisite-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations_played": 2,
+        "food": 10
+      },
+      "action": {
+        "play": "B041"
+      },
+      "expected": {
+        "play_allowed": false,
+        "error": "prerequisite_not_met"
+      }
+    },
+    {
+      "id": "B041-cost-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations_played": 3,
+        "food": 2
+      },
+      "action": {
+        "play": "B041"
+      },
+      "expected": {
+        "play_allowed": false,
+        "error": "insufficient_cost"
+      }
     }
   ]
 }

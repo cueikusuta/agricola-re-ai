@@ -50,7 +50,11 @@
         {
           "predicate": "worker_space_used",
           "params": {
+<<<<<<< HEAD
             "space_kind": "accumulation"
+=======
+            "space": "any_accumulation"
+>>>>>>> arena/8173c572-agricola-re-ai
           }
         },
         {
@@ -87,8 +91,14 @@
       "A161-not-triggered"
     ],
     "checked_by": "AI source comparison",
+<<<<<<< HEAD
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Using an accumulation space for the same good type already taken from another accumulation space this work phase gives 1 vegetable."
+=======
+    "checked_on": "2026-11-09",
+    "implementation_status": "implemented",
+    "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable."
+>>>>>>> arena/8173c572-agricola-re-ai
   }
 }
