@@ -16,7 +16,87 @@
         "cost_paid": [],
         "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "The occupation has no play cost or prerequisite."
+    },
+    {
+      "id": "E149-not-final-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "round": 13,
+        "players": 4
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "fences_built": 0
+      },
+      "notes": "The effect is limited to the start of the final harvest."
+    },
+    {
+      "id": "E149-four-player-fence-budget",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "round": 14,
+        "players": 4,
+        "opponents_unbuilt_fences": [
+          15,
+          15,
+          15
+        ]
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "fences_built": 6,
+        "wood_spent": 0
+      },
+      "notes": "At most two fences are available from each of three opponents; the default legal construction spends all six when a matching pasture shape is available."
+    },
+    {
+      "id": "E149-two-player-insufficient-budget",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "round": 14,
+        "players": 2,
+        "opponents_unbuilt_fences": [
+          15
+        ],
+        "empty_farmyard": true
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "fences_built": 0,
+        "wood_spent": 0
+      },
+      "notes": "Two available fence pieces cannot enclose the smallest new pasture in an otherwise empty farmyard."
+    },
+    {
+      "id": "E149-over-fifteen-fence-limit",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "round": 14,
+        "fences_before": 14,
+        "legal_fence_budget": 6
+      },
+      "action": {
+        "trigger": "harvest_start"
+      },
+      "expected": {
+        "fences_after": {
+          "minimum": 16,
+          "maximum": 20
+        },
+        "wood_spent": 0
+      },
+      "notes": "The final-harvest construction may cross the ordinary 15-fence limit but cannot use more than the available fence pieces."
     }
   ]
 }

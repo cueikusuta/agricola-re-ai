@@ -45,6 +45,19 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E149 真夜中の柵作り (Midnight Fencer): at the start of the final
+        // harvest, build a legal pasture using up to two unbuilt fence pieces
+        // from each opponent, free of charge; the resulting farm may exceed 15
+        // fences by the amount transferred (maximum 21 in four-player games).
+        CardDefinition {
+            use_limit: None,
+            id: "E149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // ===== Issue #595: card-on-counter cards =====
         // E027 貯金箱 (Piggy Bank): at each work phase end (engine timing:
         // next round start) 1 food may be parked on the card from the stock

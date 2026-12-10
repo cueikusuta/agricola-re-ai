@@ -4105,6 +4105,15 @@ pub(crate) fn build_pastures(
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
 ) -> Result<()> {
+    build_pastures_with_fence_limit(p, regions, occupancy, 15)
+}
+
+fn build_pastures_with_fence_limit(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    fence_limit: usize,
+) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
     }
@@ -4223,8 +4232,8 @@ pub(crate) fn build_pastures(
     if cost == 0 {
         return Err("fencing must place at least one new fence".into());
     }
-    if edges.len() > 15 {
-        return Err("fence limit 15".into());
+    if edges.len() > fence_limit {
+        return Err(format!("fence limit {fence_limit}"));
     }
     // Issue #595: E074 トネリコの木 — fence counters parked on the card
     // cover the fence cost first (free); wood covers the remainder.
@@ -4327,6 +4336,75 @@ pub(crate) fn build_pastures(
         return Err("fencing must conserve existing animals".into());
     }
     Ok(())
+}
+
+/// E149 Midnight Fencer: construct the most substantial connected pasture
+/// region that fits within the fence pieces taken from other players. The
+/// amount is deliberately bounded by the caller's per-opponent stock check;
+/// every new fence is free, and only E149's one-time 15-fence exception is
+/// applied. Returns the number of fence segments actually built.
+pub(crate) fn build_e149_pasture(player: &mut Player, available: u32) -> Result<u32> {
+    if available == 0 || !player.played_cards.iter().any(|card| card == "E149") {
+        return Ok(0);
+    }
+    let limit = available.min(6) as usize;
+    let existing_cells: BTreeSet<_> = player
+        .pastures
+        .iter()
+        .flat_map(|pasture| pasture.cells.iter().copied())
+        .collect();
+    let mut best: Option<(usize, Vec<usize>)> = None;
+
+    for mask in 1usize..(1usize << FARM_CELLS) {
+        let cells = (0..FARM_CELLS)
+            .filter(|cell| mask & (1usize << *cell) != 0)
+            .collect::<Vec<_>>();
+        if cells.iter().any(|&cell| {
+            !matches!(player.farm[cell].tile, Tile::Empty) || player.farm[cell].stable
+        }) || !connected(&cells)
+        {
+            continue;
+        }
+        if !existing_cells.is_empty()
+            && !cells.iter().any(|&cell| {
+                neighbors(cell)
+                    .into_iter()
+                    .any(|neighbor| existing_cells.contains(&neighbor))
+            })
+        {
+            continue;
+        }
+
+        let mut edges = boundary(&cells);
+        for pasture in &player.pastures {
+            edges.extend(boundary(&pasture.cells));
+        }
+        if !player.fences.is_subset(&edges) || edges.len() > player.fence_limit() {
+            continue;
+        }
+        let added = edges.difference(&player.fences).count();
+        if added == 0 || added > limit {
+            continue;
+        }
+        let replace = match best.as_ref() {
+            None => true,
+            Some((best_added, best_cells)) => {
+                added > *best_added || (added == *best_added && cells.len() > best_cells.len())
+            }
+        };
+        if replace {
+            best = Some((added, cells));
+        }
+    }
+
+    let Some((added, cells)) = best else {
+        return Ok(0);
+    };
+    let previous_free_fences = player.free_fence_wood;
+    player.free_fence_wood = previous_free_fences.saturating_add(added as u32);
+    let result = build_pastures_with_fence_limit(player, &[cells], None, 21);
+    player.free_fence_wood = previous_free_fences;
+    result.map(|()| added as u32)
 }
 
 /// Free single-cell pasture build (B002 小牧場 Mini Pasture): fence one empty

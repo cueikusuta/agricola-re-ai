@@ -459,6 +459,18 @@ pub struct PendingGrant {
 }
 
 impl Player {
+    /// Maximum number of fence segments this player may have built. Midnight
+    /// Fencer (E149) raises the limit to 21 for its final-harvest placement;
+    /// the card can obtain at most two segments from each of the other three
+    /// players.
+    pub fn fence_limit(&self) -> usize {
+        if self.played_cards.iter().any(|card| card == "E149") {
+            21
+        } else {
+            15
+        }
+    }
+
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
         farm[0].tile = Tile::Room;
@@ -4500,7 +4512,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.occupied_stables() > 4 || player.fences.len() > 15 {
+    if player.occupied_stables() > 4 || player.fences.len() > player.fence_limit() {
         return Err("stable/fence limit".into());
     }
     // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real
