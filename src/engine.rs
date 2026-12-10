@@ -7924,4 +7924,152 @@ mod d051_archway_window_tests {
             "CARD_ACTION_SPACES must mirror CardEffect::CardActionSpace markers"
         );
     }
+
+    /// D051-one-use-per-round, the N-copies clause: the card action space
+    /// holds one person per COPY in play — the same player may fill several
+    /// copies' slots — and the next entry is refused once every copy's slot is
+    /// taken. The physical deck is unique (the card-location invariant keeps
+    /// one copy per card id), so the N-copy position is built as raw engine
+    /// state here.
+    #[test]
+    fn d051_card_space_capacity_per_copy() {
+        let set = verified_basic_card_set(2).expect("basic card set");
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game created");
+        game.public.players[0].played_cards.push("D051".to_string());
+        game.public.players[1].played_cards.push("D051".to_string());
+        assert_eq!(game.public.card_action_space_copies(Space::Archway), 2);
+        // 0 of 2 slots taken: entry allowed.
+        assert!(game.passive_shared_space_allowed(0, Space::Archway));
+        game.commit_worker_placement(0, Space::Archway);
+        // 1 of 2 — the second slot may go to the SAME player (capacity is per
+        // copy, not per player).
+        assert!(game.passive_shared_space_allowed(0, Space::Archway));
+        game.commit_worker_placement(0, Space::Archway);
+        // 2 of 2: a third worker is refused, whoever asks.
+        assert!(!game.passive_shared_space_allowed(0, Space::Archway));
+        assert!(!game.passive_shared_space_allowed(1, Space::Archway));
+        // Both of the same player's persons queue their own window decision.
+        assert_eq!(
+            game.archway_window_queue(),
+            vec![(Space::Archway, 0), (Space::Archway, 0)]
+        );
+    }
+
+    /// D051-window-two-players-two-cards (the realization named by the
+    /// test-case JSON): with two copies in play and a person on each, the
+    /// window queue is frozen at open in seat order, the first person's move
+    /// resolves with its target action, and the second person's decision is
+    /// re-derived afterwards (the first move's target is now occupied). The
+    /// physical deck is unique, so the two-copy position is raw engine state:
+    /// it exercises the capacity/window code but cannot pass the card-location
+    /// full-validation gate at round end.
+    #[test]
+    fn d051_window_frozen_queue_two_occupants() {
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let set = verified_basic_card_set(2).expect("basic card set");
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game created");
+        game.public.players[0].played_cards.push("D051".to_string());
+        game.public.players[1].played_cards.push("D051".to_string());
+        // An ordinary occupied space must stay out of every target list.
+        game.public.used.insert(Space::Fishing);
+        game.public.space_occupants.insert(Space::Fishing, 1);
+        game.public.space_occupant_owner.insert(Space::Fishing, 0);
+        game.public
+            .space_occupant_players
+            .insert(Space::Fishing, vec![0]);
+        // One person per copy, placed in seat order.
+        game.commit_worker_placement(0, Space::Archway);
+        game.commit_worker_placement(1, Space::Archway);
+        let queue = game.archway_window_queue();
+        assert_eq!(queue, vec![(Space::Archway, 0), (Space::Archway, 1)]);
+        let completion = WorkCompletion {
+            action: Action {
+                space: Space::Archway,
+                detail: Detail::None,
+            },
+            previous_player: Player::new(1, 0),
+            harvest_plans: None,
+            breeding_plans: None,
+            logged_before: String::new(),
+        };
+        // First decision: P0 (seat order), with occupied spaces excluded.
+        let opened = game.open_archway_window(queue, &completion);
+        let first_box = opened.expect("window opens").expect("first pair decides");
+        let mut first = *first_box;
+        assert_eq!(first.player, 0);
+        let PendingKind::MovePersonToUnoccupiedSpace { card_space, .. } = &first.kind else {
+            panic!("expected the archway window decision");
+        };
+        assert_eq!(*card_space, Space::Archway);
+        let PendingKind::MovePersonToUnoccupiedSpace { valid_targets, .. } = &first.kind else {
+            panic!("expected the archway window decision");
+        };
+        assert!(!valid_targets.contains(&Space::Fishing));
+        assert!(valid_targets.contains(&Space::DayLaborer));
+        // Commit the pause the way the engine does, then resolve P0's move:
+        // DayLaborer's action (+2 food) resolves for the mover.
+        let decision_id = game.next_decision_id;
+        game.next_decision_id += 1;
+        first.id = decision_id;
+        first.state_hash_before = game.state_hash();
+        game.pending = Some(first);
+        let food_before = game.public.players[0].supply.food;
+        let resolved =
+            game
+                .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
+                    action: Some(Action {
+                        space: Space::DayLaborer,
+                        detail: Detail::None,
+                    }),
+                });
+        let done = resolved.expect("the first move resolves");
+        assert_eq!(game.public.players[0].supply.food, food_before + 2);
+        // Frozen queue: the second pair's decision follows in seat order, and
+        // its target list is RE-DERIVED — DayLaborer is occupied by the first
+        // move now.
+        let second = match done {
+            Transition::Paused(p) => *p,
+            Transition::Completed => panic!("the second pair must still decide"),
+        };
+        assert_eq!(second.player, 1);
+        let PendingKind::MovePersonToUnoccupiedSpace { valid_targets, .. } = &second.kind else {
+            panic!("expected the archway window decision");
+        };
+        assert!(!valid_targets.contains(&Space::DayLaborer));
+        assert!(valid_targets.contains(&Space::GrainSeeds));
+        // The second move is a legal resolution of that decision…
+        assert!(
+            second
+                .validate_resolution(&PendingResolution::MovePersonToUnoccupiedSpace {
+                    action: Some(Action {
+                        space: Space::GrainSeeds,
+                        detail: Detail::None,
+                    }),
+                })
+                .is_ok(),
+            "the second move is a valid resolution"
+        );
+        // …and the frozen queue is spent: no third decision exists.
+        let spent = game.open_archway_window(Vec::new(), &completion);
+        assert!(
+            spent.expect("window opens").is_none(),
+            "the frozen queue is spent"
+        );
+    }
 }

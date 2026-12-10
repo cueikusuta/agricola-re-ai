@@ -19,16 +19,21 @@
 //!   effects (A025 Bassinet) are NOT synergistic with the card space
 //! - the pre-returning-home window: the moved person TAKES the target action,
 //!   declining is safe, occupied/card spaces are never targets, a rejected
-//!   resolution leaves the decision resolvable, the frozen queue gives each
-//!   person one decision in seat order (two copies, two players), and the
-//!   window fires in non-harvest rounds and before the harvest
+//!   resolution leaves the decision resolvable, and the window fires in
+//!   non-harvest rounds and before the harvest
 //! - the headless one-shot apply declines the optional move via the default
 //!   resolution and records it as a real `pending_resolution` event
 //!
-//! Boundary: `open_archway_window` returning `None` for a person with an
-//! empty target list is unit-tested in `src/engine.rs`
-//! (`d051_window_no_unoccupied_space_returns_none`), since filling every
-//! action space exceeds the maximum legal worker count.
+//! Boundaries unit-tested in `src/engine.rs` instead of here:
+//! - `d051_window_no_unoccupied_space_returns_none`: `open_archway_window`
+//!   returns `None` for a person with an empty target list — filling every
+//!   action space exceeds the maximum legal worker count
+//! - `d051_card_space_capacity_per_copy` and
+//!   `d051_window_frozen_queue_two_occupants`: the N-copies clause (one
+//!   person per copy in play, even for the same player) and the two-copies
+//!   frozen queue in seat order — the physical deck keeps one copy per card
+//!   id (the card-location invariant), so the multi-copy position is raw
+//!   engine state and cannot complete a round through full validation
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::{Action, Detail};
@@ -38,8 +43,7 @@ use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 /// Standard 2-player round setup for the window tests: D051 in P0's played
 /// area, P1's person standing on the card space, and one free placement left
-/// (P1's) to complete the work quota. Returns the scenario and the food each
-/// player has at this checkpoint.
+/// (P1's) to complete the work quota.
 fn scenario_with_p1_on_archway(round: u8) -> Scenario {
     let mut s = Scenario::new(2);
     s.set_round(round);
@@ -368,71 +372,6 @@ fn d051_move_triggers_after_worker_cards() {
     );
     assert!(s.game.pending.is_none());
     s.game.validate().expect("game state valid");
-}
-
-/// D051-window-two-players-two-cards: with two copies in play and a person on
-/// each, both players decide from one frozen queue in seat order; the second
-/// player's target list is re-derived after the first move.
-#[test]
-fn d051_window_two_players_two_cards_seat_order() {
-    let mut s = Scenario::new(2);
-    s.set_round(1);
-    s.set_good(0, Good::Food, 0);
-    s.set_good(1, Good::Food, 0);
-    s.set_good(1, Good::Grain, 0);
-    s.place_played_card(0, "D051");
-    // The harness helper removes earlier zones' copy of the same card id (one
-    // physical card), so the second copy in play is registered directly: the
-    // printed card is a shared action space PER COPY IN PLAY.
-    s.game.public.players[1].played_cards.push("D051".to_string()); // two copies: two person slots
-    s.must_apply(Space::Archway, Detail::None); // P0's person (copy slot 1)
-    s.must_apply(Space::Archway, Detail::None); // P1's person (copy slot 2)
-    s.must_apply(Space::ClayPit, Detail::None); // P0's second
-    let transition = finish_with_last_placement(&mut s);
-    // First decision: seat order starts with P0.
-    let first = match transition {
-        Transition::Paused(p) => *p,
-        Transition::Completed => panic!("expected the window to pause"),
-    };
-    assert_eq!(first.player, 0);
-    let second_transition = s
-        .game
-        .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
-            action: Some(Action {
-                space: Space::DayLaborer,
-                detail: Detail::None,
-            }),
-        })
-        .expect("P0's move resolves");
-    // Second decision: P1, and DayLaborer is gone from the re-derived list.
-    let second = match second_transition {
-        Transition::Paused(p) => *p,
-        Transition::Completed => panic!("expected P1's decision"),
-    };
-    assert_eq!(second.player, 1, "seat order: P0 then P1");
-    let PendingKind::MovePersonToUnoccupiedSpace { valid_targets, .. } = &second.kind else {
-        panic!("expected the archway window decision");
-    };
-    assert!(
-        !valid_targets.contains(&Space::DayLaborer),
-        "the first move's target is occupied for the second decision"
-    );
-    let done = s
-        .game
-        .resolve_pending_and_resume(PendingResolution::MovePersonToUnoccupiedSpace {
-            action: Some(Action {
-                space: Space::GrainSeeds,
-                detail: Detail::None,
-            }),
-        })
-        .expect("P1's move resolves");
-    assert!(
-        matches!(done, Transition::Completed),
-        "queue spent: no third move"
-    );
-    assert_eq!(s.good(0, Good::Food), 1 + 2, "P0: card use + DayLaborer");
-    assert_eq!(s.good(1, Good::Grain), 1, "P1: GrainSeeds target action");
-    s.game.validate().expect("game state valid with two copies");
 }
 
 /// D051-window-non-harvest-round: the window sits before the returning-home

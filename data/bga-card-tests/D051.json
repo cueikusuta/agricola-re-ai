@@ -211,7 +211,7 @@
     "moves": 2,
     "queue_order": "seat_order"
    },
-   "notes": "With two copies in play and a person on each, both players decide in seat order from one frozen queue; a person moved onto the other copy does not get a second move. Rust: d051_window_frozen_queue_two_occupants."
+   "notes": "With two copies in play and a person on each, both players decide in seat order from one frozen queue; a person moved onto the other copy does not get a second move. The physical deck keeps one copy per card id (the engine card-location invariant), so the two-copy position is built as raw engine state and covered by unit tests in src/engine.rs: d051_window_frozen_queue_two_occupants (frozen queue, seat order, re-derived second target list) and d051_card_space_capacity_per_copy (one person per copy in play, even for the same player)."
   },
   {
    "id": "D051-window-non-harvest-round",
