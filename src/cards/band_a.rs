@@ -5,7 +5,7 @@ use super::{
 };
 use crate::cards::CountKind;
 use crate::model::Improvement;
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundSpaceItem, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -651,6 +651,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 once_per_game: false,
             }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "A069".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::Offsets(
+                        [4, 7, 9]
+                            .into_iter()
+                            .map(|offset| {
+                                (
+                                    offset,
+                                    RoundSpaceItem::Good {
+                                        good: Good::Vegetable,
+                                        amount: 1,
+                                    },
+                                )
+                            })
+                            .collect(),
+                    ),
+                    once_per_game: false,
+                },
+            ],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
