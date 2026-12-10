@@ -2,7 +2,7 @@
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
     CountKind, ExchangeResource, FeedingExchangeOption, HarvestFieldRule, PostPlayDestination,
-    ScoreBonusRule,
+    RoundEndCondition, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -547,6 +547,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                         amount: 3,
                     },
                 ]),
+                once_per_game: false,
             }],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -567,6 +568,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                         amount: 1,
                     },
                 },
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D052 めん棒 (Rolling Pin): minor improvement, cost 1 wood, 0 VP.
+        // At round end, gain 1 food if the owner has more clay than wood.
+        CardDefinition {
+            id: "D052".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::RoundEndGain {
+                good: Good::Food,
+                amount: 1,
+                condition: RoundEndCondition::ClayGreaterThanWood,
             }],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,

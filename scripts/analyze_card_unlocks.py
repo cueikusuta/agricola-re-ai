@@ -67,6 +67,8 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_fence_build",
         "harvest_start",
         "when_buying",
+        "round_end",
+        "after_renovation",
     }
 )
 

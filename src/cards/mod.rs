@@ -51,6 +51,25 @@ pub enum RoundSpacePlacementTrigger {
     OnPlay,
     /// Fires after the card owner uses a specific worker action space (`after_worker_space`).
     AfterWorkerSpace(Space),
+    /// Fires after the card owner renovates their house (`after_renovation`).
+    AfterRenovation,
+}
+
+/// Condition attached to [`CardEffect::RoundEndGain`].
+///
+/// The round-end dispatcher evaluates this once per owner after the harvest
+/// and before the next round starts. Keeping the condition in the effect makes
+/// the trigger vocabulary (`round_end`) reusable without card-specific
+/// dispatcher code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundEndCondition {
+    /// Always grant the goods.
+    Always,
+    /// Grant only when the owner's clay exceeds their wood.
+    ClayGreaterThanWood,
+    /// Grant only when every listed action space has an occupant this round.
+    SpacesOccupied { spaces: Vec<Space> },
 }
 
 /// Dynamic farm-state count source for [`RoundSpaceSchedule::DynamicNextRounds`].
@@ -925,6 +944,10 @@ pub enum CardEffect {
     PlaceOnRoundSpaces {
         trigger: RoundSpacePlacementTrigger,
         schedule: RoundSpaceSchedule,
+        /// When true, the placement happens at most once per game per card
+        /// (`frequency: once_per_game`). Existing cards leave this false.
+        #[serde(default)]
+        once_per_game: bool,
     },
     /// C144 葦屋根の改装業者 (Reed Roof Renovator): on play, if the game has
     /// exactly `players` players, immediately gain `amount` of `good`.
@@ -1443,6 +1466,15 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
         bonus_points: i32,
+    },
+    /// `trigger: round_end` / `returning_home_phase`: after the harvest and
+    /// before the next round starts, grant `amount` of `good` when `condition`
+    /// holds. The dispatcher runs in seat order after any mandatory round-end
+    /// payments, so no optional decision is created by this variant.
+    RoundEndGain {
+        good: Good,
+        amount: u32,
+        condition: RoundEndCondition,
     },
 }
 
@@ -2032,6 +2064,7 @@ impl CardEffect {
             CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                 "before_other_player_sow_gift_for_points"
             }
+            CardEffect::RoundEndGain { .. } => "round_end_gain",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2833,6 +2866,7 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::RoundEndGain { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })

@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
-    ScoreBonusRule,
+    RoundEndCondition, RoundSpacePlacementTrigger, RoundSpaceSchedule, ScoreBonusRule,
 };
 use crate::cards::CountKind;
 use crate::model::Improvement;
@@ -648,6 +648,74 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                         good: Good::Food,
                         amount: 1,
                     },
+                },
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A045 防火用水池 (Fire Protection Pond): after the owner's first
+        // renovation, place 1 food on each of the next 6 round spaces. The
+        // renovation trigger is shared with A120; once_per_game prevents a
+        // second renovation from scheduling the goods again.
+        CardDefinition {
+            id: "A045".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: RoundSpacePlacementTrigger::AfterRenovation,
+                schedule: RoundSpaceSchedule::NextRounds {
+                    count: 6,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+                once_per_game: true,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A120 粘土の小屋職人 (Clay Hut Builder): after the owner's first
+        // renovation, place 2 clay on each of the next 5 round spaces and
+        // collect them at those round starts.
+        CardDefinition {
+            id: "A120".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            // The scheduled delivery itself grants the clay at each target
+            // round start, so no separate round-start gain is registered (that
+            // would double-grant).
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: RoundSpacePlacementTrigger::AfterRenovation,
+                schedule: RoundSpaceSchedule::NextRounds {
+                    count: 5,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Clay,
+                        amount: 2,
+                    },
+                },
+                once_per_game: true,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A141 カブ農家 (Turnip Farmer): at the start of the returning-home
+        // phase, gain 1 vegetable if both Day Laborer and Grain Seeds were
+        // occupied this round. The engine resolves this at round end while the
+        // round's occupancy is still recorded.
+        CardDefinition {
+            id: "A141".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::RoundEndGain {
+                good: Good::Vegetable,
+                amount: 1,
+                condition: RoundEndCondition::SpacesOccupied {
+                    spaces: vec![Space::DayLaborer, Space::GrainSeeds],
                 },
             }],
             use_limit: None,
