@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C133 entry; effect semantics confirmed"
       }
     ]
   },
@@ -39,45 +45,56 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "source": "stone_wood_pairs_in_supply",
-            "points_per_pair": 1,
+            "points": {
+              "op": "min",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "wood"
+                  ]
+                },
+                {
+                  "op": "count",
+                  "args": [
+                    "stone"
+                  ]
+                }
+              ]
+            },
             "excludes_from_other_scoring": true
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At scoring, gain 1 bonus point per pair of 1 stone + 1 wood in supply. Resources used for this bonus cannot score elsewhere."
+      "notes": "At scoring: +1 bonus point per stone+wood pair in supply; scored resources cannot score elsewhere (optimal split against Joinery)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether pairs are counted from supply only or also from fields/pastures",
-      "effects: exact mechanism of 'cannot score elsewhere' (resources removed from other scoring?)",
-      "effects: whether partial pairs count"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C133-normal",
       "C133-scoring-with-pairs"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "At scoring: 1 bonus point per pair of (1 stone + 1 wood) in supply. Resources used for this bonus cannot be used for other scoring. Not available in 2-player games."
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: +1 bonus pt per stone+wood pair in supply; scored resources excluded from other scoring (Joinery optimal allocation implemented)."
   }
 }

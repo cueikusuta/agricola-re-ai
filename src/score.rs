@@ -141,17 +141,40 @@ pub fn standings(players: &[Player]) -> Standings {
 /// Full public score when a declared implemented card set is in use.
 /// The ordinary cardless score remains byte-for-byte compatible with M1-M4.
 pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score {
-    let mut result = score(player);
-    let extra = crate::cards::end_game_bonus(cards, player);
-    result.categories.insert("card_bonus".to_owned(), extra);
-    result.total += extra;
-    result
+    crate::player_scoring::score_with_cards_in_players(
+        std::slice::from_ref(player),
+        player.id,
+        cards,
+    )
+}
+
+pub fn score_with_cards_in_players(
+    players: &[Player],
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    crate::player_scoring::score_with_cards_in_players(players, player_id, cards)
+}
+
+pub fn score_with_cards_in_state(
+    public: &PublicState,
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    crate::player_scoring::score_with_cards_in_state(public, player_id, cards)
+}
+
+pub fn standings_with_cards_in_state(
+    public: &PublicState,
+    cards: &crate::cards::CardSet,
+) -> Standings {
+    crate::player_scoring::standings_with_cards_in_state(public, cards)
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
     let scores = players
         .iter()
-        .map(|p| score_with_cards(p, cards))
+        .map(|p| crate::player_scoring::score_with_cards_in_players(players, p.id, cards))
         .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -37,22 +43,70 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_family_growth",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {},
+          "negate": false
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 8,
+            "when_actor_reaches_family": 5
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Once per game, when the next OTHER player reaches 5 people (not retroactive), immediately gain 8 food."
+    },
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 3,
+            "condition": "sole_five_people"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At scoring: +3 bonus points if ONLY the owner has 5 people (0 on ties)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D157-other-player-5th-person",
       "D157-scoring-solo-5"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Trigger on another player's 5th person (once, not retroactive) -> gain 8 food. End-game VP if sole player with 5 people. Complex multi-player trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "4p occupation. Once per game (non-retroactive): next other player reaching 5 people -> +8 food. Scoring: +3 bonus pts if only owner has 5 people (0 on ties)."
   }
 }

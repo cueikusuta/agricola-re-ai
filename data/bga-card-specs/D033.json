@@ -45,34 +45,72 @@
     ],
     "prerequisites": [
       {
-        "predicate": "raw_text",
+        "predicate": "house_is",
         "params": {
-          "text": "まだ木の家: 現在の家が木の家であること"
-        }
+          "house": "wood"
+        },
+        "negate": false
       }
     ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "stone"
+          },
+          "negate": false
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "mul",
+              "args": [
+                {
+                  "op": "custom",
+                  "args": [
+                    "count",
+                    "unused_spaces_adjacent_to_room"
+                  ]
+                },
+                2
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "At scoring: if living in a stone house, +2 bonus points per unused farmyard space orthogonally adjacent to a room (normal -1 unused penalty still applies)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game adjacent-empty-space bonus (stone house only)"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"石の家に住んでいれば\" - stone-house condition needs formalization",
-      "effects: \"家と縦横に隣接する未使用スペースそれぞれにつきボーナス2点\" - adjacency and empty-space counting need geometry formalization",
-      "play.prerequisites: predicate uses raw_text; wood-house condition not in vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D033-stone-house",
       "D033-not-stone-house"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood3 stone1. Prereq: currently a wood house. Effect: end-game scoring: if living in a stone house, 2 bonus points per horizontally/vertically adjacent unused board space. Adjacency formalization needs resolution."
+    "checked_on": "2026-12-06",
+    "implementation_status": "tested",
+    "notes": "Cost 3 wood + 1 stone, 0 VP, Req: Wood house. At scoring: if living in a stone house, +2 bonus pts per unused space orthogonally adjacent to a room."
   }
 }
