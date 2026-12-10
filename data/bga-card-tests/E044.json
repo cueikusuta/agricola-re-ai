@@ -6,26 +6,41 @@
       "id": "E044-normal",
       "scope": "effect_only",
       "setup": {
-        "round": 6
+        "round": 6,
+        "fields": 3
       },
       "action": {
         "play": "E044"
       },
       "expected": {
-        "odd_rounds_marked": 5
+        "odd_rounds_marked": 4
       }
     },
     {
       "id": "E044-last",
       "scope": "effect_only",
       "setup": {
-        "round": 13
+        "round": 13,
+        "fields": 3
       },
       "action": {
         "play": "E044"
       },
       "expected": {
-        "odd_rounds_marked": 1
+        "odd_rounds_marked": 0
+      }
+    },
+    {
+      "id": "E044-too-few-fields",
+      "scope": "effect_only",
+      "setup": {
+        "fields": 2
+      },
+      "action": {
+        "play": "E044"
+      },
+      "expected": {
+        "playable": false
       }
     }
   ]

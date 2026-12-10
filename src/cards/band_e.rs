@@ -1,8 +1,8 @@
 //! E-deck band card definitions.
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
-    HarvestFieldRule, PassiveRule, PostPlayDestination, RoundSpacePlacementTrigger,
-    RoundSpaceSchedule, ScoreBonusRule,
+    HarvestFieldRule, PassiveRule, PostPlayDestination, RoundSpaceCountSource,
+    RoundSpacePlacementTrigger, RoundSpaceSchedule, ScoreBonusRule,
 };
 use crate::model::{Animal, Crop, Good, RoundSpaceItem, Space};
 
@@ -616,6 +616,58 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            id: "E043".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumStables(1),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::DynamicNextRounds {
+                        count: RoundSpaceCountSource::StablesThresholdTable(vec![
+                            (1, 2),
+                            (2, 3),
+                            (3, 4),
+                            (4, 5),
+                        ]),
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "E044".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::RemainingOdd {
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // E045 折りたたみはしご (Fruit Ladder): minor improvement, cost 2 wood, 1 VP.
         // Place 1 food on each remaining even-numbered round space.
         CardDefinition {
@@ -635,6 +687,33 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            id: "E046".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: RoundSpacePlacementTrigger::OnPlay,
+                    schedule: RoundSpaceSchedule::NextRounds {
+                        count: 2,
+                        item: RoundSpaceItem::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                    },
+                    once_per_game: false,
+                },
+            ],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
         },
         // E050 野草 (Wild Greens): minor improvement, cost 0, 0 VP.
         // After sowing, gain 1 food for each distinct crop type sown (1 or 2).

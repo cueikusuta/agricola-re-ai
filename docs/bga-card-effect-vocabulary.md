@@ -130,13 +130,13 @@
 | `room_count` | `n` | 部屋数がちょうど `n` |
 | `room_count_in` | `values` | 部屋数がいずれか |
 | `rooms_exceed_people` | — | 部屋数 > 人物数 |
-| `occupation_count` | `n` / `max` | 出している職業数 |
+| `occupation_count` | `n` / `max` | 出している職業数の下限・上限。両方が同じ値ならちょうどその枚数 |
 | `improvement_count` | `n` | 出している進歩数 |
 | `grain_field_count` | `n` | 小麦畑の数 |
 | `field_count` | `n` | 畑タイル数 |
 | `empty_field_count` | `n` | 何も植えていない畑の数 |
 | `pasture_count` | `n` | 牧場の数 |
-| `stable_count` | `n` | 厩の数 |
+| `stable_count` | `n` | 農場の厩の数の下限。柵内と柵外の両方を数える（E043） |
 | `farmyard_all_used` | — | 農場スペースが全て使用済み |
 | `all_animal_types` | — | 全種類の家畜を飼っている |
 | `round_has_no_harvest` | — | 収穫のないラウンド |
