@@ -3743,8 +3743,7 @@ pub fn after_worker_if_used(
                     safe_gain(player, *good, *amount)?;
                 }
             }
-            if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect
-            {
+            if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect {
                 let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
                     player.work_phase_used_spaces.iter().any(|prior| {
                         prior

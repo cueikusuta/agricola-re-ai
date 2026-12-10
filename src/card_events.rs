@@ -863,7 +863,10 @@ fn resolve_phase_scan(
                 )?,
                 CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
                     handle_after_worker_gain_same_good_accumulation(
-                        ctx, good, *amount, trigger_data,
+                        ctx,
+                        good,
+                        *amount,
+                        trigger_data,
                     )?
                 }
                 CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
@@ -2308,7 +2311,10 @@ pub fn execute_chosen_triggers(
             )?,
             CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
                 handle_after_worker_gain_same_good_accumulation(
-                    ctx, good, *amount, trigger_data,
+                    ctx,
+                    good,
+                    *amount,
+                    trigger_data,
                 )?
             }
             CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {

@@ -1261,16 +1261,21 @@ impl Game {
         // cardless/other-card state hashes remain byte-identical. On the
         // placement where A161 is first played, seed the history from the
         // already-recorded first owners before adding this current space.
-        let tracks_work_phase_spaces = self.public.players[player].played_cards.iter().any(|id| {
-            self.card_set.definition(id).is_some_and(|card| {
-                card.effects.iter().any(|effect| {
-                    matches!(
-                        effect,
-                        crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
-                    )
+        let tracks_work_phase_spaces = self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| {
+                self.card_set.definition(id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                                ..
+                            }
+                        )
+                    })
                 })
-            })
-        });
+            });
         if tracks_work_phase_spaces {
             let prior_spaces = self
                 .public

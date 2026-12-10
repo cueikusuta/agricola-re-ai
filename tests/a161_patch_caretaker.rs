@@ -95,12 +95,13 @@ fn a161_definition_matches_cost_points_and_player_eligibility() {
     assert!(card.effects.contains(&CardEffect::Prerequisite {
         rule: CardRequirement::MinimumPlayers(4),
     }));
-    assert!(card
-        .effects
-        .contains(&CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
-            good: Good::Vegetable,
-            amount: 1,
-        }));
+    assert!(
+        card.effects
+            .contains(&CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                good: Good::Vegetable,
+                amount: 1,
+            })
+    );
 
     assert!(card_set_for_game(2, true).definition("A161").is_none());
     assert!(card_set_for_game(3, true).definition("A161").is_none());
