@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C016 entry: You can immediately take a Build Fences action (optional)."
       }
     ]
   },
@@ -57,12 +63,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
+      "decision_owner": "owner",
       "notes": "Immediately take one Build Fences action; fence segments bordering a field tile cost no wood."
     }
   ],
@@ -78,7 +84,7 @@
       "C016-cost"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Immediate Build Fences action; fences adjacent to a field tile are free."
   }

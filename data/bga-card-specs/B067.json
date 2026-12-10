@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B067 entry: gain 1 grain for each of your people occupying an accumulation space."
       }
     ]
   },
@@ -52,7 +58,18 @@
           "target": "owner",
           "params": {
             "good": "grain",
-            "amount": 1
+            "amount": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "person_on_accumulation_space"
+                  ]
+                },
+                1
+              ]
+            }
           }
         }
       ],
@@ -62,7 +79,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Before each Bake Bread action, gain 1 grain for each of your family members currently occupying an accumulation space (simplified for encoding)."
+      "notes": "Before each Bake Bread action, gain 1 grain for each of your people occupying an accumulation space."
     }
   ],
   "post_play": {
@@ -77,8 +94,8 @@
       "B067-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "checked_on": "2026-12-04",
+    "implementation_status": "implemented",
     "notes": "Cost 1 wood. Before each Bake Bread, gain 1 grain per own family member on an accumulation space. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

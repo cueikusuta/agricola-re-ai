@@ -85,6 +85,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Return your person from the Grain Utilization space home; it can be placed again this round; pass left."
+    "notes": "Return your person from the Grain Utilization space home; it can be placed again this round; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_cfb67699 へ分割。]"
   }
 }

@@ -109,7 +109,7 @@ python3 -m unittest discover -s tests -p test_card_catalog_validator.py -v
 1. 公式カード・Lookoutの一次資料または認められた二次資料で、カードごとに**人数適格、費用、効果、発動時点、型、名称**を照合し記録する。特にD159・A005・複合4件を優先する。手順と一次資料の区分は [card-catalog-official-sources.md](card-catalog-official-sources.md) に従う。16枚の証拠整理（実装との差異・確認項目つき、`verified` 0枚）は [m10-card-verification-pilot.md](m10-card-verification-pilot.md)。
 2. 照合済み件数、2/3/4人ごとの候補数をレポートに出す。未照合を配布可能としない。
 3. #105側で公式照合済み候補を実装し、個別効果/相互作用テスト、4人10-7用40+40の実効配布可能枚数を確認する。
-4. 40+40の最低ゲートと80+80の実戦目標を別々に監査。公式カード原文・画像は公開リポジトリに収録しない。
+4. 40+40の最低ゲートと80+80の実戦目標を別々に監査。公式カード原文・画像は公開リポジトリに収録しない。台帳 `data/bga-card-base-ledger.csv` の `card_text` 列への第三者のBGA向けWikiの日本語参照文の転記（`source_url` 付き・原文どおり）は、`AGENTS.md` §6 の台帳層の例外（転記規則は `docs/card-text-transcription.md`）。
 5. **本PRの範囲**：台帳スキーム拡張設計、検証スクリプト更新、チェックリスト様式文書化まで。行値の大量書き換えや効果実装は後続カード担当。
 
 **進行状態**：台帳の監査枠組みと自動構造ゲートは実装済み。公式カード全件の個別照合は未完了であり、#115を閉じる条件にはしない。新区分 `wiki_verified` / `wiki_literature` 追加により、単純カードと文献照合で判明したカードはこの環境でも `verified` へ昇格可能になった。

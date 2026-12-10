@@ -54,6 +54,12 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// General after-bake choices (A030/C061), before the harvest-only Bake
+    /// site. Appended at the enum tail for save compatibility.
+    AfterBakeBread,
+    /// Choices that must resolve before the bake conversion itself (D066).
+    /// A resume from this step still owes the core work action.
+    BeforeBakeBread,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -201,6 +207,10 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional price charged only when the player accepts the plow
+        /// (empty resolution declines and pays nothing). Absent for A018.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(crate::model::Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -237,6 +247,25 @@ pub enum PendingKind {
     RoundSpace {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
+    },
+    /// D066: before baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    BeforeBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// A030/C061: after baking, choose whether to make one printed exchange.
+    AfterBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
     },
 }
 
@@ -332,6 +361,12 @@ pub enum PendingResolution {
         entry: usize,
         detail: Option<crate::engine::Detail>,
     },
+    BeforeBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
+    AfterBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
 }
 
 impl PendingKind {
@@ -382,6 +417,13 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            // Optional bakery exchanges decline on the one-shot AI path.
+            Self::BeforeBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
+            }
+            Self::AfterBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
+            }
             _ => None,
         }
     }
@@ -536,6 +578,14 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
