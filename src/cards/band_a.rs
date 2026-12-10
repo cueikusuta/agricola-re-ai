@@ -239,6 +239,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A161 菜園の世話人 (Patch Caretaker): each time the owner uses an
+        // accumulation space, gain 1 vegetable if they already used an
+        // accumulation space for the same good earlier this work phase. The
+        // 2016 Consul Dirigens eligibility rule makes A161 a 4-player card;
+        // cost, prerequisite, and printed points are none/none/0.
+        CardDefinition {
+            use_limit: None,
+            id: "A161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
         // gain 1 grain. Minor improvement, 0 points.
         CardDefinition {
@@ -386,6 +408,33 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Vegetable,
                     amount: 1,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A069 大温室 (Large Greenhouse): cost 2 wood, requires 2 occupations,
+        // and awards no printed points. On play, schedule one vegetable at
+        // offsets +4/+7/+9; the shared round-space collector pays each live
+        // marker at its round start, while rounds beyond 14 are discarded.
+        CardDefinition {
+            use_limit: None,
+            id: "A069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![4, 7, 9]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -763,7 +812,7 @@ mod verified_band_a_tests {
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002",
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A069",
         ] {
             assert!(
                 preset.definition(id).is_none(),

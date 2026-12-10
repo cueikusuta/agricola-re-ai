@@ -565,6 +565,38 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B041 ハウベルグ (Hauberg): minor improvement costing 3 food,
+        // requiring at least 3 played occupations, with no printed points.
+        // On play, choose whether wood or wild boar starts; then alternate
+        // wood 2 and wild boar 1 across the next four round spaces. The owner
+        // collects each scheduled good when that round begins. Source:
+        // data/bga-card-specs/B041.json and the BGA card page linked there;
+        // this is a BGA-checked mapping, not official Lookout confirmation.
+        CardDefinition {
+            use_limit: None,
+            id: "B041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayPlaceAlternatingPayloads {
+                    rounds: 4,
+                    first: crate::model::RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 2,
+                    },
+                    second: crate::model::RoundSpacePayload::Animal {
+                        animal: crate::model::Animal::Boar,
+                        amount: 1,
+                    },
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
         // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
@@ -587,6 +619,42 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     action: None,
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B066 荷車 (Sack Cart): minor improvement costing 2 wood, 0 points,
+        // prerequisite 2 occupations (spec play.prerequisites occupation_count
+        // n=2, read as "at least 2 in play", the same reading A008/B006/B068
+        // use for this prerequisite). On play, place 1 grain on each of the
+        // round spaces 5, 8, 11 and 14 that has NOT yet begun, and gain that
+        // grain at the start of each marked round. Source:
+        // agricola.cloudfree.jp ?p=3191 (referenced by
+        // data/bga-card-specs/B066.json). Unlike B020's offsets, the printed
+        // text names absolute round numbers ("rounds 5/8/11/14 that have not
+        // yet started"), so the targets are `RoundSpaceTargets::Absolute`,
+        // whose resolver already keeps only rounds strictly after the play
+        // round — exactly the printed restriction. Goods materialise when the
+        // marked round starts (no stock is paid at play time).
+        CardDefinition {
+            use_limit: None,
+            id: "B066".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Absolute(vec![5, 8, 11, 14]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Grain,
+                        amount: 1,
+                    }],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],

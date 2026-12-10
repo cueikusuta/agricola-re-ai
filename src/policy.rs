@@ -306,6 +306,17 @@ fn card_play_detail(
         .iter()
         .find(|card| card.id == card_id)?;
     let player = &obs.public.players[obs.player_id];
+    if !occupation {
+        if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
+            _ => None,
+        }) {
+            return Some(Detail::PlayMinorRoundSpaceOrder {
+                card_id,
+                first_payload,
+            });
+        }
+    }
     let mut supply = player.supply.clone();
     for (good, amount) in crate::cards::card_costs(card, player, fee) {
         supply.pay(good, amount).ok()?;
@@ -614,6 +625,23 @@ impl DetailPolicy for SimpleDetails {
                                 detail: Detail::PlayMinorChoice { card_id, option },
                             });
                         }
+                        if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                            first,
+                            ..
+                        }) = card.effects.iter().find(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                            )
+                        }) {
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorRoundSpaceOrder {
+                                    card_id,
+                                    first_payload: *first,
+                                },
+                            });
+                        }
                     }
                     card_play_detail(obs, card_id, false, 0)?
                 }
@@ -802,7 +830,11 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
-                                                                | CardEffect::HarvestFieldGain { good, amount, .. }
+                                | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                                    good,
+                                    amount,
+                                }
+                                | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
@@ -1110,11 +1142,38 @@ fn card_priority(
                                 // `OnPlayPlowField` is worth, and the
                                 // collection half of the pair grants nothing
                                 // new (it is what pays the schedule).
+                                CardEffect::OnPlayPlaceAlternatingPayloads {
+                                    rounds,
+                                    first,
+                                    second,
+                                } => {
+                                    let payload_value = |payload: &RoundSpacePayload| match payload {
+                                        RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        }
+                                        RoundSpacePayload::Animal { animal, amount } => {
+                                            card_animal_value(*animal) * i64::from(*amount)
+                                        }
+                                        _ => 0,
+                                    };
+                                    let first_count = u32::from(*rounds).div_ceil(2);
+                                    let second_count = u32::from(*rounds) / 2;
+                                    (payload_value(first) * i64::from(first_count)
+                                        + payload_value(second) * i64::from(second_count))
+                                        * horizon
+                                        / 4
+                                }
                                 CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
                                     .iter()
                                     .map(|payload| match payload {
                                         crate::model::RoundSpacePayload::Good { good, amount } => {
                                             card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                        }
+                                        RoundSpacePayload::Animal { animal, amount } => {
+                                            card_animal_value(*animal)
+                                                * i64::from(*amount)
+                                                * horizon
+                                                / 4
                                         }
                                         crate::model::RoundSpacePayload::FieldTile => {
                                             card_good_value(Good::Food) * horizon / 2
