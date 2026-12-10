@@ -43,6 +43,46 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B134 名家録の編纂者 (Housebook Master): after the owner renovates
+        // to the stone house, the round decides the payout — rounds 1-11
+        // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
+        // grants 1/1, later rounds nothing. The stone-house renovation is a
+        // once-per-game event by the wood->clay->stone ladder, so the rows
+        // cannot repeat. Only available at 3+ players (spec eligibility
+        // "2": "no" -> the B142/B144 MinimumPlayers(3) prerequisite).
+        // Spec: data/bga-card-specs/B134.json (after_renovation × house_is
+        // stone × round_in rows -> gain_resource food + gain_points).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 1,
+                    max_round: 11,
+                    food: 3,
+                    points: 3,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 12,
+                    max_round: 12,
+                    food: 2,
+                    points: 2,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 13,
+                    max_round: 13,
+                    food: 1,
+                    points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B142 八百屋 (Greengrocer): grain_seeds grants 1 vegetable.
         // Only available at 3+ players.
         CardDefinition {
@@ -475,6 +515,56 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     spaces: vec![Space::Forest, Space::ClayPit, Space::ReedBank],
                     good: Good::Grain,
                     amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B140 農場労働者 (Farmyard Worker): occupation, no cost; at the end
+        // of each work phase, if the owner placed at least one NEW good on
+        // their own farmyard this work phase (fields/fences/stables/rooms/
+        // new livestock/crops per the spec item_range; animal moves within
+        // the farm are excluded), gain 2 food — once per phase, optional
+        // false (agricola.cloudfree.jp ?p=2904, spec B140.json resolved by
+        // t_7b45f356: item_range=fields_fences_stables_rooms_new_livestock_crops).
+        // 3 players minimum (spec eligibility: 2:no, 3-5:yes).
+        CardDefinition {
+            use_limit: None,
+            id: "B140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::WorkPhaseEndGainIfFarmyardPlacements {
+                    min: 1,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B158 森林地区管理 (District Manager): occupation, no cost; at the
+        // end of each work phase, if the owner used BOTH accumulation spaces
+        // Forest and Copse (小さな森) this round, gain 5 food. Owner scope
+        // rides `PublicState::space_used_by` (shared entries A025/A026/B151
+        // included) — the global `used` set cannot answer 「あなたが」.
+        // 4 players only (148-168 rule, spec eligibility 2-3:no / 4:yes).
+        CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner {
+                    spaces: vec![Space::Forest, Space::Copse],
+                    good: Good::Food,
+                    amount: 5,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

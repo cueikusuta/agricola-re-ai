@@ -43,6 +43,52 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: ScoreBonusRule::CategoriesAtMaxFour,
             }],
         ),
+        // D130 日曜大工 (Recreational Carpenter): occupation, no cost; at the
+        // end of a work phase in which the owner did NOT use the Meeting
+        // Place (集会所), they MAY build rooms without placing a worker —
+        // printed costs (reed 2 + material per room) still apply, the offer
+        // is cancellable (optional=true, decision_owner=owner) and consumed
+        // once per phase
+        // (agricola.cloudfree.jp ?p=2904, spec D130.json resolved by
+        // t_7b45f356; the A025/A026/B151 shared-entry second user is
+        // detected through PublicState::space_used_by, which
+        // space_occupant_owner cannot express).
+        // 3 players minimum (spec eligibility: 2:no, 3-5:yes).
+        card(
+            "D130",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::WorkPhaseEndOfferBuildRooms,
+            ],
+        ),
+        // D142 じゃがいも植え (Potato Planter): occupation, no cost; at the
+        // end of each work phase, if the owner occupies exactly one of the
+        // Clay Pit / Reed Field while the OTHER stands unoccupied (a second
+        // occupant of the used one makes it occupied for everyone), gain 1
+        // vegetable (agricola.cloudfree.jp ?p=2904, spec D142.json resolved
+        // by t_7b45f356: owner scope via PublicState::space_used_by, the
+        // other side via the global used set).
+        // 3 players minimum (spec eligibility: 2:no, 3-5:yes).
+        card(
+            "D142",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::WorkPhaseEndGainIfOwnerOccupiesExactlyOneOf {
+                    first: Space::ClayPit,
+                    second: Space::ReedBank,
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+        ),
         // D105 彫刻家 (Sculptor): no cost; each use of a clay accumulation
         // space grants 1 food, each use of a stone accumulation space grants
         // 1 grain.
@@ -986,7 +1032,24 @@ mod verified_band_d_tests {
                     .expect("verified basic card set")
                     .definitions,
             );
-            definitions.extend(verified_band_d_cards());
+            // The band-D pool now carries whole-card player-count guards
+            // (t_7b45f356: D130/D142 are 3+ player cards). A raw catalog
+            // holding them is rejected by the game-entry projection exactly
+            // like the band-C/E guard runs (PR #368), so the two-player
+            // probe drops the cards whose player guard excludes 2p — the
+            // same eligibility filter the registry pool applies at deal
+            // time.
+            definitions.extend(verified_band_d_cards().into_iter().filter(|card| {
+                card.effects.iter().all(|effect| match effect {
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(min),
+                    } => usize::from(*min) <= players,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MaximumPlayers(max),
+                    } => usize::from(*max) >= players,
+                    _ => true,
+                })
+            }));
         } else {
             definitions.extend(verified_scoring_cards(players));
             definitions.extend(verified_minor_worker_cards(players));
@@ -1006,7 +1069,21 @@ mod verified_band_d_tests {
             definitions.extend(verified_extra_simple_cards());
             definitions.extend(verified_band_c_cards());
             definitions.extend(verified_band_d_cards());
-            definitions.extend(verified_band_e_cards());
+            // The band-E pool carries whole-card 4-player guards
+            // (t_7b45f356: the 148-168 rule analog for E020/E023/E026/E087/
+            // E143/E158). Drop the cards whose player guard excludes this
+            // count, matching the registry pool's deal-time eligibility.
+            definitions.extend(verified_band_e_cards().into_iter().filter(|card| {
+                card.effects.iter().all(|effect| match effect {
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(min),
+                    } => usize::from(*min) <= players,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MaximumPlayers(max),
+                    } => usize::from(*max) >= players,
+                    _ => true,
+                })
+            }));
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);

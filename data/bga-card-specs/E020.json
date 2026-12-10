@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "worker_on_space",

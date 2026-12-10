@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A163 entry: Resource Market with 1st/2nd/3rd/4th/5th person -> 1 wood/clay/reed/stone/stone."
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "traveling_players"
+            "space": "resource_market"
           }
         }
       ],
@@ -58,8 +64,8 @@
               "args": [
                 "person_number",
                 {
-                  "1": "clay",
-                  "2": "wood",
+                  "1": "wood",
+                  "2": "clay",
                   "3": "reed",
                   "4": "stone",
                   "5": "stone"
@@ -89,8 +95,8 @@
       "A163-fifth"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Traveling Players use: 1 clay/wood/reed/stone/stone as the owner's 1st/2nd/3rd/4th/5th person."
+    "notes": "Using Resource Market with 1st/2nd/3rd/4th/5th person grants 1 wood/clay/reed/stone/stone."
   }
 }

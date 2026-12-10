@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "occupies_accumulation_space",
@@ -74,7 +74,7 @@
       "notes": "At end of work phase, if you occupy Clay Pit and Reed Bank is unoccupied, gain 1 vegetable."
     },
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "work_phase_end",
       "conditions": [
         {
           "predicate": "occupies_accumulation_space",
@@ -112,12 +112,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: end_of_work_phase needs to be in vocabulary and precisely timed",
-      "effects[0].conditions: occupies_accumulation_space and accumulation_space_unoccupied predicates need formalization",
-      "effects: whether both conditions can trigger in the same round (occupying both is impossible, so mutually exclusive)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D142-clay-pit-occupied-reed-free",
       "D142-reed-bank-occupied-clay-free",
@@ -127,6 +123,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: At end of work phase, if you occupy Clay Pit and Reed Bank is free (or vice versa), gain 1 vegetable. Effect formalization needs resolution."
+    "notes": "At end of each work phase: if the owner occupies exactly one of Clay Pit / Reed Field while the other stands unoccupied, gain 1 vegetable. Owner scope = PublicState::space_used_by (shared entries included); the other side = global used set. Resolved by t_7b45f356 contract set."
   }
 }

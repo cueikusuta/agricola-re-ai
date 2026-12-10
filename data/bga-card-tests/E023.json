@@ -6,25 +6,40 @@
       "id": "E023-normal",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "none",
+        "occupation_count": 4,
         "grain": 1,
         "empty_field": 1
       },
       "action": {
         "end_work_phase": true,
-        "sow": {
-          "fields": 1,
-          "crop": "grain"
-        }
+        "sow": {"fields": 1, "crop": "grain"},
+        "with_worker_placement": false
       },
       "expected": {
         "fields_sown": 1,
-        "crops_sown": 1
-      }
+        "crops_sown": 1,
+        "exactly_one_crop": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "decline_state_change": false
+      },
+      "notes": "各労働フェイズの終わりに、ちょうど1つの農作物を畑1にまくことができる（may・キャンセル可・人物配置なし）。前提条件 occupation_count=4 は既存 CardRequirement::MinimumOccupations(4) で表現（統合契約）。"
     },
     {
       "id": "E023-declined",
       "scope": "effect_only",
       "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "none",
+        "occupation_count": 4,
         "grain": 1,
         "empty_field": 1
       },
@@ -33,8 +48,109 @@
         "sow": null
       },
       "expected": {
-        "fields_sown": 0
-      }
+        "fields_sown": 0,
+        "decline_state_change": false,
+        "headless_default_resolution": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "decline では状態が一切変わらない。headless apply は default_resolution 付き PendingKind で収束する（PR #392 契約）。"
+    },
+    {
+      "id": "E023-exactly-one-crop",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "none",
+        "occupation_count": 4,
+        "grain": 2,
+        "vegetable": 1,
+        "empty_field": 2
+      },
+      "action": {
+        "end_work_phase": true,
+        "sow_request": {"fields": 2}
+      },
+      "expected": {
+        "fields_sown": 1,
+        "max_fields": 1,
+        "exactly_one_crop": true,
+        "multiple_sow_rejected": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "複数まきは不可: ちょうど1つの農作物を畑1にのみ。2畳目/2作物目の要求は拒否される。"
+    },
+    {
+      "id": "E023-no-site-not-offered",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "none",
+        "occupation_count": 4,
+        "grain": 1,
+        "empty_field": 0
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "fields_sown": 0,
+        "grant": null,
+        "choice_offered": false,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "空き畑（または種になる農作物）がなければ選択肢として提供しない（optional スキップ）。"
+    },
+    {
+      "id": "E023-eligibility-minimum-occupations-4",
+      "scope": "legal_play",
+      "setup": {
+        "card_in_hand": true,
+        "occupation_count": 3,
+        "min_players": 4
+      },
+      "action": {
+        "play_occupation": {}
+      },
+      "expected": {
+        "play_legal": false,
+        "prerequisite": "CardRequirement::MinimumOccupations(4)",
+        "cost_paid": []
+      },
+      "notes": "職業4枚未満ではプレイ不可（前提条件）。spec play.prerequisites の occupation_count n=4 と一致。"
+    },
+    {
+      "id": "E023-multi-player-seat-order",
+      "scope": "integration",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "none",
+        "owners": [1, 3],
+        "both_have_occupation_count_4": true
+      },
+      "action": {
+        "event": "end_of_work_phase",
+        "resolve_for": "all_owners"
+      },
+      "expected": {
+        "resolution_order": "seat_order",
+        "per_owner_once": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "headless_default_resolution": true
+      },
+      "notes": "複数所有者が同時に種まき追加アクションを持つ場合、seat 順で順に解決され、各所有者が独立にキャンセルできる。"
     }
   ]
 }

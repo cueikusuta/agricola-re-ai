@@ -6,33 +6,144 @@
       "id": "E020-normal",
       "scope": "effect_only",
       "setup": {
-        "worker_on": [
-          "grain_seeds",
-          "vegetable_seeds"
-        ]
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owner_workers_on": ["grain_seeds", "vegetable_seeds"]
       },
       "action": {
         "end_work_phase": true,
-        "plow": 1
+        "plow": 1,
+        "with_worker_placement": false
       },
       "expected": {
-        "fields_plowed": 1
-      }
+        "fields_plowed": 1,
+        "optional": true,
+        "decision_owner": "owner",
+        "decline_state_change": false
+      },
+      "notes": "「小麦の種」と「野菜の種」の両方のアクションスペースにあなたの人物を置いているならば、畑1を耕せる（may・キャンセル可・人物配置なし）。耕作は通常の耕作ルールに従う。"
     },
     {
       "id": "E020-partial",
       "scope": "effect_only",
       "setup": {
-        "worker_on": [
-          "grain_seeds"
-        ]
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owner_workers_on": ["grain_seeds"]
       },
       "action": {
         "end_work_phase": true
       },
       "expected": {
-        "fields_plowed": 0
-      }
+        "fields_plowed": 0,
+        "grant": null,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "片方の種スペースにしか自分の人物がいない -> 不発。"
+    },
+    {
+      "id": "E020-other-player-workers-not-counted",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owner_workers_on": [],
+        "other_workers_on": ["grain_seeds", "vegetable_seeds"]
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "fields_plowed": 0,
+        "grant": null,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "両方の種スペースに他プレイヤーの人物だけが置かれている -> 「あなたの人物」条件不成立で不発（所有者スコープの裏取り）。"
+    },
+    {
+      "id": "E020-no-plow-site-not-offered",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owner_workers_on": ["grain_seeds", "vegetable_seeds"],
+        "plowable_cells": 0
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "fields_plowed": 0,
+        "grant": null,
+        "choice_offered": false,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "耕せる場所がない（farm 満杯）場合は選択肢として提供しない（optional スキップ）。"
+    },
+    {
+      "id": "E020-decline-state-unchanged",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owner_workers_on": ["grain_seeds", "vegetable_seeds"],
+        "plowable_cells": 1
+      },
+      "action": {
+        "end_work_phase": true,
+        "decline": true
+      },
+      "expected": {
+        "fields_plowed": 0,
+        "decline_state_change": false,
+        "headless_default_resolution": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "decline では状態が一切変わらない。headless apply は default_resolution 付き PendingKind で収束する（PR #392 契約）。"
+    },
+    {
+      "id": "E020-multi-player-seat-order",
+      "scope": "integration",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 4,
+        "owner_scope": "own_workers",
+        "owners": [0, 2],
+        "both_have_workers_on_both_seed_spaces": true
+      },
+      "action": {
+        "event": "end_of_work_phase",
+        "resolve_for": "all_owners"
+      },
+      "expected": {
+        "resolution_order": "seat_order",
+        "per_owner_once": true,
+        "optional": true,
+        "decision_owner": "owner",
+        "headless_default_resolution": true
+      },
+      "notes": "複数所有者が同時に畑1を耕せる場合、EventKind::WorkPhaseEnd の既存ディスパッチ（seat 順 0..n ループ）で順に解決され、各所有者が独立にキャンセルできる。"
     }
   ]
 }

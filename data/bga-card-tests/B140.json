@@ -1,137 +1,291 @@
 {
- "schema_version": 1,
- "card_id": "B140",
- "cases": [
-  {
-   "id": "B140-sow",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B140"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "use_space",
-      "space": "sow",
-      "player": "p1"
-     },
-     {
-      "action": "sow_goods",
-      "player": "p1",
-      "grain": 1
-     },
-     {
-      "action": "end_work_phase",
-      "player": "p1"
-     },
-     {
-      "action": "resolve_effects",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "goods_delta": {
-      "food": 2
-     }
+  "schema_version": 1,
+  "card_id": "B140",
+  "cases": [
+    {
+      "id": "B140-sow",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "item_range": "fields_fences_stables_rooms_new_livestock_crops",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "use_space", "space": "sow", "player": "p1"},
+          {"action": "sow_goods", "player": "p1", "grain": 1},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {"food": 2}},
+        "optional": false,
+        "decision_owner": "none",
+        "fires_once_per_phase": true
+      },
+      "notes": "労働フェイズ中に畑へ小麦1を新たにまいた -> そのフェイズの終わりに食料2。発火点は EventKind::WorkPhaseEnd（クォータ充填直後・収穫/給食前）に統一。"
+    },
+    {
+      "id": "B140-animal-move",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "move_animal", "player": "p1", "from": "pasture1", "to": "pasture2"},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {}},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "家畜の農場内移動（FreeAction::RearrangeAnimals 等）は「新たな品物」の対象外 -> 不発。"
+    },
+    {
+      "id": "B140-none",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "use_space", "space": "fencing", "player": "p1"},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {}},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "資材を1つも置かずに柵スペースを使っただけでは「新たな品物の配置」が無い -> 不発。"
+    },
+    {
+      "id": "B140-timing-pending",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "dispatch_point": "after_quota_fill_before_harvest",
+        "workers_still_on_spaces": true,
+        "player": "p1",
+        "cards_in_play": ["B140"]
+      },
+      "action": {
+        "sequence": [
+          {"action": "fill_work_quota", "player": "p1"},
+          {"action": "observe_work_phase_end_dispatch", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "lands_before_feeding": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "統合契約（t_7b45f356 compose Phase 2）で解決済み: 発火点は EventKind::WorkPhaseEnd（全プレイヤーのクォータ充填直後・収穫開始前）。この時点で public.used / space_occupants / space_occupant_owner は未クリアで人物はまだアクションスペース上。無条件ゲイン系のため pending を作らない。旧「farmyard_goods_placed 述語欠落」の needs_resolution フラグは item_range 確定により解消（spec 正本の昇格は実装フェイズの前提）。"
+    },
+    {
+      "id": "B140-multiple-placements-once",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "sow_goods", "player": "p1", "grain": 1},
+          {"action": "acquire_animal", "player": "p1", "animal": "sheep", "source": "market", "place": "pasture"},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {"food": 2}},
+        "optional": false,
+        "decision_owner": "none",
+        "fires_once_per_phase": true
+      },
+      "notes": "1フェイズ中に複数配置（種まき＋市場動物の取得配置）しても食料2は1回のみ。"
+    },
+    {
+      "id": "B140-ledger-reset-next-round",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "player": "p1",
+        "cards_in_play": ["B140"]
+      },
+      "action": {
+        "sequence": [
+          {"action": "sow_goods", "player": "p1", "round": 1, "grain": 1},
+          {"action": "end_work_phase", "player": "p1", "round": 1},
+          {"action": "start_round", "round": 2},
+          {"action": "sow_goods", "player": "p1", "round": 2, "grain": 1},
+          {"action": "end_work_phase", "player": "p1", "round": 2},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "round_1_food_delta": 2,
+        "round_2_food_delta": 2,
+        "per_round_ledger_reset": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "per-round の農場配置台帳はラウンド開始（start_round）で初期化される -> 翌ラウンドの新たな配置で再度発火。"
+    },
+    {
+      "id": "B140-new-livestock",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "item_range": "fields_fences_stables_rooms_new_livestock_crops",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "acquire_animal", "player": "p1", "animal": "sheep", "source": "market", "place": "pasture"},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {"food": 2}},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "市場など農場外から取った家畜の新規配置（new_livestock）は「新たな品物」-> 発火。同種家畜の追加取得も発火（wiki寸評）。"
+    },
+    {
+      "id": "B140-building-materials",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "item_range": "fields_fences_stables_rooms_new_livestock_crops",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "build", "player": "p1", "what": "stable", "materials_placed": true},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {"food": 2}},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "柵/厩/部屋の建設資材や耕作タイルの農場への配置（fences/stables/rooms）も「新たな品物」-> 発火。"
+    },
+    {
+      "id": "B140-play-card-not-a-good",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "item_range": "fields_fences_stables_rooms_new_livestock_crops",
+        "player": "p1",
+        "cards_in_play": ["B140"],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {"action": "play_occupation", "player": "p1", "card": "B117"},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {}},
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "職業/小進歩カードのプレイは spec item_range（fields/fences/stables/rooms/new_livestock/crops）に含まれない -> 不発。参照wiki寸評の「授業ごとに2飯」解釈は不採用（spec 正本・統合契約）。"
+    },
+    {
+      "id": "B140-harvest-round7-before-feeding",
+      "scope": "effect_only",
+      "setup": {
+        "trigger": "work_phase_end",
+        "frequency": "per_round",
+        "round_gate": "always",
+        "min_players": 3,
+        "owner_scope": "own_farm_placements",
+        "round": 7,
+        "is_harvest_round": true,
+        "player": "p1",
+        "cards_in_play": ["B140"]
+      },
+      "action": {
+        "sequence": [
+          {"action": "sow_goods", "player": "p1", "grain": 1},
+          {"action": "end_work_phase", "player": "p1"},
+          {"action": "resolve_effects", "player": "p1"}
+        ]
+      },
+      "expected": {
+        "p1": {"goods_delta": {"food": 2}},
+        "lands_before_feeding": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "ラウンド7は収穫ラウンド: 労働フェイズ終了ディスパッチは self.harvest より前に走り、獲得食料2はその後の給食に反映される。"
     }
-   },
-   "notes": "Sow grain/vegetable in work phase -> 2 food at phase end"
-  },
-  {
-   "id": "B140-animal-move",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B140"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "move_animal",
-      "player": "p1",
-      "from": "pasture1",
-      "to": "pasture2"
-     },
-     {
-      "action": "end_work_phase",
-      "player": "p1"
-     },
-     {
-      "action": "resolve_effects",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "goods_delta": {}
-    }
-   },
-   "notes": "Move existing animal between pastures -> no food (excluded)"
-  },
-  {
-   "id": "B140-none",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B140"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "use_space",
-      "space": "fencing",
-      "player": "p1"
-     },
-     {
-      "action": "end_work_phase",
-      "player": "p1"
-     },
-     {
-      "action": "resolve_effects",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "goods_delta": {}
-    }
-   },
-   "notes": "No farmyard placements -> no food"
-  },
-  {
-   "id": "B140-timing-pending",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B140"
-    ]
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "none"
-     }
-    ]
-   },
-   "expected": {
-    "note": "Condition 'new good placed on farmyard' not in established predicates; marked needs_resolution"
-   },
-   "notes": "Farmyard goods-placed predicate gap"
-  }
- ]
+  ]
 }
