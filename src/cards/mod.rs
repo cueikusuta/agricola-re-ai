@@ -1351,7 +1351,7 @@ impl CardEffect {
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
                 "on_play_place_alternating_payloads"
-            },
+            }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
         }
     }
@@ -1947,7 +1947,7 @@ impl CardSet {
                                 _ => 1,
                             };
                             amount(first).max(amount(second))
-                        },
+                        }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
                             .iter()
                             .map(|payload| match payload {

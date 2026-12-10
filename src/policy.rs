@@ -625,23 +625,23 @@ impl DetailPolicy for SimpleDetails {
                                 detail: Detail::PlayMinorChoice { card_id, option },
                             });
                         }
-                    }
-                    if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
-                        first,
-                        ..
-                    }) = card.effects.iter().find(|effect| {
-                        matches!(
-                            effect,
-                            crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
-                        )
-                    }) {
-                        return Some(Action {
-                            space,
-                            detail: Detail::PlayMinorRoundSpaceOrder {
-                                card_id,
-                                first_payload: *first,
-                            },
-                        });
+                        if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                            first,
+                            ..
+                        }) = card.effects.iter().find(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                            )
+                        }) {
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorRoundSpaceOrder {
+                                    card_id,
+                                    first_payload: *first,
+                                },
+                            });
+                        }
                     }
                     card_play_detail(obs, card_id, false, 0)?
                 }
@@ -1152,7 +1152,7 @@ fn card_priority(
                                         }
                                         _ => 0,
                                     };
-                                    let first_count = (u32::from(*rounds) + 1) / 2;
+                                    let first_count = u32::from(*rounds).div_ceil(2);
                                     let second_count = u32::from(*rounds) / 2;
                                     (payload_value(first) * i64::from(first_count)
                                         + payload_value(second) * i64::from(second_count))

@@ -475,8 +475,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         }
         (
             Space::MeetingPlace | Space::MajorImprovement,
-            Detail::PlayMinor { card_id }
-            | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
+            Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
         ) => {
             project_play_card(
                 obs,

@@ -4,8 +4,8 @@
 //! this test does not claim official Lookout verification.
 
 use agricola_re_ai::cards::{
-    can_play, verified_band_b_cards, verified_basic_card_set, CardDefinition, CardEffect,
-    CardKind, CardRequirement, CardSet,
+    can_play, verified_band_b_cards, verified_basic_card_set, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Animal, Config, Game, Good, RoundSpacePayload, Space};
@@ -113,7 +113,10 @@ fn schedule(game: &mut Game, first_payload: RoundSpacePayload) -> Result<(), Str
 #[test]
 fn b041_is_registered_and_matches_printed_metadata() {
     let registry = build_default_registry().expect("default registry builds");
-    assert!(registry.card_id("B041").is_some(), "B041 must be registered");
+    assert!(
+        registry.card_id("B041").is_some(),
+        "B041 must be registered"
+    );
 
     let card = b041();
     assert_eq!(card.kind, CardKind::MinorImprovement);
@@ -139,12 +142,15 @@ fn b041_is_registered_and_matches_printed_metadata() {
             },
         }
     )));
-    assert!(!card.effects.iter().any(|effect| matches!(
-        effect,
-        CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumPlayers(_)
-        }
-    )), "B041 is eligible at every player count");
+    assert!(
+        !card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_)
+            }
+        )),
+        "B041 is eligible at every player count"
+    );
     assert!(card
         .effects
         .contains(&CardEffect::StartRoundCollectOwnRoundSpace));

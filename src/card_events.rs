@@ -1895,7 +1895,7 @@ fn effect_condition_holds(
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
             trigger.site == EventKind::CardPlayed
-        },
+        }
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.

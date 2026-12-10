@@ -2679,15 +2679,13 @@ impl Game {
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
             first_payload,
-        } = detail {
+        } = detail
+        {
             if !matches!(space, Space::MeetingPlace | Space::MajorImprovement) {
                 return Err("round-space order choice is not valid at this action".into());
             }
-            let temporary = selected_round_space_order_card_set(
-                &self.card_set,
-                card_id,
-                *first_payload,
-            )?;
+            let temporary =
+                selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
             let result = self.execute_work(
                 id,

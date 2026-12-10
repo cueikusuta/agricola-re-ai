@@ -459,8 +459,7 @@ impl Player {
         }
         if matches!(
             payload,
-            RoundSpacePayload::Good { amount: 0, .. }
-                | RoundSpacePayload::Animal { amount: 0, .. }
+            RoundSpacePayload::Good { amount: 0, .. } | RoundSpacePayload::Animal { amount: 0, .. }
         ) {
             return;
         }
