@@ -223,6 +223,7 @@
 | `place_animals_on_fenced_pasture` | `animal,amount,destination=newly_fenced_pasture`。新規牧場の収容可能性も検証 |
 | `breed_animal` | `animal_types`。支払後に指定家畜種を繁殖。収容/調理/廃棄は既存エンジンの合法性で判断 |
 | `allow_wood_to_stone_renovation` | `cost_unchanged`。石の家への改築経路を拡張する権限。通常の資源費用を省略しない |
+| `take_unbuilt_fences_and_build` | `source_players=all_other_players,max_per_other_player=2,wood_cost=0,allow_over_15_fences=true`。最終収穫の開始時に各相手の未建設の柵を最大2本ずつ受け取り、木材を払わず合法な牧場を建てる。実際に建てる柵の本数だけ相手の在庫を減らし、この効果でのみ通常上限15本を超える建設を認める（E149）。 |
 
 ### 参照時点・保留
 - `A082` の閾値4以上は通常アクション解決**後**。同じ累積スペースの通常取得品を2回数えない。`A082-normal-action-drains-space` の回帰テストを参照。

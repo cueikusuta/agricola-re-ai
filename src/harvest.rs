@@ -443,9 +443,61 @@ impl Game {
             self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         }
         self.capture_d032_final_harvest_snapshot();
+        self.apply_e149_midnight_fencer()?;
         let mods = vec![FieldYieldMods::default(); self.public.players.len()];
         for (p, mods) in mods.iter().enumerate() {
             self.field_phase_for_player(p, mods)?;
+        }
+        Ok(())
+    }
+
+    /// Resolve E149 once, before any player's final-harvest field phase. The
+    /// fence pieces available from each player are snapshotted first so two
+    /// Midnight Fencers cannot claim the same unbuilt pieces. Any pieces not
+    /// needed by a legal pasture remain with their original owner.
+    fn apply_e149_midnight_fencer(&mut self) -> Result<()> {
+        if self.public.round != 14
+            || !self.card_set.enabled()
+            || self.card_set.definition("E149").is_none()
+        {
+            return Ok(());
+        }
+        let player_count = self.public.players.len();
+        let mut unbuilt: Vec<usize> = self
+            .public
+            .players
+            .iter()
+            .map(|player| 15usize.saturating_sub(player.fences.len().min(15)))
+            .collect();
+        let first = self.public.start_player % player_count;
+
+        for offset in 0..player_count {
+            let owner = (first + offset) % player_count;
+            if !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|card| card == "E149")
+            {
+                continue;
+            }
+            let donor_limits: Vec<(usize, usize)> = (0..player_count)
+                .filter(|&donor| donor != owner)
+                .map(|donor| (donor, unbuilt[donor].min(2)))
+                .collect();
+            let available: u32 = donor_limits.iter().map(|(_, count)| *count as u32).sum();
+            let built =
+                crate::engine::build_e149_pasture(&mut self.public.players[owner], available)?
+                    as usize;
+            let mut to_take = built;
+            for (donor, limit) in donor_limits {
+                let taken = to_take.min(limit);
+                unbuilt[donor] -= taken;
+                to_take -= taken;
+                if to_take == 0 {
+                    break;
+                }
+            }
+            debug_assert_eq!(to_take, 0);
         }
         Ok(())
     }
@@ -3051,5 +3103,89 @@ mod field_stack_harvest_mechanism_tests {
         assert!(json.contains("harvest_skip_pending"));
         let back: Player = serde_json::from_str(&json).unwrap();
         assert!(back.harvest_skip_pending);
+    }
+}
+
+#[cfg(test)]
+mod e149_midnight_fencer_tests {
+    use super::*;
+    use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::model::{Config, Tile};
+
+    fn game_with_e149(players: usize) -> Game {
+        let definition = CardDefinition {
+            use_limit: None,
+            id: "E149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        };
+        let mut game = Game::with_cards(
+            Config {
+                players,
+                seed: 149,
+                additional_action_space_enabled: false,
+            },
+            CardSet {
+                definitions: vec![definition],
+            },
+        )
+        .expect("E149 scenario game");
+        game.public.players[0].played_cards.push("E149".to_owned());
+        game
+    }
+
+    #[test]
+    fn e149_only_triggers_at_the_start_of_the_final_harvest() {
+        let mut game = game_with_e149(4);
+        game.public.round = 13;
+        game.apply_e149_midnight_fencer().unwrap();
+        assert!(game.public.players[0].fences.is_empty());
+
+        game.public.round = 14;
+        game.apply_e149_midnight_fencer().unwrap();
+        assert_eq!(game.public.players[0].fences.len(), 6);
+        assert_eq!(game.public.players[0].supply.wood, 0);
+    }
+
+    #[test]
+    fn e149_does_not_trigger_without_the_card_in_play() {
+        let mut game = game_with_e149(4);
+        game.public.round = 14;
+        game.public.players[0].played_cards.clear();
+        game.apply_e149_midnight_fencer().unwrap();
+        assert!(game.public.players[0].fences.is_empty());
+    }
+
+    #[test]
+    fn e149_two_player_budget_cannot_create_a_four_fence_pasture() {
+        let mut game = game_with_e149(2);
+        game.public.round = 14;
+        for cell in &mut game.public.players[0].farm {
+            cell.tile = Tile::Empty;
+        }
+        game.apply_e149_midnight_fencer().unwrap();
+        assert!(game.public.players[0].fences.is_empty());
+    }
+
+    #[test]
+    fn e149_can_exceed_fifteen_fences_but_not_its_twenty_one_limit() {
+        let mut game = game_with_e149(4);
+        game.public.round = 14;
+        let owner = &mut game.public.players[0];
+        for cell in &mut owner.farm {
+            cell.tile = Tile::Empty;
+        }
+        let regions = vec![vec![1, 2, 3, 4, 9, 14]];
+        owner.supply.wood = 14;
+        crate::engine::build_pastures(owner, &regions, None).unwrap();
+        assert_eq!(owner.fences.len(), 14);
+
+        game.apply_e149_midnight_fencer().unwrap();
+        assert!(game.public.players[0].fences.len() > 15);
+        assert!(game.public.players[0].fences.len() <= 21);
+        assert_eq!(game.public.players[0].supply.wood, 0);
     }
 }
