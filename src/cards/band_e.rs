@@ -606,6 +606,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E049 両頭つるはし (Twibil): minor improvement, cost 1 stone, 1 VP.
+        // Each time after any player (including you) builds at least 1 wood room,
+        // you get 1 food.
+        CardDefinition {
+            id: "E049".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterRoomConstructionGain {
+                scope: crate::cards::RoomConstructionScope::AnyPlayer,
+                house_filter: Some(crate::model::House::Wood),
+                min_rooms: 1,
+                good: Good::Food,
+                amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

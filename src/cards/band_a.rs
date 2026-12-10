@@ -721,6 +721,65 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A014 大工の金槌 (Carpenter's Hammer): minor improvement, cost 1 wood, 0 VP.
+        // Each time you build at least 2 wood/clay/stone rooms at once, get a
+        // total discount of 2 reed plus 2 wood / 3 clay / 4 stone.
+        CardDefinition {
+            id: "A014".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::MultiRoomBuildDiscount(
+                    crate::cards::MultiRoomBuildDiscount {
+                        min_rooms: 2,
+                        reed_discount: 2,
+                        wood_discount: 2,
+                        clay_discount: 3,
+                        stone_discount: 4,
+                    },
+                ),
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A093 ベッド造り (Bed Maker): occupation, 0 VP.
+        // Each time you add rooms to your house, you may pay 1 wood and 1 grain
+        // to immediately take a room-requiring Family Growth action (at most once
+        // per room-building event, BGA bug #98124).
+        CardDefinition {
+            id: "A093".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomConstructionFamilyGrowth {
+                cost: vec![(Good::Wood, 1), (Good::Grain, 1)],
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A111 壁装飾人 (Wall Builder): occupation, 0 VP.
+        // Each time you build at least 1 room, place 1 food on each of the next
+        // 4 round spaces; collect all placed food at each marked round start.
+        CardDefinition {
+            id: "A111".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: RoundSpacePlacementTrigger::AfterRoomConstruction,
+                schedule: RoundSpaceSchedule::NextRounds {
+                    count: 4,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+                once_per_game: false,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

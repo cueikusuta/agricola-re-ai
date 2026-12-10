@@ -522,10 +522,70 @@ pub(crate) fn free_stable_site_candidates(
         })
         .collect()
 }
+/// Total `(material, material_cost, reed_cost)` for building `count` rooms in
+/// one construction action, including any `MultiRoomBuildDiscount` (e.g. A014).
+pub(crate) fn rooms_batch_cost(
+    p: &Player,
+    count: u32,
+    extra_reed_discount_per_room: u32,
+) -> (Good, u32, u32) {
+    let material = room_material(p);
+    let mat_per_room = room_build_cost(p);
+    let reed_per_room = room_build_reed_cost(p).saturating_sub(extra_reed_discount_per_room);
+    let mut total_mat = mat_per_room.saturating_mul(count);
+    let mut total_reed = reed_per_room.saturating_mul(count);
+    for d in &p.multi_room_build_discounts {
+        if count >= d.min_rooms {
+            total_reed = total_reed.saturating_sub(d.reed_discount);
+            let mat_disc = match p.house {
+                House::Wood => d.wood_discount,
+                House::Clay => d.clay_discount,
+                House::Stone => d.stone_discount,
+            };
+            total_mat = total_mat.saturating_sub(mat_disc);
+        }
+    }
+    (material, total_mat, total_reed)
+}
+
+fn can_place_n_rooms(p: &Player, target: usize) -> bool {
+    if target == 0 {
+        return true;
+    }
+    let mut room_mask = [false; FARM_CELLS];
+    for (i, c) in p.farm.iter().enumerate() {
+        room_mask[i] = matches!(c.tile, Tile::Room);
+    }
+    let mut placed = 0;
+    while placed < target {
+        let next = (0..FARM_CELLS).find(|&i| {
+            !room_mask[i]
+                && matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && neighbors(i).iter().any(|&j| room_mask[j])
+        });
+        let Some(cell) = next else {
+            return false;
+        };
+        room_mask[cell] = true;
+        placed += 1;
+    }
+    true
+}
+
 fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= room_build_reed_cost(p)
+    let one_room = p.supply.reed >= room_build_reed_cost(p)
         && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
+        && available_room(p);
+    let multi_room = p.multi_room_build_discounts.iter().any(|d| {
+        let count = d.min_rooms.max(2);
+        let (mat, mat_cost, reed_cost) = rooms_batch_cost(p, count, 0);
+        p.supply.get(mat) >= mat_cost
+            && p.supply.reed >= reed_cost
+            && can_place_n_rooms(p, count as usize)
+    });
+    one_room
+        || multi_room
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 fn can_fence(p: &Player) -> bool {
@@ -711,6 +771,34 @@ impl Game {
             )?;
             if let Transition::Paused(_) = result {
                 return Err("after_renovation effects must not pause".into());
+            }
+        }
+        // Room-construction trigger (`trigger: after_room_construction`): fires
+        // whenever this action added at least 1 room (e.g. FarmExpansion).
+        if self.public.players[player].rooms() > previous.rooms() {
+            let result = crate::card_events::dispatch_after_room_construction(
+                &self.card_set,
+                player,
+                previous,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.public.well_food_schedule,
+                &mut self.public.round_space_deliveries,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((
+                    result,
+                    Some(crate::pending::ChainStep::AfterRoomConstruction),
+                ));
             }
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
@@ -1147,27 +1235,13 @@ impl Game {
     /// other player has already grown their family (family above the starting
     /// size of 2; family members never decrease, so "has grown" is exactly
     /// `family > 2`).
-    fn family_growth_forbidden(&self, player: usize) -> bool {
-        self.public.players[player].played_cards.iter().any(|id| {
-            self.card_set.definition(id).is_some_and(|c| {
-                c.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Passive {
-                            rule:
-                                crate::cards::PassiveRule::ForbidFamilyGrowth {
-                                    until_round,
-                                    unless_all_others_grown,
-                                },
-                        } if self.public.round <= *until_round
-                            && (!*unless_all_others_grown
-                                || !self.public.players.iter().enumerate().all(|(index, other)| {
-                                    index == player || other.family > 2
-                                }))
-                    )
-                })
-            })
-        })
+    pub(crate) fn family_growth_forbidden(&self, player: usize) -> bool {
+        is_family_growth_forbidden(
+            &self.card_set,
+            &self.public.players,
+            self.public.round,
+            player,
+        )
     }
 
     /// A025 Bassinet bookkeeping shared by EVERY worker-placement commit site
@@ -2960,22 +3034,11 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        build_room(p, i)?
+                    if !rooms.is_empty() {
+                        build_rooms_batch(p, rooms, 0)?;
                     }
                     for &i in stables {
                         build_stable(p, i)?
-                    }
-                    // Issue #595: E052 小部屋 — any player's room
-                    // construction stocks food on the card (per room).
-                    if !rooms.is_empty() {
-                        crate::card_events::fire_card_counter_manual_site(
-                            &self.card_set,
-                            &mut self.public.players,
-                            crate::cards::CardCounterWhen::RoomConstructionAny,
-                            rooms.len() as u32,
-                            &mut self.public.card_uses_game,
-                        )?;
                     }
                 } else {
                     return Err("build details required".into());
@@ -3675,23 +3738,72 @@ pub fn auto_plow_fields(
     }
     Ok(placed)
 }
-fn build_room(p: &mut Player, i: usize) -> Result<()> {
-    if i >= FARM_CELLS
-        || !matches!(p.farm[i].tile, Tile::Empty)
-        || p.farm[i].stable
-        || !neighbors(i)
-            .iter()
-            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    {
-        return Err("room location illegal".into());
+pub(crate) fn is_family_growth_forbidden(
+    card_set: &crate::cards::CardSet,
+    players: &[Player],
+    round: u8,
+    player: usize,
+) -> bool {
+    players[player].played_cards.iter().any(|id| {
+        card_set.definition(id).is_some_and(|c| {
+            c.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    crate::cards::CardEffect::Passive {
+                        rule:
+                            crate::cards::PassiveRule::ForbidFamilyGrowth {
+                                until_round,
+                                unless_all_others_grown,
+                            },
+                    } if round <= *until_round
+                        && (!*unless_all_others_grown
+                            || !players.iter().enumerate().all(|(index, other)| {
+                                index == player || other.family > 2
+                            }))
+                )
+            })
+        })
+    })
+}
+
+pub(crate) fn build_rooms_batch(
+    p: &mut Player,
+    rooms: &[usize],
+    extra_reed_discount_per_room: u32,
+) -> Result<()> {
+    if rooms.is_empty() {
+        return Ok(());
     }
-    let material = room_material(p);
-    let room_cost = room_build_cost(p);
-    let reed_cost = room_build_reed_cost(p);
-    p.supply.pay(material, room_cost)?;
+    let mut room_mask = [false; FARM_CELLS];
+    for (idx, cell) in p.farm.iter().enumerate() {
+        room_mask[idx] = matches!(cell.tile, Tile::Room);
+    }
+    for &i in rooms {
+        if i >= FARM_CELLS
+            || room_mask[i]
+            || !matches!(p.farm[i].tile, Tile::Empty)
+            || p.farm[i].stable
+            || !neighbors(i).iter().any(|&j| room_mask[j])
+        {
+            return Err("room location illegal".into());
+        }
+        room_mask[i] = true;
+    }
+    let (material, mat_cost, reed_cost) =
+        rooms_batch_cost(p, rooms.len() as u32, extra_reed_discount_per_room);
+    if p.supply.get(material) < mat_cost || p.supply.reed < reed_cost {
+        return Err("insufficient resources for room construction".into());
+    }
+    p.supply.pay(material, mat_cost)?;
     p.supply.pay(Good::Reed, reed_cost)?;
-    p.farm[i].tile = Tile::Room;
+    for &i in rooms {
+        p.farm[i].tile = Tile::Room;
+    }
     Ok(())
+}
+
+fn build_room(p: &mut Player, i: usize) -> Result<()> {
+    build_rooms_batch(p, &[i], 0)
 }
 fn build_stable(p: &mut Player, i: usize) -> Result<()> {
     build_stable_with_wood(p, i, 2)

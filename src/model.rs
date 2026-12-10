@@ -371,6 +371,11 @@ pub struct Player {
     /// and content digests stay byte-identical.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub room_reed_discount: u32,
+    /// Batch room-construction cost discounts (e.g. A014 Carpenter's Hammer).
+    /// `skip_serializing_if` keeps the empty default out of JSON so existing
+    /// saves, observations, state hashes and content digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub multi_room_build_discounts: Vec<crate::cards::MultiRoomBuildDiscount>,
     pub begging: u32,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -501,6 +506,7 @@ impl Player {
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             room_reed_discount: 0,
+            multi_room_build_discounts: Vec::new(),
             begging: 0,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
@@ -2172,6 +2178,9 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
+                    crate::pending::ChainStep::AfterRoomConstruction => {
+                        crate::registry::EventKind::AfterRoomConstruction
+                    }
                     crate::pending::ChainStep::AfterWorker
                     | crate::pending::ChainStep::AfterWorkerOtherPlayers => {
                         crate::registry::EventKind::WorkerPlaced
@@ -2394,6 +2403,7 @@ impl Game {
         let steps = [
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
+            crate::pending::ChainStep::AfterRoomConstruction,
             crate::pending::ChainStep::AfterWorker,
             crate::pending::ChainStep::AfterWorkerOtherPlayers,
         ];
@@ -2733,6 +2743,101 @@ impl Game {
                     };
                     if let Transition::Paused(p) = transition {
                         return Err(format!("unexpected pause during resume: {p:?}"));
+                    }
+                }
+                crate::pending::ChainStep::AfterRoomConstruction => {
+                    let rooms_after = players[player].rooms() as u32;
+                    let rooms_built =
+                        rooms_after.saturating_sub(completion.previous_player.rooms() as u32);
+                    if rooms_built > 0 {
+                        let all_players = players.clone();
+                        let house_after = players[player].house;
+                        let trigger = crate::card_events::PhaseTriggerData {
+                            space: None,
+                            improvement: None,
+                            baked: false,
+                            previous_player: Some(completion.previous_player.clone()),
+                            used_spaces: used_spaces.clone(),
+                            site: crate::registry::EventKind::AfterRoomConstruction,
+                            event_kind: crate::registry::EventKind::AfterRoomConstruction,
+                            revealed_round_cards: Vec::new(),
+                            c066_take_food_instead: false,
+                            actor_workers_placed: None,
+                            house_after: Some(house_after),
+                            rooms_after: Some(rooms_after),
+                        };
+                        let mut ctx = crate::card_events::DispatchContext {
+                            last_person_of_round: false,
+                            card_set: &card_set,
+                            player: &mut players[player],
+                            cards: &mut cards,
+                            improvement_market: &mut improvement_market,
+                            well_food_schedule: &mut well_food_schedule,
+                            round_space_deliveries: Some(&mut round_space_deliveries),
+                            round,
+                            start_player: player,
+                            used_spaces: &used_spaces,
+                            accumulations: None,
+                            animal_accumulations: None,
+                            event_budget: &mut event_budget,
+                            card_uses: &mut card_uses,
+                            card_uses_game: &mut card_uses_game,
+                            card_use_limits: &card_use_limits,
+                            pending: &mut pending,
+                            actor: player,
+                            card_owner: player,
+                            beneficiary: player,
+                            pause_permitted: true,
+                        };
+                        let transition = if let Some(after) = after {
+                            crate::card_events::resolve_phase_from(
+                                &mut ctx,
+                                player,
+                                crate::card_events::TriggerPhase::After,
+                                &trigger,
+                                &played_cards,
+                                Some(after),
+                                &all_players,
+                                true,
+                            )?
+                        } else {
+                            crate::card_events::resolve_phase(
+                                &mut ctx,
+                                player,
+                                crate::card_events::TriggerPhase::After,
+                                &trigger,
+                                &all_players,
+                                true,
+                            )?
+                        };
+                        if let Transition::Paused(p) = transition {
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.public.round_space_deliveries = round_space_deliveries;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(
+                                next,
+                                p.as_ref(),
+                                player,
+                                step,
+                                &completion,
+                            );
+                        }
+                        crate::card_events::dispatch_after_room_construction_other_players(
+                            &card_set,
+                            player,
+                            &mut players,
+                            &mut event_budget,
+                            &mut card_uses,
+                            &mut card_uses_game,
+                            &card_use_limits,
+                            rooms_built,
+                            house_after,
+                        )?;
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
@@ -3210,6 +3315,39 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
+    /// Dispatch non-pausing `after_room_construction` follow-up effects after a
+    /// card-granted room build (`BuildRoomsAction`, `BuildRoomOrRenovate`,
+    /// `BuildRoomDiscountAction`) adds at least 1 room.
+    fn dispatch_room_construction_followup(
+        &mut self,
+        player: usize,
+        previous: &Player,
+    ) -> Result<(), String> {
+        if !self.card_set.enabled() || self.public.players[player].rooms() <= previous.rooms() {
+            return Ok(());
+        }
+        let mut dummy_pending = None;
+        let _ = crate::card_events::dispatch_after_room_construction(
+            &self.card_set,
+            player,
+            previous,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.public.well_food_schedule,
+            &mut self.public.round_space_deliveries,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut dummy_pending,
+            false,
+        )?;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -3903,28 +4041,12 @@ impl Game {
                 if rooms.is_empty() {
                     return Ok(());
                 }
-                let reed = 2u32.saturating_sub(*reed_discount_per_room);
-                for &pos in rooms {
-                    let site = valid_room_sites[pos];
-                    let player = &mut self.public.players[pending.player];
-                    if site >= crate::model::FARM_CELLS
-                        || !matches!(player.farm[site].tile, crate::model::Tile::Empty)
-                        || player.farm[site].stable
-                    {
-                        return Err("granted room site illegal".into());
-                    }
-                    let material = crate::engine::room_material_of(player);
-                    player
-                        .supply
-                        .pay(material, crate::engine::room_build_cost_of(player))
-                        .map_err(|e| format!("granted room material failed: {e}"))?;
-                    player
-                        .supply
-                        .pay(crate::model::Good::Reed, reed)
-                        .map_err(|e| format!("granted room reed failed: {e}"))?;
-                    player.farm[site].tile = crate::model::Tile::Room;
-                }
-                Ok(())
+                let previous = self.public.players[pending.player].clone();
+                let sites: Vec<usize> = rooms.iter().map(|&pos| valid_room_sites[pos]).collect();
+                let player = &mut self.public.players[pending.player];
+                crate::engine::build_rooms_batch(player, &sites, *reed_discount_per_room)
+                    .map_err(|e| format!("granted room build failed: {e}"))?;
+                self.dispatch_room_construction_followup(pending.player, &previous)
             }
             (
                 PendingKind::BuildRoomOrRenovate {
@@ -3935,12 +4057,15 @@ impl Game {
                     renovate,
                 },
             ) => {
-                let player = &mut self.public.players[pending.player];
                 if let Some(&pos) = room_site.as_ref() {
+                    let previous = self.public.players[pending.player].clone();
                     let site = valid_room_sites[pos];
+                    let player = &mut self.public.players[pending.player];
                     crate::engine::build_room_for_effect(player, site)
-                        .map_err(|e| format!("granted room build failed: {e}"))
+                        .map_err(|e| format!("granted room build failed: {e}"))?;
+                    self.dispatch_room_construction_followup(pending.player, &previous)
                 } else if *renovate {
+                    let player = &mut self.public.players[pending.player];
                     crate::engine::renovate_for_effect(player)
                         .map_err(|e| format!("granted renovation failed: {e}"))
                 } else {
@@ -4046,6 +4171,7 @@ impl Game {
                 let Some(&pos) = room_site.as_ref() else {
                     return Ok(());
                 };
+                let previous = self.public.players[pending.player].clone();
                 let site = valid_room_sites[pos];
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_room_with_house_discount(
@@ -4054,7 +4180,8 @@ impl Game {
                     *clay_discount,
                     *stone_discount,
                 )
-                .map_err(|e| format!("discounted room build failed: {e}"))
+                .map_err(|e| format!("discounted room build failed: {e}"))?;
+                self.dispatch_room_construction_followup(pending.player, &previous)
             }
             (
                 PendingKind::PayActorPlayFreeOccupation {
@@ -4162,6 +4289,37 @@ impl Game {
                     .checked_add(*bonus_points)
                     .ok_or("bonus_points overflow")?;
                 Ok(())
+            }
+            (
+                PendingKind::AfterRoomConstructionFamilyGrowth { cost, .. },
+                PendingResolution::AfterRoomConstructionFamilyGrowth { take },
+            ) => {
+                if !*take {
+                    return Ok(());
+                }
+                let owner = pending.player;
+                if self.family_growth_forbidden(owner) {
+                    return Err("family growth is forbidden".into());
+                }
+                let player = &self.public.players[owner];
+                if cost.iter().any(|(g, amt)| player.supply.get(*g) < *amt) {
+                    return Err("insufficient resources for after-room family growth".into());
+                }
+                let capacity = player.rooms()
+                    + usize::from(player.extra_housing)
+                    + usize::from(player.homekeeper_extra_capacity());
+                if player.family >= 5 || capacity <= player.family as usize {
+                    return Err("family growth not permitted".into());
+                }
+                let player = &mut self.public.players[owner];
+                for &(g, amt) in cost {
+                    player
+                        .supply
+                        .pay(g, amt)
+                        .map_err(|e| format!("after-room family growth cost failed: {e}"))?;
+                }
+                crate::engine::grow(player, true)
+                    .map_err(|e| format!("after-room family growth failed: {e}"))
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

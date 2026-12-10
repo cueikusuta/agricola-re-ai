@@ -1149,6 +1149,8 @@ fn card_priority(
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                                  CardEffect::RoundEndGain { .. } => 5,
+                                                                 CardEffect::AfterRoomConstructionGain { .. } => 5,
+                                                                 CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 10,
                                                             };
     }
     Some(value)
@@ -1585,7 +1587,8 @@ pub fn auto_pending_resolution(
         crate::pending::PendingKind::BuildRoomDiscountAction { .. }
         | crate::pending::PendingKind::PayActorPlayFreeOccupation { .. }
         | crate::pending::PendingKind::BeforeWorkerExchange { .. }
-        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
+        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. }
+        | crate::pending::PendingKind::AfterRoomConstructionFamilyGrowth { .. } => {
             pending.kind.default_resolution()
         }
         _ => None,

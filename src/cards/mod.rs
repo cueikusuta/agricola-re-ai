@@ -53,6 +53,30 @@ pub enum RoundSpacePlacementTrigger {
     AfterWorkerSpace(Space),
     /// Fires after the card owner renovates their house (`after_renovation`).
     AfterRenovation,
+    /// Fires after the card owner builds at least 1 room (`after_room_construction`).
+    AfterRoomConstruction,
+}
+
+/// Scope of an `after_room_construction` effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomConstructionScope {
+    /// Fires only when the card owner builds rooms.
+    OwnerOnly,
+    /// Fires when any player (including the owner) builds rooms.
+    AnyPlayer,
+}
+
+/// Batch room-construction cost discount applied when a player builds at least
+/// `min_rooms` rooms in a single construction action (e.g. A014 Carpenter's Hammer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct MultiRoomBuildDiscount {
+    pub min_rooms: u32,
+    pub reed_discount: u32,
+    pub wood_discount: u32,
+    pub clay_discount: u32,
+    pub stone_discount: u32,
 }
 
 /// Condition attached to [`CardEffect::RoundEndGain`].
@@ -1476,6 +1500,24 @@ pub enum CardEffect {
         amount: u32,
         condition: RoundEndCondition,
     },
+    /// `trigger: after_room_construction`: after a player builds at least
+    /// `min_rooms` rooms in one construction event (optionally filtered by
+    /// `house_filter`), grant `amount` of `good` to the card owner.
+    /// Appended at the enum tail so existing serialized saves stay byte-identical.
+    AfterRoomConstructionGain {
+        scope: RoomConstructionScope,
+        house_filter: Option<House>,
+        min_rooms: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// `trigger: after_room_construction`: immediately after the owner builds
+    /// at least 1 room in one construction event, they may pay `cost` to take
+    /// a room-requiring Family Growth action (at most once per event, e.g. A093).
+    /// Appended at the enum tail so existing serialized saves stay byte-identical.
+    AfterRoomConstructionFamilyGrowth {
+        cost: Vec<(Good, u32)>,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2065,6 +2107,10 @@ impl CardEffect {
                 "before_other_player_sow_gift_for_points"
             }
             CardEffect::RoundEndGain { .. } => "round_end_gain",
+            CardEffect::AfterRoomConstructionGain { .. } => "after_room_construction_gain",
+            CardEffect::AfterRoomConstructionFamilyGrowth { .. } => {
+                "after_room_construction_family_growth"
+            }
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2235,6 +2281,10 @@ pub enum PassiveRule {
         until_round: u8,
         unless_all_others_grown: bool,
     },
+    /// A014 大工の金槌 (Carpenter's Hammer): when building at least `min_rooms`
+    /// rooms at once, reduce total reed and house-material cost by the listed
+    /// amounts. Appended at the enum tail for serde stability.
+    MultiRoomBuildDiscount(MultiRoomBuildDiscount),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2867,6 +2917,8 @@ impl CardSet {
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
                         CardEffect::RoundEndGain { amount, .. } => *amount,
+                        CardEffect::AfterRoomConstructionGain { amount, .. } => *amount,
+                        CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3872,6 +3924,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // renovation gate and payment consult the accumulated field.
                 PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
                 PassiveRule::RoomReedDiscount(n) => player.room_reed_discount += n,
+                PassiveRule::MultiRoomBuildDiscount(d) => {
+                    player.multi_room_build_discounts.push(*d);
+                }
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
