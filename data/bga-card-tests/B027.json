@@ -5,10 +5,18 @@
     {
       "id": "B027-major-improvement",
       "scope": "effect_only",
-      "setup": { "wood": 3, "clay": 2 },
+      "setup": { "wood": 7, "stone": 2, "reed": 4, "empty_room_site": true, "room_site_legally_connected_to_house": true, "joinery_available": true },
       "action": { "build_room": true, "then_build_joinery": true },
-      "expected": { "room_built": true, "joinery_built": true },
-      "notes": "Built room, then at turn end built Joinery (major improvement)"
+      "expected": { "room_built": true, "room_cost_paid": { "wood": 5, "reed": 2 }, "joinery_built": true, "joinery_cost_paid": { "wood": 2, "stone": 2 } },
+      "notes": "Build a room in this work-phase turn, then build one eligible major improvement at its normal cost. Resource accounting explicitly covers the room and the selected improvement's normal cost."
+    },
+    {
+      "id": "B027-one-build-per-qualifying-turn",
+      "scope": "effect_only",
+      "setup": { "wood": 9, "stone": 4, "reed": 4, "farm_expansion_available": true, "empty_room_site": true, "room_site_legally_connected_to_house": true, "empty_stable_site": true, "joinery_available": true, "basketmakers_workshop_available": true },
+      "action": { "use_farm_expansion": { "build_room": true, "build_stable": true }, "then_build_joinery": true, "then_build_basketmakers_workshop": false },
+      "expected": { "qualifying_builds": 2, "major_improvements_built": 1, "room_built": true, "room_cost_paid": { "wood": 5, "reed": 2 }, "stable_built": true, "stable_cost_paid": { "wood": 2 }, "joinery_built": true, "joinery_cost_paid": { "wood": 2, "stone": 2 }, "basketmakers_workshop_affordable_after_joinery": true, "basketmakers_workshop_built": false },
+      "notes": "Farm Expansion permits the room and stable to be built during the same worker placement; together they grant one eligible major-improvement build after the turn. After paying for room (5 wood + 2 reed), stable (2 wood), and Joinery (2 wood + 2 stone), resources still cover Basketmaker's Workshop (2 reed + 2 stone); it remains unbuilt because the card grants only one improvement build. The test contract is not a runnable Rust scenario."
     }
   ]
 }

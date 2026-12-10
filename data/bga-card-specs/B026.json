@@ -11,24 +11,10 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
-    },
+    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
     "references": [
-      {
-        "url": "https://agricola.cloudfree.jp/?p=3231",
-        "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row"
-      }
+      { "url": "https://agricola.cloudfree.jp/?p=3231", "language": "ja", "checked_on": "2026-12-09", "note": "third-party BGA wiki card page" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-12-09", "note": "English list page row" }
     ]
   },
   "play": {
@@ -47,32 +33,33 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "When using Grain Utilization space, may replace one of its two actions with Build Fences action."
+            "kind": "replace_action",
+            "from_action": "grain_utilization_part",
+            "to_action": "build_fences",
+            "per_turn_cap": 1,
+            "description": "Replace exactly one of Grain Utilization's two normal actions (Sow or Bake Bread); the other normal action remains available."
           }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Grain Utilization: can swap one action for Build Fences"
+      "notes": "BGA text confirms that, when using Grain Utilization, one (not both) of its two normal actions may be replaced by Build Fences; the other remains available. Both `on_use_grain_utilization` and the `replace_action` kind are proposed contract tokens absent from the canonical vocabulary; they are not implemented engine operations."
     }
   ],
-  "post_play": {
-    "destination": "played_area",
-    "notes": "Stays in play area"
-  },
+  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
-    "status": "partial",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "B026-fence-substitution"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "The source says to replace one of Grain Utilization's two normal actions; origin/main resolves the submitted Grain Utilization detail (including its normal Sow/Bake Bread choices) and then offers an additional optional fence action at normal cost, but that pending path only offers a one-cell pasture, not the full normal Build Fences action. This lets the player keep both normal actions and take the narrower fence offer, so it is more permissive than a replacement and not source-equivalent. A true replacement/full fencing flow or explicit human ruling is needed. The `on_use_grain_utilization` trigger token is proposed and absent from the canonical trigger vocabulary."
     ],
+    "test_case_ids": ["B026-fence-substitution-bake", "B026-fence-substitution-sow"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost: free. 0 points. Effect: when using Grain Utilization, may replace one action with Build Fences. Trigger and substitution need formalization. Implemented (PR): trigger formalized as after_worker_space on grain_utilization; the printed 'replace one of the two actions' maps to an optional granted Build Fences action (normal cost) — the engine submits the space's sow/bake as one action detail, so the substitution is offered after it resolves and the owner may take only one sub-action when declining."
+    "checked_on": "2026-12-09",
+    "implementation_status": "in_progress",
+    "notes": "Cost: free. 0 points. Source-confirmed effect: each time the Grain Utilization action space is used, the owner may replace exactly one of its two normal actions (Sow or Bake Bread) with Build Fences, leaving the other normal action available. Origin/main implements a post-resolution optional extra fence offer instead, limited to a one-cell pasture rather than the full Build Fences action; this is a known semantic mismatch, not a faithful replacement. `on_use_grain_utilization` is a proposed noncanonical trigger token. Keep the card unresolved until the engine offers a real slot substitution or a human ruling accepts another mapping."
   }
-}
+}

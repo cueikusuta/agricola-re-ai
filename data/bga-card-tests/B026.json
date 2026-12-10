@@ -3,12 +3,20 @@
   "card_id": "B026",
   "cases": [
     {
-      "id": "B026-fence-substitution",
+      "id": "B026-fence-substitution-bake",
       "scope": "effect_only",
-      "setup": { "grain": 2 },
-      "action": { "use_grain_utilization": { "action1": "build_fences", "action2": "bake_bread" } },
-      "expected": { "fences_built": true, "bread_baked": true },
-      "notes": "Used Grain Utilization; substituted one action for Build Fences"
+      "setup": { "grain": 2, "wood": 12, "farmyard_empty_cells": 4, "empty_grain_field": true, "cooking_improvement": "clay_oven", "sowing_legal": true, "bake_bread_legal": true },
+      "action": { "use_grain_utilization": { "replace": "sow", "with": "build_fences", "keep": "bake_bread" } },
+      "expected": { "fences_built": true, "bread_baked": true, "sowing_legal": true, "sowing_resolved": false, "action_slots_resolved": 2 },
+      "notes": "Both Sow and Bake Bread are legal in the setup. Replace the otherwise-legal Sow action with Build Fences; Bake Bread remains available and is taken. Farmyard/wood/cooking setup make the listed actions feasible. Contract intentionally differs from current main, which resolves the normal action detail before the card's extra fence offer."
+    },
+    {
+      "id": "B026-fence-substitution-sow",
+      "scope": "effect_only",
+      "setup": { "grain": 1, "wood": 12, "farmyard_empty_cells": 4, "empty_grain_field": true, "cooking_improvement": "clay_oven", "sowing_legal": true, "bake_bread_legal": true },
+      "action": { "use_grain_utilization": { "replace": "bake_bread", "with": "build_fences", "keep": "sow" } },
+      "expected": { "sowing_resolved": true, "fences_built": true, "bake_bread_legal": true, "bake_bread_resolved": false, "action_slots_resolved": 2 },
+      "notes": "Both Bake Bread and Sow are legal in the setup. Replace the otherwise-legal Bake Bread action with Build Fences; Sow is explicitly the retained normal action. Farmyard/wood/grain-field/cooking setup make the listed actions feasible. Contract intentionally differs from current main, which resolves the normal action detail before the card's extra fence offer."
     }
   ]
 }
