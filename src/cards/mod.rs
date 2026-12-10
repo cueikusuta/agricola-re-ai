@@ -1476,6 +1476,76 @@ pub enum CardEffect {
         amount: u32,
         condition: RoundEndCondition,
     },
+    /// Reusable `after_renovation` + `predicate: round_in` (+ optional
+    /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
+    /// Housebook Master). Fires when the owner completes a renovation in a
+    /// round matching `rounds` (and into `house` if specified), granting
+    /// `goods` and/or `points` (`Player::bonus_points`).
+    AfterRenovationInRounds {
+        rounds: RoundFilter,
+        house: Option<House>,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+        once_per_game: bool,
+    },
+    /// Reusable `on_play` + `predicate: round_in` effect: when played in a
+    /// round matching `rounds`, immediately grants `goods` and/or `points`.
+    OnPlayGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// Reusable `round_start` + `predicate: round_in` effect: at the start of
+    /// each round matching `rounds`, grants `goods` and/or `points`.
+    StartRoundGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// Reusable `after_worker_space` + `predicate: round_in` effect: after
+    /// using one of `spaces` (or any space if `spaces` is empty) in a round
+    /// matching `rounds`, grants `goods` and/or `points`.
+    AfterWorkerGainInRounds {
+        spaces: Vec<Space>,
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+}
+
+/// Reusable predicate for `predicate: round_in` — checks whether the current
+/// round (`1..=14`) belongs to an explicit allowlist of rounds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundFilter {
+    pub rounds: Vec<u8>,
+}
+
+impl RoundFilter {
+    pub fn new(rounds: Vec<u8>) -> Self {
+        Self { rounds }
+    }
+
+    pub fn range(from: u8, to: u8) -> Self {
+        Self {
+            rounds: (from..=to).collect(),
+        }
+    }
+
+    pub fn matches(&self, round: u8) -> bool {
+        self.rounds.contains(&round)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.rounds.is_empty() {
+            return Err("round_in filter must not be empty".to_owned());
+        }
+        for &r in &self.rounds {
+            if !(1..=14).contains(&r) {
+                return Err(format!("round_in value {r} out of valid range 1..=14"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2065,6 +2135,10 @@ impl CardEffect {
                 "before_other_player_sow_gift_for_points"
             }
             CardEffect::RoundEndGain { .. } => "round_end_gain",
+            CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
+            CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
+            CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
+            CardEffect::AfterWorkerGainInRounds { .. } => "after_worker_gain_in_rounds",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2382,6 +2456,11 @@ pub enum CardRequirement {
     /// unplayable there); unused farmyard spaces reuse the scoring
     /// definition (empty cells without a stable). Needs the game round.
     UnplayedRoundsExceedUnusedFarmyardSpaces,
+    /// Play window (`predicate: round_in`): playable only when the current
+    /// round (`1..=14`) is in `rounds`. Generalized form of `RoundAtMost`
+    /// supporting arbitrary round sets (including ranges like `7..=14` or
+    /// non-contiguous round lists).
+    RoundIn(RoundFilter),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2874,11 +2953,32 @@ impl CardSet {
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
                         CardEffect::RoundEndGain { amount, .. } => *amount,
+                        CardEffect::AfterRenovationInRounds { goods, points, .. }
+                        | CardEffect::OnPlayGainInRounds { goods, points, .. }
+                        | CardEffect::StartRoundGainInRounds { goods, points, .. }
+                        | CardEffect::AfterWorkerGainInRounds { goods, points, .. } => goods
+                            .iter()
+                            .map(|(_, a)| *a)
+                            .max()
+                            .unwrap_or(0)
+                            .max(*points),
                     };
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(effect, CardEffect::OnPlayGainPerStored { divisor: 0, .. })
+                        || match effect {
+                            CardEffect::Prerequisite {
+                                rule: CardRequirement::RoundIn(filter),
+                            }
+                            | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
+                            | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
+                            | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
+                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. } => {
+                                filter.validate().is_err()
+                            }
+                            _ => false,
+                        }
                         || matches!(
                             effect,
                             CardEffect::HarvestFieldGain {
@@ -3506,6 +3606,7 @@ pub fn can_play(
             // Issue #574 play windows and the D037 comparison need the game
             // round, which the caller supplies.
             CardRequirement::RoundAtMost(max_round) => round <= *max_round,
+            CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces => {
                 u32::from(14u8.saturating_sub(round))
                     > u32::try_from(unused_farmyard_spaces(player)).unwrap_or(u32::MAX)

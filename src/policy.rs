@@ -1149,6 +1149,61 @@ fn card_priority(
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
                                                                  CardEffect::RoundEndGain { .. } => 5,
+                                CardEffect::AfterRenovationInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                    ..
+                                } => {
+                                    if rounds.rounds.iter().any(|&r| r >= round) {
+                                        goods
+                                            .iter()
+                                            .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                            .sum::<i64>()
+                                            + i64::from(*points) * 6
+                                    } else {
+                                        0
+                                    }
+                                }
+                                CardEffect::OnPlayGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                } => {
+                                    if rounds.matches(round) {
+                                        goods
+                                            .iter()
+                                            .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                            .sum::<i64>()
+                                            + i64::from(*points) * 6
+                                    } else {
+                                        0
+                                    }
+                                }
+                                CardEffect::StartRoundGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                }
+                                | CardEffect::AfterWorkerGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                    ..
+                                } => {
+                                    let remaining = rounds
+                                        .rounds
+                                        .iter()
+                                        .filter(|&&r| r >= round)
+                                        .count()
+                                        as i64;
+                                    let per_hit = goods
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        + i64::from(*points) * 6;
+                                    per_hit * remaining
+                                }
                                                             };
     }
     Some(value)

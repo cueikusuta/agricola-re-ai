@@ -861,6 +861,44 @@ pub fn verified_b_afterworker_schedule_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B134 名家録の編纂者 (Housebook Master) — 3+/4p occupation (0 VP):
+        // After playing this card, if you renovate to stone in round 11 or
+        // earlier / round 12 / round 13, you immediately get 3/2/1 food and
+        // 3/2/1 bonus points (non-retroactive; round 14 grants nothing).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationInRounds {
+                    rounds: crate::cards::RoundFilter::range(1, 11),
+                    house: Some(House::Stone),
+                    goods: vec![(Good::Food, 3)],
+                    points: 3,
+                    once_per_game: true,
+                },
+                CardEffect::AfterRenovationInRounds {
+                    rounds: crate::cards::RoundFilter::new(vec![12]),
+                    house: Some(House::Stone),
+                    goods: vec![(Good::Food, 2)],
+                    points: 2,
+                    once_per_game: true,
+                },
+                CardEffect::AfterRenovationInRounds {
+                    rounds: crate::cards::RoundFilter::new(vec![13]),
+                    house: Some(House::Stone),
+                    goods: vec![(Good::Food, 1)],
+                    points: 1,
+                    once_per_game: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -224,6 +224,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         }
         // Non-optional round-end goods gains resolve in the After phase.
         CardEffect::RoundEndGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
+        CardEffect::AfterRenovationInRounds { .. }
+        | CardEffect::StartRoundGainInRounds { .. }
+        | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => TriggerPhase::Before,
         CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. } => TriggerPhase::Before,
         CardEffect::PlaceOnRoundSpaces { trigger, .. } => match trigger {
@@ -1287,6 +1291,45 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                CardEffect::AfterRenovationInRounds {
+                    rounds,
+                    house,
+                    goods,
+                    points,
+                    once_per_game,
+                } => handle_after_renovation_in_rounds(
+                    ctx,
+                    card_id,
+                    rounds,
+                    *house,
+                    goods,
+                    *points,
+                    *once_per_game,
+                    trigger_data,
+                )?,
+                CardEffect::OnPlayGainInRounds {
+                    rounds,
+                    goods,
+                    points,
+                } => handle_on_play_gain_in_rounds(ctx, rounds, goods, *points)?,
+                CardEffect::StartRoundGainInRounds {
+                    rounds,
+                    goods,
+                    points,
+                } => handle_start_round_gain_in_rounds(ctx, rounds, goods, *points)?,
+                CardEffect::AfterWorkerGainInRounds {
+                    spaces,
+                    rounds,
+                    goods,
+                    points,
+                } => handle_after_worker_gain_in_rounds(
+                    ctx,
+                    spaces,
+                    rounds,
+                    goods,
+                    *points,
+                    trigger_data,
+                )?,
                 // C144 葦屋根の改装業者: handled across non-actor players in
                 // `dispatch_after_renovation_other_players`.
                 CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
@@ -2339,6 +2382,22 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
+            renovation_qualifies(player, trigger)
+                && rounds.matches(round)
+                && house.is_none_or(|h| player.house == h)
+        }
+        CardEffect::OnPlayGainInRounds { rounds, .. } => {
+            trigger.site == EventKind::CardPlayed && rounds.matches(round)
+        }
+        CardEffect::StartRoundGainInRounds { rounds, .. } => {
+            trigger.site == EventKind::RoundStart && rounds.matches(round)
+        }
+        CardEffect::AfterWorkerGainInRounds { spaces, rounds, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && rounds.matches(round)
+                && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -3441,6 +3500,45 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
             }
+            CardEffect::AfterRenovationInRounds {
+                rounds,
+                house,
+                goods,
+                points,
+                once_per_game,
+            } => handle_after_renovation_in_rounds(
+                ctx,
+                &trigger.card_id,
+                rounds,
+                *house,
+                goods,
+                *points,
+                *once_per_game,
+                trigger_data,
+            )?,
+            CardEffect::OnPlayGainInRounds {
+                rounds,
+                goods,
+                points,
+            } => handle_on_play_gain_in_rounds(ctx, rounds, goods, *points)?,
+            CardEffect::StartRoundGainInRounds {
+                rounds,
+                goods,
+                points,
+            } => handle_start_round_gain_in_rounds(ctx, rounds, goods, *points)?,
+            CardEffect::AfterWorkerGainInRounds {
+                spaces,
+                rounds,
+                goods,
+                points,
+            } => handle_after_worker_gain_in_rounds(
+                ctx,
+                spaces,
+                rounds,
+                goods,
+                *points,
+                trigger_data,
+            )?,
             // C144 葦屋根の改装業者: handled across non-actor players in
             // dispatch_after_renovation_other_players.
             CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
@@ -3938,6 +4036,7 @@ fn handle_prerequisite(
         // Issue #574 play windows and the D037 comparison need the game
         // round, which DispatchContext carries.
         crate::cards::CardRequirement::RoundAtMost(max_round) => ctx.round <= *max_round,
+        crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::UnplayedRoundsExceedUnusedFarmyardSpaces => {
             let unused = p
                 .farm
@@ -7044,6 +7143,113 @@ fn handle_after_renovation_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
+/// `predicate: round_in` effects.
+fn grant_goods_and_points(
+    player: &mut Player,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<(), String> {
+    for &(good, amount) in goods {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        player.supply.set(good, next);
+    }
+    if points > 0 {
+        let add = i32::try_from(points).map_err(|_| "bonus points overflow")?;
+        player.bonus_points = player
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus points overflow")?;
+    }
+    Ok(())
+}
+
+/// Reusable `after_renovation` + `predicate: round_in` handler (e.g., B134
+/// 名家録の編纂者 / Housebook Master).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_renovation_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    rounds: &crate::cards::RoundFilter,
+    house: Option<House>,
+    goods: &[(Good, u32)],
+    points: u32,
+    once_per_game: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) || !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(required_house) = house {
+        if ctx.player.house != required_house {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    if once_per_game {
+        let use_key = format!("{card_id}:after_renovation_in_rounds");
+        if ctx.card_uses_game.get(&use_key).copied().unwrap_or(0) >= 1 {
+            return Ok(EffectResult::Resolved);
+        }
+        ctx.card_uses_game.insert(use_key, 1);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `on_play` + `predicate: round_in` handler.
+fn handle_on_play_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `round_start` + `predicate: round_in` handler.
+fn handle_start_round_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `after_worker_space` + `predicate: round_in` handler.
+fn handle_after_worker_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.is_empty() && !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
     Ok(EffectResult::Resolved)
 }
 

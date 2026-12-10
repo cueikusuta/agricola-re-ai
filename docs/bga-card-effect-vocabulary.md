@@ -154,7 +154,7 @@
 | `resource_greater_than` | `good`, `than` | ストックの `good` が `than` より多い |
 | `unused_farmyard_spaces_at_least` | `n` | 未使用の農場スペースが `n` 以上 |
 | `animal_count_less` | `animal`, `n` | 家畜数が `n` 未満 |
-| `round_in` | `values` | 現在のラウンドが `values` のいずれか |
+| `round_in` | `values` | 現在のラウンドが `values`（1〜14）のいずれか。共通基盤として `RoundFilter`・`CardRequirement::RoundIn` および `CardEffect::{AfterRenovationInRounds, OnPlayGainInRounds, StartRoundGainInRounds, AfterWorkerGainInRounds}` で再利用可能（適用例: B134 名家録の編纂者。B051 はオープンPR #775 と重複するため本基盤適用から除外、A126 は実カード本文がラウンドスペース 1〜4 参照のため別仕様扱い） |
 | `has_empty_room` | — | 家に空き部屋がある |
 | `stone_rooms_exceed_people` | — | 石の部屋数 > 人物数 |
 | `goods_in_fields_before_final_harvest_at_least` | `n` | 最後の収穫前に畑上にあった品物が `n` 以上 |
