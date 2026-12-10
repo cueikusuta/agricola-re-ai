@@ -314,7 +314,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.occupied_stables() + player.e148_reserved_spaces.len() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -695,7 +695,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.occupied_stables() + player.e148_reserved_spaces.len() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -779,6 +779,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      contract as 11b).
     if post.public.players[actor].card_field_tiles != pre.public.players[actor].card_field_tiles {
         return Verdict::Fail("card_field_tiles changed in free action".into());
+    }
+    if post.public.players[actor].e148_reserved_spaces
+        != pre.public.players[actor].e148_reserved_spaces
+    {
+        return Verdict::Fail("e148_reserved_spaces changed in free action".into());
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {

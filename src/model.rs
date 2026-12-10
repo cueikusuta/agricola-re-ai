@@ -427,6 +427,15 @@ pub struct Player {
     /// game's remaining tiles are part of the real state.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_field_tiles: BTreeMap<String, u32>,
+    /// E148 怠け者 (Lazybones): action spaces currently holding one of the
+    /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
+    /// stables are isolated from the owner's unbuilt stable supply (`occupied +
+    /// reserved <= 4`) and cannot be built onto the farm until another player
+    /// uses the corresponding action space. Kept outside `PlayerHashMaterialV5`
+    /// with `skip_serializing_if` so pre-E148 saves and v5 `state_hash`
+    /// fixtures stay byte-identical when unused.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub e148_reserved_spaces: BTreeSet<Space>,
 }
 
 /// An action granted by an on-play `grant_action` card effect
@@ -507,6 +516,7 @@ impl Player {
             harvest_skip_pending: false,
             pending_grants: vec![],
             card_field_tiles: BTreeMap::new(),
+            e148_reserved_spaces: BTreeSet::new(),
         }
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
@@ -531,6 +541,13 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// Unbuilt stables currently available in the player's personal supply
+    /// (`4 - occupied_stables - e148_reserved_spaces.len()`).
+    pub fn available_stables(&self) -> usize {
+        4usize
+            .saturating_sub(self.occupied_stables())
+            .saturating_sub(self.e148_reserved_spaces.len())
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
@@ -2877,7 +2894,7 @@ impl Game {
                             player,
                             completion.action.space,
                             &cards,
-                            &players,
+                            &mut players,
                             round,
                             &mut event_budget,
                             &mut card_uses,
@@ -3539,6 +3556,10 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
+                // Re-check supply and site legality at commit time.
+                if player.available_stables() == 0 {
+                    return Err("no unbuilt stables available".into());
+                }
                 // Pay wood cost
                 player.supply.pay(crate::model::Good::Wood, *wood_cost)?;
                 // Build stable
@@ -3990,6 +4011,29 @@ impl Game {
                 }
                 let player = &mut self.public.players[pending.player];
                 crate::cards::update_card_points_on_play(player, points)?;
+                let mut on_play_pending = None;
+                crate::card_events::dispatch_play(
+                    &self.card_set,
+                    pending.player,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.improvement_market,
+                    &mut self.public.well_food_schedule,
+                    self.public.round,
+                    &self.public.used,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut on_play_pending,
+                    false,
+                )?;
+                if let Some(sub_pending) = on_play_pending {
+                    if let Some(default_res) = sub_pending.kind.default_resolution() {
+                        self.apply_pending_resolution(&sub_pending, &default_res)?;
+                    }
+                }
                 Ok(())
             }
             (
@@ -4111,6 +4155,11 @@ impl Game {
                     &mut on_play_pending,
                     false,
                 )?;
+                if let Some(sub_pending) = on_play_pending {
+                    if let Some(default_res) = sub_pending.kind.default_resolution() {
+                        self.apply_pending_resolution(&sub_pending, &default_res)?;
+                    }
+                }
                 Ok(())
             }
             (
@@ -4162,6 +4211,42 @@ impl Game {
                     .checked_add(*bonus_points)
                     .ok_or("bonus_points overflow")?;
                 Ok(())
+            }
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                let allowed = (*max_stables).min(player.available_stables());
+                if spaces.len() > allowed {
+                    return Err("not enough available stables for E148 reservation".into());
+                }
+                let mut chosen = BTreeSet::new();
+                for &space in spaces {
+                    if !candidate_spaces.contains(&space) {
+                        return Err("E148 reserved space not in candidate_spaces".into());
+                    }
+                    if !chosen.insert(space) || player.e148_reserved_spaces.contains(&space) {
+                        return Err("duplicate E148 reserved space".into());
+                    }
+                }
+                player.e148_reserved_spaces.extend(chosen);
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                let site = *valid_sites
+                    .get(*site_index)
+                    .ok_or("E148 site_index out of range")?;
+                let player = &mut self.public.players[pending.player];
+                crate::engine::build_free_stable(player, site, 0)
+                    .map_err(|e| format!("E148 triggered stable build failed: {e}"))
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -4500,8 +4585,19 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.occupied_stables() > 4 || player.fences.len() > 15 {
+    if player.occupied_stables() + player.e148_reserved_spaces.len() > 4 || player.fences.len() > 15
+    {
         return Err("stable/fence limit".into());
+    }
+    // E148 怠け者 (Lazybones): reserved stables may only sit on the four
+    // printed action spaces.
+    if player.e148_reserved_spaces.iter().any(|s| {
+        !matches!(
+            s,
+            Space::GrainSeeds | Space::Farmland | Space::DayLaborer | Space::FarmExpansion
+        )
+    }) {
+        return Err("invalid E148 reserved space".into());
     }
     // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real
     // field tile, so a tampered save cannot make an ordinary cell vegetable-only.

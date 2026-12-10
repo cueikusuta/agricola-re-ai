@@ -604,7 +604,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
+                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | crate::cards::CardEffect::LazybonesReserveStables { .. } => {
                     EventKind::WorkerPlaced
                 }
                 #[cfg(test)]
@@ -990,7 +991,10 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
-                                            };
+                        crate::cards::CardEffect::LazybonesReserveStables { spaces } => {
+                            spaces.len() as u32
+                        }
+                    };
                                             amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
@@ -1343,6 +1347,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_band_d_high_count_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_e_high_count_cards(players),
         );
         collect_cards(
             &mut cards_by_id,

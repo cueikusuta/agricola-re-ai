@@ -419,3 +419,15 @@ Predicates: `first_person_of_round`（actor == start_player、C091）、`only_la
 
 ### 仕様不一致により今回見送ったカードに関する記録
 - `A166` 草干し (Haydryer): `data/bga-card-specs/A166.json` は `harvest_end`（収穫終了時）・任意家畜・所有家畜数による割引と記述しているが、Agricola Revised Edition Unofficial Compendium v4.1 の印刷テキストは「各収穫の直前（immediately before each harvest）に、牧場1つにつき1食料少ない（最小0）4食料で牛1頭を購入できる」となっており、タイミング・対象家畜・割引基準のすべてが食い違っている。仕様未確定のため本 PR では実装せず見送った。
+
+## 2026-12-09追補：`E148 怠け者 (Lazybones)` — アクションスペースへの未建設厩予約と他プレイヤー使用時無料建設
+
+### 追加したデータ型・状態・バリアント
+| 型 / フィールド / バリアント | 定義箇所 | 役割 |
+|---|---|---|
+| `Player::e148_reserved_spaces: BTreeSet<Space>` | `src/model.rs` | 所有者が手元の未建設厩を置いているアクションスペース集合。`occupied_stables() + e148_reserved_spaces.len() <= 4` の不変条件と `available_stables()` により、盤面予約中の厩を他の全厩建設経路から隔離する。`PlayerHashMaterialV5` 外・`skip_serializing_if = "BTreeSet::is_empty"` により既存 v5 セーブと `state_hash` 互換を維持。 |
+| `CardEffect::LazybonesReserveStables { spaces }` | `src/cards/mod.rs` | プレイ時の対象アクションスペース部分集合予約と、他プレイヤー使用時の無料厩建設を表す効果。 |
+| `PendingKind::ReserveStablesOnActionSpaces` / `PendingResolution::ReserveStablesOnActionSpaces` | `src/pending.rs` | プレイ直後（`ChainStep::BeforePostWork`）に `0..=available_stables` 個の重複なし対象スペースを選択させる決定（未建設厩が `0` の場合は一時停止せず即完了）。 |
+| `PendingKind::PlaceTriggeredReservedStable` / `PendingResolution::PlaceTriggeredReservedStable` | `src/pending.rs` | 他プレイヤーが予約中スペースを使用した際（`ChainStep::AfterWorkerOtherPlayers`）、そのスペースの予約を即座に単発消費した上で、合法な建設マス（空きマスまたは厩なし牧場）が1つ以上あるときに所有者に木材0での配置先を必須選択させる決定。合法マスが0個の場合は一時停止もエラーも起こさず、消費された厩を手元の未建設サプライへ戻す（BGA ruling #136140 準拠）。 |
+| `verified_band_e_high_count_cards(players)` | `src/cards/band_e.rs` | 4人以上専用（`MinimumPlayers(4)`）の E デッキカードを人数別ビルダーで登録し、2〜3人プールの投影や既存プリセットハッシュに干渉させない。 |
+

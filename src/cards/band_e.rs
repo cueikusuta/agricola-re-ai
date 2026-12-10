@@ -38,6 +38,46 @@ pub fn e155_visionary() -> CardDefinition {
     }
 }
 
+/// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
+/// On play, place unbuilt stables from personal supply onto any subset of
+/// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
+/// cannot be built elsewhere, and when another player uses one of those spaces
+/// the owner immediately places that stable onto their farm for free (or
+/// returns it to their unbuilt supply if no legal site exists).
+pub fn e148_lazybones() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E148".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::LazybonesReserveStables {
+                spaces: vec![
+                    Space::GrainSeeds,
+                    Space::Farmland,
+                    Space::DayLaborer,
+                    Space::FarmExpansion,
+                ],
+            },
+        ],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E-deck 3+/4+ player cards gated by table size so `verified_band_e_cards()`
+/// and 2/3-player pools never project a 4-player-only card to empty effects.
+pub fn verified_band_e_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+    if players >= 4 {
+        cards.push(e148_lazybones());
+    }
+    cards
+}
+
 pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,

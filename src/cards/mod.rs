@@ -1428,6 +1428,16 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// E148 怠け者 (Lazybones): when played, place up to one unbuilt stable
+    /// from the owner's personal supply onto any subset of `spaces`
+    /// (`GrainSeeds`, `Farmland`, `DayLaborer`, `FarmExpansion`). While a
+    /// stable sits on a space it is isolated from the owner's unbuilt stable
+    /// supply; when another player uses that space, the owner immediately
+    /// builds that stable onto a legal farm site for free (or returns it to
+    /// their unbuilt supply if no legal site exists).
+    LazybonesReserveStables {
+        spaces: Vec<Space>,
+    },
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2016,6 +2026,7 @@ impl CardEffect {
             CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                 "before_other_player_sow_gift_for_points"
             }
+            CardEffect::LazybonesReserveStables { .. } => "lazybones_reserve_stables",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2817,6 +2828,7 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::LazybonesReserveStables { spaces } => spaces.len() as u32,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5441,6 +5453,7 @@ mod p1_2_repro_tests {
             // D133/D155/D160/D163/D166/D168: the 3+/4+ player D-deck set.
             // Empty below 3 players, so the 2-player preset is untouched.
             insert_cards(players, &verified_band_d_high_count_cards(players));
+            insert_cards(players, &verified_band_e_high_count_cards(players));
             insert_cards(
                 players,
                 &verified_complex_other_player_and_timing_cards(players),
