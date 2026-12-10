@@ -246,6 +246,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }
         | Detail::PlayOccupationBake { bake, .. }
+        | Detail::BakeBreadInsteadOfMinor { bake }
         | Detail::Buy {
             instant_bake: bake, ..
         }
@@ -853,6 +854,66 @@ impl Game {
         has_empty_field || has_bake_imp
     }
 
+    /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
+    /// D066 陶磁器) that can supply grain before baking AND the player owns a
+    /// baking improvement, unlocking `Space::GrainUtilization` even with 0 grain.
+    fn can_unlock_bake_before_work(&self, player: usize) -> bool {
+        if !self.card_set.enabled() {
+            return false;
+        }
+        let me = &self.public.players[player];
+        let has_bake_imp = me.improvements.iter().any(|i| {
+            matches!(
+                i,
+                Improvement::Fireplace2
+                    | Improvement::Fireplace3
+                    | Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::ClayOven
+                    | Improvement::StoneOven
+            )
+        });
+        if !has_bake_imp {
+            return false;
+        }
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        me.played_cards.iter().any(|cid| {
+            self.card_set.definition(cid).is_some_and(|def| {
+                def.effects.iter().any(|eff| match eff {
+                    crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                        good,
+                        amount,
+                    } => *good == Good::Grain && *amount > 0 && accum_workers > 0,
+                    crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        *gain_good == Good::Grain
+                            && *gain_amount > 0
+                            && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    _ => false,
+                })
+            })
+        })
+    }
+
+    /// Apply mandatory `before_bake_bread` effects (e.g. B067 手押し台車) for
+    /// `player` immediately before a Bake Bread action executes.
+    fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        crate::card_events::apply_before_bake_gains(
+            &self.card_set,
+            &mut self.public.players[player],
+            accum_workers,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -999,6 +1060,7 @@ impl Game {
                     can_sow(me)
                         || can_bake(me)
                         || self.can_unlock_grain_utilization_before_work(self.public.active_player)
+                        || self.can_unlock_bake_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {
                     can_buy(me, &self.public.improvement_market) || can_minor
@@ -2783,6 +2845,10 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             &self.card_set,
                             p,
@@ -2828,7 +2894,8 @@ impl Game {
                                 "bake amount required for the Bake Bread alternative".into()
                             );
                         }
-                        bake_bread(p, *bake)?;
+                        self.apply_before_bake_gains_for(id)?;
+                        bake_bread(&mut self.public.players[id], *bake)?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2952,6 +3019,7 @@ impl Game {
                     false, // is_improvement_action
                 )?;
                 if let Some(bake) = on_play_bake.filter(|&n| n > 0) {
+                    self.apply_before_bake_gains_for(id)?;
                     bake_bread(&mut self.public.players[id], bake)?;
                 }
             }
@@ -3127,9 +3195,11 @@ impl Game {
                             &self.card_use_limits,
                         )?;
                     }
-                    let p = &mut self.public.players[id];
-                    sow(p, plantings)?;
-                    bake_bread(p, *bake)?;
+                    sow(&mut self.public.players[id], plantings)?;
+                    if *bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_bread(&mut self.public.players[id], *bake)?;
                 }
                 Detail::SowDetailed { plantings, baking } => {
                     if plantings.is_empty() && baking.is_empty() {
@@ -3145,9 +3215,11 @@ impl Game {
                             &self.card_use_limits,
                         )?;
                     }
-                    let p = &mut self.public.players[id];
-                    sow(p, plantings)?;
-                    bake_allocated(p, baking)?;
+                    sow(&mut self.public.players[id], plantings)?;
+                    if !baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_allocated(&mut self.public.players[id], baking)?;
                 }
                 _ => return Err("sow/bake details required".into()),
             },
@@ -3369,12 +3441,16 @@ impl Game {
                     if *bake == 0 {
                         return Err("bake amount required for the Bake Bread alternative".into());
                     }
-                    bake_bread(p, *bake)?;
+                    self.apply_before_bake_gains_for(id)?;
+                    bake_bread(&mut self.public.players[id], *bake)?;
                 }
                 Detail::Buy {
                     improvement,
                     instant_bake,
                 } => {
+                    if *instant_bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         &self.card_set,
@@ -3394,6 +3470,9 @@ impl Game {
                     improvement,
                     instant_baking,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         &self.card_set,
@@ -3414,6 +3493,9 @@ impl Game {
                     instant_baking,
                     mode,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         &self.card_set,
@@ -3457,6 +3539,10 @@ impl Game {
                     }
                     renovate(p)?;
                     if let Some(i) = bonus_improvement {
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             &self.card_set,
                             p,
@@ -3486,6 +3572,10 @@ impl Game {
                     }
                     renovate(p)?;
                     if let Some(improvement) = bonus_improvement {
+                        if !instant_baking.is_empty() {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             &self.card_set,
                             p,

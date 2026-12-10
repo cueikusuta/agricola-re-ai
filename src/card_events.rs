@@ -195,7 +195,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
-        CardEffect::BeforeSowGain { .. } => TriggerPhase::Before,
+        CardEffect::BeforeSowGain { .. }
+        | CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+        | CardEffect::BeforeBakeOptionalExchange { .. } => TriggerPhase::Before,
         CardEffect::AfterSowGain { .. }
         | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
         | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => TriggerPhase::After,
@@ -1297,6 +1299,8 @@ fn resolve_phase_scan(
                 // Sow-hook foundation effects are dispatched directly by
                 // `apply_before_sow_gains` and `dispatch_after_sow`.
                 CardEffect::BeforeSowGain { .. }
+                | CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+                | CardEffect::BeforeBakeOptionalExchange { .. }
                 | CardEffect::AfterSowGain { .. }
                 | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
                 | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => EffectResult::Resolved,
@@ -1987,6 +1991,8 @@ fn effect_condition_holds(
         // across non-actor players; not via the generic phase scan.
         CardEffect::AfterOtherRenovationGain { .. } => false,
         CardEffect::BeforeSowGain { .. }
+        | CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+        | CardEffect::BeforeBakeOptionalExchange { .. }
         | CardEffect::AfterSowGain { .. }
         | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
         | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => false,
@@ -3459,6 +3465,8 @@ pub fn execute_chosen_triggers(
             // dispatch_after_renovation_other_players.
             CardEffect::AfterOtherRenovationGain { .. } => EffectResult::Resolved,
             CardEffect::BeforeSowGain { .. }
+            | CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+            | CardEffect::BeforeBakeOptionalExchange { .. }
             | CardEffect::AfterSowGain { .. }
             | CardEffect::AfterSowRoundThresholdChoiceGain { .. }
             | CardEffect::AfterSowAdjacentPastureExtraGood { .. } => EffectResult::Resolved,
@@ -8792,6 +8800,41 @@ pub fn apply_before_sow_gains(
     Ok(())
 }
 
+/// Apply `CardEffect::BeforeBakeGainPerAccumulationWorker` effects for `player`
+/// immediately before a Bake Bread action executes (e.g. B067 手押し台車).
+pub fn apply_before_bake_gains(
+    card_set: &CardSet,
+    player: &mut Player,
+    workers_on_accumulation_spaces: u32,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if !card_set.enabled() || workers_on_accumulation_spaces == 0 {
+        return Ok(());
+    }
+    let played = player.played_cards.clone();
+    for card_id in &played {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount } = effect {
+                if *amount == 0 {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                player
+                    .supply
+                    .gain(*good, *amount * workers_on_accumulation_spaces);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch `after_sow` foundation effects for `player` after `plantings` have
 /// been sown (`!plantings.is_empty()`). Supports pausing on `ChooseGain` (e.g.
 /// C073 海藻肥料 from round 11 onward) and resuming after `resume_after`.
@@ -9027,6 +9070,57 @@ pub fn dispatch_before_work_step(
                     );
                     return Ok(Some((
                         decision,
+                        crate::pending::BeforeWorkStage::ActorBake,
+                        0,
+                    )));
+                }
+            }
+        }
+    }
+    if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) && crate::engine::is_bake_bread_detail(&action.detail)
+    {
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::BeforeBakeOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                } = effect
+                {
+                    if players[actor].supply.get(*pay_good) < *pay_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                    let auto_take =
+                        *gain_good == crate::model::Good::Grain && players[actor].supply.grain == 0;
+                    let decision = PendingDecision::new(
+                        0,
+                        actor,
+                        crate::pending::PendingKind::BeforeWorkerExchange {
+                            source_card: card_id.clone(),
+                            pay_good: *pay_good,
+                            pay_amount: *pay_amount,
+                            gain_good: *gain_good,
+                            gain_amount: *gain_amount,
+                            auto_take,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "actor_bake",
+                        }),
+                    );
+                    return Ok(Some((
+                        decision,
                         crate::pending::BeforeWorkStage::OtherPlayers,
                         0,
                     )));
@@ -9034,7 +9128,10 @@ pub fn dispatch_before_work_step(
             }
         }
     }
-    let other_start = if stage == crate::pending::BeforeWorkStage::Actor {
+    let other_start = if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) {
         0
     } else {
         start_owner

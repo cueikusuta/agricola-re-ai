@@ -935,6 +935,22 @@ pub enum CardEffect {
         amount: u32,
         unconditional_only: bool,
     },
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, grant `amount` of `good` for each of the owner's
+    /// family members currently occupying an accumulation space (e.g. B067 手押し台車).
+    BeforeBakeGainPerAccumulationWorker {
+        good: Good,
+        amount: u32,
+    },
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, optionally exchange `pay_amount` of `pay_good` for
+    /// `gain_amount` of `gain_good` (e.g. D066 陶磁器).
+    BeforeBakeOptionalExchange {
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
     /// `trigger: after_sow`: immediately after the owner executes a Sow action
     /// satisfying `condition`, grant `amount` of `good` (e.g. A079 園芸用くわ,
     /// E050 野草, E079 土起こしシャベル).
@@ -2058,6 +2074,10 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::BeforeSowGain { .. } => "before_sow_gain",
+            CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => {
+                "before_bake_gain_per_accumulation_worker"
+            }
+            CardEffect::BeforeBakeOptionalExchange { .. } => "before_bake_optional_exchange",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowRoundThresholdChoiceGain { .. } => {
                 "after_sow_round_threshold_choice_gain"
@@ -2750,7 +2770,9 @@ impl CardSet {
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
                         CardEffect::BeforeSowGain { amount, .. }
-                        | CardEffect::AfterSowGain { amount, .. } => *amount,
+                        | CardEffect::AfterSowGain { amount, .. }
+                        | CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
+                        CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterSowRoundThresholdChoiceGain {
                             default_amount,
                             alt_amount,

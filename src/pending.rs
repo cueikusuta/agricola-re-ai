@@ -66,8 +66,10 @@ pub enum ChainStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BeforeWorkStage {
-    /// Acting player's own pre-work triggers (e.g., C112 脱穀者).
+    /// Acting player's own space-based pre-work triggers (e.g., C112 脱穀者).
     Actor,
+    /// Acting player's own `before_bake_bread` optional triggers (e.g., D066 陶磁器).
+    ActorBake,
     /// Other players' pre-work triggers (e.g., A132 居酒屋の店主), scanned in
     /// seat order starting from `next_owner`.
     OtherPlayers,

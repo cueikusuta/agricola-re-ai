@@ -630,6 +630,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D066 陶磁器 (Potter Ceramics): no cost, 0 VP.
+        // Before each Bake Bread action, you may exchange 1 clay for 1 grain.
+        CardDefinition {
+            id: "D066".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeBakeOptionalExchange {
+                pay_good: Good::Clay,
+                pay_amount: 1,
+                gain_good: Good::Grain,
+                gain_amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

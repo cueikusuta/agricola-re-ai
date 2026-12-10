@@ -210,6 +210,9 @@ pub enum EventKind {
     /// Immediately after the acting player executes a Sow action. Site for
     /// `after_sow` effects. Appended at the enum tail.
     AfterSow,
+    /// Immediately before the acting player executes a Bake Bread action. Site
+    /// for `before_bake_bread` effects. Appended at the enum tail.
+    BeforeBakeBread,
 }
 
 impl EventKind {
@@ -228,6 +231,7 @@ impl EventKind {
             EventKind::AfterRenovation,
             EventKind::BeforeSow,
             EventKind::AfterSow,
+            EventKind::BeforeBakeBread,
         ]
     }
 }
@@ -504,6 +508,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::RoundEndPayOrBegging { .. }
                 | crate::cards::CardEffect::DynamicCost(_) => continue,
                 crate::cards::CardEffect::BeforeSowGain { .. } => EventKind::BeforeSow,
+                crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+                | crate::cards::CardEffect::BeforeBakeOptionalExchange { .. } => {
+                    EventKind::BeforeBakeBread
+                }
                 crate::cards::CardEffect::AfterSowGain { .. }
                 | crate::cards::CardEffect::AfterSowRoundThresholdChoiceGain { .. }
                 | crate::cards::CardEffect::AfterSowAdjacentPastureExtraGood { .. } => {
@@ -788,7 +796,15 @@ impl CardRegistryBuilder {
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         crate::cards::CardEffect::BeforeSowGain { amount, .. }
-                        | crate::cards::CardEffect::AfterSowGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterSowGain { amount, .. }
+                        | crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
                         crate::cards::CardEffect::AfterSowRoundThresholdChoiceGain {
                             default_amount,
                             alt_amount,

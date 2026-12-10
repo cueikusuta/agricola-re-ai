@@ -711,6 +711,12 @@ fn card_priority(
                 | CardEffect::AfterRenovationGain { good, amount }
                 | CardEffect::AfterOtherRenovationGain { good, amount }
                 | CardEffect::BeforeSowGain { good, amount, .. }
+                | CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount }
+                | CardEffect::BeforeBakeOptionalExchange {
+                    gain_good: good,
+                    gain_amount: amount,
+                    ..
+                }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 | CardEffect::AfterSowRoundThresholdChoiceGain {
                     default_good: good,
