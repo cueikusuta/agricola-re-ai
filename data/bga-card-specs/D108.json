@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 D108 entry: Each harvest, you can use this card to turn exactly 1 stone into 3 food."
       }
     ]
   },
@@ -39,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_field_phase",
+      "trigger": "harvest_feeding",
       "conditions": [
         {
           "predicate": "resource_greater_than",
@@ -68,8 +74,8 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
-      "duration": "instant",
+      "frequency": "once_per_harvest",
+      "duration": "permanent",
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "owner",
@@ -87,7 +93,7 @@
       "D108-no-stone"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Classification: stage外 (single site: harvest / exchange). Uses TR-SITE. Once per harvest, convert exactly 1 stone to 3 food."
   }

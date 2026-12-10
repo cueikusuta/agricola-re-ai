@@ -1128,7 +1128,10 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
-    for seed in 0..128u64 {
+    // The deck composition changes whenever a band card is added (A033), so
+    // keep a generous seed window instead of assuming the first 128 seeds
+    // still deal every target card to a start player.
+    for seed in 0..512u64 {
         let game = game_with_valid_cards(2, seed);
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
@@ -1151,7 +1154,7 @@ fn forest_action() -> Action {
 /// so the resulting game saves, loads and replays exactly.
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
-        dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
+        dealt_game_with_card(card_id).expect("card is dealt to a start player within 512 seeds");
     game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
     game.apply(Action {
         space: Space::GrainSeeds,
@@ -1596,4 +1599,63 @@ mod mutation_verification {
             "a non-starter trigger must not consume the once-per-game use"
         );
     }
+}
+
+#[test]
+fn c026_play_cost_and_food_gain() {
+    use agricola_re_ai::cards::{play, verified_band_c_cards};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: verified_band_c_cards(),
+    };
+    let mut hand = vec!["C026".to_owned()];
+    let mut player = Player::new(0, 0);
+    player.supply.wood = 1;
+    let food = player.supply.food;
+    play(
+        &set,
+        &mut hand,
+        &mut player,
+        "C026",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.food, food + 2);
+    assert!(hand.is_empty());
+    assert!(player.played_cards.contains(&"C026".to_owned()));
+}
+
+#[test]
+fn c026_bakes_after_both_field_spaces_and_not_other_spaces() {
+    for space in [Space::Farmland, Space::Cultivation] {
+        let (mut game, owner) = dispatch_setup("C026", 2);
+        game.public.players[owner]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[owner].supply.grain = 1;
+        let food = game.public.players[owner].supply.food;
+        assert!(matches!(
+            dispatch_aw(&mut game, owner, space, 0).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            stamp_and_resolve(&mut game, PendingResolution::BakeBread { confirmed: true }).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].supply.food, food + 2);
+    }
+    let (mut game, owner) = dispatch_setup("C026", 2);
+    game.public.players[owner]
+        .improvements
+        .push(Improvement::Fireplace2);
+    game.public.players[owner].supply.grain = 1;
+    assert_eq!(
+        dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap(),
+        Transition::Completed
+    );
+    assert!(game.pending.is_none());
 }

@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundCard, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -34,6 +34,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
+        // each grant an additional Bake Bread action.
+        card(
+            "C026",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceBakeBread {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                },
+            ],
+        ),
+        // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
+        // Prerequisite: 1+ occupation played. After each action that uses at
+        // least one unused farmyard space, gain 1 food.
+        card(
+            "C048",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -131,18 +164,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
+        // C004 筆記板 (Writing Boards): cost 1 food; on play gain 1 wood per
+        // occupation played. Printed: the card is then handed to the left
+        // neighbour (agricola.cloudfree.jp ?p=3085), encoded as
+        // PostPlayPassLeft (same encoding as C006/C007).
         card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
-                count_kind: CountKind::Occupations,
-                good: Good::Wood,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::Occupations,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
         ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
+        // C005 改修 (Remodeling): cost 1 food; on play gain 1 clay per CLAY
+        // room and 1 clay per MAJOR improvement owned, then hand the card to
+        // the left neighbour (agricola.cloudfree.jp ?p=3084; English list:
+        // "1 clay for each clay room and for each major improvement you
+        // have"). Stone rooms are not clay rooms, and played minor
+        // improvements are not major improvements.
         card(
             "C005",
             minor,
@@ -154,10 +198,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Improvements,
+                    count_kind: CountKind::MajorImprovements,
                     good: Good::Clay,
                     amount: 1,
                 },
+                CardEffect::PostPlayPassLeft,
             ],
         ),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
@@ -173,6 +218,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
+        // prerequisite 2 occupations, 0 points. At the end of each round
+        // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
+        // unlike A084 穀物飼料 the field grain cannot be used) to breed
+        // exactly one eligible species (1 offspring). This is not a breeding
+        // phase. The engine resolves the printed "may" greedily: it fires
+        // whenever the owner can pay and has at least one breedable species
+        // (>=2 animals and room for one more); species are picked in the
+        // fixed order sheep -> boar -> cattle. The card text lives in
+        // data/bga-card-specs/C084.json.
+        card(
+            "C084",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: false,
+                },
+            ],
+        ),
         // C147 牛の飼育士 (Cowherd): occupation, 0 points, each time owner uses CattleMarket gain 1 cattle.
         card(
             "C147",
@@ -350,6 +419,19 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C008 植物性肥料 (Plant Fertilizer): free, 0 points; on play every
+        // field holding exactly one good immediately gets one more good of the
+        // same type, then the card is passed to the left neighbor's hand
+        // (PostPlayPassLeft, same encoding as C006/C007).
+        card(
+            "C008",
+            minor,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
@@ -375,8 +457,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C021 石の心臓 (Heart of Stone): minor improvement, cost 4 food,
+        // 0 points. Printed text (data/bga-card-base-ledger.csv card_text,
+        // sourced from agricola.cloudfree.jp ?p=3068): 「累積スペース
+        // 「石切り場」が公開されるたび、あなたの家に空き部屋がある場合
+        // すぐに、人物を配置せずに「家族を増やす」アクションを行うことが
+        // できる。」 — each time a stone-quarry accumulation space is
+        // revealed, a free-room owner immediately grows the family WITHOUT
+        // placing a person. The two printed stone-quarry spaces are the
+        // West and East Quarry round cards. The spec marks the effect
+        // `optional: false`, so it is applied automatically; a quarry
+        // revealed before the card was played never fires retroactively
+        // because only the card revealed at this round start is inspected.
+        card(
+            "C021",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 4)],
+            vec![CardEffect::StartRoundFamilyGrowthIfRevealed {
+                round_cards: vec![RoundCard::WesternQuarry, RoundCard::EasternQuarry],
+            }],
+        ),
     ]
 }
+
 #[cfg(test)]
 mod verified_band_c_tests {
     use super::super::*;
@@ -390,6 +493,52 @@ mod verified_band_c_tests {
 
     fn field(crop: Option<Crop>, remaining: u8) -> Tile {
         Tile::Field { crop, remaining }
+    }
+
+    #[test]
+    fn c004_and_c005_pass_left_after_play() {
+        let set = set();
+        for id in ["C004", "C005"] {
+            let card = set.definition(id).unwrap();
+            assert!(
+                crate::card_zones::card_passes_left(card),
+                "{id} prints that it goes to the left neighbour's hand"
+            );
+        }
+    }
+
+    #[test]
+    fn c005_counts_clay_rooms_and_major_improvements_only() {
+        // Printed: 1 clay per CLAY room + 1 clay per MAJOR improvement.
+        // A stone house has no clay rooms; played minor improvements are not
+        // major improvements. Here: 0 clay rooms + 1 major -> exactly 1 clay.
+        let mut set = set();
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "minor1".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut p = Player::new(0, 0);
+        p.supply.food = 1;
+        p.house = crate::model::House::Stone;
+        p.improvements.push(crate::model::Improvement::Joinery);
+        p.played_cards.push("minor1".into());
+        let mut hand = vec!["C005".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C005",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.supply.clay, 1, "0 clay rooms + 1 major improvement");
     }
 
     #[test]
@@ -1021,6 +1170,138 @@ mod verified_band_c_tests {
         assert!(result.is_err(), "C017 should fail with >3 fields");
     }
 
+    #[test]
+    fn c008_adds_one_good_to_each_single_good_field() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        // C008-normal setup: a grain field holding exactly one good, a
+        // vegetable field holding exactly one good, a fallow field and a
+        // two-goods grain field.
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[4].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let mut hand = vec!["C008".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C008",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .unwrap();
+        // One-goods fields grew to two of their OWN crop.
+        assert_eq!(p.farm[1].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Vegetable), 2));
+        // Fallow and multi-goods fields are untouched.
+        assert_eq!(p.farm[3].tile, field(None, 0));
+        assert_eq!(p.farm[4].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.vegetable, 0);
+    }
+
+    /// Boundary (C008-zero): a farm with no single-good field is a legal play
+    /// that fertilizes nothing (no cost, no failure).
+    #[test]
+    fn c008_zero_single_good_fields_is_a_legal_no_op() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.farm[1].tile = field(None, 0);
+        p.farm[2].tile = field(Some(Crop::Grain), 3);
+        let mut hand = vec!["C008".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C008",
+            CardKind::MinorImprovement,
+            0,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.farm[1].tile, field(None, 0));
+        assert_eq!(p.farm[2].tile, field(Some(Crop::Grain), 3));
+    }
+
+    #[test]
+    fn c008_definition_costs_nothing_and_prints_pass_left() {
+        let set = set();
+        let card = set.definition("C008").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ]
+        );
+        assert!(crate::card_zones::card_passes_left(card));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("C008").is_none());
+    }
+
+    /// C008-pass-left: on the production path the card leaves the owner's
+    /// played area for the left neighbor's hand (two players: seat 1).
+    #[test]
+    fn c008_production_path_fertilizes_and_passes_left() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let set = CardSet {
+            definitions: production_definitions(),
+        };
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals the Major Improvement space
+                ..Config::default()
+            },
+            set,
+            production_hands("C008"),
+        )
+        .unwrap();
+        {
+            let p = &mut game.public.players[0];
+            p.farm[1].tile = field(Some(Crop::Grain), 1);
+            p.farm[2].tile = field(Some(Crop::Vegetable), 1);
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C008".into(),
+            },
+        };
+        game.validate_action(&action).unwrap();
+        game.apply(action).unwrap();
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.farm[1].tile, field(Some(Crop::Grain), 2));
+        assert_eq!(owner.farm[2].tile, field(Some(Crop::Vegetable), 2));
+        assert!(
+            !owner.played_cards.iter().any(|c| c == "C008"),
+            "C008 must not stay in front of the owner"
+        );
+        assert!(
+            game.cards.hands[1].iter().any(|c| c == "C008"),
+            "C008 must be in the left neighbor's hand"
+        );
+    }
+
     /// Pad the verified band-C pool up to the validated deck size (7 cards
     /// of each kind per player) with inert dummy definitions so the contract
     /// cases can drive the production `Game::apply` path.
@@ -1107,12 +1388,18 @@ mod verified_band_c_tests {
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
         let mut minors0: Vec<String> = vec![focus.to_string()];
-        let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+        // Split the real band-C minors across the two seats: seat 0 already
+        // holds the focus card, so it takes up to six more and seat 1 takes
+        // up to seven. Each seat holds at most seven cards, so now that the
+        // band-C pool exceeds 14, any real band-C minor beyond the deal stays
+        // out of both starting hands (dealt deterministically in definition
+        // order; main keeps adding band-C cards such as C058/C048).
+        let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        minors0.extend(minors.by_ref().take(take_minors));
+        let mut minors1: Vec<String> = minors.take(7).collect();
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
