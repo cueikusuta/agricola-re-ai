@@ -10,9 +10,7 @@ use agricola_re_ai::cards::{
     CardKind, CardRequirement, CardSet, CardState, PostPlayDestination, RoundSpaceTargets,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{
-    Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space,
-};
+use agricola_re_ai::model::{Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space};
 use agricola_re_ai::registry::{build_default_registry, CardPool};
 use std::collections::{BTreeMap, BTreeSet};
 
