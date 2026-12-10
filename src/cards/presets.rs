@@ -1,7 +1,8 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope,
+    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundBuyOption,
+    StartRoundExchangeOption, StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -746,7 +747,8 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain.
+        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain;
+        // the printed card is then handed to the left neighbour.
         CardDefinition {
             use_limit: None,
             id: "E007".into(),
@@ -757,9 +759,10 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 4,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2 food.
+        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2
+        // food; the printed card is then handed to the left neighbour.
         CardDefinition {
             use_limit: None,
             id: "E008".into(),
@@ -770,7 +773,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Vegetable,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone in supply, cost 1 food.
         CardDefinition {
@@ -2605,10 +2608,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed: build 1 free stable, then hand the card to the left
+            // neighbour (spec C002 post_play = left_neighbor_hand).
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
         // segments; on play build up to 3 free stables (the printed "up to"
@@ -2630,10 +2632,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                     scope: StablePlacementScope::AnySite,
                 },
             ],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed: build up to 3 free stables, then hand the card to the
+            // left neighbour (spec E001 post_play = left_neighbor_hand).
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
@@ -2952,6 +2953,237 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
     ]
 }
 
+/// Chapter 2 round-start / preparation-phase / work-phase-start trigger
+/// cards (A076 わら粘土, A096 受注生産職人, B070 新規購入, B089 馬手,
+/// B110 路面舗装工, B116 岸辺の林業者, C103 青果商, E102 獲得者).
+///
+/// Kept as its own function (not folded into `verified_round_start_cards`)
+/// because the chapter-1 function's exact card list is pinned by
+/// `tests/ch06_round_start_gains.rs`. Like the band pools, these cards are
+/// registered in the default registry but stay out of the A/B two-player
+/// preset. Printed text authority: `data/bga-card-base-ledger.csv`
+/// `card_text`; effect shapes mirror `data/bga-card-specs/<ID>.json`.
+pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    let occupation = CardKind::Occupation;
+    vec![
+        // A076 わら粘土 (Cob): at the start of each work phase, while the
+        // owner's stock holds at least 1 clay, exchange exactly 1 grain for
+        // 2 clay + 1 food. Optional; the work-phase-start dispatch has no
+        // player-decision channel, so the engine exchanges deterministically
+        // when the exchange is possible (card_events handler).
+        // Spec: data/bga-card-specs/A076.json (trigger work_phase_start).
+        CardDefinition {
+            use_limit: None,
+            id: "A076".into(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseStartOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: vec![(Good::Clay, 2), (Good::Food, 1)],
+                require_good: Good::Clay,
+                require_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A096 受注生産職人 (Task Artisan): when played, gain 1 wood and one
+        // Minor Improvement action; and each time a NEW stone accumulation
+        // space (Western/Eastern Quarry round card) appears in a preparation
+        // phase, gain 1 wood and one Minor Improvement action again. The
+        // action-grant halves have no engine slot at the play chain's
+        // deterministic path nor at the round-start dispatch (recorded
+        // limitation, Issue #712 §3), so only the material gains are carried.
+        // Spec: data/bga-card-specs/A096.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A096".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfStoneSpaceRevealed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B070 新規購入 (New Purchase): before each round that has a harvest
+        // starts, buy up to 1 of each crop kind: 2 food -> 1 grain,
+        // 4 food -> 1 vegetable. Spec: data/bga-card-specs/B070.json
+        // (trigger round_start on harvest rounds; the printed text
+        // 「収穫のある各ラウンドがはじまる前に」 is the timing authority). The
+        // card is passed to the left neighbour after play (post_play).
+        CardDefinition {
+            use_limit: None,
+            id: "B070".into(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyCropsIfHarvestRound {
+                offers: vec![
+                    StartRoundPurchaseOffer {
+                        cost_food: 2,
+                        gain_good: Good::Grain,
+                        gain_amount: 1,
+                    },
+                    StartRoundPurchaseOffer {
+                        cost_food: 4,
+                        gain_good: Good::Vegetable,
+                        gain_amount: 1,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // B089 馬手 (Groom): when played, immediately gain 1 wood; once the
+        // owner lives in a stone house, at the start of each round they may
+        // build exactly 1 stable (「厩1（だけ）」) for 1 wood. Spec:
+        // data/bga-card-specs/B089.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B089".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B110 路面舗装工 (Pavior): at the end of each preparation phase with
+        // 1+ stone in stock, gain 1 food (round 14: 1 vegetable instead of
+        // food). Spec: data/bga-card-specs/B110.json (trigger
+        // setup_phase_end).
+        CardDefinition {
+            use_limit: None,
+            id: "B110".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainIfStoneStock {
+                good: Good::Food,
+                amount: 1,
+                round14_good: Good::Vegetable,
+                round14_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B116 岸辺の林業者 (Shoreforester): when played, gain 1 wood; and
+        // each time the empty Reed Bank accumulation space receives 1 reed
+        // in the preparation phase, gain 1 wood. Spec:
+        // data/bga-card-specs/B116.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B116".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfReedBedReceivedReed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C103 青果商 (Green Grocer): at the start of each round, exactly one
+        // of the printed exchanges, once (printed order): cattle 1 -> veg 1,
+        // veg 1 -> cattle 1, sheep 2 -> veg 1, veg 1 -> sheep 2,
+        // food 2 -> grain 1, grain 1 -> food 2. Animal sides resolve through
+        // the established auto-placement / removal machinery. Spec:
+        // data/bga-card-specs/C103.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C103".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundChooseExchange {
+                options: vec![
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Cattle, 1)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Cattle, 1)],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Sheep, 2)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Sheep, 2)],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Grain, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Food, 2)],
+                        receive_animals: vec![],
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E102 獲得者 (Acquirer): at the start of each round, pay food equal
+        // to the family size to buy 1 good of choice from the general supply
+        // (printed order: wood, clay, reed, stone, sheep, wild boar, cattle,
+        // grain, vegetable — food is not purchasable). An unaffordable
+        // payment spends nothing. Spec: data/bga-card-specs/E102.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E102".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyGoodForFamilyFood {
+                options: vec![
+                    StartRoundBuyOption::Good(Good::Wood),
+                    StartRoundBuyOption::Good(Good::Clay),
+                    StartRoundBuyOption::Good(Good::Reed),
+                    StartRoundBuyOption::Good(Good::Stone),
+                    StartRoundBuyOption::Animal(Animal::Sheep),
+                    StartRoundBuyOption::Animal(Animal::Boar),
+                    StartRoundBuyOption::Animal(Animal::Cattle),
+                    StartRoundBuyOption::Good(Good::Grain),
+                    StartRoundBuyOption::Good(Good::Vegetable),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 pub fn verified_multiplayer_passive_cards(players: usize) -> Vec<CardDefinition> {
     if players < 3 {
         return vec![];
@@ -3167,5 +3399,25 @@ mod verified_exchange_card_tests {
         assert!(preset.definition("A036").is_none());
         assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
+    }
+}
+
+#[cfg(test)]
+mod pass_left_regression_tests {
+    //! 2026-12-06 C/D/E audit: cards whose printed text hands the card to the
+    //! left neighbour after play must set the pass-left destination.
+
+    #[test]
+    fn printed_pass_left_cards_are_marked() {
+        let mut definitions = super::verified_build_stable_cards();
+        definitions.extend(super::verified_immediate_resource_cards());
+        let set = crate::cards::CardSet { definitions };
+        for id in ["C002", "E001", "E007", "E008"] {
+            let card = set.definition(id).unwrap();
+            assert!(
+                crate::card_zones::card_passes_left(card),
+                "{id} prints that it goes to the left neighbour's hand"
+            );
+        }
     }
 }

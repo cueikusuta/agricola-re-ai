@@ -86,7 +86,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_occurrence",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 wood + one Minor Improvement action when played and whenever a new stone accumulation space appears in a preparation phase."
+    "implementation_status": "in_progress",
+    "notes": "Gain 1 wood + one Minor Improvement action when played and whenever a new stone accumulation space appears in a preparation phase. [2026-12-06 impl] Material halves implemented (on-play wood 1; preparation-half wood 1 judged at the round-start dispatch when the round card revealed this round is WesternQuarry/EasternQuarry). The printed 「小さい進歩」アクション grants are NOT implemented: no action-grant slot exists at the round-start dispatch (Issue #712 §3) and the play-chain action-grant mechanism is in flight in other PRs (#730/#744) — design change deferred per instruction. Test-contract expectations `minor_improvement_action_granted: 1` (A096-normal, A096-round-start) remain unfulfilled. Rust scenario tests: a096_on_play_grants_wood / a096_quarry_appearing_grants_wood_per_space / a096_eastern_quarry_also_grants_wood / a096_stone_space_already_revealed_grants_nothing_more."
   }
 }

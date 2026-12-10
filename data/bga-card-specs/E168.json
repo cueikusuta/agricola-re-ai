@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -100,8 +106,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.amount: count sources empty_wood_rooms / empty_clay_rooms / empty_stone_rooms have no precedent (nearest: room / clay_room / stone_room counts and the rooms_exceed_people predicate); rooms without a family member must be derived per material",
-      "effects.0: the material-to-animal mapping (wood to sheep, clay to wild boar, stone to cattle) is taken from the parallel order in the source text; it is not stated separately per material"
+      "V02/custom: empty-room count sources (empty_wood_rooms / empty_clay_rooms / empty_stone_rooms) and room-material gain rows are unregistered vocabulary — the 2026-12-04追補 keeps them 保留",
+      "Needed: human adoption of the empty-room count vocabulary (the interpretation itself — rooms - family of the single house material — is confirmed from the game rules)"
     ],
     "test_case_ids": [
       "E168-wood-clay",
@@ -111,6 +117,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Start of each round: 1 sheep/wild boar/cattle per unoccupied wood/clay/stone room. Status: needs_resolution due to the new empty-room count sources. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始時、人物が住んでいない空き部屋があれば、家の材質に応じて木=羊1・レンガ=猪1・石=牛1を得る。残課題は空き部屋判定＋材質別家畜獲得の語彙不足のみ。 [2026-12-06 verify] Collated against ledger card_text: the existing custom count encoding (empty_<material>_rooms per printed row) matches 「家族のいない...部屋1つごとに」. Confirmed from the game rules: a house is always of ONE material (renovation changes the whole house), so the per-material empty-room count is rooms - family of the house material and 0 otherwise — no ambiguity remains on which room is 「家族のいない」. Still needs_resolution on the vocabulary side only (custom count sources empty_wood_rooms / empty_clay_rooms / empty_stone_rooms and the animal gains from 「empty rooms」 are unregistered words; the 2026-12-04追補 keeps them 保留). Not implemented per instruction."
   }
 }

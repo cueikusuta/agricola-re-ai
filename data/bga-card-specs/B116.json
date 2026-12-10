@@ -52,7 +52,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -74,7 +74,7 @@
       ],
       "optional": false,
       "frequency": "per_reed_placed",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. On play: 1 wood. Each time empty Reed Bed cumulative space gets reed: 1 wood."
+    "implementation_status": "implemented",
+    "notes": "Verified against BGA wiki card page. On play: 1 wood. Each time empty Reed Bed cumulative space gets reed: 1 wood. [2026-12-06 impl] Both halves implemented (on-play wood 1; the preparation-half trigger reed_bed_cumulative_space_receives_reed is judged at the round-start dispatch: the engine refills the empty Reed Bank accumulation space by exactly 1 per round, so a standing count of exactly 1 is precisely 「空の累積スペース「葦原」に葦1つ置かれる」 — the A049 営巣地 grew-this-round reading). Rust scenario tests: b116_on_play_grants_wood / b116_empty_reed_bed_refill_grants_wood / b116_no_gain_when_reed_bed_not_empty."
   }
 }
