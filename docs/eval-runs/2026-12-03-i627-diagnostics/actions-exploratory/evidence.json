@@ -1,0 +1,74 @@
+{
+  "run_url": "https://github.com/cueikusuta/agricola-re-ai/actions/runs/47023378954",
+  "code_sha": "7fb231920a7d489c0fba6582b40fd0f9203d600c",
+  "measurement": "exploratory_not_formal",
+  "blocks": 250,
+  "total_games": 2000,
+  "replay_verified_games": 2000,
+  "artifacts": [
+    {
+      "name": "i627-shard-0",
+      "digest": "sha256:90197bd34c3e6a30a24cbfd47eff1c3bcaddf07ee7bc33387eb4aeada74f337e"
+    },
+    {
+      "name": "i627-shard-1",
+      "digest": "sha256:26bef4bbb0367c8cf059f7a460d087819180ab987da68b194a5cbe8ee7323fc8"
+    },
+    {
+      "name": "i627-shard-2",
+      "digest": "sha256:f80ad1b1cda0ef6fc22df4c6502ba9272f7c0f1654cdfad820cdaa945c24bfb6"
+    },
+    {
+      "name": "i627-shard-3",
+      "digest": "sha256:1ccffc4bc1adc65f229103ee272a80bc20aa01f2000e83ad43d5b1f7dd8b6dc2"
+    },
+    {
+      "name": "i627-shard-4",
+      "digest": "sha256:8238791be418b04ff4e2e45dd0f4bfec71776754d88b4e731bc3b04302602678"
+    },
+    {
+      "name": "i627-shard-5",
+      "digest": "sha256:d0e82be8a927664aa4af5dd98aedb052f24dd7abd124187fee42e69072f1283f"
+    },
+    {
+      "name": "i627-shard-6",
+      "digest": "sha256:61b25d6699b1456cc6feda8a3726b751b90fb66f5cd6e5f752c3be2872d7cfc3"
+    },
+    {
+      "name": "i627-shard-7",
+      "digest": "sha256:3c7aa1c02eb26009d4c5a8195d83cfd327a07dca5e3781d482d90d4e7d8f6ec0"
+    },
+    {
+      "name": "i627-shard-8",
+      "digest": "sha256:63d152435f1f69cd216b1a552b66408477af57118480b2e493d25402efed4386"
+    },
+    {
+      "name": "i627-shard-9",
+      "digest": "sha256:a6ff6cd497e7e628beb5c02cfd7b72a51478b201f53d991f3a7b73d9534ad975"
+    },
+    {
+      "name": "i627-shard-10",
+      "digest": "sha256:d0c6e4b8cfcec02e61bc3f1741f5ee05f22c643391a1390bfd9934f016c276b3"
+    },
+    {
+      "name": "i627-shard-11",
+      "digest": "sha256:eed8da9e1df214afceb7546c5900731d86241f6968445b6a63eff3ad2309e796"
+    },
+    {
+      "name": "i627-shard-12",
+      "digest": "sha256:f6c207d64520435bb8e87519c26288c42ef65d5be698a3e89f6cb840a86d0fdb"
+    },
+    {
+      "name": "i627-shard-13",
+      "digest": "sha256:9ffb9a0e2d9807b731be821a990072a56b6aa0626ca5d377f79b5c9085d140ba"
+    },
+    {
+      "name": "i627-shard-14",
+      "digest": "sha256:71bc09c0c017a6c8a75966d323956de36264f24f240c7b560c06c329ea3bc9db"
+    },
+    {
+      "name": "i627-shard-15",
+      "digest": "sha256:3c09aaae047b7ead6ffbe14e9a9bc565f8af4a0e46102431f010e89f4de82acf"
+    }
+  ]
+}
