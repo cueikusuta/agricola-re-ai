@@ -33,6 +33,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::MarketChoice(_) => "MarketChoice",
         Detail::PlayOccupation { .. } => "PlayOccupation",
         Detail::PlayOccupationWithCostSubstitution { .. } => "PlayOccupationWithCostSubstitution",
+        Detail::HardworkingMan { .. } => "HardworkingMan",
         Detail::BakeBreadInsteadOfMinor { .. } => "BakeBreadInsteadOfMinor",
         Detail::PlayMinor { .. } => "PlayMinor",
         Detail::PlayMinorChoice { .. } => "PlayMinorChoice",
