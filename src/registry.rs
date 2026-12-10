@@ -204,6 +204,12 @@ pub enum EventKind {
     /// The owner renovated their house (house material changed). Site for
     /// `after_renovation` effects. Appended at the enum tail.
     AfterRenovation,
+    /// Immediately before the acting player executes a Sow action. Site for
+    /// `before_sow` effects. Appended at the enum tail.
+    BeforeSow,
+    /// Immediately after the acting player executes a Sow action. Site for
+    /// `after_sow` effects. Appended at the enum tail.
+    AfterSow,
 }
 
 impl EventKind {
@@ -220,6 +226,8 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::AfterRenovation,
+            EventKind::BeforeSow,
+            EventKind::AfterSow,
         ]
     }
 }
@@ -495,6 +503,12 @@ impl CardRegistryBuilder {
                 // through the event index.
                 crate::cards::CardEffect::RoundEndPayOrBegging { .. }
                 | crate::cards::CardEffect::DynamicCost(_) => continue,
+                crate::cards::CardEffect::BeforeSowGain { .. } => EventKind::BeforeSow,
+                crate::cards::CardEffect::AfterSowGain { .. }
+                | crate::cards::CardEffect::AfterSowRoundThresholdChoiceGain { .. }
+                | crate::cards::CardEffect::AfterSowAdjacentPastureExtraGood { .. } => {
+                    EventKind::AfterSow
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -773,6 +787,17 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::BeforeSowGain { amount, .. }
+                        | crate::cards::CardEffect::AfterSowGain { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterSowRoundThresholdChoiceGain {
+                            default_amount,
+                            alt_amount,
+                            ..
+                        } => (*default_amount).max(*alt_amount),
+                        crate::cards::CardEffect::AfterSowAdjacentPastureExtraGood {
+                            extra_amount,
+                            ..
+                        } => *extra_amount,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::RoundEndGain { amount, .. }

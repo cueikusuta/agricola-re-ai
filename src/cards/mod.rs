@@ -55,6 +55,19 @@ pub enum RoundSpacePlacementTrigger {
     AfterRenovation,
 }
 
+/// Condition attached to [`CardEffect::AfterSowGain`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AfterSowCondition {
+    /// Fires whenever at least 1 field was sown.
+    Always,
+    /// Fires when at least `min` vegetables were planted in this sow action.
+    VegetablesPlantedAtLeast(u32),
+    /// Fires when at least 1 field was sown; grants `amount` per distinct crop
+    /// type planted in this sow action (1 for grain-only or vegetable-only, 2
+    /// when both grain and vegetable are planted).
+    PerDistinctCropType,
+}
+
 /// Condition attached to [`CardEffect::RoundEndGain`].
 ///
 /// The round-end dispatcher evaluates this once per owner after the harvest
@@ -914,6 +927,41 @@ pub enum CardEffect {
     AfterRenovationGain {
         good: Good,
         amount: u32,
+    },
+    /// `trigger: before_sow`: immediately before the owner executes a Sow
+    /// action, grant `amount` of `good` (e.g. A065 ペレット種子).
+    BeforeSowGain {
+        good: Good,
+        amount: u32,
+        unconditional_only: bool,
+    },
+    /// `trigger: after_sow`: immediately after the owner executes a Sow action
+    /// satisfying `condition`, grant `amount` of `good` (e.g. A079 園芸用くわ,
+    /// E050 野草, E079 土起こしシャベル).
+    AfterSowGain {
+        good: Good,
+        amount: u32,
+        unconditional_only: bool,
+        condition: AfterSowCondition,
+    },
+    /// `trigger: after_sow`: immediately after the owner executes a Sow action,
+    /// grant `default_amount` of `default_good` before `alt_from_round`, or
+    /// offer a choice between `(default_good, default_amount)` and
+    /// `(alt_good, alt_amount)` from `alt_from_round` onward (e.g. C073 海藻肥料).
+    AfterSowRoundThresholdChoiceGain {
+        unconditional_only: bool,
+        default_good: Good,
+        default_amount: u32,
+        alt_from_round: u8,
+        alt_good: Good,
+        alt_amount: u32,
+    },
+    /// `trigger: after_sow`: for each field sown that is orthogonally adjacent
+    /// to a pasture, add `extra_amount` additional good of the planted type onto
+    /// that field (e.g. E071 牛糞).
+    AfterSowAdjacentPastureExtraGood {
+        unconditional_only: bool,
+        extra_amount: u32,
     },
     /// C144 葦屋根の改装業者 (Reed Roof Renovator): each time ANOTHER player
     /// renovates, the card owner immediately gains `amount` of `good`.
@@ -2009,6 +2057,14 @@ impl CardEffect {
                 "after_worker_gain_if_animal_accumulation_at_least"
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
+            CardEffect::BeforeSowGain { .. } => "before_sow_gain",
+            CardEffect::AfterSowGain { .. } => "after_sow_gain",
+            CardEffect::AfterSowRoundThresholdChoiceGain { .. } => {
+                "after_sow_round_threshold_choice_gain"
+            }
+            CardEffect::AfterSowAdjacentPastureExtraGood { .. } => {
+                "after_sow_adjacent_pasture_extra_good"
+            }
             CardEffect::AfterOtherRenovationGain { .. } => "after_other_renovation_gain",
             CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
                 "on_play_add_good_to_single_good_fields"
@@ -2693,6 +2749,16 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::BeforeSowGain { amount, .. }
+                        | CardEffect::AfterSowGain { amount, .. } => *amount,
+                        CardEffect::AfterSowRoundThresholdChoiceGain {
+                            default_amount,
+                            alt_amount,
+                            ..
+                        } => (*default_amount).max(*alt_amount),
+                        CardEffect::AfterSowAdjacentPastureExtraGood { extra_amount, .. } => {
+                            *extra_amount
+                        }
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..

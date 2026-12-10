@@ -752,6 +752,62 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A065 ペレット種子 (Seed Pellets): minor improvement, cost 0, 0 VP.
+        // Immediately before taking an unconditional Sow action, gain 1 grain.
+        CardDefinition {
+            id: "A065".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeSowGain {
+                good: Good::Grain,
+                amount: 1,
+                unconditional_only: true,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A079 園芸用くわ (Garden Hoe): minor improvement, cost 1 wood, 0 VP.
+        // After taking an unconditional Sow action in which you planted at
+        // least 1 vegetable, gain 1 clay and 1 stone.
+        CardDefinition {
+            id: "A079".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterSowGain {
+                    good: Good::Clay,
+                    amount: 1,
+                    unconditional_only: true,
+                    condition: crate::cards::AfterSowCondition::VegetablesPlantedAtLeast(1),
+                },
+                CardEffect::AfterSowGain {
+                    good: Good::Stone,
+                    amount: 1,
+                    unconditional_only: true,
+                    condition: crate::cards::AfterSowCondition::VegetablesPlantedAtLeast(1),
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A154 主計官 (Paymaster): occupation (4p+), cost 0, 0 VP.
+        // Immediately before another player takes an unconditional Sow action,
+        // you may give them 1 grain from your supply for 1 bonus point.
+        CardDefinition {
+            id: "A154".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeOtherPlayerSowGiftForPoints {
+                good: Good::Grain,
+                amount: 1,
+                bonus_points: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
