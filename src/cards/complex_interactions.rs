@@ -10,7 +10,7 @@
 //! records exact per-player-count eligibility (`eligible_at_2/3/4`).
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
-use crate::model::{Good, Space};
+use crate::model::{Animal, Good, Space};
 
 pub fn verified_complex_other_player_and_timing_cards(players: usize) -> Vec<CardDefinition> {
     let mut cards = Vec::new();
@@ -121,6 +121,126 @@ pub fn verified_complex_other_player_and_timing_cards(players: usize) -> Vec<Car
                 CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation {
                     space: Space::TravelingPlayers,
                     food_to_actor: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+
+    cards
+}
+
+/// Second batch of complex multiplayer and timing cards (printed 2016 Lookout /
+/// BGA verified):
+/// - C038 キリスト教 (Christianity, 2-4p minor improvement, 2 VP, prereq: exactly 1 sheep)
+/// - B075 木工作業場 (Wood Workshop, 2-4p minor improvement, 0 VP, cost: 1 clay, prereq: 1 occ)
+/// - B109 紙すき (Paper Maker, 2-4p occupation, 0 VP)
+/// - D017 ドリル鍬 (Drill Harrow, 2-4p minor improvement, 0 VP, cost: 1 wood)
+/// - B158 森林地区管理 (District Manager, 4p occupation, 0 VP)
+pub fn verified_complex_timing_and_multiplayer_batch2_cards(players: usize) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+
+    if players >= 2 {
+        // C038 キリスト教 (Christianity, 2-4p minor improvement, 2 VP):
+        // Prerequisite: Exactly 1 sheep. Cost: none.
+        // When you play this card, all other players get 1 food each.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "C038".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactAnimals {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::OnPlayAllOtherPlayersGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // B075 木工作業場 (Wood Workshop, 2-4p minor improvement, 0 VP):
+        // Prerequisite: 1 occupation. Cost: 1 clay.
+        // Each time before you play or build an improvement, you get 1 wood
+        // (usable to pay for that improvement).
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "B075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::BeforePlayImprovementGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // B109 紙すき (Paper Maker, 2-4p occupation, 0 VP):
+        // Immediately before playing each occupation after this one, you can pay
+        // 1 wood total to get 1 food for each occupation you have in front of you.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "B109".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforePlayOccupationOptionalExchange {
+                pay_good: Good::Wood,
+                pay_amount: 1,
+                gain_good: Good::Food,
+                gain_per_occupation: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+
+        // D017 ドリル鍬 (Drill Harrow, 2-4p minor improvement, 0 VP):
+        // Cost: 1 wood.
+        // Each time before you take an unconditional "Sow" action, you can pay
+        // 3 food to plow 1 field.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "D017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BeforeUnconditionalSowOptionalPlow {
+                pay_good: Good::Food,
+                pay_amount: 3,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+
+    if players >= 4 {
+        // B158 森林地区管理 (District Manager, 4p occupation, 0 VP):
+        // At the end of each work phase, if you used both the "Forest" and
+        // "Grove" accumulation spaces, you get 5 food.
+        cards.push(CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::WorkPhaseEndSpacesUsedGain {
+                    spaces: vec![Space::Forest, Space::Grove],
+                    good: Good::Food,
+                    amount: 5,
                 },
             ],
             post_play: PostPlayDestination::PlayedArea,

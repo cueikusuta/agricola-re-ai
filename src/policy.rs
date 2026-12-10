@@ -1148,6 +1148,11 @@ fn card_priority(
                                                                 CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. } => 6,
                                                                 CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => 5,
                                                                 CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => 6,
+                                                                CardEffect::OnPlayAllOtherPlayersGain { .. } => -1,
+                                                                CardEffect::BeforePlayImprovementGain { .. } => 6,
+                                                                CardEffect::BeforePlayOccupationOptionalExchange { .. } => 5,
+                                                                CardEffect::WorkPhaseEndSpacesUsedGain { .. } => 6,
+                                                                CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => 5,
                                                             };
     }
     Some(value)
@@ -1584,7 +1589,8 @@ pub fn auto_pending_resolution(
         crate::pending::PendingKind::BuildRoomDiscountAction { .. }
         | crate::pending::PendingKind::PayActorPlayFreeOccupation { .. }
         | crate::pending::PendingKind::BeforeWorkerExchange { .. }
-        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. } => {
+        | crate::pending::PendingKind::BeforeOtherPlayerSowGift { .. }
+        | crate::pending::PendingKind::BeforeSowOptionalPlow { .. } => {
             pending.kind.default_resolution()
         }
         _ => None,

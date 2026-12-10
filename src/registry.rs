@@ -360,6 +360,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::EntrepreneurRoundStartExchange => EventKind::RoundStart,
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGain { .. }
+                | crate::cards::CardEffect::OnPlayAllOtherPlayersGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
@@ -604,8 +605,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
+                | crate::cards::CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | crate::cards::CardEffect::BeforePlayOccupationOptionalExchange { .. }
+                | crate::cards::CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::BeforePlayImprovementGain { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::WorkPhaseEndSpacesUsedGain { .. } => {
+                    EventKind::WorkPhaseEnd
                 }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
@@ -990,6 +997,23 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         } => *amount,
+                        crate::cards::CardEffect::OnPlayAllOtherPlayersGain { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::BeforePlayImprovementGain { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::BeforePlayOccupationOptionalExchange {
+                            gain_per_occupation,
+                            ..
+                        } => *gain_per_occupation,
+                        crate::cards::CardEffect::WorkPhaseEndSpacesUsedGain { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::BeforeUnconditionalSowOptionalPlow {
+                            pay_amount,
+                            ..
+                        } => *pay_amount,
                                             };
                                             amount == 0 || amount > 30
                 })
@@ -1348,6 +1372,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_complex_other_player_and_timing_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_complex_timing_and_multiplayer_batch2_cards(players),
         );
     }
 

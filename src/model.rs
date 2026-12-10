@@ -4163,6 +4163,31 @@ impl Game {
                     .ok_or("bonus_points overflow")?;
                 Ok(())
             }
+            (
+                PendingKind::BeforeSowOptionalPlow {
+                    pay_good,
+                    pay_amount,
+                    ..
+                },
+                PendingResolution::BeforeSowOptionalPlow { cell },
+            ) => {
+                let Some(idx) = *cell else {
+                    return Ok(());
+                };
+                let player = &mut self.public.players[pending.player];
+                if idx >= player.farm.len() {
+                    return Err("invalid plow cell index".into());
+                }
+                if !matches!(player.farm[idx].tile, Tile::Empty) || player.farm[idx].stable {
+                    return Err("selected farmyard space is not empty".into());
+                }
+                player.supply.pay(*pay_good, *pay_amount)?;
+                player.farm[idx].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "pay_wood",
-          "params": { "amount": 1 }
+          "params": {
+            "amount": 1
+          }
         }
       ],
       "steps": [
@@ -76,7 +78,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Verified against BGA wiki card page. On playing Occupation: may pay 1 wood to gain 1 food per existing Occupation. Enhancement: '授業' (Class)."
   }
 }

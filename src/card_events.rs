@@ -51,7 +51,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
-        CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => {
+            TriggerPhase::Before
+        }
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -260,7 +262,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => TriggerPhase::After,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::WorkPhaseEndSpacesUsedGain { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => TriggerPhase::After,
     }
 }
 
@@ -818,6 +824,8 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
+                // Handled in dispatch_play_inner where &mut [Player] is available.
+                CardEffect::OnPlayAllOtherPlayersGain { .. } => EffectResult::Resolved,
                 CardEffect::OnPlayGainPerStored {
                     stored,
                     divisor,
@@ -1618,7 +1626,11 @@ fn resolve_phase_scan(
                 | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
                 | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
                 | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+                | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+                | CardEffect::BeforePlayImprovementGain { .. }
+                | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+                | CardEffect::WorkPhaseEndSpacesUsedGain { .. }
+                | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => EffectResult::Resolved,
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -2006,7 +2018,7 @@ fn effect_condition_holds(
         // resolution window (start_round rejects a carried pending), which
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
-        CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -2305,7 +2317,11 @@ fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
         | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => false,
+        | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+        | CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::WorkPhaseEndSpacesUsedGain { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
@@ -2954,6 +2970,8 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
+            // Handled in dispatch_play_inner where &mut [Player] is available.
+            CardEffect::OnPlayAllOtherPlayersGain { .. } => EffectResult::Resolved,
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -3736,7 +3754,11 @@ pub fn execute_chosen_triggers(
             | CardEffect::AfterOtherPlayerWorkerBuildRoomDiscount { .. }
             | CardEffect::AfterOtherPlayerWorkerPayToPlayFreeOccupation { .. }
             | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
-            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => EffectResult::Resolved,
+            | CardEffect::BeforeOtherPlayerSowGiftForPoints { .. }
+            | CardEffect::BeforePlayImprovementGain { .. }
+            | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+            | CardEffect::WorkPhaseEndSpacesUsedGain { .. }
+            | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => EffectResult::Resolved,
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -3871,6 +3893,9 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::ExactAnimals { animal, number } => {
+            p.animal_count(*animal) == *number
+        }
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
@@ -8271,6 +8296,24 @@ fn dispatch_play_inner(
             context,
         ));
     }
+    // C038 キリスト教 (Christianity): when played, all other players gain
+    // `amount` of `good`. Runs after `ctx` releases the single-player borrow.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayAllOtherPlayersGain { good, amount } = effect {
+                for (other_idx, other) in players.iter_mut().enumerate() {
+                    if other_idx != player {
+                        let next = other
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        other.supply.set(*good, next);
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -8694,52 +8737,159 @@ pub fn dispatch_before_work_step(
         return Ok(None);
     }
     if stage == crate::pending::BeforeWorkStage::Actor {
-        for card_id in &players[actor].played_cards {
+        for (card_idx, card_id) in players[actor]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(start_owner)
+        {
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::BeforeWorkerSpaceOptionalExchange {
-                    spaces,
-                    pay_good,
-                    pay_amount,
-                    gain_good,
-                    gain_amount,
-                } = effect
-                {
-                    if !spaces.contains(&action.space)
-                        || players[actor].supply.get(*pay_good) < *pay_amount
-                    {
-                        continue;
+                match effect {
+                    CardEffect::BeforeWorkerSpaceOptionalExchange {
+                        spaces,
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        if !spaces.contains(&action.space)
+                            || players[actor].supply.get(*pay_good) < *pay_amount
+                        {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let auto_take = action.space == Space::GrainUtilization
+                            && *gain_good == crate::model::Good::Grain
+                            && players[actor].supply.grain == 0;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::BeforeWorkerExchange {
+                                source_card: card_id.clone(),
+                                pay_good: *pay_good,
+                                pay_amount: *pay_amount,
+                                gain_good: *gain_good,
+                                gain_amount: *gain_amount,
+                                auto_take,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "stage": "actor",
+                            }),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                        )));
                     }
-                    consume_budget(event_budget)?;
-                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
-                    check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
-                    let auto_take = action.space == Space::GrainUtilization
-                        && *gain_good == crate::model::Good::Grain
-                        && players[actor].supply.grain == 0;
-                    let decision = PendingDecision::new(
-                        0,
-                        actor,
-                        crate::pending::PendingKind::BeforeWorkerExchange {
-                            source_card: card_id.clone(),
-                            pay_good: *pay_good,
-                            pay_amount: *pay_amount,
-                            gain_good: *gain_good,
-                            gain_amount: *gain_amount,
-                            auto_take,
-                        },
-                        String::new(),
-                        serde_json::json!({
-                            "card": card_id,
-                            "stage": "actor",
-                        }),
-                    );
-                    return Ok(Some((
-                        decision,
-                        crate::pending::BeforeWorkStage::OtherPlayers,
-                        0,
-                    )));
+                    CardEffect::BeforePlayOccupationOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_per_occupation,
+                    } => {
+                        if !matches!(action.space, Space::Lessons | Space::ExtraLessons)
+                            || players[actor].supply.get(*pay_good) < *pay_amount
+                        {
+                            continue;
+                        }
+                        let existing_occs =
+                            crate::cards::occupation_count(card_set, &players[actor]) as u32;
+                        if existing_occs == 0 {
+                            continue;
+                        }
+                        let gain_amount = existing_occs.saturating_mul(*gain_per_occupation);
+                        if gain_amount == 0 {
+                            continue;
+                        }
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let fee = if action.space == Space::Lessons {
+                            u32::from(existing_occs > 0)
+                        } else if players.len() == 3 || existing_occs >= 2 {
+                            2
+                        } else {
+                            1
+                        };
+                        let auto_take = *gain_good == crate::model::Good::Food
+                            && players[actor].supply.food < fee;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::BeforeWorkerExchange {
+                                source_card: card_id.clone(),
+                                pay_good: *pay_good,
+                                pay_amount: *pay_amount,
+                                gain_good: *gain_good,
+                                gain_amount,
+                                auto_take,
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "stage": "actor",
+                            }),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                        )));
+                    }
+                    CardEffect::BeforeUnconditionalSowOptionalPlow {
+                        pay_good,
+                        pay_amount,
+                    } => {
+                        if !is_unconditional_sow_action(action)
+                            || players[actor].supply.get(*pay_good) < *pay_amount
+                        {
+                            continue;
+                        }
+                        let Some(default_cell) = players[actor]
+                            .farm
+                            .iter()
+                            .position(|c| matches!(c.tile, crate::model::Tile::Empty) && !c.stable)
+                        else {
+                            continue;
+                        };
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                        let has_empty_field = players[actor].farm.iter().any(|c| {
+                            matches!(c.tile, crate::model::Tile::Field { crop: None, .. })
+                                && c.field_stones == 0
+                        });
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::BeforeSowOptionalPlow {
+                                source_card: card_id.clone(),
+                                pay_good: *pay_good,
+                                pay_amount: *pay_amount,
+                                auto_take: !has_empty_field,
+                                default_cell: Some(default_cell),
+                            },
+                            String::new(),
+                            serde_json::json!({
+                                "card": card_id,
+                                "stage": "actor",
+                            }),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                        )));
+                    }
+                    _ => {}
                 }
             }
         }

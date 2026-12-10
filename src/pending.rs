@@ -405,6 +405,17 @@ pub enum PendingKind {
         amount: u32,
         bonus_points: i32,
     },
+    /// D017 ドリル鍬: immediately before an unconditional Sow action, the actor
+    /// may pay `pay_amount` of `pay_good` to plow 1 empty farmyard cell.
+    BeforeSowOptionalPlow {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        #[serde(default)]
+        auto_take: bool,
+        #[serde(default)]
+        default_cell: Option<usize>,
+    },
 }
 
 /// Type of action granted by an on-play grant_action effect.
@@ -582,6 +593,11 @@ pub enum PendingResolution {
     BeforeOtherPlayerSowGift {
         give: bool,
     },
+    /// Resolution for `BeforeSowOptionalPlow` (D017): `Some(cell)` to pay food
+    /// and plow that empty cell before sowing, or `None` to decline.
+    BeforeSowOptionalPlow {
+        cell: Option<usize>,
+    },
 }
 
 /// Resolution for a GrantAction decision.
@@ -689,6 +705,13 @@ impl PendingKind {
             Self::BeforeOtherPlayerSowGift { .. } => {
                 Some(PendingResolution::BeforeOtherPlayerSowGift { give: false })
             }
+            Self::BeforeSowOptionalPlow {
+                auto_take,
+                default_cell,
+                ..
+            } => Some(PendingResolution::BeforeSowOptionalPlow {
+                cell: if *auto_take { *default_cell } else { None },
+            }),
             _ => None,
         }
     }
@@ -1066,6 +1089,10 @@ impl PendingDecision {
             (
                 PendingKind::BeforeOtherPlayerSowGift { .. },
                 PendingResolution::BeforeOtherPlayerSowGift { .. },
+            )
+            | (
+                PendingKind::BeforeSowOptionalPlow { .. },
+                PendingResolution::BeforeSowOptionalPlow { .. },
             ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

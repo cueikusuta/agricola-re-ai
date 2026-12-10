@@ -554,9 +554,23 @@ fn can_bake(p: &Player) -> bool {
             )
         })
 }
-fn can_buy(p: &Player, market: &[Improvement]) -> bool {
+fn effective_player_for_major_improvement(p: &Player, card_set: &crate::cards::CardSet) -> Player {
+    let gains = crate::cards::before_play_improvement_gains(card_set, p);
+    if gains.is_empty() {
+        return p.clone();
+    }
+    let mut effective = p.clone();
+    for (good, amount) in gains {
+        let next = effective.supply.get(good).saturating_add(amount);
+        effective.supply.set(good, next);
+    }
+    effective
+}
+
+fn can_buy(p: &Player, market: &[Improvement], card_set: &crate::cards::CardSet) -> bool {
+    let effective = effective_player_for_major_improvement(p, card_set);
     market.iter().any(|&i| {
-        affordable(p, i)
+        affordable(&effective, i)
             || i.is_cooking()
                 && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
                 && p.improvements
@@ -784,9 +798,6 @@ impl Game {
                 })
             })
         });
-        if !can_buy_grain {
-            return false;
-        }
         let has_empty_field = me
             .farm
             .iter()
@@ -802,7 +813,61 @@ impl Game {
                     | Improvement::StoneOven
             )
         });
-        has_empty_field || has_bake_imp
+        if can_buy_grain && (has_empty_field || has_bake_imp) {
+            return true;
+        }
+        // D017 ドリル鍬 (Drill Harrow): before an unconditional Sow, may pay
+        // 3 food to plow 1 field, unlocking GrainUtilization when the player
+        // has grain or vegetable to sow and an empty farmyard space.
+        let can_plow_before_sow = me.played_cards.iter().any(|cid| {
+            self.card_set.definition(cid).is_some_and(|def| {
+                def.effects.iter().any(|eff| match eff {
+                    crate::cards::CardEffect::BeforeUnconditionalSowOptionalPlow {
+                        pay_good,
+                        pay_amount,
+                    } => me.supply.get(*pay_good) >= *pay_amount,
+                    _ => false,
+                })
+            })
+        });
+        can_plow_before_sow
+            && available_field(me)
+            && (me.supply.grain > 0 || me.supply.vegetable > 0)
+    }
+
+    /// Returns a cloned player whose supply reflects optional pre-occupation
+    /// food exchanges (B109 紙すき / Paper Maker) for legal-space and hint checks.
+    fn effective_player_for_occupation_legality(&self, player: usize) -> Player {
+        let me = &self.public.players[player];
+        let mut effective = me.clone();
+        if !self.card_set.enabled() {
+            return effective;
+        }
+        let existing_occs = crate::cards::occupation_count(&self.card_set, me) as u32;
+        if existing_occs == 0 {
+            return effective;
+        }
+        for cid in &me.played_cards {
+            let Some(def) = self.card_set.definition(cid) else {
+                continue;
+            };
+            for eff in &def.effects {
+                if let crate::cards::CardEffect::BeforePlayOccupationOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_per_occupation,
+                } = eff
+                {
+                    if effective.supply.get(*pay_good) >= *pay_amount {
+                        let gain = existing_occs.saturating_mul(*gain_per_occupation);
+                        let next = effective.supply.get(*gain_good).saturating_add(gain);
+                        effective.supply.set(*gain_good, next);
+                    }
+                }
+            }
+        }
+        effective
     }
 
     /// Spaces that exist on the board for the current mode/round, before the
@@ -953,20 +1018,26 @@ impl Game {
                         || self.can_unlock_grain_utilization_before_work(self.public.active_player)
                 }
                 Space::MajorImprovement => {
-                    can_buy(me, &self.public.improvement_market) || can_minor
+                    can_buy(me, &self.public.improvement_market, &self.card_set) || can_minor
                 }
-                Space::Lessons => own_cards.iter().any(|c| {
-                    c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::cards_playable(
-                            &self.card_set,
-                            c,
-                            me,
-                            u32::from(occupations > 0),
-                            self.public.round,
-                            &self.public.players,
-                        )
-                }),
+                Space::Lessons => {
+                    let occ_me =
+                        self.effective_player_for_occupation_legality(self.public.active_player);
+                    own_cards.iter().any(|c| {
+                        c.kind == crate::cards::CardKind::Occupation
+                            && crate::cards::cards_playable(
+                                &self.card_set,
+                                c,
+                                &occ_me,
+                                u32::from(occupations > 0),
+                                self.public.round,
+                                &self.public.players,
+                            )
+                    })
+                }
                 Space::ExtraLessons => {
+                    let occ_me =
+                        self.effective_player_for_occupation_legality(self.public.active_player);
                     let fee = if players == 3 || occupations >= 2 {
                         2
                     } else {
@@ -977,7 +1048,7 @@ impl Game {
                             && crate::cards::cards_playable(
                                 &self.card_set,
                                 c,
-                                me,
+                                &occ_me,
                                 fee,
                                 self.public.round,
                                 &self.public.players,
@@ -1337,9 +1408,30 @@ impl Game {
                 .cloned()
                 .collect()
         };
+        let active = self.public.active_player;
+        let occ_me = self.effective_player_for_occupation_legality(active);
+        let playable_occ = |extra_food: u32| -> Vec<String> {
+            self.cards.hands[active]
+                .iter()
+                .filter(|cid| {
+                    self.card_set.definition(cid).is_some_and(|card| {
+                        card.kind == CardKind::Occupation
+                            && crate::cards::cards_playable(
+                                &self.card_set,
+                                card,
+                                &occ_me,
+                                extra_food,
+                                self.public.round,
+                                &self.public.players,
+                            )
+                    })
+                })
+                .cloned()
+                .collect()
+        };
         match space {
             Space::Lessons => {
-                hints.occupations = playable(CardKind::Occupation, u32::from(occupations > 0));
+                hints.occupations = playable_occ(u32::from(occupations > 0));
             }
             Space::ExtraLessons => {
                 let fee = if self.config.players == 3 || occupations >= 2 {
@@ -1347,17 +1439,18 @@ impl Game {
                 } else {
                     1
                 };
-                hints.occupations = playable(CardKind::Occupation, fee);
+                hints.occupations = playable_occ(fee);
             }
             Space::MajorImprovement => {
                 hints.minors = playable(CardKind::MinorImprovement, 0);
+                let effective_me = effective_player_for_major_improvement(me, &self.card_set);
                 hints.improvements = self
                     .public
                     .improvement_market
                     .iter()
                     .copied()
                     .filter(|&i| {
-                        affordable(me, i)
+                        affordable(&effective_me, i)
                             || i.is_cooking()
                                 && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
                                 && me.improvements.iter().any(|c| {
@@ -1674,6 +1767,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.apply_work_phase_end_effects()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -1692,6 +1786,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
             let mut preview = next.clone();
+            preview.apply_work_phase_end_effects()?;
             preview.apply_pre_harvest_family_growth(feeding_ref)?;
             preview.harvest_fields()?;
             preview.apply_harvest_feeding_bakes(feeding_ref)?;
@@ -1972,6 +2067,7 @@ impl Game {
             next.consume_bassinet_share(id, action.space);
             next.commit_worker_placement(id, action.space);
         }
+        next.apply_work_phase_end_effects()?;
         if let Some(plans) = feeding {
             next.apply_pre_harvest_family_growth(plans)?;
         }
@@ -2437,6 +2533,46 @@ pub fn expected_active_player(
 }
 
 impl Game {
+    /// Apply deterministic end-of-work-phase card effects (e.g. B158 森林地区管理 /
+    /// District Manager) after the last worker is placed and before harvest/round-end.
+    pub(crate) fn apply_work_phase_end_effects(&mut self) -> Result<()> {
+        if !self.card_set.enabled() {
+            return Ok(());
+        }
+        let n = self.public.players.len();
+        for player_idx in 0..n {
+            let played = self.public.players[player_idx].played_cards.clone();
+            for card_id in played {
+                let Some(card) = self.card_set.definition(&card_id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    if let crate::cards::CardEffect::WorkPhaseEndSpacesUsedGain {
+                        spaces,
+                        good,
+                        amount,
+                    } = effect
+                    {
+                        if !spaces.is_empty()
+                            && spaces.iter().all(|s| {
+                                self.public.space_occupant_owner.get(s).copied() == Some(player_idx)
+                            })
+                        {
+                            let p = &mut self.public.players[player_idx];
+                            let next_val = p
+                                .supply
+                                .get(*good)
+                                .checked_add(*amount)
+                                .ok_or("work phase end resource overflow")?;
+                            p.supply.set(*good, next_val);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn next_worker_or_round(
         &mut self,
         feeding: Option<&[FeedingPlan]>,
@@ -2452,6 +2588,7 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
+        self.apply_work_phase_end_effects()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
@@ -3923,6 +4060,9 @@ fn buy_improvement(
         .iter()
         .position(|&x| x == item)
         .ok_or("improvement unavailable")?;
+    // B075 木工作業場 (Wood Workshop): before playing or building any
+    // improvement, gain 1 wood (usable to pay for that improvement).
+    crate::cards::apply_before_play_improvement_gains(card_set, p)?;
     let is_hearth = matches!(item, Improvement::Hearth4 | Improvement::Hearth5);
     let exchange = match mode {
         PurchaseMode::Pay => None,
