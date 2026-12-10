@@ -1,6 +1,6 @@
 //! Transactional rule application. Detail policies live outside this module.
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play;
+use crate::card_events::dispatch_play_with_deliveries;
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -689,7 +689,7 @@ impl Game {
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
-        let result = crate::card_events::dispatch_after_worker_with_previous(
+        let result = crate::card_events::dispatch_after_worker_with_previous_and_deliveries(
             &self.card_set,
             player,
             action.space,
@@ -697,6 +697,7 @@ impl Game {
             &mut self.public.players,
             &mut self.public.improvement_market,
             &mut self.public.well_food_schedule,
+            &mut self.public.round_space_deliveries,
             self.public.round,
             self.public.start_player,
             &self.public.used,
@@ -2054,6 +2055,7 @@ impl Game {
         let mut players = self.public.players.clone();
         let mut improvement_market = self.public.improvement_market.clone();
         let mut well_food_schedule = self.public.well_food_schedule.clone();
+        let mut round_space_deliveries = self.public.round_space_deliveries.clone();
         let round = self.public.round;
         let used_spaces = self.public.used.clone();
         let mut event_budget = self.event_budget;
@@ -2070,6 +2072,7 @@ impl Game {
                 cards: &mut cards,
                 improvement_market: &mut improvement_market,
                 well_food_schedule: &mut well_food_schedule,
+                round_space_deliveries: Some(&mut round_space_deliveries),
                 round,
                 start_player: self.public.start_player,
                 accumulations: Some(&self.public.accumulations),
@@ -2156,6 +2159,7 @@ impl Game {
         self.cards = cards;
         self.public.improvement_market = improvement_market;
         self.public.well_food_schedule = well_food_schedule;
+        self.public.round_space_deliveries = round_space_deliveries;
         self.event_budget = event_budget;
         self.public.card_uses = card_uses;
         self.public.card_uses_game = card_uses_game;
@@ -2562,7 +2566,7 @@ impl Game {
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
-                        dispatch_play(
+                        dispatch_play_with_deliveries(
                             &self.card_set,
                             id,
                             card_id,
@@ -2571,6 +2575,7 @@ impl Game {
                             &mut self.public.players,
                             &mut self.public.improvement_market,
                             &mut self.public.well_food_schedule,
+                            &mut self.public.round_space_deliveries,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2639,7 +2644,7 @@ impl Game {
                         // Improvement" action: the improvement-action
                         // flag must be true so A109 (food 3) and B049
                         // fire, exactly like plain PlayMinor above.
-                        dispatch_play(
+                        dispatch_play_with_deliveries(
                             &self.card_set,
                             id,
                             card_id,
@@ -2648,6 +2653,7 @@ impl Game {
                             &mut self.public.players,
                             &mut self.public.improvement_market,
                             &mut self.public.well_food_schedule,
+                            &mut self.public.round_space_deliveries,
                             self.public.round,
                             &self.public.used,
                             &mut self.event_budget,
@@ -2849,7 +2855,7 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play(
+                dispatch_play_with_deliveries(
                     &self.card_set,
                     id,
                     card_id,
@@ -2858,6 +2864,7 @@ impl Game {
                     &mut self.public.players,
                     &mut self.public.improvement_market,
                     &mut self.public.well_food_schedule,
+                    &mut self.public.round_space_deliveries,
                     self.public.round,
                     &self.public.used,
                     &mut self.event_budget,
@@ -2977,7 +2984,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
-                    dispatch_play(
+                    dispatch_play_with_deliveries(
                         &self.card_set,
                         id,
                         card_id,
@@ -2986,6 +2993,7 @@ impl Game {
                         &mut self.public.players,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
+                        &mut self.public.round_space_deliveries,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -3100,7 +3108,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
-                    dispatch_play(
+                    dispatch_play_with_deliveries(
                         &self.card_set,
                         id,
                         card_id,
@@ -3109,6 +3117,7 @@ impl Game {
                         &mut self.public.players,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
+                        &mut self.public.round_space_deliveries,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,
@@ -3180,7 +3189,7 @@ impl Game {
                     // Improvement" action: the improvement-action flag
                     // must be true so A109 (food 3) and B049 fire,
                     // exactly like plain PlayMinor above.
-                    dispatch_play(
+                    dispatch_play_with_deliveries(
                         &self.card_set,
                         id,
                         card_id,
@@ -3189,6 +3198,7 @@ impl Game {
                         &mut self.public.players,
                         &mut self.public.improvement_market,
                         &mut self.public.well_food_schedule,
+                        &mut self.public.round_space_deliveries,
                         self.public.round,
                         &self.public.used,
                         &mut self.event_budget,

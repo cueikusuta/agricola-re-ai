@@ -649,6 +649,74 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C074 私有林 (Private Forest): minor improvement, cost 2 food, 0 VP, req 1 occupation.
+        // Place 1 wood on each remaining even-numbered round space.
+        CardDefinition {
+            id: "C074".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                    schedule: crate::cards::RoundSpaceSchedule::RemainingEven {
+                        item: crate::model::RoundSpaceItem::Good {
+                            good: Good::Wood,
+                            amount: 1,
+                        },
+                    },
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C077 粘土補給 (Clay Supply): minor improvement, cost 1 food, 0 VP.
+        // Place 1 clay on each of the next 3 round spaces.
+        CardDefinition {
+            id: "C077".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::NextRounds {
+                    count: 3,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Clay,
+                        amount: 1,
+                    },
+                },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C079 石車 (Stone Cart): minor improvement, cost 2 wood, 0 VP, req 2 occupations.
+        // Place 1 stone on each remaining even-numbered round space.
+        CardDefinition {
+            id: "C079".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                    schedule: crate::cards::RoundSpaceSchedule::RemainingEven {
+                        item: crate::model::RoundSpaceItem::Good {
+                            good: Good::Stone,
+                            amount: 1,
+                        },
+                    },
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

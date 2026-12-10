@@ -385,6 +385,16 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::PostPlayPassLeft => {
                                     EventKind::CardPlayed
                                 }
+                                crate::cards::CardEffect::PlaceOnRoundSpaces { trigger, .. } => {
+                                    match trigger {
+                                        crate::cards::RoundSpacePlacementTrigger::OnPlay => {
+                                            EventKind::CardPlayed
+                                        }
+                                        crate::cards::RoundSpacePlacementTrigger::AfterWorkerSpace(
+                                            _,
+                                        ) => EventKind::WorkerPlaced,
+                                    }
+                                }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
                                 }
@@ -839,6 +849,9 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. } => {
                             *amount
+                        }
+                        crate::cards::CardEffect::PlaceOnRoundSpaces { schedule, .. } => {
+                            schedule.max_item_amount()
                         }
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)

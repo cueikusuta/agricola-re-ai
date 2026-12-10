@@ -586,6 +586,25 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E045 折りたたみはしご (Fruit Ladder): minor improvement, cost 2 wood, 1 VP.
+        // Place 1 food on each remaining even-numbered round space.
+        CardDefinition {
+            id: "E045".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::RemainingEven {
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

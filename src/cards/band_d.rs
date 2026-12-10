@@ -520,6 +520,57 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         ),
         d037_sculpture(),
         d050_foreign_aid(),
+        // D043 ウサギ小屋 (Hutch): minor improvement, cost 1 wood + 1 reed, 1 VP.
+        // Place 0, 1, 2, and 3 food in this order on the next 4 round spaces.
+        CardDefinition {
+            id: "D043".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::Sequence(vec![
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 0,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 2,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 3,
+                    },
+                ]),
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D120 粘土配達人 (Clay Deliveryman): occupation, 0 VP.
+        // Place 1 clay on each remaining round space from round 6 to round 14.
+        CardDefinition {
+            id: "D120".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::FixedRemaining {
+                    rounds: vec![6, 7, 8, 9, 10, 11, 12, 13, 14],
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Clay,
+                        amount: 1,
+                    },
+                },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

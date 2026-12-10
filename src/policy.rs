@@ -985,7 +985,8 @@ fn card_priority(
                                 CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
                                 CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
                                     ..
-                                } => 0,
+                                }
+                                | CardEffect::PlaceOnRoundSpaces { .. } => 0,
                                 CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) / 2
                                 }

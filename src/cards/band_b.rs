@@ -745,6 +745,83 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B047 ニシン鍋 (Herring Pot): minor improvement, cost 1 clay, 0 VP.
+        // Each time you use the Fishing accumulation space, place 1 food on
+        // each of the next 3 round spaces.
+        CardDefinition {
+            id: "B047".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::AfterWorkerSpace(Space::Fishing),
+                schedule: crate::cards::RoundSpaceSchedule::NextRounds {
+                    count: 3,
+                    item: crate::model::RoundSpaceItem::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    },
+                },
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B066 荷車 (Sack Cart): minor improvement, cost 2 wood, 0 VP, req 2 occupations.
+        // Place 1 grain on each remaining round space for rounds 5, 8, 11, and 14.
+        CardDefinition {
+            id: "B066".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::PlaceOnRoundSpaces {
+                    trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                    schedule: crate::cards::RoundSpaceSchedule::FixedRemaining {
+                        rounds: vec![5, 8, 11, 14],
+                        item: crate::model::RoundSpaceItem::Good {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                    },
+                },
+            ],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B125 借地農夫 (Estate Worker): occupation, 0 VP.
+        // Place 1 wood, 1 clay, 1 reed, and 1 stone in this order on the next 4 round spaces.
+        CardDefinition {
+            id: "B125".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlaceOnRoundSpaces {
+                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
+                schedule: crate::cards::RoundSpaceSchedule::Sequence(vec![
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Wood,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Clay,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Reed,
+                        amount: 1,
+                    },
+                    crate::model::RoundSpaceItem::Good {
+                        good: Good::Stone,
+                        amount: 1,
+                    },
+                ]),
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
