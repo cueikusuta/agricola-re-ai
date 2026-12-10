@@ -7903,14 +7903,11 @@ mod d051_archway_window_tests {
     fn card_action_space_table_matches_card_definitions() {
         use crate::cards::CardEffect;
         use crate::model::CARD_ACTION_SPACES;
-        use crate::registry::{build_default_registry, CardId};
+        use crate::registry::build_default_registry;
         use std::collections::BTreeSet;
         let registry = build_default_registry().expect("default registry");
         let mut from_cards: BTreeSet<(String, Space)> = BTreeSet::new();
-        for i in 1..=registry.len() {
-            let card = registry
-                .get(CardId::from_raw(i as u16))
-                .expect("registry ids are dense (index + 1)");
+        for card in registry.iter() {
             let def = card.to_card_definition();
             for effect in &def.effects {
                 if let CardEffect::CardActionSpace { space } = effect {
