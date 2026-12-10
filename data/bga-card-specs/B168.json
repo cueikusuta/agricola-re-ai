@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B168 entry omits food 2; BGA wiki food 2 on renovate confirmed per PR #654 and 2026-12-04 human decision (BGA priority)."
       }
     ]
   },
@@ -74,10 +80,12 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B168-normal"],
+    "test_case_ids": [
+      "B168-normal"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Renovate: gain food 2 + 1 animal per stabled pasture. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "notes": "Renovate: gain food 2 + 1 animal per stabled pasture. Food 2 on renovate confirmed per PR #654 and 2026-12-04 human decision (BGA priority over Compendium v4.1)."
   }
 }
