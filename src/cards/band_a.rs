@@ -653,6 +653,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A017 開墾鋤 (Reclamation Plow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // After the next time you take animals from an accumulation space and accommodate
+        // all of them on your farm, you can plow 1 field.
+        CardDefinition {
+            id: "A017".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated,
+                amount: 1,
+                optional: true,
+                once_per_game: true,
+                cost: None,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

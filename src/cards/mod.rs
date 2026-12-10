@@ -1428,6 +1428,38 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: i32,
     },
+    /// Reusable `operation: plow_field` foundation: plow `amount` farmyard
+    /// field(s) when `trigger` fires, using the typed `PendingKind::PlowFields`
+    /// decision (or deterministic auto-plow for play-time `OnPlay`).
+    /// Optional `cost` is charged only if accepted; `once_per_game` records
+    /// usage in `card_uses_game` so the effect cannot refire once used.
+    PlowField {
+        trigger: PlowFieldTrigger,
+        amount: u32,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        once_per_game: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
+    },
+}
+
+/// When a [`CardEffect::PlowField`] effect triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlowFieldTrigger {
+    /// Immediately when this card is played (`trigger: on_play`).
+    OnPlay,
+    /// After the owner uses one of `spaces` (`trigger: after_worker_space`).
+    AfterWorkerSpaces { spaces: Vec<Space> },
+    /// Before the owner takes an unconditional Sow action (`trigger: before_sow`,
+    /// `predicate: sow_unconditional`; e.g., D017 Drill Harrow).
+    BeforeUnconditionalSow,
+    /// After the owner takes animals from an animal accumulation space and
+    /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
+    /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
+    AfterAccumulatedAnimalsAccommodated,
 }
 
 /// Destination for goods spent via [`CardEffect::SpendResource`].
@@ -2016,6 +2048,7 @@ impl CardEffect {
             CardEffect::BeforeOtherPlayerSowGiftForPoints { .. } => {
                 "before_other_player_sow_gift_for_points"
             }
+            CardEffect::PlowField { .. } => "plow_field",
             // End-of-work-phase trigger chapter (t_7b45f356)
             CardEffect::WorkPhaseEndOfferSow { .. }
             | CardEffect::WorkPhaseEndOfferRenovate { .. } => "work_phase_end_offer",
@@ -2817,6 +2850,7 @@ impl CardSet {
                             *gain_amount
                         }
                         CardEffect::BeforeOtherPlayerSowGiftForPoints { amount, .. } => *amount,
+                        CardEffect::PlowField { amount, .. } => *amount,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3873,6 +3907,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             }
             CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField { .. }
             | CardEffect::PlaceOnRoundSpaces { .. }
+            | CardEffect::PlowField { .. }
             | CardEffect::OnPlayGainIfPlayerCount { .. } => {}
             CardEffect::OnPlayChoiceGain { options } => {
                 if let Some(opt) = options.first() {
