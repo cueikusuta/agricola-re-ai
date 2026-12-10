@@ -182,11 +182,25 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = expected_active_player(
-        pre.public.active_player,
-        &post.public.workers_placed,
-        &post.public.work_quota,
-    );
+    let expected = if let Some(cp) = &post.public.turn_flow.consecutive_placement {
+        if cp.remaining_placements > 0
+            && post.public.workers_placed[cp.player] < post.public.work_quota[cp.player]
+        {
+            cp.player
+        } else {
+            expected_active_player(
+                pre.public.active_player,
+                &post.public.workers_placed,
+                &post.public.work_quota,
+            )
+        }
+    } else {
+        expected_active_player(
+            pre.public.active_player,
+            &post.public.workers_placed,
+            &post.public.work_quota,
+        )
+    };
     if expected >= n {
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());

@@ -476,6 +476,11 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// V05 action substitution (e.g., C140 Packaging Artist): take a Bake Bread
+    /// action instead of a Minor Improvement action.
+    SubstituteBakeBread {
+        baking: Vec<BakeAllocation>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -527,6 +532,11 @@ pub enum FreeAction {
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
     },
+    /// V10 card-backed anytime/windowed free action dispatched through `src/turn_flow.rs`.
+    CardEffect {
+        card_id: String,
+        op: crate::turn_flow::CardFreeActionOp,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -576,7 +586,8 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
         | Detail::RenovateDetailed {
             instant_baking: baking,
             ..
-        } => !baking.is_empty(),
+        }
+        | Detail::SubstituteBakeBread { baking } => !baking.is_empty(),
         _ => false,
     }
 }
@@ -984,6 +995,19 @@ impl Game {
             !self.public.used.contains(&s)
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
         });
+        if let Some(cp) = &self.public.turn_flow.consecutive_placement {
+            if cp.player == self.public.active_player
+                && !cp.just_activated
+                && cp.remaining_placements == 1
+                && !cp.constraint_satisfied
+                && cp.constraint
+                    == crate::turn_flow::ConsecutivePlacementConstraint::AtLeastOneLivestockMarket
+            {
+                list.retain(|&s| {
+                    crate::turn_flow::ConsecutivePlacementConstraint::is_livestock_market(s)
+                });
+            }
+        }
         list
     }
 
@@ -1094,39 +1118,88 @@ impl Game {
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => can_sow(me) || can_bake(me),
                 Space::MajorImprovement => {
-                    can_buy(me, &self.public.improvement_market) || can_minor
+                    let can_substitute_bake = crate::turn_flow::player_can_replace_action(
+                        &self.card_set,
+                        me,
+                        crate::turn_flow::ActionKind::MinorImprovement,
+                        crate::turn_flow::ActionKind::BakeBread,
+                    ) && can_bake(me);
+                    let minor_forbidden = crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                    );
+                    can_buy(me, &self.public.improvement_market)
+                        || (can_minor && !minor_forbidden)
+                        || can_substitute_bake
                 }
-                Space::Lessons => own_cards.iter().any(|c| {
-                    c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(
-                            &self.card_set,
-                            c,
-                            me,
-                            self.public.round,
-                            u32::from(occupations > 0),
-                        )
-                }),
+                Space::Lessons => {
+                    !crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::PlayOccupation,
+                    ) && own_cards.iter().any(|c| {
+                        c.kind == crate::cards::CardKind::Occupation
+                            && crate::cards::can_play(
+                                &self.card_set,
+                                c,
+                                me,
+                                self.public.round,
+                                u32::from(occupations > 0),
+                            )
+                    })
+                }
                 Space::ExtraLessons => {
                     let fee = if players == 3 || occupations >= 2 {
                         2
                     } else {
                         1
                     };
-                    own_cards.iter().any(|c| {
+                    !crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::PlayOccupation,
+                    ) && own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
                             && crate::cards::can_play(&self.card_set, c, me, self.public.round, fee)
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
-                    me.family < 5
+                    !crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::FamilyGrowth,
+                    ) && me.family < 5
                         && me.rooms()
                             + usize::from(me.extra_housing)
                             + usize::from(me.homekeeper_extra_capacity())
                             > me.family as usize
                 }
-                Space::FamilyGrowthNoRoom => me.family < 5,
+                Space::FamilyGrowthNoRoom => {
+                    !crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::FamilyGrowth,
+                    ) && me.family < 5
+                }
                 Space::ModestFamilyGrowth => {
-                    self.public.round >= 5
+                    !crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        self.public.active_player,
+                        me,
+                        crate::turn_flow::ForbiddenActionKind::FamilyGrowth,
+                    ) && self.public.round >= 5
                         && me.family < 5
                         && me.rooms()
                             + usize::from(me.extra_housing)
@@ -1138,6 +1211,19 @@ impl Game {
                 _ => true,
             }
         });
+        if let Some(cp) = &self.public.turn_flow.consecutive_placement {
+            if cp.player == self.public.active_player
+                && !cp.just_activated
+                && cp.remaining_placements == 1
+                && !cp.constraint_satisfied
+                && cp.constraint
+                    == crate::turn_flow::ConsecutivePlacementConstraint::AtLeastOneLivestockMarket
+            {
+                list.retain(|&s| {
+                    crate::turn_flow::ConsecutivePlacementConstraint::is_livestock_market(s)
+                });
+            }
+        }
         list
     }
 
@@ -1258,6 +1344,26 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        if let Some(cp) = self.public.turn_flow.consecutive_placement.as_mut() {
+            if cp.player == player {
+                if cp.just_activated {
+                    cp.just_activated = false;
+                } else {
+                    if cp.constraint
+                        == crate::turn_flow::ConsecutivePlacementConstraint::AtLeastOneLivestockMarket
+                        && crate::turn_flow::ConsecutivePlacementConstraint::is_livestock_market(
+                            space,
+                        )
+                    {
+                        cp.constraint_satisfied = true;
+                    }
+                    cp.remaining_placements = cp.remaining_placements.saturating_sub(1);
+                    if cp.remaining_placements == 0 {
+                        self.public.turn_flow.consecutive_placement = None;
+                    }
+                }
+            }
+        }
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -1324,6 +1430,29 @@ impl Game {
         crate::card_events::dispatch_after_sow(
             &self.card_set,
             player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
@@ -1779,7 +1908,10 @@ impl Game {
             if plans.len() != preview.public.players.len() {
                 return Err("breeding plan count mismatch".into());
             }
-            for (player, plan) in preview.public.players.iter().zip(&plans) {
+            for (id, (player, plan)) in preview.public.players.iter().zip(&plans).enumerate() {
+                if next.public.turn_flow.is_harvest_skipped(id) {
+                    continue;
+                }
                 plan.apply(&mut player.clone())?;
             }
             Some(plans)
@@ -2412,6 +2544,114 @@ pub fn expected_active_player(
 }
 
 impl Game {
+    /// Execute a V05 `GrantActionAfterSpace` pending resolution (e.g., E115 Seed Servant).
+    pub(crate) fn execute_granted_action(
+        &mut self,
+        player: usize,
+        action: crate::turn_flow::GrantedActionKind,
+        detail: Option<&Detail>,
+    ) -> Result<()> {
+        let Some(detail) = detail else {
+            return Ok(());
+        };
+        match (action, detail) {
+            (crate::turn_flow::GrantedActionKind::BakeBread, Detail::Sow { plantings, bake })
+                if plantings.is_empty() && *bake > 0 =>
+            {
+                bake_bread(&mut self.public.players[player], *bake)?;
+                Ok(())
+            }
+            (
+                crate::turn_flow::GrantedActionKind::BakeBread,
+                Detail::SowDetailed { plantings, baking },
+            ) if plantings.is_empty() && !baking.is_empty() => {
+                bake_allocated(&mut self.public.players[player], baking)?;
+                Ok(())
+            }
+            (
+                crate::turn_flow::GrantedActionKind::BakeBread,
+                Detail::SubstituteBakeBread { baking },
+            ) if !baking.is_empty() => {
+                bake_allocated(&mut self.public.players[player], baking)?;
+                Ok(())
+            }
+            (crate::turn_flow::GrantedActionKind::Sow, Detail::Sow { plantings, bake: 0 })
+                if !plantings.is_empty() =>
+            {
+                sow(&mut self.public.players[player], plantings)?;
+                self.dispatch_after_sow(player)?;
+                Ok(())
+            }
+            (
+                crate::turn_flow::GrantedActionKind::Sow,
+                Detail::SowDetailed { plantings, baking },
+            ) if !plantings.is_empty() && baking.is_empty() => {
+                sow(&mut self.public.players[player], plantings)?;
+                self.dispatch_after_sow(player)?;
+                Ok(())
+            }
+            _ => Err("invalid detail for granted action".into()),
+        }
+    }
+
+    /// Apply V05 turn-flow on-play effects (`OnPlaySkipPhase`, `ConsecutivePlacement`)
+    /// after `card_id` has been played by `player`.
+    fn apply_on_play_turn_flow_effects(&mut self, player: usize, card_id: &str) -> Result<()> {
+        let effects = match self.card_set.definition(card_id) {
+            Some(card) => card.effects.clone(),
+            None => return Ok(()),
+        };
+        for effect in effects {
+            match effect {
+                crate::cards::CardEffect::OnPlaySkipPhase { phase } => match phase {
+                    crate::turn_flow::SkippablePhase::NextHarvest => {
+                        self.public.turn_flow.mark_skip_next_harvest(player);
+                    }
+                },
+                crate::cards::CardEffect::ConsecutivePlacement { count, constraint } => {
+                    let remaining_after_current = self.public.work_quota[player]
+                        .saturating_sub(self.public.workers_placed[player].saturating_add(1));
+                    if remaining_after_current < count {
+                        return Err(format!(
+                            "{card_id} requires at least {count} remaining family members to place consecutively"
+                        ));
+                    }
+                    if constraint
+                        == crate::turn_flow::ConsecutivePlacementConstraint::AtLeastOneLivestockMarket
+                    {
+                        let available_market = [
+                            Space::SheepMarket,
+                            Space::PigMarket,
+                            Space::CattleMarket,
+                        ]
+                        .into_iter()
+                        .any(|s| {
+                            self.public.revealed.contains(&round_for_space(s))
+                                && (!self.public.used.contains(&s)
+                                    || self.passive_shared_space_allowed(player, s))
+                        });
+                        if !available_market {
+                            return Err(format!(
+                                "{card_id} requires at least one available livestock market space"
+                            ));
+                        }
+                    }
+                    self.public.turn_flow.consecutive_placement =
+                        Some(crate::turn_flow::ActiveConsecutivePlacement {
+                            player,
+                            source_card: card_id.to_string(),
+                            remaining_placements: count,
+                            constraint,
+                            constraint_satisfied: false,
+                            just_activated: true,
+                        });
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
     pub(crate) fn execute_round_space_delivery(
@@ -2626,6 +2866,15 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
+        self.public.turn_flow.on_turn_advance();
+        if let Some(cp) = &self.public.turn_flow.consecutive_placement {
+            if cp.remaining_placements > 0
+                && self.public.workers_placed[cp.player] < self.public.work_quota[cp.player]
+            {
+                self.public.active_player = cp.player;
+                return Ok(());
+            }
+        }
         let n = self.public.players.len();
         let next = expected_active_player(
             self.public.active_player,
@@ -2648,6 +2897,13 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
         }
         if self.public.round == 14 {
             self.public.finished = true
@@ -2719,6 +2975,15 @@ impl Game {
                 match detail {
                     Detail::None => {}
                     Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                        if crate::turn_flow::is_action_forbidden_for_player(
+                            &self.card_set,
+                            &self.public.turn_flow,
+                            id,
+                            &self.public.players[id],
+                            crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                        ) {
+                            return Err("playing minor improvements is forbidden".into());
+                        }
                         // Fail closed (same rule as the MajorImprovement arm).
                         if let Some(card) = self.card_set.definition(card_id) {
                             let choice_effects = card
@@ -2771,6 +3036,7 @@ impl Game {
                             &mut self.pending,
                             true, // is_improvement_action
                         )?;
+                        self.apply_on_play_turn_flow_effects(id, card_id)?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
                         {
@@ -2791,10 +3057,15 @@ impl Game {
                         }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
-                        // Same chain as the MajorImprovement arm: option
-                        // index is action data (validated against the card's
-                        // OnPlayChoiceGain option list), applied after the
-                        // dispatcher's Before scan.
+                        if crate::turn_flow::is_action_forbidden_for_player(
+                            &self.card_set,
+                            &self.public.turn_flow,
+                            id,
+                            &self.public.players[id],
+                            crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                        ) {
+                            return Err("playing minor improvements is forbidden".into());
+                        }
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
                         let choice_options: Vec<crate::cards::ChoiceGainOption> = card
                             .effects
@@ -2806,11 +3077,27 @@ impl Game {
                                 _ => None,
                             })
                             .unwrap_or_default();
-                        if choice_options.is_empty() {
+                        let opt_exchange = card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayOptionalExchange {
+                                give_good,
+                                give_amount,
+                                receive_good,
+                                receive_amount,
+                            } => Some((*give_good, *give_amount, *receive_good, *receive_amount)),
+                            _ => None,
+                        });
+                        if !choice_options.is_empty() {
+                            if *option >= choice_options.len() {
+                                return Err("on-play choice index out of range".into());
+                            }
+                        } else if opt_exchange.is_some() {
+                            if *option > 1 {
+                                return Err(
+                                    "on-play optional exchange choice must be 0 or 1".into()
+                                );
+                            }
+                        } else {
                             return Err("card does not offer an on-play choice".into());
-                        }
-                        if *option >= choice_options.len() {
-                            return Err("on-play choice index out of range".into());
                         }
                         crate::cards::play_validate_pay(
                             &self.card_set,
@@ -2844,8 +3131,7 @@ impl Game {
                             &mut self.pending,
                             false,
                         )?;
-                        // Points were applied centrally by dispatch_play; do not
-                        // apply them a second time on this choice-play path.
+                        self.apply_on_play_turn_flow_effects(id, card_id)?;
                         {
                             let num_players = self.public.players.len();
                             let mut ctx = CardMoveCtx {
@@ -2862,11 +3148,35 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
+                        if !choice_options.is_empty() {
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                &choice_options,
+                                *option,
+                            )?;
+                        } else if let Some((gg, ga, rg, ra)) = opt_exchange {
+                            if *option == 1 {
+                                self.public.players[id].supply.pay(gg, ga)?;
+                                self.public.players[id].supply.gain(rg, ra);
+                            }
+                        }
+                    }
+                    Detail::SubstituteBakeBread { baking } if self.card_set.enabled() => {
+                        if !crate::turn_flow::player_can_replace_action(
+                            &self.card_set,
+                            &self.public.players[id],
+                            crate::turn_flow::ActionKind::MinorImprovement,
+                            crate::turn_flow::ActionKind::BakeBread,
+                        ) {
+                            return Err(
+                                "bake bread substitution requires a matching ReplaceAction card"
+                                    .into(),
+                            );
+                        }
+                        if baking.is_empty() {
+                            return Err("substitute bake bread requires non-empty baking".into());
+                        }
+                        bake_allocated(&mut self.public.players[id], baking)?;
                     }
                     Detail::Buy {
                         improvement,
@@ -2909,6 +3219,15 @@ impl Game {
                 self.public.start_player = id;
             }
             Space::Lessons | Space::ExtraLessons => {
+                if crate::turn_flow::is_action_forbidden_for_player(
+                    &self.card_set,
+                    &self.public.turn_flow,
+                    id,
+                    &self.public.players[id],
+                    crate::turn_flow::ForbiddenActionKind::PlayOccupation,
+                ) {
+                    return Err("playing occupations is forbidden".into());
+                }
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
@@ -2966,6 +3285,7 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                 )?;
+                self.apply_on_play_turn_flow_effects(id, card_id)?;
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -3023,6 +3343,15 @@ impl Game {
                 _ => return Err("pasture details required".into()),
             },
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
+                if crate::turn_flow::is_action_forbidden_for_player(
+                    &self.card_set,
+                    &self.public.turn_flow,
+                    id,
+                    &self.public.players[id],
+                    crate::turn_flow::ForbiddenActionKind::FamilyGrowth,
+                ) {
+                    return Err("family growth is forbidden".into());
+                }
                 // Round gate for ModestFamilyGrowth must be checked BEFORE any card play
                 // (legacy semantics: gate error before paying costs)
                 if space == Space::ModestFamilyGrowth && self.public.round < 5 {
@@ -3034,10 +3363,19 @@ impl Game {
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
                 grow(p, true)?;
-                // Now handle card play if GrowWithMinor
+                // Now handle card play if GrowWithMinor or SubstituteBakeBread
                 if let Detail::GrowWithMinor { card_id } = detail {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
+                    }
+                    if crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        id,
+                        &self.public.players[id],
+                        crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                    ) {
+                        return Err("playing minor improvements is forbidden".into());
                     }
                     // Validate and pay costs
                     crate::cards::play_validate_pay(
@@ -3075,6 +3413,7 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                     )?;
+                    self.apply_on_play_turn_flow_effects(id, card_id)?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
                     // family growth.
@@ -3094,11 +3433,37 @@ impl Game {
                         )
                         .map_err(|e| e.to_string())?;
                     }
+                } else if let Detail::SubstituteBakeBread { baking } = detail {
+                    if !self.card_set.enabled()
+                        || !crate::turn_flow::player_can_replace_action(
+                            &self.card_set,
+                            &self.public.players[id],
+                            crate::turn_flow::ActionKind::MinorImprovement,
+                            crate::turn_flow::ActionKind::BakeBread,
+                        )
+                    {
+                        return Err(
+                            "bake bread substitution requires a matching ReplaceAction card".into(),
+                        );
+                    }
+                    if baking.is_empty() {
+                        return Err("substitute bake bread requires non-empty baking".into());
+                    }
+                    bake_allocated(&mut self.public.players[id], baking)?;
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
             }
             Space::FamilyGrowthNoRoom => {
+                if crate::turn_flow::is_action_forbidden_for_player(
+                    &self.card_set,
+                    &self.public.turn_flow,
+                    id,
+                    &self.public.players[id],
+                    crate::turn_flow::ForbiddenActionKind::FamilyGrowth,
+                ) {
+                    return Err("family growth is forbidden".into());
+                }
                 let p = &mut self.public.players[id];
                 require_none(detail)?;
                 grow(p, false)?;
@@ -3157,6 +3522,15 @@ impl Game {
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    if crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        id,
+                        &self.public.players[id],
+                        crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                    ) {
+                        return Err("playing minor improvements is forbidden".into());
+                    }
                     // Fail closed: choice-requiring OnPlayChoiceGain cards
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
@@ -3211,6 +3585,7 @@ impl Game {
                         &mut self.pending,
                         true, // is_improvement_action
                     )?;
+                    self.apply_on_play_turn_flow_effects(id, card_id)?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
                     {
@@ -3231,11 +3606,15 @@ impl Game {
                     }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
-                    // Choice-requiring cards (C007 刈り鋏): validate the option
-                    // index against the card's OnPlayChoiceGain options first,
-                    // then run the same play chain; the chosen option is
-                    // applied after the dispatcher's Before scan (which is a
-                    // no-op for OnPlayChoiceGain).
+                    if crate::turn_flow::is_action_forbidden_for_player(
+                        &self.card_set,
+                        &self.public.turn_flow,
+                        id,
+                        &self.public.players[id],
+                        crate::turn_flow::ForbiddenActionKind::PlayMinorImprovement,
+                    ) {
+                        return Err("playing minor improvements is forbidden".into());
+                    }
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
                     let choice_options: Vec<crate::cards::ChoiceGainOption> = card
                         .effects
@@ -3247,11 +3626,25 @@ impl Game {
                             _ => None,
                         })
                         .unwrap_or_default();
-                    if choice_options.is_empty() {
+                    let opt_exchange = card.effects.iter().find_map(|e| match e {
+                        crate::cards::CardEffect::OnPlayOptionalExchange {
+                            give_good,
+                            give_amount,
+                            receive_good,
+                            receive_amount,
+                        } => Some((*give_good, *give_amount, *receive_good, *receive_amount)),
+                        _ => None,
+                    });
+                    if !choice_options.is_empty() {
+                        if *option >= choice_options.len() {
+                            return Err("on-play choice index out of range".into());
+                        }
+                    } else if opt_exchange.is_some() {
+                        if *option > 1 {
+                            return Err("on-play optional exchange choice must be 0 or 1".into());
+                        }
+                    } else {
                         return Err("card does not offer an on-play choice".into());
-                    }
-                    if *option >= choice_options.len() {
-                        return Err("on-play choice index out of range".into());
                     }
                     // Validate and pay costs
                     crate::cards::play_validate_pay(
@@ -3288,12 +3681,19 @@ impl Game {
                         &mut self.pending,
                         false,
                     )?;
-                    // Apply the chosen on-play gain option (C007).
-                    crate::cards::apply_choice_gain(
-                        &mut self.public.players[id],
-                        &choice_options,
-                        *option,
-                    )?;
+                    self.apply_on_play_turn_flow_effects(id, card_id)?;
+                    if !choice_options.is_empty() {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            &choice_options,
+                            *option,
+                        )?;
+                    } else if let Some((gg, ga, rg, ra)) = opt_exchange {
+                        if *option == 1 {
+                            self.public.players[id].supply.pay(gg, ga)?;
+                            self.public.players[id].supply.gain(rg, ra);
+                        }
+                    }
                     // Post-play pass (C006/C007 `PostPlayPassLeft`).
                     {
                         let num_players = self.public.players.len();
@@ -3311,6 +3711,22 @@ impl Game {
                         )
                         .map_err(|e| e.to_string())?;
                     }
+                }
+                Detail::SubstituteBakeBread { baking } if self.card_set.enabled() => {
+                    if !crate::turn_flow::player_can_replace_action(
+                        &self.card_set,
+                        &self.public.players[id],
+                        crate::turn_flow::ActionKind::MinorImprovement,
+                        crate::turn_flow::ActionKind::BakeBread,
+                    ) {
+                        return Err(
+                            "bake bread substitution requires a matching ReplaceAction card".into(),
+                        );
+                    }
+                    if baking.is_empty() {
+                        return Err("substitute bake bread requires non-empty baking".into());
+                    }
+                    bake_allocated(&mut self.public.players[id], baking)?;
                 }
                 Detail::Buy {
                     improvement,
@@ -3504,6 +3920,35 @@ impl Game {
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        if let FreeAction::CardEffect { card_id, op } = act {
+            let active_player = self.public.active_player;
+            let in_work_phase =
+                !self.public.finished && self.public.workers_placed != self.public.work_quota;
+            let has_pending = self.pending.is_some();
+            return crate::turn_flow::execute_card_free_action(
+                &self.card_set,
+                &mut self.public.turn_flow,
+                id,
+                &mut self.public.players[id],
+                active_player,
+                in_work_phase,
+                has_pending,
+                card_id,
+                op,
+            );
+        }
+        if matches!(
+            act,
+            FreeAction::DiscardGood { .. } | FreeAction::DiscardAnimal { .. }
+        ) && crate::turn_flow::is_action_forbidden_for_player(
+            &self.card_set,
+            &self.public.turn_flow,
+            id,
+            &self.public.players[id],
+            crate::turn_flow::ForbiddenActionKind::DiscardResource,
+        ) {
+            return Err("discarding resources is forbidden by an active card effect".into());
+        }
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -3570,6 +4015,7 @@ impl Game {
             } => {
                 rearrange_animals(p, pasture, stables, *pet)?;
             }
+            FreeAction::CardEffect { .. } => unreachable!("handled above"),
         }
         Ok(())
     }
@@ -3615,7 +4061,7 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-fn plow(p: &mut Player, i: usize) -> Result<()> {
+pub(crate) fn plow(p: &mut Player, i: usize) -> Result<()> {
     plow_at(p, i, true)
 }
 
