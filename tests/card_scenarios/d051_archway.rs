@@ -140,7 +140,9 @@ fn d051_shared_space_gains_food_for_user() {
     s.set_good(0, Good::Food, 0);
     s.set_good(1, Good::Food, 0);
     s.place_played_card(0, "D051");
-    s.must_apply(Space::Fishing, Detail::None); // P0 first (turn order)
+    // P0 takes a NON-food space first (turn order), so any food P0 holds can
+    // only have come from the card's shared use — of which the owner gets none.
+    s.must_apply(Space::ClayPit, Detail::None);
     s.must_apply(Space::Archway, Detail::None); // P1 (non-owner) uses it
     assert_eq!(s.good(1, Good::Food), 1, "the user gains 1 food");
     assert_eq!(s.good(0, Good::Food), 0, "the owner gains nothing");
@@ -225,10 +227,10 @@ fn d051_window_no_person_never_pauses() {
     s.set_round(1);
     s.place_played_card(0, "D051");
     s.must_apply(Space::Fishing, Detail::None);
-    s.must_apply(Space::Archway, Detail::None);
     s.must_apply(Space::ClayPit, Detail::None);
-    // Nobody sits on the card space for this placement's window…
     s.must_apply(Space::Forest, Detail::None);
+    // Nobody sits on the card space for this placement's window…
+    s.must_apply(Space::DayLaborer, Detail::None);
     // …but the card space itself was used this round: the window has no pair
     // to decide and the round completed headlessly.
     assert!(s.game.pending.is_none());
