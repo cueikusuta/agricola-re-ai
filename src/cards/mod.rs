@@ -2483,6 +2483,13 @@ pub enum ScoreBonusRule {
     /// `field_stones == 0`). Non-cumulative. Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     EmptyFieldsTiered,
+    /// C030 木骨の屋敷 (Half-Timbered House): 1 bonus point per stone room at
+    /// end scoring. Stone rooms exist only while the owner lives in a stone
+    /// house. C030 and D034 (`StoneRoomsExceedPeople`) form the
+    /// `stone_house_bonus` exclusive group: only the highest-scoring card pays,
+    /// with C030 winning a tie. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    StoneRooms,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4045,6 +4052,15 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// scale with the size of the card pool.
 pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    // C030 and D034 are the two members of the stone_house_bonus group. Their
+    // printed exclusivity is resolved by scoring every played candidate and
+    // awarding only the highest one, independent of play order. The second
+    // tuple item is a stable tie priority: C030 (1) beats D034 (0).
+    let mut stone_house_bonus = None::<(i32, u8)>;
+    let mut record_stone_house_bonus = |points: i32, tie_priority: u8| {
+        let candidate = (points, tie_priority);
+        stone_house_bonus = Some(stone_house_bonus.map_or(candidate, |best| best.max(candidate)));
+    };
     let mut negative_end_game_bonuses = 0u32;
     let mut negative_caps: Vec<u32> = Vec::new();
     let mut total = player
@@ -4174,11 +4190,22 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     } else {
                         0
                     };
-                    if stone_rooms > player.family as usize {
+                    let points = if stone_rooms > player.family as usize {
                         4
                     } else {
                         0
-                    }
+                    };
+                    record_stone_house_bonus(points, 0);
+                    0
+                }
+                ScoreBonusRule::StoneRooms => {
+                    let points = if matches!(player.house, House::Stone) {
+                        player.rooms() as i32
+                    } else {
+                        0
+                    };
+                    record_stone_house_bonus(points, 1);
+                    0
                 }
                 ScoreBonusRule::FarmyardAllUsed => {
                     if farmyard_all_used(player) {
@@ -4312,7 +4339,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
             total += i32::try_from(negative_total.min(cap)).unwrap_or(i32::MAX);
         }
     }
-    total
+    total + stone_house_bonus.map_or(0, |(points, _)| points)
 }
 
 fn negative_points_total(definitions: &[CardDefinition], player: &Player) -> u32 {

@@ -22,5 +22,6 @@ mod card_scenarios {
     mod band_b;
     mod band_c;
     mod band_d;
+    mod c030_stone_house_bonus;
     pub mod harness;
 }
