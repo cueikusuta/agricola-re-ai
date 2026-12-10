@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3242",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text (effect), cost 1 wood, strong-ban status and BGA play commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row B015: printed English card text and BGA implementation status (BGA-unimplemented OFF) re-checked 2026-12-09"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2272359/b015-carpenters-bench",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "Third-party transcription of the printed B015 card text confirming that the pasture effect is the card's only effect"
       }
     ]
   },
@@ -45,61 +51,54 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
+      "trigger": "after_worker_space",
+      "conditions": [
         {
-          "operation": "discount_cost",
-          "target": "owner",
+          "predicate": "worker_space_used",
           "params": {
-            "cost_type": "wooden_room",
-            "amount": 2
+            "spaces": [
+              "forest",
+              "copse",
+              "grove"
+            ]
           }
         }
       ],
-      "optional": false,
-      "frequency": "once",
-      "duration": "persistent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Wooden room cost reduced by 2 wood (persistent)"
-    },
-    {
-      "trigger": "on_use_wood_accumulation",
-      "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "After using a wood accumulation space, may build exactly 1 pasture using only the wood gained from that space."
+            "kind": "build_pasture_from_gained_wood",
+            "max_pastures": 1,
+            "payment_scope": "wood_gained_from_this_space",
+            "free_fence_segments": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner",
-      "notes": "After using wood accumulation space, can build 1 pasture with that wood only"
+      "notes": "Immediately after using a wood accumulation space, the owner may build exactly 1 pasture using only the wood taken from that space; one fence segment of that pasture is free."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Stays in play area with persistent effects"
+    "notes": "Persistent improvement; stays in the owner's played area. The printed text has no left-neighbour transfer clause."
   },
   "review": {
-    "status": "partial",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B015-wooden-room-discount",
+      "B015-no-wooden-room-discount",
       "B015-pasture-from-wood"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "Cost: 1 wood. 0 points. Strong ban status. Effects: (1) Wooden room cost -2 wood persistent. (2) After using wood accumulation space, may build 1 pasture using only that wood. Second effect needs formalization. Implemented (PR): trigger formalized as after_worker_space on forest/copse/grove; granted single-cell pasture build with 1 free fence segment and a 'gained wood only' cap (charged segments <= wood paid out by the space use, measured against the engine pre-action snapshot). Printed wooden-room discount modeled as Passive WoodenRoomCost."
+    "notes": "Printed text (JA/EN BGA wiki and the BGG transcription) gives ONE effect: after each wood accumulation space use, may build exactly 1 pasture using only the wood just taken, with 1 fence free. The previous spec's 'wooden room cost -2 wood' effect is absent from the printed card (it belongs to B013 Carpenter's Parlor) and was removed; the stale test case was replaced. Rust implementation correction is out of scope for this spec-only PR. Vocabulary: trigger after_worker_space, predicate worker_space_used(spaces), operation other/kind build_pasture_from_gained_wood with payment_scope and free_fence_segments."
   }
-}
+}

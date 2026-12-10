@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2588",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, major-improvement condition and BGA commentary (fireplace -> cooking hearth also counts) re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row E165: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -63,11 +63,9 @@
       "trigger": "after_improvement",
       "conditions": [
         {
-          "predicate": "improvement_played_from_hand",
+          "predicate": "improvement_is_major",
           "params": {
-            "kind": "major",
-            "owner_only": true,
-            "via_major_or_minor_action": true
+            "built_by_owner": true
           }
         }
       ],
@@ -87,25 +85,24 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Each time the owner builds a major improvement: gain 1 wild boar."
+      "notes": "Each time the owner builds a major improvement (including the fireplace -> cooking hearth exchange), gain 1 wild boar."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation; stays in the owner's played area."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.conditions: using improvement_played_from_hand with kind=major follows E018's pattern (kind=minor) and B103's precedent for 'kind: major' in declined_improvement; however 'builds a major improvement' via the Major Improvement action may not fully map to 'played from hand', so the condition may need a dedicated predicate 'improvement_is_major'"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E165-play",
       "E165-major",
       "E165-minor"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "On play and on each major improvement build: gain 1 wild boar. Status: needs_resolution due to the major-improvement condition encoding. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Printed text (JA/EN) confirms: 1 wild boar on play and 1 wild boar each time a MAJOR improvement is built. The condition is the improvement's kind, not how it was played from hand, so the previous improvement_played_from_hand(kind=major) encoding is replaced by improvement_is_major with built_by_owner=true. This covers major improvements built via the Major Improvement action, a Minor Improvement action made to allow a major improvement, and free builds; the BGA JA commentary also counts the fireplace -> cooking hearth exchange. New vocabulary: predicate improvement_is_major. Existing trigger after_improvement and gain_resource are reused."
   }
 }
