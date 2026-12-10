@@ -391,6 +391,13 @@ pub struct BakeAllocation {
 pub enum Detail {
     None,
     MarketChoice(Good),
+    /// Sow onto a card field (special field cards: D025, B113, B141, D075,
+    /// E068, E069, E070, E072, E080). Pays Good::Wood/Good::Stone from supply
+    /// for wood/stone fields; grain/vegetable fields pay their crop.
+    SowCardField {
+        field: usize,
+        good: crate::model::SowableGood,
+    },
     PlayOccupation {
         card_id: String,
     },
@@ -1339,6 +1346,29 @@ impl Game {
         Ok(())
     }
 
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
     /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
@@ -1416,7 +1446,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.grid_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -2649,6 +2679,13 @@ impl Game {
                 breeding.ok_or("missing breeding decisions")?,
             )?;
         }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -3128,6 +3165,10 @@ impl Game {
                     if sowed {
                         self.dispatch_after_sow(id)?;
                     }
+                }
+                Detail::SowCardField { field, good } => {
+                    let p = &mut self.public.players[id];
+                    apply_sow_card_field(p, *field, *good)?;
                 }
                 _ => return Err("sow/bake details required".into()),
             },
@@ -3615,7 +3656,20 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
-fn plow(p: &mut Player, i: usize) -> Result<()> {
+/// First grid cell where `plow` would succeed (engine plow legality:
+/// empty tile, not a stable, adjacency when the grid already has fields),
+/// or `None` when the player cannot legally plow anywhere.
+pub(crate) fn first_legal_plow_cell(p: &Player) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        matches!(p.farm[i].tile, Tile::Empty)
+            && !p.farm[i].stable
+            && (p.fields() == 0
+                || neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+    })
+}
+pub(crate) fn plow(p: &mut Player, i: usize) -> Result<()> {
     plow_at(p, i, true)
 }
 
@@ -3745,16 +3799,24 @@ fn renovate(p: &mut Player) -> Result<()> {
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
-        if a.cell >= FARM_CELLS
-            || !visited.insert(a.cell)
-            || !matches!(
-                p.farm[a.cell].tile,
-                Tile::Field {
-                    crop: None,
-                    remaining: 0
-                }
-            )
-        {
+        if a.cell >= FARM_CELLS || !visited.insert(a.cell) {
+            return Err("invalid empty field".into());
+        }
+        // B072 農業愛: sow onto a fenced 1–2 space pasture. The sown pasture
+        // also counts as a field and houses one animal fewer per farm space
+        // (Player::pasture_capacity); the field phase then removes 1 crop per
+        // harvest like any other field.
+        if !matches!(p.farm[a.cell].tile, Tile::Field { .. }) {
+            sow_pasture_with_b072(p, a)?;
+            continue;
+        }
+        if !matches!(
+            p.farm[a.cell].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) {
             return Err("invalid empty field".into());
         }
         // B068 マメ畑 (Beanfield): the field the card becomes accepts only
@@ -3773,6 +3835,62 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             remaining: if a.crop == Crop::Grain { 3 } else { 2 },
         };
     }
+    Ok(())
+}
+
+/// Sow one good onto a card field through the sow action (Detail::SowCardField).
+/// Pays the good from supply (wood/stone pay Good::Wood/Good::Stone); the
+/// initial stack is SowableGood::initial_stack() × CardField::multiplier.
+/// Grid sow-event dispatch is deliberately not fired: card-field sowing is
+/// not a grid Plant action (E050-style after-sow triggers read grid sows).
+pub(crate) fn apply_sow_card_field(p: &mut Player, field: usize, good: SowableGood) -> Result<()> {
+    let f = p.card_fields.get_mut(field).ok_or("no such card field")?;
+    if !f.can_sow(good) || f.sown.is_some() {
+        return Err("good cannot be sown on this card field".into());
+    }
+    p.supply.pay(good.to_good(), 1)?;
+    f.sow(good).map_err(|e| format!("card field sow: {e}"))?;
+    Ok(())
+}
+
+/// B072 農業愛: sow one crop onto a fenced 1–2 space pasture. Requires B072
+/// played; a 3+-space pasture is denied and a pasture can carry at most one
+/// sown crop. The crop is stored as a card field linked to the pasture, so
+/// scoring (`fields`, `total_crop`) and the field-phase decrement all share
+/// the card-field model.
+fn sow_pasture_with_b072(p: &mut Player, a: &Plant) -> Result<()> {
+    if !p.played_cards.iter().any(|id| id == "B072") {
+        return Err("invalid empty field".into());
+    }
+    let pasture = p
+        .pastures
+        .iter()
+        .find(|pasture| pasture.cells.contains(&a.cell))
+        .ok_or("invalid empty field")?;
+    if pasture.cells.len() > 2 {
+        return Err("B072 sows only on 1-2 space pastures".into());
+    }
+    let pasture_id = pasture.id;
+    if p.card_fields
+        .iter()
+        .any(|f| f.pasture_id == Some(pasture_id))
+    {
+        return Err("pasture already sown".into());
+    }
+    let good = match a.crop {
+        Crop::Grain => Good::Grain,
+        Crop::Vegetable => Good::Vegetable,
+    };
+    p.supply.pay(good, 1)?;
+    let mut field = CardField::new(format!("B072-pasture-{pasture_id}"), "B072")
+        .with_allowed_goods(vec![SowableGood::Grain, SowableGood::Vegetable])
+        .with_multiplier(1)
+        .with_counts_as_field(true)
+        .with_pasture_id(pasture_id);
+    field
+        .sow(SowableGood::from_crop(a.crop))
+        .map_err(|e| format!("B072 pasture sow: {e}"))?;
+    p.card_fields.push(field);
     Ok(())
 }
 /// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;

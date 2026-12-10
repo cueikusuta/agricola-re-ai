@@ -43,6 +43,46 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B134 名家録の編纂者 (Housebook Master): after the owner renovates
+        // to the stone house, the round decides the payout — rounds 1-11
+        // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
+        // grants 1/1, later rounds nothing. The stone-house renovation is a
+        // once-per-game event by the wood->clay->stone ladder, so the rows
+        // cannot repeat. Only available at 3+ players (spec eligibility
+        // "2": "no" -> the B142/B144 MinimumPlayers(3) prerequisite).
+        // Spec: data/bga-card-specs/B134.json (after_renovation × house_is
+        // stone × round_in rows -> gain_resource food + gain_points).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 1,
+                    max_round: 11,
+                    food: 3,
+                    points: 3,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 12,
+                    max_round: 12,
+                    food: 2,
+                    points: 2,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 13,
+                    max_round: 13,
+                    food: 1,
+                    points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B142 八百屋 (Greengrocer): grain_seeds grants 1 vegetable.
         // Only available at 3+ players.
         CardDefinition {
@@ -889,6 +929,80 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 receive: Good::Food,
                 receive_amount: 4,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
+/// Special field cards (B072, B113, B141) with typed effects.
+/// B072: Love for Agriculture - sow on 1-2 space pastures, counts as field, reduces animal capacity
+/// B113: Patch Caregiver - on play pay food for grain/veg, counts as 1 field
+/// B141: Field Caretaker - exchange clay for grain, counts as 1 field
+pub fn special_field_band_b_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    let occupation = CardKind::Occupation;
+    vec![
+        // B072 農業愛 (Love for Agriculture): Minor improvement.
+        // Allows sowing on 1-2 farm space pastures. Sown pastures count as fields
+        // and reduce animal capacity by 1 per farm space.
+        CardDefinition {
+            use_limit: None,
+            id: "B072".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            // No typed effect: B072's behavior lives in the engine sow path
+            // (engine::sow_pasture_with_b072) and in Player::pasture_capacity,
+            // both keyed on B072 being in the player's played cards.
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B113 苗床の管理人 (Patch Caregiver): Occupation.
+        // On play: pay 1 food for 1 grain or 3 food for 1 vegetable. Counts as 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "B113".to_owned(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AddCardField {
+                name: "Patch Caregiver".to_owned(),
+                allowed_goods: vec![
+                    crate::model::SowableGood::Grain,
+                    crate::model::SowableGood::Vegetable,
+                ],
+                multiplier: 1,
+                counts_as_field: true,
+                on_last_harvest: None,
+                on_any_harvest: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B141 畑の世話人 (Field Caretaker): Occupation.
+        // On play: exchange 0/1/3 clay for 1/2/3 grain. Counts as 1 field.
+        // Base ledger eligible_2=no: 3+ players only.
+        CardDefinition {
+            use_limit: None,
+            id: "B141".to_owned(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AddCardField {
+                    name: "Field Caretaker".to_owned(),
+                    allowed_goods: vec![
+                        crate::model::SowableGood::Grain,
+                        crate::model::SowableGood::Vegetable,
+                    ],
+                    multiplier: 1,
+                    counts_as_field: true,
+                    on_last_harvest: None,
+                    on_any_harvest: None,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
