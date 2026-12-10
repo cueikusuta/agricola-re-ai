@@ -565,6 +565,38 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B041 ハウベルグ (Hauberg): minor improvement costing 3 food,
+        // requiring at least 3 played occupations, with no printed points.
+        // On play, choose whether wood or wild boar starts; then alternate
+        // wood 2 and wild boar 1 across the next four round spaces. The owner
+        // collects each scheduled good when that round begins. Source:
+        // data/bga-card-specs/B041.json and the BGA card page linked there;
+        // this is a BGA-checked mapping, not official Lookout confirmation.
+        CardDefinition {
+            use_limit: None,
+            id: "B041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayPlaceAlternatingPayloads {
+                    rounds: 4,
+                    first: crate::model::RoundSpacePayload::Good {
+                        good: Good::Wood,
+                        amount: 2,
+                    },
+                    second: crate::model::RoundSpacePayload::Animal {
+                        animal: crate::model::Animal::Boar,
+                        amount: 1,
+                    },
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
         // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)

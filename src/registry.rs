@@ -377,7 +377,10 @@ impl CardRegistryBuilder {
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
-                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                    ..
+                                } => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -788,11 +791,26 @@ impl CardRegistryBuilder {
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
+                        crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                            first,
+                            second,
+                            ..
+                        } => {
+                            let amount = |payload: &crate::model::RoundSpacePayload| match payload {
+                                crate::model::RoundSpacePayload::Good { amount, .. }
+                                | crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
+                                _ => 1,
+                            };
+                            amount(first).max(amount(second))
+                        },
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {
-                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::Good { amount, .. }
+                                    | crate::model::RoundSpacePayload::Animal {
+                                        amount, ..
+                                    } => *amount,
                                     crate::model::RoundSpacePayload::FieldTile
                                     | crate::model::RoundSpacePayload::Stable
                                     | crate::model::RoundSpacePayload::Room

@@ -407,6 +407,12 @@ pub enum Detail {
         card_id: String,
         rounds: Vec<u8>,
     },
+    /// Play a minor improvement that chooses the first good in an alternating
+    /// future-round sequence (B041 Hauberg).
+    PlayMinorRoundSpaceOrder {
+        card_id: String,
+        first_payload: crate::model::RoundSpacePayload,
+    },
     /// Play a minor improvement whose on-play effect offers a choice
     /// (`OnPlayChoiceGain`, e.g. C007 刈り鋏): `option` is the index into the
     /// card's option list. Kept as a separate detail so plain `PlayMinor`
@@ -2434,13 +2440,24 @@ impl Game {
                 };
             }
         }
-        if let RoundSpacePayload::Good { good, amount } = delivery.payload {
-            let supply = &mut self.public.players[player].supply;
-            let total = supply
-                .get(good)
-                .checked_add(amount)
-                .ok_or("resource overflow")?;
-            supply.set(good, total);
+        match delivery.payload {
+            RoundSpacePayload::Good { good, amount } => {
+                let supply = &mut self.public.players[player].supply;
+                let total = supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                supply.set(good, total);
+            }
+            RoundSpacePayload::Animal { animal, amount } => {
+                let plan = crate::card_events::auto_animal_plan(
+                    &self.public.players[player],
+                    animal,
+                    amount,
+                );
+                place_animals(&mut self.public.players[player], &plan, amount)?;
+            }
+            _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
         match (&action, detail) {
@@ -2659,6 +2676,31 @@ impl Game {
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
+        if let Detail::PlayMinorRoundSpaceOrder {
+            card_id,
+            first_payload,
+        } = detail {
+            if !matches!(space, Space::MeetingPlace | Space::MajorImprovement) {
+                return Err("round-space order choice is not valid at this action".into());
+            }
+            let temporary = selected_round_space_order_card_set(
+                &self.card_set,
+                card_id,
+                *first_payload,
+            )?;
+            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let result = self.execute_work(
+                id,
+                &Action {
+                    space,
+                    detail: Detail::PlayMinor {
+                        card_id: card_id.clone(),
+                    },
+                },
+            );
+            self.card_set = original;
+            return result;
+        }
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
         | Detail::PlayOccupationWithRoundSpaces { card_id, rounds } = detail
         {
@@ -2725,7 +2767,13 @@ impl Game {
                                 .effects
                                 .iter()
                                 .filter(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                                    matches!(
+                                        e,
+                                        crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                            | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                                ..
+                                            }
+                                    )
                                 })
                                 .count();
                             if choice_effects > 0 {
@@ -3165,7 +3213,13 @@ impl Game {
                             .effects
                             .iter()
                             .filter(|e| {
-                                matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                            ..
+                                        }
+                                )
                             })
                             .count();
                         if choice_effects > 0 {
@@ -3604,6 +3658,53 @@ fn selected_round_space_card_set(
     }
     if selections != 1 {
         return Err("card must have exactly one round-space selection".into());
+    }
+    Ok(temporary)
+}
+
+fn selected_round_space_order_card_set(
+    card_set: &crate::cards::CardSet,
+    card_id: &str,
+    first_payload: crate::model::RoundSpacePayload,
+) -> Result<crate::cards::CardSet> {
+    use crate::cards::CardEffect;
+
+    let mut temporary = card_set.clone();
+    let card = temporary
+        .definitions
+        .iter_mut()
+        .find(|card| card.id == card_id)
+        .ok_or("unknown selected card")?;
+    let mut selections = 0;
+    for effect in &mut card.effects {
+        if let CardEffect::OnPlayPlaceAlternatingPayloads {
+            rounds,
+            first,
+            second,
+        } = effect
+        {
+            if first_payload != *first && first_payload != *second {
+                return Err("selected round-space payload is not an option".into());
+            }
+            let (start, alternate) = if first_payload == *first {
+                (*first, *second)
+            } else {
+                (*second, *first)
+            };
+            let payloads = (0..*rounds)
+                .map(|index| if index % 2 == 0 { start } else { alternate })
+                .collect();
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets((1..=*rounds).collect()),
+                payloads,
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+        }
+    }
+    if selections != 1 {
+        return Err("card must have exactly one alternating round-space choice".into());
     }
     Ok(temporary)
 }
