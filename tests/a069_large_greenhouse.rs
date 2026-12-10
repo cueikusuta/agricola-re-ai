@@ -235,8 +235,7 @@ fn a069_schedules_and_collects_one_vegetable_at_each_live_round_start() {
     assert_eq!(scheduled_rounds(&players[0]), vec![7, 10, 12]);
     assert_eq!(players[0].supply.vegetable, 0, "no immediate gain");
     assert_eq!(
-        players[1].supply.vegetable,
-        0,
+        players[1].supply.vegetable, 0,
         "the other player gains nothing"
     );
     for round in [7, 10, 12] {
