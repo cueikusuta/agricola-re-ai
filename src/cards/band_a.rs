@@ -790,15 +790,7 @@ mod verified_band_a_tests {
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "A099",
-            "A101",
-            "A106",
-            "A117",
-            "A140",
-            "A155",
-            "A065",
-            "A002",
-            "A069",
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A069",
         ] {
             assert!(
                 preset.definition(id).is_none(),
