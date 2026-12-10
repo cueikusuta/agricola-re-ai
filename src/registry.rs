@@ -370,6 +370,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                // A006 納屋: per-matching-improvement gain is a
+                                // play-time event.
+                                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -756,6 +759,9 @@ impl CardRegistryBuilder {
                             *food_cost
                         }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
+                        // A006 納屋: every matching pair grants one unit, so
+                        // the per-effect ceiling is 1.
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
                             give_amount,
                             receive_amount,

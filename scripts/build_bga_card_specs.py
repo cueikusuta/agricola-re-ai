@@ -2701,6 +2701,7 @@ CARDS = {
                                {"improvement": "basketmakers_workshop", "good": "reed"}])]),
         ],
         "notes": "For each owned Well/Joinery/Pottery/Basketmaker's Workshop, gain 1 stone/wood/clay/reed; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("A006-normal", {"owned_majors": ["well", "pottery"]}, {"play": "A006"},
                  {"stone_delta": 1, "clay_delta": 1}),
