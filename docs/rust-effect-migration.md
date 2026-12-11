@@ -47,15 +47,16 @@
 - `C076` は台帳 `tested` / 仕様 `implemented` だった。`c076_*` の専用テストがあるため `tested` に統一し、生成正本 `scripts/build_bga_card_specs.py` の表も同じ値にした。
 - `A005` は台帳 `implemented` / 仕様 `not_started` だった。`src/cards/presets.rs` に定義と `a005_clay_bonus_*` のテストがある。仕様JSONの `review.notes` は「例示用の未完成エントリ」と述べているが、`review.status` と `unresolved_fields` はそのまま保持する（仕様の完成度とRust実装の有無は別軸のため）。
 - 生成正本の表（`scripts/build_bga_card_specs.py` の `CARDS`）と、コミット済み仕様JSONの間に残っていた差も本PRで解消した。`C007` は表に `implementation_status` が無く、`C076` は表が `implemented` だった。再生成一致テスト（`tests/test_bga_card_specs_builder.py`）が今後この差を検出する。
+- 作業中に `main` へ統合された `035da71`（#599）は、カード定義と専用テストを追加した一方で台帳の該当行を `not_started` のまま残していた。最新 `main` を取り込んだ後の突合で21枚（`tested` 18 / `in_progress` 3）を追加で揃えた。
 
 是正後の分布（`check_bga_card_status_consistency.py` の出力）:
 
 | 記録 | `not_started` | `in_progress` | `implemented` | `tested` | 合計 |
 |---|---:|---:|---:|---:|---:|
-| 基本台帳 | 718 | 18 | 72 | 32 | 840 |
-| 仕様JSON | 718 | 18 | 72 | 32 | 840 |
+| 基本台帳 | 697 | 21 | 72 | 50 | 840 |
+| 仕様JSON | 697 | 21 | 72 | 50 | 840 |
 
-本番RustにIDがあるカードは226枚、うち専用テストを持つカードは208枚。専用テストの有無だけでは「効果が正しいか」「全部の印刷効果が接続済みか」は分からない。`tested` は回帰テストの所在を示す記録であって、公式照合やプール採用の根拠ではない。
+本番RustにIDがあるカードは248枚、うち専用テストを持つカードは230枚。専用テストの有無だけでは「効果が正しいか」「全部の印刷効果が接続済みか」は分からない。`tested` は回帰テストの所在を示す記録であって、公式照合やプール採用の根拠ではない。
 
 ## 4. ゲートと運用手順
 
