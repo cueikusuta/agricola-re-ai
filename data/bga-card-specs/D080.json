@@ -83,7 +83,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: OR cost (wood 1 / food 1) needs formal representation in cost array",
+      "the wiki reports 1 wood / 1 food as an alternative cost; the printed base resource cost is not stated",
       "effects[0].conditions: predicate for 'improvement costs 2+ clay' not in vocabulary",
       "effects[0].trigger: after_improvement includes this card itself? needs clarification"
     ],

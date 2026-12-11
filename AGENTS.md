@@ -21,12 +21,16 @@
     - アプリ・サンドボックス・GitHubが承認を要求した場合は正規の承認フローに従う。本項を理由に要求を無視しない。承認が拒否された場合は回避・迂回せず、その事実と理由をPRまたは最終報告に記録して独立して実行可能な作業へ進む。
     - 引き続き禁止: `main` への直接コミット、force push、`git reset --hard`、`git clean -fd`、他セッションの作業ブランチの変更・上書き、外部サービスへの無断送信、秘密情報の読み出し・掲載。
 
-18. **PR検証のActions逃がし（2026-11-17）**：PR作成時の検証はGitHub Actionsを主体とし、ローカル実行は対象を絞る。ワーカーは `cargo fmt --check` / `cargo clippy --all-targets --all-features --locked -- -D warnings` と、自分が追加・変更したテスト（`cargo test --lib <カードID または 変更モジュール>`）のみをローカルで実行する。プール数・MCTSダイジェストを動かした場合に限り `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加で実行する。**`cargo test --locked` の全件実行はローカルの必須手順としない** — `ci.yml` の `cargo test` ジョブ（nextest `--release --locked --all-targets`）が全PRで全件を実行し、`pipeline-gates.yml` が仕様・台帳・ブロッカーのPythonゲート3本を全PRで実行する。PR本文のゲート欄にはローカル測定値ではなく**Actionsのチェック名・結論・run URL**を記録する。レビューとマージの判断も同じくActionsのチェック状態（review対象HEAD SHAの check-runs）を根拠とし、レビュー時のローカル全件再実行は行わない。Actionsが赤い場合は失敗ジョブのログをrun URLから読んで原因を直し、pushする。詳細は `docs/ci-performance.md` の「PR検証のActions逃がし」節。`Mode-wide Simulator Verification` / `G0 gate` などmain統合時の大量検証の扱いは第13項（[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)）のまま変更しない。
+18. **PR検証はGitHub Actionsを主体とする**。実行条件と混雑時の対応は [CIの運用手順](docs/ci-performance.md) を参照。
+    - ローカルでは `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings` と変更対象のテストを実行する。統合テストは `cargo test --locked --test <ファイル名から.rsを除いた名前>`、ライブラリは `cargo test --locked --lib <フィルター>`。対象が実際に通ったことを確認する。0件は合格に含めない。
+    - プール数・MCTSダイジェスト変更時のみ `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加する。通常はローカル全件再実行を求めない。
+    - PR本文にレビュー対象HEADのActionsチェック名・結論・run URLを記録する。Rustジョブは変更パスにより省略・限定される。レビュー・マージ時は同じSHAの必須チェック成功を確認し、失敗時はログを調べて修正・pushする。main統合時の大量検証は[第13項](docs/agents/ai-experiments.md)に従う。
 
 19. **カード実装供給・レビュー・作業単位の運用方針（Issue #530）**：詳細は [`docs/agents/operations-policy.md`](docs/agents/operations-policy.md) を参照。新規のカード実装 Issue・Kanban カードは仕組み単位の複数カードバッチを既定とし、**1枚だけの実装カードを新規に切らない**（即時適用）。補充・優先順位・復帰の決定スクリプト化と、仕様・テスト契約・CI を主役にするレビューへの移行は別セッションで実施する。移行が統合されるまでは現行の独立レビューとマージゲートを維持する。
 
 ## 役割別規約
 
+- Issue作成・PRの重複確認・競合解消・AI間の引き継ぎは [作業手順](docs/agents/ai-tasks.md) を参照。まず `python scripts/ai_tasks.py queue`、対象を絞ったら `python scripts/ai_tasks.py review <PR番号>`。GitHub CLIなしでの手順も同文書に記載。
 - AI実験・大量試合運用（第10〜13項）：[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)
 - 独立レビュー・再レビュー（第14〜16項）：[`docs/agents/reviewer.md`](docs/agents/reviewer.md)
 - レーンBカード量産ワーカー最小規則：[`docs/agents/card-worker.md`](docs/agents/card-worker.md)

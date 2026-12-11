@@ -44,7 +44,14 @@
       }
     ],
     "printed_points": 2,
-    "alternative_cost_notes": "1 木/1_レンガ"
+    "alternative_cost_notes": "1 木/1_レンガ",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 1 } },
+        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 1 } }
+      ]
+    }
   },
   "effects": [
     {
@@ -74,7 +81,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: the wiki shows a choice cost of 1 wood or 1 clay; a choice cost has no established encoding - modeled as alternative_cost_notes with cost=null"
+      "the wiki reports 1 wood / 1 clay as an alternative cost; the printed base resource cost is not stated"
     ],
     "test_case_ids": [
       "E030-newborn",

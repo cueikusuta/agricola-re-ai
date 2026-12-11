@@ -46,7 +46,14 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 wheat OR 1 reed (choose one when playing)"
+    "alternative_cost_notes": "1 wheat OR 1 reed (choose one when playing)",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        { "type": "item", "item": { "kind": "good", "good": "grain", "amount": 1 } },
+        { "type": "item", "item": { "kind": "good", "good": "reed", "amount": 1 } }
+      ]
+    }
   },
   "effects": [
     {
@@ -113,7 +120,9 @@
   },
   "review": {
       "status": "needs_resolution",
-      "unresolved_fields": ["play.cost"],
+      "unresolved_fields": [
+      "the wiki reports 1 wheat or 1 reed as an alternative cost; the printed base resource cost is not stated"
+    ],
     "test_case_ids": [
       "C040-cost-wheat-gain-veg",
       "C040-cost-reed-gain-wood",
