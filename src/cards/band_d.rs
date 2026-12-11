@@ -57,8 +57,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D109 種まきの達人 (Sow Master): no cost; on play gain 1 wood, and
-        // each use of an action space with the sow action (grain seeds,
-        // vegetable seeds, cultivation) grants 2 food.
+        // each use of an action space that HAS the sow action grants 2 food.
+        // The engine model gives sow only to GrainUtilization (sow/bake) and
+        // Cultivation (plow/sow); GrainSeeds and VegetableSeeds are take-only
+        // (`Detail::None` + 1 grain / 1 vegetable) and Farmland is plow-only,
+        // so those three never fire. The trigger subject is the owner: this is
+        // `AfterWorkerGain`, not `AfterAnyWorkerGain` (compare A050 / C141,
+        // whose card text does name other players).
+        // Spec: data/bga-card-specs/D109.json. Contract:
+        // data/bga-card-tests/D109.json.
         card(
             "D109",
             CardKind::Occupation,
@@ -68,8 +75,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     amount: 1,
                 },
-                gain(Space::GrainSeeds, Good::Food, 2),
-                gain(Space::VegetableSeeds, Good::Food, 2),
+                gain(Space::GrainUtilization, Good::Food, 2),
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
@@ -484,15 +490,173 @@ mod verified_band_d_tests {
         let mut p = Player::new(0, 0);
         play(&set, &mut hand, &mut p, "D109", CardKind::Occupation, 1, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
+        // Only Grain Utilization and Cultivation carry the sow action: 2 x 2.
         for space in [
-            Space::GrainSeeds,
-            Space::VegetableSeeds,
+            Space::GrainUtilization,
             Space::Cultivation,
             Space::Farmland,
+            Space::GrainSeeds,
+            Space::VegetableSeeds,
         ] {
             after_worker(&set, &mut p, space).unwrap();
         }
-        assert_eq!(p.supply.food, 6, "three sow spaces -> 3 x 2 food");
+        assert_eq!(p.supply.food, 4, "two sow spaces -> 2 x 2 food");
+    }
+
+    /// Boundary both ways on the engine helper the production after-worker scan
+    /// uses: Grain Utilization and Cultivation pay 2 food each, while the
+    /// take-only Grain Seeds / Vegetable Seeds and the plow-only Farmland pay
+    /// nothing (contract D109-sow-action-food / D109-cultivation-food and the
+    /// three `*-no-food` cases).
+    #[test]
+    fn d109_sow_spaces_fire_but_take_and_plow_spaces_do_not() {
+        let set = set();
+        for (space, expected_food) in [
+            (Space::GrainUtilization, 2),
+            (Space::Cultivation, 2),
+            (Space::GrainSeeds, 0),
+            (Space::VegetableSeeds, 0),
+            (Space::Farmland, 0),
+            (Space::DayLaborer, 0),
+        ] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D109".into());
+            after_worker(&set, &mut p, space).unwrap();
+            assert_eq!(
+                p.supply.food, expected_food,
+                "{space:?} must grant {expected_food} food from D109"
+            );
+        }
+    }
+
+    /// The production dispatcher (`dispatch_after_worker`) must reach the same
+    /// verdict as the helper: the effect fires for the owner's Grain
+    /// Utilization and Cultivation uses, stays silent on Grain Seeds /
+    /// Vegetable Seeds, and does not grant food when another player acts.
+    #[test]
+    fn d109_dispatcher_route_matches_the_helper_boundary() {
+        use crate::card_events::dispatch_after_worker;
+        use crate::cards::CardState;
+        use crate::pending::PendingDecision;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn dispatch(set: &CardSet, owner: &Player, actor: usize, space: Space) -> (Player, Player) {
+            let mut cards = CardState::default();
+            let mut players = vec![owner.clone(), Player::new(1, 0)];
+            let mut market: Vec<crate::model::Improvement> = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let mut event_budget = 64u32;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending: Option<PendingDecision> = None;
+            let used_spaces = BTreeSet::new();
+            let mut accumulations = BTreeMap::new();
+            let animal_accumulations = BTreeMap::new();
+            dispatch_after_worker(
+                set,
+                actor,
+                space,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                0,
+                &used_spaces,
+                &mut accumulations,
+                &animal_accumulations,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+                &mut BTreeMap::new(),
+            )
+            .expect("dispatch must succeed");
+            (players[0].clone(), players[1].clone())
+        }
+
+        let set = set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("D109".into());
+        let (owner_after, other_after) = dispatch(&set, &owner, 0, Space::GrainUtilization);
+        assert_eq!(
+            owner_after.supply.food, 2,
+            "Grain Utilization carries the sow action"
+        );
+        assert_eq!(
+            other_after.supply.food, 0,
+            "only the card owner receives the D109 food"
+        );
+        assert_eq!(
+            dispatch(&set, &owner, 0, Space::Cultivation).0.supply.food,
+            2,
+            "Cultivation carries the sow action"
+        );
+        assert_eq!(
+            dispatch(&set, &owner, 0, Space::GrainSeeds).0.supply.food,
+            0,
+            "Grain Seeds is take-only and must not fire"
+        );
+        assert_eq!(
+            dispatch(&set, &owner, 0, Space::VegetableSeeds)
+                .0
+                .supply
+                .food,
+            0,
+            "Vegetable Seeds is take-only and must not fire"
+        );
+        let (owner_on_other_act, other_on_other_act) =
+            dispatch(&set, &owner, 1, Space::GrainUtilization);
+        assert_eq!(
+            owner_on_other_act.supply.food, 0,
+            "another player using Grain Utilization must not trigger D109 for the owner"
+        );
+        assert_eq!(
+            other_on_other_act.supply.food, 0,
+            "another player without D109 must not receive D109 food"
+        );
+    }
+
+    #[test]
+    fn d109_owner_receives_food_on_space_use_not_on_play() {
+        let set = set();
+        let mut hand = vec!["D109".to_string()];
+        let mut owner_p = Player::new(0, 0);
+        play(
+            &set,
+            &mut hand,
+            &mut owner_p,
+            "D109",
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .unwrap();
+        assert!(
+            !hand.iter().any(|c| c == "D109"),
+            "D109 must leave the hand on play"
+        );
+        assert!(
+            owner_p.played_cards.iter().any(|c| c == "D109"),
+            "D109 must land in the played area"
+        );
+        assert_eq!(owner_p.supply.wood, 1);
+        assert_eq!(
+            owner_p.supply.food, 0,
+            "D109 food must not be granted on play"
+        );
+        let mut other = Player::new(1, 0);
+        after_worker(&set, &mut other, Space::GrainUtilization).unwrap();
+        assert_eq!(
+            other.supply.food, 0,
+            "only the card owner receives the D109 food"
+        );
+        after_worker(&set, &mut owner_p, Space::GrainUtilization).unwrap();
+        assert_eq!(owner_p.supply.food, 2);
     }
 
     #[test]
