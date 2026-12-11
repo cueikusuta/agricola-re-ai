@@ -407,6 +407,12 @@ pub enum Detail {
         card_id: String,
         rounds: Vec<u8>,
     },
+    /// Play a minor improvement that chooses the first good in an alternating
+    /// future-round sequence (B041 Hauberg).
+    PlayMinorRoundSpaceOrder {
+        card_id: String,
+        first_payload: crate::model::RoundSpacePayload,
+    },
     /// Play a minor improvement whose on-play effect offers a choice
     /// (`OnPlayChoiceGain`, e.g. C007 刈り鋏): `option` is the index into the
     /// card's option list. Kept as a separate detail so plain `PlayMinor`
@@ -644,14 +650,16 @@ fn can_renovate(p: &Player) -> bool {
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
     1u32.saturating_sub(p.renovation_reed_discount)
 }
+pub(crate) fn room_build_site_available(p: &Player, i: usize) -> bool {
+    i < FARM_CELLS
+        && matches!(p.farm[i].tile, Tile::Empty)
+        && !p.farm[i].stable
+        && neighbors(i)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+}
 fn available_room(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    })
+    (0..FARM_CELLS).any(|i| room_build_site_available(p, i))
 }
 fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
@@ -673,6 +681,104 @@ fn room_build_cost(p: &Player) -> u32 {
         normal
     }
 }
+
+/// Candidate farm cells that can become room sites during one sequential
+/// Build Rooms action. Initially legal sites come first; later cells are
+/// reachable by building through the connected empty area from the existing
+/// house. The pending resolver still checks adjacency after every placement.
+pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
+    let mut reachable = [false; FARM_CELLS];
+    let mut queue = VecDeque::new();
+    for (i, cell) in p.farm.iter().enumerate() {
+        if matches!(cell.tile, Tile::Room) {
+            reachable[i] = true;
+            queue.push_back(i);
+        }
+    }
+
+    let mut candidates = Vec::new();
+    while let Some(cell) = queue.pop_front() {
+        for neighbor in neighbors(cell) {
+            if reachable[neighbor] {
+                continue;
+            }
+            let farm_cell = &p.farm[neighbor];
+            if matches!(farm_cell.tile, Tile::Room) {
+                reachable[neighbor] = true;
+                queue.push_back(neighbor);
+            } else if matches!(farm_cell.tile, Tile::Empty) && !farm_cell.stable {
+                reachable[neighbor] = true;
+                candidates.push(neighbor);
+                queue.push_back(neighbor);
+            }
+        }
+    }
+
+    let mut initially_legal: Vec<_> = candidates
+        .iter()
+        .copied()
+        .filter(|&i| room_build_site_available(p, i))
+        .collect();
+    for site in candidates {
+        if !initially_legal.contains(&site) {
+            initially_legal.push(site);
+        }
+    }
+    initially_legal
+}
+
+/// Whether one room can be built now, applying a per-room reed discount to
+/// the ordinary room cost. The discount is local to this granted action; the
+/// player's normal Farm Expansion costs are not changed.
+pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
+    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    p.supply.get(room_material(p)) >= room_build_cost(p)
+        && p.supply.reed >= reed_cost
+        && available_room(p)
+}
+
+/// Build one room with a one-action per-room reed discount. All material and
+/// site checks stay shared with ordinary room construction.
+pub(crate) fn build_room_with_reed_discount(
+    p: &mut Player,
+    i: usize,
+    reed_discount_per_room: u32,
+) -> Result<()> {
+    if !room_build_site_available(p, i) {
+        return Err("room location illegal".into());
+    }
+    let material = room_material(p);
+    let room_cost = room_build_cost(p);
+    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let mut supply = p.supply.clone();
+    supply.pay(material, room_cost)?;
+    supply.pay(Good::Reed, reed_cost)?;
+    p.supply = supply;
+    p.farm[i].tile = Tile::Room;
+    Ok(())
+}
+
+/// Deterministic legal default for the headless one-shot API: build rooms in
+/// farm-cell order until no further room is affordable or reachable. Interactive
+/// callers can still choose any legal non-empty sequence from the candidates.
+pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) -> Vec<usize> {
+    let mut projected = p.clone();
+    let mut sites = Vec::new();
+    loop {
+        if !can_build_room_with_reed_discount(&projected, reed_discount_per_room) {
+            break;
+        }
+        let Some(site) = (0..FARM_CELLS).find(|&i| room_build_site_available(&projected, i)) else {
+            break;
+        };
+        if build_room_with_reed_discount(&mut projected, site, reed_discount_per_room).is_err() {
+            break;
+        }
+        sites.push(site);
+    }
+    sites
+}
+
 /// A stable does not occupy a room/field tile. A fenced pasture is still
 /// a legal site (2016 Lookout revised rulebook, p. 8).
 /// This predicate checks the site and stable supply, but not wood payment.
@@ -928,10 +1034,10 @@ impl Game {
             // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
             // standing before the action took it. The worker ordinal is the
             // just-placed worker's position among this player's workers this
-            // round (`commit_worker_placement` already advanced it).
+            // round. This dispatch precedes `commit_worker_placement`.
             Some(previous_accumulations),
             Some(previous_animal_accumulations),
-            self.public.workers_placed[player],
+            self.public.workers_placed[player] + 1,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1249,6 +1355,33 @@ impl Game {
             self.public.first_non_accum_space_used = Some(space);
         }
         self.public.used.insert(space);
+        // A161 checks whether THIS card owner, rather than any opponent, has
+        // already used a same-good accumulation space in the current work
+        // phase. Keep the history only while that effect is relevant so
+        // cardless/other-card state hashes remain byte-identical. On the
+        // placement where A161 is first played, seed the history from the
+        // already-recorded first owners before adding this current space.
+        let tracks_work_phase_spaces = self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
+                    )
+                })
+            })
+        });
+        if tracks_work_phase_spaces {
+            let prior_spaces = self
+                .public
+                .space_occupant_owner
+                .iter()
+                .filter_map(|(used_space, owner)| (*owner == player).then_some(*used_space))
+                .collect::<Vec<_>>();
+            let player_state = &mut self.public.players[player];
+            player_state.work_phase_used_spaces.extend(prior_spaces);
+            player_state.work_phase_used_spaces.insert(space);
+        }
         // First-occupant identity (A025/A026): the sharer must be a different
         // player, so record WHO placed first. Kept when later placements land
         // (`or_insert`), cleared with the counts at round start.
@@ -1883,6 +2016,11 @@ impl Game {
         // commit, so the ClayConstruction trigger on resume sees the player
         // without the improvement this action bought.
         let previous_player = self.public.players[player].clone();
+        let placement = crate::pending::PlacementSnapshot {
+            ordinal: self.public.workers_placed[player] + 1,
+            accumulations: self.public.accumulations.clone(),
+            animal_accumulations: self.public.animal_accumulations.clone(),
+        };
         // P0-1: commit the mid-action state (worker action + partial card
         // effects applied) so resume does not lose mid-action modifications.
         *self = next;
@@ -1938,6 +2076,7 @@ impl Game {
         let completion = Box::new(crate::pending::WorkCompletion {
             action: action.clone(),
             previous_player,
+            placement: Some(placement),
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
             logged_before: if record {
@@ -2457,13 +2596,24 @@ impl Game {
                 };
             }
         }
-        if let RoundSpacePayload::Good { good, amount } = delivery.payload {
-            let supply = &mut self.public.players[player].supply;
-            let total = supply
-                .get(good)
-                .checked_add(amount)
-                .ok_or("resource overflow")?;
-            supply.set(good, total);
+        match delivery.payload {
+            RoundSpacePayload::Good { good, amount } => {
+                let supply = &mut self.public.players[player].supply;
+                let total = supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                supply.set(good, total);
+            }
+            RoundSpacePayload::Animal { animal, amount } => {
+                let plan = crate::card_events::auto_animal_plan(
+                    &self.public.players[player],
+                    animal,
+                    amount,
+                );
+                place_animals(&mut self.public.players[player], &plan, amount)?;
+            }
+            _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
         match (&action, detail) {
@@ -2689,6 +2839,29 @@ impl Game {
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
+        if let Detail::PlayMinorRoundSpaceOrder {
+            card_id,
+            first_payload,
+        } = detail
+        {
+            if !matches!(space, Space::MeetingPlace | Space::MajorImprovement) {
+                return Err("round-space order choice is not valid at this action".into());
+            }
+            let temporary =
+                selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
+            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let result = self.execute_work(
+                id,
+                &Action {
+                    space,
+                    detail: Detail::PlayMinor {
+                        card_id: card_id.clone(),
+                    },
+                },
+            );
+            self.card_set = original;
+            return result;
+        }
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
         | Detail::PlayOccupationWithRoundSpaces { card_id, rounds } = detail
         {
@@ -2755,7 +2928,13 @@ impl Game {
                                 .effects
                                 .iter()
                                 .filter(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                                    matches!(
+                                        e,
+                                        crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                            | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                                ..
+                                            }
+                                    )
                                 })
                                 .count();
                             if choice_effects > 0 {
@@ -3195,7 +3374,13 @@ impl Game {
                             .effects
                             .iter()
                             .filter(|e| {
-                                matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                            ..
+                                        }
+                                )
                             })
                             .count();
                         if choice_effects > 0 {
@@ -3634,6 +3819,53 @@ fn selected_round_space_card_set(
     }
     if selections != 1 {
         return Err("card must have exactly one round-space selection".into());
+    }
+    Ok(temporary)
+}
+
+fn selected_round_space_order_card_set(
+    card_set: &crate::cards::CardSet,
+    card_id: &str,
+    first_payload: crate::model::RoundSpacePayload,
+) -> Result<crate::cards::CardSet> {
+    use crate::cards::CardEffect;
+
+    let mut temporary = card_set.clone();
+    let card = temporary
+        .definitions
+        .iter_mut()
+        .find(|card| card.id == card_id)
+        .ok_or("unknown selected card")?;
+    let mut selections = 0;
+    for effect in &mut card.effects {
+        if let CardEffect::OnPlayPlaceAlternatingPayloads {
+            rounds,
+            first,
+            second,
+        } = effect
+        {
+            if first_payload != *first && first_payload != *second {
+                return Err("selected round-space payload is not an option".into());
+            }
+            let (start, alternate) = if first_payload == *first {
+                (*first, *second)
+            } else {
+                (*second, *first)
+            };
+            let payloads = (0..*rounds)
+                .map(|index| if index % 2 == 0 { start } else { alternate })
+                .collect();
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets((1..=*rounds).collect()),
+                payloads,
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+        }
+    }
+    if selections != 1 {
+        return Err("card must have exactly one alternating round-space choice".into());
     }
     Ok(temporary)
 }
