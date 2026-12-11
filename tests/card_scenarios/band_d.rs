@@ -2,7 +2,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
-use agricola_re_ai::engine::Detail;
+use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
@@ -87,21 +87,44 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // Merge note (origin/main #1057): only GrainUtilization and Cultivation
+    // carry the sow action, so only those two spaces grant the 2 food.
+    // GrainSeeds / VegetableSeeds are take-only and must not fire.
+    // GrainUtilization -> +2 food
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::GrainUtilization)
+            .place_played_card(0, "D109")
+            .set_good(0, Good::Food, 0)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, None);
+        s.must_apply(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                }],
+                bake: 0,
+            },
+        );
+        assert_eq!(s.good(0, Good::Food), 2);
+    }
+    // GrainSeeds (take-only) -> 0 food
     {
         let mut s = Scenario::new(2);
         s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
         s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
-    // VegetableSeeds -> +2 food
+    // VegetableSeeds (take-only) -> 0 food
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::VegetableSeeds)
             .place_played_card(0, "D109")
             .set_good(0, Good::Food, 0);
         s.must_apply(Space::VegetableSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
     // Cultivation -> +2 food
     {

@@ -84,9 +84,9 @@
       "C117-normal",
       "C117-edge"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Orthogonal adjacency confirmed via Official Appendix p.4 (shared edge including across board gaps, no diagonals; multiple own people allowed). Kept needs_resolution due to missing board-adjacency predicate."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-23",
+    "implementation_status": "implemented",
+    "notes": "Each time you use an action space that is orthogonally adjacent to another action space occupied by one of your people, you get 1 wood."
   }
 }

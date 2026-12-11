@@ -69,7 +69,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Immediately take one Build Fences action; fence segments bordering a field tile cost no wood."
+      "notes": "Immediately take one Build Fences action; fence segments bordering a field tile cost no wood. Player chooses which fences to build."
     }
   ],
   "post_play": {
@@ -84,7 +84,7 @@
       "C016-cost"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-13",
     "implementation_status": "implemented",
     "notes": "Immediate Build Fences action; fences adjacent to a field tile are free."
   }
