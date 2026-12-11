@@ -218,11 +218,14 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
   });
 
   await scenario("verified_pool_refuses_modes_it_cannot_supply", async () => {
-    // 10-7 needs 10 + 10 cards per seat; the implemented pool is smaller, so
-    // the mode must be refused instead of padded with unverified cards.
+    // 10-7 needs 10 + 10 cards per seat. The implemented pool grew past the
+    // two-player requirement (21 occupations + 34 minors, PR #472), so the
+    // refusal is probed at four seats (40 of each kind needed, still more
+    // than implemented): the mode must be refused instead of padded with
+    // unverified cards.
     const before = await draftView(page);
     await startDraft(page, {
-      mode: "draft_10_7_simultaneous", seed: 607, pool: "verified_basic",
+      mode: "draft_10_7_simultaneous", players: 4, seed: 607, pool: "verified_basic",
       expectError: true, errorPattern: "needs|pool|cards"
     });
     assert.match(await page.locator("#notice").innerText(), /needs|pool|cards/,
