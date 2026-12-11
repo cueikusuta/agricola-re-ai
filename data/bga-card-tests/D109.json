@@ -24,13 +24,80 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "sow",
+        "space": "grain_utilization",
         "player": "owner"
       },
       "expected": {
         "food_delta": 2
       },
-      "notes": "Owner uses sow action space, gain 2 food"
+      "notes": "Owner uses Grain Utilization (has the sow action), gain 2 food"
+    },
+    {
+      "id": "D109-cultivation-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "cultivation",
+        "player": "owner"
+      },
+      "expected": {
+        "food_delta": 2
+      },
+      "notes": "Owner uses Cultivation (plow and/or sow; has the sow action), gain 2 food"
+    },
+    {
+      "id": "D109-grain-seeds-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "grain_seeds",
+        "player": "owner"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true
+      },
+      "notes": "Grain Seeds only takes 1 grain (no sow action) -> effect does not trigger"
+    },
+    {
+      "id": "D109-vegetable-seeds-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "vegetable_seeds",
+        "player": "owner"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true
+      },
+      "notes": "Vegetable Seeds only takes 1 vegetable (no sow action) -> effect does not trigger"
+    },
+    {
+      "id": "D109-farmland-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "farmland",
+        "player": "owner"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true
+      },
+      "notes": "Farmland only plows (no sow action) -> effect does not trigger"
     },
     {
       "id": "D109-non-sow-space",
