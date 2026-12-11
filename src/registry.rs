@@ -371,34 +371,33 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
                 | crate::cards::CardEffect::FreePlayRoundOneLaborStart
                 | crate::cards::CardEffect::OpenAirFarmer
-| crate::cards::CardEffect::OnPlayExchange { .. }
-                                // B-deck on-play chapter 1
-                                | crate::cards::CardEffect::OnPlayBuildPasture { .. }
-                                | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
-                                | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
-                                | crate::cards::CardEffect::OnPlayExchangeGain { .. }
-                                | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
-                                | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
-                                // A006 納屋: per-matching-improvement gain is a
-                                // play-time event.
-                                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
-                                | crate::cards::CardEffect::OnPlayGainIfRound { .. }
-                                | crate::cards::CardEffect::OnPlayChoiceGain { .. }
-                                | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
-                                | crate::cards::CardEffect::PostPlayPassLeft
-                                // A019/A044/A047/B020/D043: the placement is a
-                                // play-time event; the round-start collection
-                                // is indexed below.
-                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
-                                | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
-                                    ..
-                                } => {
-                                    EventKind::CardPlayed
-                                }
-                                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
-                                    EventKind::CardPlayed
-                                }
-                                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
+                | crate::cards::CardEffect::OnPlayExchange { .. }
+                // B-deck on-play chapter 1
+                | crate::cards::CardEffect::OnPlayBuildPasture { .. }
+                | crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
+                | crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. }
+                | crate::cards::CardEffect::OnPlayExchangeGain { .. }
+                | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
+                | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                // A006 納屋: per-matching-improvement gain is a
+                // play-time event.
+                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                | crate::cards::CardEffect::OnPlayGainIfRound { .. }
+                | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                | crate::cards::CardEffect::OnPlayGainByImprovementActionSpace { .. }
+                | crate::cards::CardEffect::PostPlayPassLeft
+                // A019/A044/A047/B020/D043: the placement is a
+                // play-time event; the round-start collection
+                // is indexed below.
+                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterImprovementPlayedGain { .. } => {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
@@ -715,20 +714,31 @@ impl CardRegistryBuilder {
                             ..
                         }
                         | crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. }
-                        | crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                             amount,
                             ..
                         } => *amount,
-                        | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
-                                                | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
-                                                | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
-                                                | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
-                                                    *amount
-                                                }
+                        crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
+                        | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                        | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
+                        | crate::cards::CardEffect::AfterHarvestGainIfAtLeast { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::OnPlayGainByImprovementActionSpace {
+                            major_amount,
+                            other_amount,
+                            ..
+                        } => (*major_amount).max(*other_amount),
                         crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,

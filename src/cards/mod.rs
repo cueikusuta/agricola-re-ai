@@ -194,6 +194,24 @@ pub enum CardEffect {
     /// PlayMinor/PlayOccupation arms move the card after the play chain
     /// completes, and every dispatcher/policy match treats it as a no-op.
     PostPlayPassLeft,
+    /// B059 食料箱 (Food Chest): on play, gain `major_amount` of `good` when
+    /// the play went through the Major Improvement action space and
+    /// `other_amount` of `good` through every other space (Meeting Place
+    /// "Minor Improvement" action, family growth, ...). The amount is decided
+    /// from the actual play `Space` the dispatcher received
+    /// (`dispatch_play_with_space`'s `play_space` argument) — B059 being a
+    /// minor improvement must NOT force the smaller amount, because minor
+    /// improvements are usually played through the Meeting Place. The legacy
+    /// `cards::play` / `apply_on_play_effects` helpers carry no space input,
+    /// so their space-less plays resolve the `other_amount` branch (see
+    /// `apply_on_play_effects_with_space`); a dedicated variant keeps every
+    /// existing variant's serialized shape byte-identical for saves and
+    /// content hashes.
+    OnPlayGainByImprovementActionSpace {
+        good: Good,
+        major_amount: u32,
+        other_amount: u32,
+    },
     /// A145 綱作り (Ropemaker): at the end of each harvest (After phase of
     /// EventKind::Harvest), gain `amount` of `good`. The generic condition
     /// scan reports it as triggerable for Harvest; the handler performs the
@@ -1469,6 +1487,9 @@ impl CardEffect {
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
+            CardEffect::OnPlayGainByImprovementActionSpace { .. } => {
+                "on_play_gain_by_improvement_action_space"
+            }
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
             CardEffect::AfterHarvestGainIfAtLeast { .. } => "after_harvest_gain_if_at_least",
             CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
@@ -2257,6 +2278,11 @@ impl CardSet {
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
+                        CardEffect::OnPlayGainByImprovementActionSpace {
+                            major_amount,
+                            other_amount,
+                            ..
+                        } => (*major_amount).max(*other_amount),
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
@@ -3073,7 +3099,27 @@ pub(crate) fn play_validate_pay(
 
 /// Apply on-play (Before phase) effects for a card that has been moved to played.
 /// Called by the event dispatcher after the card is in the played zone.
+/// Space-less callers (the legacy `cards::play` chain used by evaluation and
+/// policy simulations) resolve space-dependent effects at their non-major
+/// branch; see [`apply_on_play_effects_with_space`] for the space-carrying
+/// form the production play paths should prefer.
 pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Result<(), String> {
+    apply_on_play_effects_with_space(set, player, id, None)
+}
+
+/// Same as [`apply_on_play_effects`], but the caller states which action
+/// space the play went through (`play_space = None` when no space is known,
+/// e.g. a pure API simulation). The space decides B059 食料箱's gain:
+/// `Space::MajorImprovement` takes `major_amount`, every other space (or no
+/// space at all) takes `other_amount`. It is exactly the input the production
+/// `dispatch_play_with_space` receives from the engine's play arms, so the
+/// legacy and dispatcher paths decide from the same space and stay consistent.
+pub fn apply_on_play_effects_with_space(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    play_space: Option<Space>,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     for effect in &card.effects {
         match effect {
@@ -3416,6 +3462,26 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            // B059 食料箱: the gain depends on the action space the play went
+            // through (Major Improvement -> major_amount, everything else ->
+            // other_amount). Same decision rule as the dispatcher arm in
+            // card_events.rs, read from the same `play_space` input, so the
+            // legacy path and the engine path never disagree and
+            // save/load/replay keep one answer. A space-less play (`None`)
+            // is not a Major Improvement action, so it takes the smaller
+            // `other_amount` branch.
+            CardEffect::OnPlayGainByImprovementActionSpace {
+                good,
+                major_amount,
+                other_amount,
+            } => {
+                let amount = if play_space == Some(Space::MajorImprovement) {
+                    *major_amount
+                } else {
+                    *other_amount
+                };
+                safe_gain(player, *good, amount)?;
             }
             _ => {}
         }

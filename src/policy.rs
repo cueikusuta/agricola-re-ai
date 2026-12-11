@@ -733,6 +733,10 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                // B059 食料箱: the exact gain was already simulated by
+                                // cards::play above (its non-major branch, since the
+                                // heuristic plays without a space); count 0 here.
+                                | CardEffect::OnPlayGainByImprovementActionSpace { .. }
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
@@ -741,10 +745,10 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
-                | CardEffect::PlaceClayOnUnusedFarmyard
-                | CardEffect::FreePlayRoundOneLaborStart
-                | CardEffect::AfterWorkerBonusPoints { .. }
-                | CardEffect::OpenAirFarmer => 0,
+                                | CardEffect::PlaceClayOnUnusedFarmyard
+                                | CardEffect::FreePlayRoundOneLaborStart
+                                | CardEffect::AfterWorkerBonusPoints { .. }
+                                | CardEffect::OpenAirFarmer => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
