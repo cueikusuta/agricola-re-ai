@@ -99,11 +99,14 @@
     "test_case_ids": [
       "B041-wood-first",
       "B041-boar-first",
-      "B041-late"
+      "B041-late",
+      "B041-boar-first-late",
+      "B041-prerequisite-fail",
+      "B041-cost-fail"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Alternately place 2 wood and 1 wild boar on the next 4 round spaces; owner chooses which good starts. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Alternately place 2 wood and 1 wild boar on the next 4 round spaces; owner chooses which good starts. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification. Rust implementation schedules the selected alternating sequence for offsets +1 through +4; a late play silently omits rounds beyond round 14."
   }
 }
