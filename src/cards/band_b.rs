@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Good, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -40,6 +40,46 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 gain(Space::Hollow, Good::Stone, 1),
                 gain(Space::WesternQuarry, Good::Clay, 1),
                 gain(Space::EasternQuarry, Good::Clay, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B134 名家録の編纂者 (Housebook Master): after the owner renovates
+        // to the stone house, the round decides the payout — rounds 1-11
+        // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
+        // grants 1/1, later rounds nothing. The stone-house renovation is a
+        // once-per-game event by the wood->clay->stone ladder, so the rows
+        // cannot repeat. Only available at 3+ players (spec eligibility
+        // "2": "no" -> the B142/B144 MinimumPlayers(3) prerequisite).
+        // Spec: data/bga-card-specs/B134.json (after_renovation × house_is
+        // stone × round_in rows -> gain_resource food + gain_points).
+        CardDefinition {
+            use_limit: None,
+            id: "B134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 1,
+                    max_round: 11,
+                    food: 3,
+                    points: 3,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 12,
+                    max_round: 12,
+                    food: 2,
+                    points: 2,
+                },
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    min_round: 13,
+                    max_round: 13,
+                    food: 1,
+                    points: 1,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -624,6 +664,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B025 パン焼き棒 (Bread Paddle): minor improvement costing 1 wood,
+        // 0 points, no prerequisites. On play gain 1 food, and each time the
+        // owner plays an occupation after this card, grant an additional
+        // Bake Bread action (exercised immediately when a baking improvement
+        // and grain are available; see the CardEffect variant documentation).
+        // Source: agricola.cloudfree.jp ?p=3232 (referenced by
+        // data/bga-card-specs/B025.json). The task brief's "E031 パン焼き"
+        // note is a catalog mismatch (E031 is 室内装飾品/Upholstery); the
+        // bake integration rides the engine's built-in Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "B025".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterOccupationGrantBakeBread,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B066 荷車 (Sack Cart): minor improvement costing 2 wood, 0 points,
         // prerequisite 2 occupations (spec play.prerequisites occupation_count
         // n=2, read as "at least 2 in play", the same reading A008/B006/B068
@@ -657,44 +721,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     }],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B134 名家録の編纂者 (Housebook Master) — 3+/4p occupation (0 VP):
-        // After playing this card, if you renovate to stone in round 11 or
-        // earlier / round 12 / round 13, you immediately get 3/2/1 food and
-        // 3/2/1 bonus points (non-retroactive; round 14 grants nothing).
-        CardDefinition {
-            use_limit: None,
-            id: "B134".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::AfterRenovationInRounds {
-                    rounds: crate::cards::RoundFilter::range(1, 11),
-                    house: Some(House::Stone),
-                    goods: vec![(Good::Food, 3)],
-                    points: 3,
-                    once_per_game: true,
-                },
-                CardEffect::AfterRenovationInRounds {
-                    rounds: crate::cards::RoundFilter::new(vec![12]),
-                    house: Some(House::Stone),
-                    goods: vec![(Good::Food, 2)],
-                    points: 2,
-                    once_per_game: true,
-                },
-                CardEffect::AfterRenovationInRounds {
-                    rounds: crate::cards::RoundFilter::new(vec![13]),
-                    house: Some(House::Stone),
-                    goods: vec![(Good::Food, 1)],
-                    points: 1,
-                    once_per_game: true,
-                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
