@@ -90,7 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Before each harvest round, you may buy up to 1 grain of each type: 2 food → 1 grain, 4 food → 1 vegetable.",
-    "implementation_notes": "Implemented: crop purchase before harvest rounds (StartRoundBuyCropsIfHarvestRound). tests/ch07_round_start_phase_cards.rs"
+    "notes": "Before each harvest round, you may buy up to 1 grain of each type: 2 food → 1 grain, 4 food → 1 vegetable. (Implemented: crop purchase before harvest rounds (StartRoundBuyCropsIfHarvestRound). tests/ch07_round_start_phase_cards.rs)"
   }
 }

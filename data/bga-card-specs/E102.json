@@ -132,7 +132,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
     "implementation_status": "implemented",
-    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area.",
-    "implementation_notes": "Implemented: round-start family-food purchase (StartRoundBuyGoodForFamilyFood), conditional per PR #490; the animal options are a recorded limitation. tests/ch07_round_start_phase_cards.rs"
+    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Implemented: round-start family-food purchase (StartRoundBuyGoodForFamilyFood), conditional per PR #490; the animal options are a recorded limitation. tests/ch07_round_start_phase_cards.rs)"
   }
 }

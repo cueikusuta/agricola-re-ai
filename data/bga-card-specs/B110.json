@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "has_stone_in_stock",
-          "params": { "minimum": 1 }
+          "params": {
+            "minimum": 1
+          }
         }
       ],
       "steps": [
@@ -69,11 +71,15 @@
       "conditions": [
         {
           "predicate": "round_is",
-          "params": { "round": 14 }
+          "params": {
+            "round": 14
+          }
         },
         {
           "predicate": "has_stone_in_stock",
-          "params": { "minimum": 1 }
+          "params": {
+            "minimum": 1
+          }
         }
       ],
       "steps": [
@@ -108,7 +114,6 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Verified against BGA wiki card page. Each setup phase end with stone: gain 1 food. Round 14: gain 1 vegetable instead.",
-    "implementation_notes": "Implemented: preparation-phase-end stone-stock gain, round 14 vegetable (StartRoundGainIfStoneStock). tests/ch07_round_start_phase_cards.rs"
+    "notes": "Verified against BGA wiki card page. Each setup phase end with stone: gain 1 food. Round 14: gain 1 vegetable instead. (Implemented: preparation-phase-end stone-stock gain, round 14 vegetable (StartRoundGainIfStoneStock). tests/ch07_round_start_phase_cards.rs)"
   }
 }

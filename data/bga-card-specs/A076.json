@@ -101,7 +101,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Optional exchange of exactly 1 grain for 2 clay + 1 food at each work-phase start when the supply holds at least 1 clay.",
-    "implementation_notes": "Implemented: work-phase-start optional exchange (WorkPhaseStartOptionalExchange). tests/ch07_round_start_phase_cards.rs"
+    "notes": "Optional exchange of exactly 1 grain for 2 clay + 1 food at each work-phase start when the supply holds at least 1 clay. (Implemented: work-phase-start optional exchange (WorkPhaseStartOptionalExchange). tests/ch07_round_start_phase_cards.rs)"
   }
 }
