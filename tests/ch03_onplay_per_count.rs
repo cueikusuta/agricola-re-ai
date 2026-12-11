@@ -22,7 +22,7 @@
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     apply_on_play_effects, can_play, play, CardDefinition, CardEffect, CardKind, CardRequirement,
-    CardSet,
+    CardSet, PostPlayDestination,
 };
 use agricola_re_ai::model::{Crop, Good, House, Improvement, Player, Tile};
 use agricola_re_ai::registry::build_default_registry;
@@ -40,6 +40,7 @@ fn occ_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
@@ -51,6 +52,7 @@ fn minor_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
     }
 }
 
@@ -175,6 +177,7 @@ fn c004_normal_occupations_3_wood_delta_3() {
                 good: Good::Wood,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         occ_def("occ1"),
         occ_def("occ2"),
@@ -199,6 +202,7 @@ fn c004_zero_occupations_0_wood_delta_0() {
             good: Good::Wood,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     apply_on_play_effects(&set, &mut player, "C004").expect("apply C004");
@@ -219,6 +223,7 @@ fn c004_dispatcher_route_grants_wood_per_occupation() {
                 good: Good::Wood,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         occ_def("occ1"),
         occ_def("occ2"),
@@ -256,6 +261,7 @@ fn c005_normal_clay_rooms_2_plus_improvement_1_clay_delta_3() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.house = House::Clay; // default 2 rooms -> 2 clay rooms
@@ -283,6 +289,7 @@ fn c005_improvement_counts_played_minor_plus_major() {
                 good: Good::Clay,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         minor_def("minor1"),
     ]);
@@ -310,6 +317,7 @@ fn c005_zero_clay_delta_0() {
             good: Good::Clay,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0); // wood house -> 0 clay rooms
     apply_on_play_effects(&set, &mut player, "C005").expect("apply C005");
@@ -331,6 +339,7 @@ fn d005_normal_sown_fields_2_clay_delta_2() {
             good: Good::Clay,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.farm[1].tile = Tile::Field {
@@ -358,6 +367,7 @@ fn d005_zero_clay_delta_0() {
             good: Good::Clay,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     apply_on_play_effects(&set, &mut player, "D005").expect("apply D005");
@@ -377,6 +387,7 @@ fn d005_dispatcher_route_grants_clay_per_sown_field() {
             good: Good::Clay,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.farm[3].tile = Tile::Field {
@@ -412,6 +423,7 @@ fn b006_normal_family_3_stone_delta_3() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 2);
     player.family = 3;
@@ -433,6 +445,7 @@ fn b006_boundary_family_2_stone_delta_2() {
             good: Good::Stone,
             amount: 1,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     apply_on_play_effects(&set, &mut player, "B006").expect("apply B006");
@@ -457,17 +470,18 @@ fn b006_prerequisite_unmet_cannot_play() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let card = set.definition("B006").unwrap();
     let mut player = Player::new(0, 10);
     // No occupations -> prerequisite unmet -> cannot play
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "0 occupations -> B006 unplayable"
     );
     let mut hand = vec!["B006".to_owned()];
     assert!(
-        play(&set, &mut hand, &mut player, "B006", card.kind, 0).is_err(),
+        play(&set, &mut hand, &mut player, "B006", card.kind, 0, 0).is_err(),
         "play must fail when prerequisite unmet"
     );
     assert_eq!(player.supply.stone, 0, "no gain when unplayable");
@@ -487,6 +501,7 @@ fn b006_prerequisite_met_can_play() {
                 good: Good::Stone,
                 amount: 1,
             }],
+            post_play: PostPlayDestination::PlayedArea,
         },
         occ_def("occ1"),
     ]);
@@ -494,7 +509,7 @@ fn b006_prerequisite_met_can_play() {
     let mut player = Player::new(0, 10);
     player.played_cards.push("occ1".into());
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 1, 0),
         "1 occupation -> B006 playable"
     );
 }
@@ -517,6 +532,7 @@ fn b006_dispatcher_route_prerequisite_unmet() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 5);
     let mut hand = vec!["B006".to_owned()];
@@ -592,6 +608,7 @@ fn b006_dispatcher_route_family_3_stone_delta_3() {
                     amount: 1,
                 },
             ],
+            post_play: PostPlayDestination::PlayedArea,
         },
         occ_def("occ1"),
     ]);
@@ -627,6 +644,7 @@ fn b007_normal_bottom_row_2_food_delta_4() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.improvements.push(Improvement::Joinery);
@@ -647,6 +665,7 @@ fn b007_zero_food_delta_2() {
             good: Good::Food,
             amount: 2,
         }],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     apply_on_play_effects(&set, &mut player, "B007").expect("apply B007");
@@ -672,6 +691,7 @@ fn b007_dispatcher_route_bottom_row_2_food_delta_4() {
                 amount: 1,
             },
         ],
+        post_play: PostPlayDestination::PlayedArea,
     }]);
     let mut player = Player::new(0, 0);
     player.improvements.push(Improvement::Pottery);
@@ -725,7 +745,7 @@ fn b037_real_definition_pinned() {
     let set = new_set(defs.clone());
     let player = player_with_food(0);
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 0, 0),
         "food 0 -> B037 playable (prerequisite hold)"
     );
 }
@@ -777,6 +797,7 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
         });
     }
     for i in 0..13 {
@@ -787,6 +808,7 @@ fn b037_not_triggered_no_double_grant_after_unrelated_action_and_resume_replay()
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
         });
     }
     defs.extend(real_defs().into_iter().filter(|card| card.id == "B037"));
@@ -905,10 +927,13 @@ fn c004_cost_food_1_pinned() {
     let card = real_card(&defs, "C004");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C004 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0), "food 1 -> C004 playable");
+    assert!(
+        can_play(&set, card, &player, 1, 0),
+        "food 1 -> C004 playable"
+    );
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "food 0 -> C004 unplayable"
     );
 }
@@ -920,10 +945,13 @@ fn c005_cost_food_1_pinned() {
     let card = real_card(&defs, "C005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "C005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0), "food 1 -> C005 playable");
+    assert!(
+        can_play(&set, card, &player, 1, 0),
+        "food 1 -> C005 playable"
+    );
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "food 0 -> C005 unplayable"
     );
 }
@@ -935,10 +963,13 @@ fn d005_cost_food_1_pinned() {
     let card = real_card(&defs, "D005");
     assert_eq!(card.cost, vec![(Good::Food, 1)], "D005 cost must be food 1");
     let mut player = player_with_food(1);
-    assert!(can_play(&set, card, &player, 0), "food 1 -> D005 playable");
+    assert!(
+        can_play(&set, card, &player, 1, 0),
+        "food 1 -> D005 playable"
+    );
     player.supply.food = 0;
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "food 0 -> D005 unplayable"
     );
 }
@@ -964,20 +995,20 @@ fn b006_cost_and_prerequisite_pinned() {
     let mut player = player_with_food(2);
     // cost met, prerequisite unmet -> cannot play
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "0 occupations -> B006 unplayable"
     );
     // prerequisite met, cost unmet -> cannot play
     player.played_cards.push("occ1".into());
     player.supply.food = 1;
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "food 1 -> B006 unplayable (cost 2)"
     );
     // both met -> playable
     player.supply.food = 2;
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 1, 0),
         "food 2 + 1 occupation -> B006 playable"
     );
 }
@@ -990,7 +1021,7 @@ fn b007_cost_zero_pinned() {
     assert_eq!(card.cost, vec![], "B007 cost must be free");
     let player = player_with_food(0);
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 1, 0),
         "food 0 -> B007 playable (cost 0)"
     );
 }

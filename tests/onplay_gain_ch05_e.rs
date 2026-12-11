@@ -24,6 +24,7 @@ fn e082_gains_one_food() {
         "E082",
         CardKind::MinorImprovement,
         0,
+        0,
     )
     .unwrap();
     assert_eq!(player.supply.food, 1);

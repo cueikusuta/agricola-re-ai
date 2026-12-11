@@ -18,7 +18,7 @@ fn play_card(id: &str, kind: CardKind, wood: u32) -> Player {
     let set = set();
     let mut player = Player::new(0, 0);
     player.supply.wood = wood;
-    play(&set, &mut vec![id.to_string()], &mut player, id, kind, 0)
+    play(&set, &mut vec![id.to_string()], &mut player, id, kind, 0, 0)
         .unwrap_or_else(|e| panic!("play {id}: {e}"));
     player
 }

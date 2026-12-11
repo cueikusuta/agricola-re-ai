@@ -203,14 +203,34 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
-    if added.len() != expect.used_added {
+    let used_added_ok = if added.len() == expect.used_added {
+        true
+    } else if added.is_empty() && expect.worker_delta == 1 {
+        // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
+        // already-used space, so `used` doesn't grow but `workers_placed` does.
+        // Legal only when the engine's own shared-entry gate proves it for the
+        // space the worker actually landed on (review P1): the single occupant
+        // must be a DIFFERENT player (`space_occupant_owner`), and the
+        // Bassinet's once-per-round / first-non-accumulating-space conditions
+        // (or the Sleeping Corner space match) must hold. Checking only the
+        // played_cards presence here previously let a self-share through.
+        let placed_space = post.public.space_occupants.iter().find_map(|(space, &n)| {
+            (pre.public.space_occupants.get(space).copied().unwrap_or(0) + 1 == n).then_some(*space)
+        });
+        placed_space
+            .map(|space| pre.passive_shared_space_allowed(actor, space))
+            .unwrap_or(false)
+    } else {
+        false
+    };
+    if !used_added_ok {
         return Verdict::Fail(if expect.used_added == 1 {
             "a work move must add exactly one used space".into()
         } else {
             "a resumed completion must not add a used space".into()
         });
     }
-    if expect.used_added == 1 {
+    if expect.used_added == 1 && added.len() == 1 {
         let added_space = added[0];
         // 6b. The added space must be available (same logic as full validation).
         // Pre is assumed valid, so we only need to check the newly added space.
@@ -294,7 +314,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -671,7 +691,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -1655,7 +1675,10 @@ mod tests {
         let game = Game::with_cards(
             Config {
                 players: 2,
-                seed: 19,
+                // PR #472 merge: the verified pool grew to 21 occupations +
+                // 34 minors, so the seed-19 deal no longer plays a 0-point
+                // card within 50 moves; seed 1 does (re-measured).
+                seed: 1,
                 additional_action_space_enabled: false,
             },
             set,

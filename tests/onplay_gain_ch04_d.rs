@@ -1,7 +1,7 @@
 //! Freebuff on_play gain chapter: D band (D062, D117).
 //!
-//! Only the printed on-play gain half is wired; the remaining triggers are
-//! follow-ups documented in `PROGRESS.md`.
+//! Only the printed on-play gain half is wired for D117; D062 already has its
+//! harvest feeding exchange on main as well.
 
 use agricola_re_ai::cards::{play, verified_band_d_cards, CardKind, CardSet};
 use agricola_re_ai::model::{Good, Player};
@@ -29,6 +29,7 @@ fn d062_costs_one_wood_and_gains_two_food() {
         "D062",
         CardKind::MinorImprovement,
         0,
+        0,
     )
     .unwrap();
     assert_eq!(player.supply.food, 2);
@@ -50,6 +51,7 @@ fn d117_gains_two_wood() {
         &mut player,
         "D117",
         CardKind::Occupation,
+        0,
         0,
     )
     .unwrap();

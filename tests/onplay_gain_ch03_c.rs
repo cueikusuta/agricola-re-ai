@@ -29,6 +29,7 @@ fn c026_costs_one_wood_and_gains_two_food() {
         "C026",
         CardKind::MinorImprovement,
         0,
+        0,
     )
     .unwrap();
     assert_eq!(player.supply.food, 2);
@@ -50,6 +51,7 @@ fn c086_gains_one_grain() {
         &mut player,
         "C086",
         CardKind::Occupation,
+        0,
         0,
     )
     .unwrap();
