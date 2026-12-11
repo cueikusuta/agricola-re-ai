@@ -100,7 +100,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost: free. Prereq: play by round 4 (round_lte 4). 3 printed points. Passive: adjacent unused farm spaces locked until all other farm spaces used. Scoring: if all other farm spaces used, adjacent unused spaces count as used (1 bonus point each). Requires farm adjacency geometry and game-end state check."
   }
 }
