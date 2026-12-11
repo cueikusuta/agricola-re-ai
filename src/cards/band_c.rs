@@ -1,7 +1,7 @@
 //! C-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption, CountKind,
-    FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -82,7 +82,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
         ),
         // C111 小動物飼育員 (Small Animal Breeder): no cost; at each round
-        // start, if food stock >= current round number, gain 1 food.
+        // start, if food stock >= current round number, gain 1 food. The
+        // judgement reads the food stock BEFORE the round's well food
+        // distribution lands (official text: "Before the start of each
+        // round"); Game::start_round grants the delayed well after the
+        // round-start dispatch, pinned by tests/c111_well_food_timing.rs.
         card(
             "C111",
             occupation,
@@ -351,6 +355,31 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
+        // the owner uses a wood accumulation space, if immediately afterward
+        // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
+        // C058 p=3031 and the English list). The check reads the owner's stock
+        // AFTER the core action resolved, which is why it is a post-action
+        // judgement inside the handler.
+        CardDefinition {
+            use_limit: None,
+            id: "C058".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerGainIfStockAtMost {
+                    matcher: AccumulationMatcher::Wood,
+                    good: Good::Wood,
+                    max: 5,
+                    gains: vec![(Good::Food, 1)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -406,13 +435,13 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut p = Player::new(0, 0);
         p.supply.wood = 3;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
         p.played_cards
             .extend(["occ1".to_string(), "occ2".to_string(), "occ3".to_string()]);
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 1, 0));
         // 支払えなければ出せない。
         p.supply.wood = 2;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
     }
 
     #[test]
@@ -442,7 +471,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C106".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C106", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C106", CardKind::Occupation, 1, 0).unwrap();
         assert_eq!(p.supply.food, 3);
         assert_eq!(p.played_cards, vec!["C106"]);
     }
@@ -476,7 +505,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C111".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C111", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C111", CardKind::Occupation, 1, 0).unwrap();
         assert_eq!(p.played_cards, vec!["C111"]);
     }
 
@@ -489,7 +518,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
         let mut hand = vec!["C116".to_string()];
         let mut p = Player::new(0, 0);
-        play(&set, &mut hand, &mut p, "C116", CardKind::Occupation, 0).unwrap();
+        play(&set, &mut hand, &mut p, "C116", CardKind::Occupation, 1, 0).unwrap();
         assert_eq!(p.supply.wood, 1);
         assert_eq!(p.played_cards, vec!["C116"]);
     }
@@ -522,7 +551,7 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.food = 1;
         let card = set.definition(&card_id).unwrap();
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
         // One occupation played → can play
         p.played_cards.push("occ1".into());
         set.definitions.extend([CardDefinition {
@@ -535,7 +564,7 @@ mod verified_band_c_tests {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         }]);
         let card = set.definition(&card_id).unwrap();
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 1, 0));
     }
 
     #[test]
@@ -574,6 +603,7 @@ mod verified_band_c_tests {
             &mut p,
             &card_id,
             CardKind::MinorImprovement,
+            1,
             0,
         )
         .unwrap();
@@ -621,6 +651,7 @@ mod verified_band_c_tests {
             &mut p,
             &card_id,
             CardKind::MinorImprovement,
+            1,
             0,
         )
         .unwrap();
@@ -670,7 +701,7 @@ mod verified_band_c_tests {
         // No pastures → cannot play
         let mut p = Player::new(0, 0);
         p.supply.wood = 1;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
         // One pasture → can play
         p.pastures.push(Pasture {
             id: 0,
@@ -678,7 +709,7 @@ mod verified_band_c_tests {
             animal: None,
             quantity: 0,
         });
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 1, 0));
     }
 
     #[test]
@@ -705,6 +736,7 @@ mod verified_band_c_tests {
             &mut p,
             "C007",
             CardKind::MinorImprovement,
+            1,
             0,
         )
         .unwrap();
@@ -767,6 +799,7 @@ mod verified_band_c_tests {
             &mut p,
             "C007",
             CardKind::MinorImprovement,
+            1,
             0,
         )
         .unwrap();
@@ -823,6 +856,7 @@ mod verified_band_c_tests {
             &mut p,
             "C007",
             CardKind::MinorImprovement,
+            1,
             0,
         )
         .unwrap();
@@ -899,6 +933,7 @@ mod verified_band_c_tests {
             "C017",
             CardKind::MinorImprovement,
             0,
+            0,
         );
         assert!(result.is_err(), "C017 should fail with <3 fields");
     }
@@ -927,6 +962,7 @@ mod verified_band_c_tests {
             &mut p,
             "C017",
             CardKind::MinorImprovement,
+            0,
             0,
         )
         .unwrap();
@@ -984,6 +1020,7 @@ mod verified_band_c_tests {
             &mut p,
             "C017",
             CardKind::MinorImprovement,
+            0,
             0,
         );
         assert!(result.is_err(), "C017 should fail with >3 fields");
