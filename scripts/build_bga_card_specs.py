@@ -4872,165 +4872,156 @@ def parse_cost(raw: str):
 
 
 
-# V08/V04 specification updates. This generator records the data contract only;
+# V08/V04 cost specifications. This generator records the data contract only;
 # Rust implementation and executable regression tests are tracked separately.
-COST_SPEC_NOTES = (
-    "V08/V04 semantics are captured in this specification. This non-Rust-only "
-    "change does not include engine code or executable card tests."
+COST_SPEC_NOTE = (
+    "V08/V04 cost_expr is the BGA-listed alternative/choice cost formalized for this "
+    "spec; no official resource cost is claimed. This non-Rust-only change includes no "
+    "engine code or executable card tests."
+)
+ANIMALS = {"sheep", "wild_boar", "cattle"}
+
+
+def good_cost(good, amount):
+    """Build an item cost; sheep/wild boar/cattle use the animal payment kind."""
+    if good in ANIMALS:
+        return {"type": "item", "item": {"kind": "animal", "animal": good, "amount": amount}}
+    return {"type": "item", "item": {"kind": "good", "good": good, "amount": amount}}
+
+
+def all_of(*items):
+    return {"type": "all_of", "items": list(items)}
+
+
+def one_of(*options):
+    return {"type": "one_of", "options": list(options)}
+
+
+# Cards without a generator table entry keep their committed review block and are
+# not rebuilt here; their cost_expr is covered by the contract validator tests.
+COST_EXPR_ONLY = {
+    "A060",
+    "B036",
+    "B044",
+    "B046",
+    "C040",
+    "C044",
+    "C056",
+    "C060",
+    "C062",
+    "C065",
+    "D013",
+    "D059",
+    "D074",
+    "D080",
+    "D088",
+    "D102",
+    "D113",
+    "D119",
+    "E002",
+    "E021",
+    "E030",
+    "E047",
+    "E060",
+    "E063",
+    "E064",
+    "E106",
+}
+
+
+def update_cost_spec(card_id, cost_expr, status="needs_resolution", unresolved=None, notes=None):
+    """Record a V08/V04 cost without touching the printed base cost or effects."""
+    if status == "bga_checked" and unresolved:
+        raise ValueError(f"{card_id}: bga_checked cards cannot keep unresolved fields")
+    if card_id not in CARDS:
+        if card_id not in COST_EXPR_ONLY:
+            raise KeyError(f"{card_id}: no generator entry and not declared cost-only")
+        return
+    entry = CARDS[card_id]
+    entry["cost_expr"] = cost_expr
+    if "status" not in entry:
+        # Keep an existing generator review block as authored; otherwise take ours.
+        entry["status"] = status
+        entry["unresolved"] = [] if status == "bga_checked" else list(unresolved or [])
+        entry["notes"] = notes
+
+
+UNRESOLVED_ALT_COST = "play.cost_expr: the wiki reports only the alternative/choice cost, so the printed base resource cost is unknown"
+
+
+update_cost_spec(
+    "A004",
+    one_of(good_cost("food", 2), good_cost("grain", 1)),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="Cost: 2 food / 1 grain (alternative, from the third-party wiki list). Gain 1 wood per room; "
+    "if rooms exceed people, gain 1 extra wood; pass left.",
+)
+update_cost_spec(
+    "A009",
+    good_cost("sheep", 1),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="Cost: 1 sheep (alternative, from the third-party wiki list). Exchange 1 sheep for 1 cattle; pass left.",
+)
+update_cost_spec(
+    "A020",
+    {
+        "type": "by_round",
+        "bands": [
+            {"min_round": 1, "max_round": 3, "cost": good_cost("grain", 1)},
+            {"min_round": 4, "max_round": 5, "cost": all_of(good_cost("grain", 1), good_cost("food", 1))},
+        ],
+    },
+    unresolved=[
+        "play.cost_expr: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in "
+        "rounds 4-5); the bands are recorded but the printed base resource cost is not stated"
+    ],
+    notes="Immediately plow up to 2 fields. Round-dependent cost recorded as play.cost_expr by_round.",
+)
+update_cost_spec(
+    "A064",
+    one_of(all_of(good_cost("wood", 1), good_cost("clay", 4)), good_cost("stone", 2)),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="Cost: 1 wood + 4 clay / 2 stone (alternative, from the third-party wiki list). "
+    "Field phase: 1 food per grain field harvested.",
+)
+update_cost_spec(
+    "C054",
+    {"type": "item", "item": {"kind": "return_stable", "amount": 1}},
+    unresolved=[
+        "play.cost_expr: the wiki reports the alternative cost 'your supply's stable' as a stable return; "
+        "the printed base resource cost is not stated",
+        "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
+        "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1",
+    ],
+    notes="Cost: return 1 stable from your supply (wiki: あなたのサプライの厩ひとつ), recorded as "
+    "play.cost_expr return_stable. Effect: after each harvest's field phase, optionally exchange 1 grain + "
+    "1 fence (both from supply) for 5 food. Trigger after_field_phase is not in the vocabulary (modeled as "
+    "harvest_feeding); the fence payment is modeled as wood:1 because fences are not spendable in the engine. "
+    "Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16).",
+)
+update_cost_spec(
+    "D083",
+    one_of(good_cost("food", 2), good_cost("grain", 1)),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="Cost: 2 food / 1 grain (alternative, from the third-party wiki list). "
+    "Each Fencing action also gives 1 wild boar.",
+)
+update_cost_spec(
+    "E048",
+    all_of(good_cost("wood", 2), good_cost("clay", 2)),
+    unresolved=[UNRESOLVED_ALT_COST],
+    notes="Cost: 2 wood + 2 clay (alternative, from the third-party wiki list). "
+    "Feeding phase: 1 food in a clay house, 2 in a stone house.",
 )
 
-CARDS["A004"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost_expr": {
-            "type": "one_of",
-            "options": [
-                {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
-                {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
-            ],
-        },
-    }
+
+# C056's committed spec was re-reviewed on main after the V04 analysis; keep that
+# review block (richer effect gaps) instead of reverting it to the older text.
+CARDS["C056"]["unresolved"] = ["effects (V02 remaining)"]
+CARDS["C056"]["notes"] = (
+    "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
 )
-CARDS["A009"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost_expr": {
-            "type": "item",
-            "item": {"kind": "animal", "animal": "sheep", "amount": 1},
-        },
-        "effects": [
-            {
-                "trigger": "on_play",
-                "conditions": [],
-                "steps": [
-                    {
-                        "operation": "gain_resource",
-                        "target": "owner",
-                        "params": {"good": "cattle", "amount": 1},
-                    }
-                ],
-                "optional": False,
-                "frequency": "once_per_play",
-                "notes": "Play cost is 1 sheep (via play.cost_expr); on play gain 1 cattle.",
-                "duration": "instant",
-                "snapshot": "after_event",
-                "order": 1,
-            }
-        ],
-    }
-)
-CARDS["A020"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost_expr": {
-            "type": "by_round",
-            "bands": [
-                {
-                    "min_round": 1,
-                    "max_round": 3,
-                    "cost": {
-                        "type": "item",
-                        "item": {"kind": "good", "good": "grain", "amount": 1},
-                    },
-                },
-                {
-                    "min_round": 4,
-                    "max_round": 5,
-                    "cost": {
-                        "type": "all_of",
-                        "items": [
-                            {
-                                "type": "item",
-                                "item": {"kind": "good", "good": "grain", "amount": 1},
-                            },
-                            {
-                                "type": "item",
-                                "item": {"kind": "good", "good": "food", "amount": 1},
-                            },
-                        ],
-                    },
-                },
-            ],
-        },
-    }
-)
-CARDS["A064"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost_expr": {
-            "type": "one_of",
-            "options": [
-                {
-                    "type": "all_of",
-                    "items": [
-                        {"type": "item", "item": {"kind": "good", "good": "wood", "amount": 1}},
-                        {"type": "item", "item": {"kind": "good", "good": "clay", "amount": 4}},
-                    ],
-                },
-                {"type": "item", "item": {"kind": "good", "good": "stone", "amount": 2}},
-            ],
-        },
-    }
-)
-CARDS["C054"].update(
-    {
-        "status": "needs_resolution",
-        "unresolved": ["effects (V01 remaining)"],
-        "implementation_status": "not_started",
-        "notes": "V08 (return fireplace cost) resolved via play.cost_expr; remaining gap: V01.",
-        "cost_expr": {
-            "type": "item",
-            "item": {
-                "kind": "return_improvement",
-                "options": ["fireplace_2", "fireplace_3"],
-            },
-        },
-    }
-)
-CARDS["C056"].update(
-    {
-        "status": "needs_resolution",
-        "unresolved": ["effects (V02 remaining)"],
-        "implementation_status": "not_started",
-        "notes": "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02.",
-    }
-)
-CARDS["D083"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost_expr": {
-            "type": "one_of",
-            "options": [
-                {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
-                {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
-            ],
-        },
-    }
-)
-CARDS["E048"].update(
-    {
-        "status": "bga_checked",
-        "unresolved": [],
-        "implementation_status": "not_started",
-        "notes": COST_SPEC_NOTES,
-        "cost": [{"good": "wood", "amount": 2}, {"good": "clay", "amount": 2}],
-    }
-)
+
 
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
@@ -5045,6 +5036,7 @@ def build_spec(row: dict) -> dict:
     if row["cost_alternative"] not in ("none", "", "unknown"):
         play["alternative_cost_notes"] = row["cost_alternative"]
     if "cost" in entry:
+        # The base ledger keeps cost=unknown for V08 cards; play.cost stays null there.
         play["cost"] = entry["cost"]
     if "cost_expr" in entry:
         play["cost_expr"] = entry["cost_expr"]
