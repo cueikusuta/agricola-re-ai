@@ -523,8 +523,7 @@ mod verified_band_d_tests {
             p.played_cards.push("D109".into());
             after_worker(&set, &mut p, space).unwrap();
             assert_eq!(
-                p.supply.food,
-                expected_food,
+                p.supply.food, expected_food,
                 "{space:?} must grant {expected_food} food from D109"
             );
         }
@@ -583,12 +582,16 @@ mod verified_band_d_tests {
         let mut owner = Player::new(0, 0);
         owner.played_cards.push("D109".into());
         assert_eq!(
-            dispatch(&set, &mut owner, Space::GrainUtilization).supply.food,
+            dispatch(&set, &mut owner, Space::GrainUtilization)
+                .supply
+                .food,
             2,
             "Grain Utilization carries the sow action"
         );
         assert_eq!(
-            dispatch(&set, &mut owner, Space::VegetableSeeds).supply.food,
+            dispatch(&set, &mut owner, Space::VegetableSeeds)
+                .supply
+                .food,
             0,
             "Vegetable Seeds is take-only and must not fire"
         );
