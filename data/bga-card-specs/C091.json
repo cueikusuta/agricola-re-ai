@@ -18,16 +18,18 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/cardlist/",
+        "url": "https://agricola.cloudfree.jp/?p=2998",
         "language": "ja",
-        "checked_on": "2026-12-08",
-        "note": "third-party BGA wiki card list; effect wording"
+        "checked_on": "2026-11-30",
+        "page_version": null,
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-08",
-        "note": "English list row cross-check"
+        "checked_on": "2026-11-22",
+        "page_version": null,
+        "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
   },
@@ -35,7 +37,8 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -57,45 +60,47 @@
       ],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "spend_resource",
+          "target": "owner",
           "params": {
-            "give": {
-              "good": "food",
-              "amount": 1
-            },
-            "receive": {
-              "operation": "plow_field",
-              "params": {
-                "amount": 1
-              }
-            }
+            "good": "food",
+            "amount": 1
           },
-          "target": "board"
+          "notes": "Pay 1 food; nothing is gained"
+        },
+        {
+          "operation": "plow_field",
+          "target": "board",
+          "params": {
+            "amount": 1
+          }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
-      "duration": "permanent",
+      "frequency": "once_per_round",
+      "duration": "per_round",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "First person of the round using Farmland or Cultivation may pay 1 food to plow 1 additional field."
+      "notes": "When the first person placed this round uses the 'farmland' or 'cultivation' action space, the owner may pay 1 food to plow 1 additional field. No good is gained."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "Ongoing trigger card."
+    "notes": "Occupation stays in play area for the game"
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C091-first-person-pays-1-food",
-      "C091-non-first-person-no-trigger"
+      "C091-first-person-plow",
+      "C091-later-person-no-effect",
+      "C091-declined-no-payment",
+      "C091-farmland-space-triggers"
     ],
-    "checked_by": "lb-worker",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Implemented (PR): first person of round + farmland/cultivation grants an optional paid PlowFields(1) pending (1 food charged on acceptance)."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "Passive effect: with the first person placed this round, each use of the 'farmland' or 'cultivation' space may pay 1 food to plow 1 additional field (payment, not a gain). Stage 2 per classification (single site: space usage / cultivation). Corrected after independent review Round 2 against the third-party BGA wiki page for this card (re-checked 2026-11-30); the earlier draft wrongly modelled a food gain."
   }
-}
+}

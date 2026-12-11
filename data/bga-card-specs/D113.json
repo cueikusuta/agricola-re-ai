@@ -81,12 +81,12 @@
         }
       ],
       "optional": true,
-      "frequency": "every_harvest",
+      "frequency": "once_per_game",
       "duration": "instant",
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At each harvest field phase, may buy 1 vegetable per grain harvested from fields for 3 food each; the last grain harvested costs 2 food."
+      "notes": "Per grain harvested from fields, may buy 1 vegetable for 3 food. If last grain harvested, cost is 2 food. Complex conditional pricing not fully expressible in vocabulary - marked needs_resolution."
     }
   ],
   "post_play": {

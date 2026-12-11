@@ -33,22 +33,10 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "grain",
-        "amount": 1
-      }
-    ],
-    "prerequisites": [
-      {
-        "predicate": "round_at_most",
-        "params": {
-          "max": 5
-        }
-      }
-    ],
+    "cost": null,
+    "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "ラウンド3までは小麦1、ラウンド4か5では小麦1と食料1"
+    "alternative_cost_notes": "1 小麦 (+1 飯)"
   },
   "effects": [
     {
@@ -76,18 +64,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+    ],
     "test_case_ids": [
       "A020-normal",
-      "A020-boundary",
-      "A020-cost-round3",
-      "A020-cost-round4",
-      "A020-window-closed"
+      "A020-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Pay grain 1 through round 3, grain 1 + food 1 in rounds 4-5 (round-scaled dynamic cost), then plow up to 2 fields; the printed cost schedule caps the play window at round 5."
+    "implementation_status": "not_started",
+    "notes": "Immediately plow up to 2 fields."
   }
 }

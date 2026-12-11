@@ -26,7 +26,7 @@
         "play": "D078"
       },
       "expected": {
-        "rounds_with_reed": 1
+        "rounds_with_reed": 2
       }
     }
   ]

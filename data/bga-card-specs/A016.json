@@ -28,24 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.reedstonefood.com/agricola/compendium",
-        "language": "en",
-        "checked_on": "2026-11-30",
-        "note": "Unofficial Agricola Compendium (Loki31 v11.2); Rammed Clay (A016) note 1: both wood and clay may be used for the same Build Fences action"
-      },
-      {
-        "url": "https://boardgamegeek.com/thread/1700731/rammed-clay",
-        "language": "en",
-        "checked_on": "2026-11-30",
-        "note": "BGG rules Q&A: combined wood+clay fence payment allowed (e.g. 4 wood + 2 clay for 6 fences); card reads 'can', not 'must'"
-      },
-      {
-        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
-        "language": "en",
-        "checked_on": "2026-11-30",
-        "note": "Lookout 2016 Revised rulebook: each fence built in a Build Fences action costs 1 wood (per-segment cost)"
       }
     ]
   },
@@ -87,10 +69,7 @@
             "kind": "substitute_cost",
             "material_from": "wood",
             "material_to": "clay",
-            "scope": "fence_building",
-            "granularity": "per_fence_segment",
-            "mixed_payment_allowed": true,
-            "owner_choice": true
+            "scope": "fence_building"
           }
         }
       ],
@@ -110,13 +89,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A016-normal",
-      "A016-substitute",
-      "A016-mixed-payment",
-      "A016-wood-choice"
+      "A016-substitute"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Gain 1 clay on play; clay may replace wood when building fences, per fence segment (1 clay for 1 wood). The owner may mix wood and clay within one Build Fences action and may choose wood even when clay is sufficient ('can', not 'must'). Confirmed 2026-11-30 against the Unofficial Agricola Compendium (Rammed Clay note 1), BGG thread 1700731, and the Lookout 2016 rulebook (1 wood per fence); see Issue #550."
+    "notes": "Gain 1 clay on play; clay may replace wood when building fences."
   }
 }

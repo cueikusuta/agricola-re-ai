@@ -10,7 +10,6 @@ use agricola_re_ai::cards::{
     CardSet,
 };
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail, Plant};
-use agricola_re_ai::harvest::SimpleHarvestDetails;
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, Improvement, Space, Tile};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
@@ -99,7 +98,7 @@ fn setup_game_with_cards(cards_p0: &[&str], family_p0: u8) -> Game {
 }
 
 fn apply_work(g: &mut Game, space: Space, detail: Detail) -> Transition {
-    g.apply_with_plans(Action { space, detail }, None, None, &SimpleHarvestDetails)
+    g.apply_with_decisions(Action { space, detail })
         .expect("work action should succeed")
 }
 
@@ -360,10 +359,7 @@ fn d066_optional_exchange_accept_unlocks_and_completes_bake() {
     );
 
     let res = g
-        .resolve_pending_and_resume_with_policy(
-            PendingResolution::BeforeWorkerExchange { take: true },
-            &SimpleHarvestDetails,
-        )
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
         .expect("accepting D066 exchange should complete bake");
     assert_eq!(res, Transition::Completed);
     assert_eq!(g.public.players[0].supply.clay, 0);
@@ -402,10 +398,7 @@ fn d066_optional_exchange_decline_keeps_clay_and_still_bakes_existing_grain() {
     );
 
     let res = g
-        .resolve_pending_and_resume_with_policy(
-            PendingResolution::BeforeWorkerExchange { take: false },
-            &SimpleHarvestDetails,
-        )
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
         .expect("declining D066 exchange should still bake existing grain");
     assert_eq!(res, Transition::Completed);
     assert_eq!(g.public.players[0].supply.clay, 1);
@@ -484,10 +477,7 @@ fn b067_and_d066_combine_on_same_bake_action() {
         panic!("expected D066 pause, got {tr:?}");
     };
     let res = g
-        .resolve_pending_and_resume_with_policy(
-            PendingResolution::BeforeWorkerExchange { take: true },
-            &SimpleHarvestDetails,
-        )
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
         .expect("combined B067 + D066 bake should succeed");
     assert_eq!(res, Transition::Completed);
     assert_eq!(g.public.players[0].supply.clay, 0);

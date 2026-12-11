@@ -97,8 +97,11 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "partial",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[0].operation: 'grant_action' used; whether granted action is immediate additional action or a token for later use needs engine mapping",
+      "effects[1].steps[0].operation: same as above for Sow action"
+    ],
     "test_case_ids": [
       "E115-grain-seeds-grants-bake",
       "E115-vegetable-seeds-grants-sow",
@@ -106,7 +109,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
-    "notes": "Grain Seeds -> Bake Bread action. Vegetable Seeds -> Sow action. Each use grants one additional action. Classified as Stage 4 (P9) in classification doc. Implemented (PR): resolved — the granted action is an immediate typed sub-action pending (BakeBread after grain_seeds; SowAction after vegetable_seeds)."
+    "implementation_status": "not_started",
+    "notes": "Grain Seeds -> Bake Bread action. Vegetable Seeds -> Sow action. Each use grants one additional action. Classified as Stage 4 (P9) in classification doc."
   }
-}
+}

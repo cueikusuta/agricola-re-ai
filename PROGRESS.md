@@ -1,28 +1,63 @@
-# Progress Index
+# PROGRESS
 
-> **運用方針（2026-12-10 整理）**: 個別カードの実装状況・未実装一覧を本ファイルに追記し続けると肥大化・陳腐化するため、最新の正本は以下を参照してください。
+作業現在地の記録。各タスクの進捗・コミット・次の作業を残す。
 
-## 現在の正本・確認先
-- **カード実装台帳（機械可読）**: `data/bga-card-base-ledger.csv` / `data/bga-card-specs/` / `data/bga-card-tests/`
-- **基本設計・ルール正本**: [`docs/design.md`](docs/design.md)
-- **M7-C以降の工程・AI評価・受け入れ基準**: [`docs/roadmap-m7-onward.md`](docs/roadmap-m7-onward.md)
-- **進行中のPR・CI状況**: `python scripts/pr_brief.py`（または `gh pr list`）
+## research/qwen-ai-eval-design — 対戦AI評価基盤 設計書（2026-11-20 開始）
 
-## 履歴アーカイブ
-- 2026-12-03〜12-09 時点のカード棚卸し・実装監査スナップショット（旧 `PROGRESS.md` 全文・33 KB）:
-  [`docs/archive/PROGRESS-2026-12-09-snapshot.md`](docs/archive/PROGRESS-2026-12-09-snapshot.md)
+- 目的: `docs/ai-evaluation-design.md` を新規作成（成果物は本文書1つ）。既存コード・データは変更しない。
+- 前提: 物差しは辞書式「首位率→期待順位」／探索・学習報酬は得点差／自損妨害なし／最終形は4人戦・10-7ドラフト／PUCT prior_temperature=6 標準。
+- ブランチ: `research/qwen-ai-eval-design`（base: `origin/main` 9bbce14）。章ごとに commit + push。PRは作成まで（マージ禁止）。
+- 正本参照: `AGENTS.md` / `docs/design.md` / `docs/roadmap-m7-onward.md`。
 
-## test/scenario-20-impl-cards — シナリオテストが無い実装済みカード20枚へのテスト追加
+| 章 | 内容 | 状態 | commit |
+|---|---|---|---|
+| 1 | 目的・範囲・前提 | 完了 | b6f021d |
+| 2 | 自己対戦の回し方 | 完了 | ad188f7 |
+| 3 | 評価指標の定義と集計・優劣判定 | 完了 | f63ceee |
+| 4 | 10-7ドラフトの評価 | 完了 | 0a7062c |
+| 5 | 計測の記録形式 | 完了 | 9e68a6a |
+| 6 | 未決定の一覧 | 完了 | （このコミット） |
 
-- **目的**: 実装済みカードのうち Rust のシナリオテスト（実際のゲームエンジンを通すテスト）が無いものを最大20枚選び、境界条件を含むシナリオテストを追加する。カードの実装（`src/`）は変更しない。1依頼＝1PR、マージしない。
-- **重なり確認**: PR #941（オープン）が A008・A012・A038・A078・A125・B013・B061・C076・D020・E051 の10枚、PR #914（オープン）が A032・A067・A080・A088・A098・A116・A119・B077・B098・B099 の10枚を対象にしている。これら20枚は除外する。`tests/card_scenarios.rs` と `harness.rs` は #941/#914 が変更中のため触らず、新規ファイル `tests/card_scenarios_20.rs`（単独の統合テスト）として追加する。
-- **現在地**: 対象20枚の選定をしている。選定基準は (1) 実装済み、(2) `tests/` 配下にカードIDが現れない、(3) #914/#941 の対象外、(4) 効果がエンジン経由で検証できる。新規ファイル `tests/card_scenarios_20.rs` を作り、ハーネスの作法は #941 の `preset_mix_scenarios.rs` を参考にする（自分のファイル内にもヘルパを置く）。
-- **次の一歩**: 対象20枚と各カードの境界条件を確定し、テストを書いて `cargo test --test card_scenarios_20` を通す。全件テストは AGENTS.md §18 に従い Actions に委ねる（ローカルは fmt/clippy と対象テストのみ）。
-- **結果**: `tests/card_scenarios_20.rs`（新規1ファイル、51テスト）で20枚分のシナリオテストを追加した。対象は A005・A051・A077・A099・A101・A106・A122・B050・B057・B118・C007・C017・C068・D004・D007・D030・E007・E008・E032・E035。ローカル検証: `cargo test --locked --test card_scenarios_20` 51 passed、`cargo clippy --locked --test card_scenarios_20 -- -D warnings` 成功、`cargo fmt` 適用済み。実装（`src/`）は変更していない。既知の残り: A077 の第2効果（他プレイヤーの猪市場）は main 未実装のため主張していない。A005・D004・E007・E008 の定義は main では左隣へ渡さず手前に残るため、その挙動で固定した。B050 は印刷点について主張していない（定義と仕様の差異）。
+- PR: 未作成。
+- 次の作業: 第4章（10-7ドラフトの評価）を書く。
+- 自己レビュー時の修正予定: 第1章「ルール engines」→「ルールエンジン」、第2章「学習Data」→「学習データ」、第3章§3.1表の「§3.6 の10秒観測」→「§3.5」（表記ゆれ・相互参照）。
+## docs/deepai-test-audit-deck-b — B帯54枚のテスト網羅性監査（文書のみ）
 
-## t3/implement-requested-changes-3 — deepai-3: カード48枚のRustシナリオテスト追加（2026-12-08）
+- **目的**: 現在の main で Rust 実装済みの B帯54枚について、カード定義（`src/cards/*.rs`）・イベント配線（`src/card_events.rs` / `src/engine.rs`）・`src/cards/` 単体テスト・`tests/` 統合テスト・`data/bga-card-tests/` テスト契約の5点を突き合わせ、発動・非発動・コスト・前提条件・人数制限・境界条件のテスト抜け漏れを監査し、`docs/audit/deepai-test-audit-deck-b.md` にまとめる。ソースと `data/` は変更しない。1タスク＝1PR、マージしない。
+- **現在地**: 対象54枚の実測（`extract_implemented_card_ids` ＋収穫3枚、台帳の `implementation_status` は不使用）を確定し、5点突合の抽出スクリプトを書いている。基準コミットは main `2cd95f77`。
+- **次の一歩**: 抽出結果（定義・契約ケース・Rustテスト関数名）からカードごとの判定表を作り、不足の種類（シナリオなし／境界なし／前提条件なし等）と優先度を付けて文書化する。Pythonゲート3本を確認して push/PR。
 
-- **目的**: deepai-3 依頼の48枚カードのうち、main に Rust シナリオテストが無いものへ `tests/card_scenarios/` のシナリオテストを追加する PR を作る（PR作成のみ、マージ禁止）。
-- **調査結果**: 2026-12-07 の PR #548 マージ（a218bcf5）が `tests/card_scenarios/` 一式（PR #665 で移行済みの59枚分 + 追加分）を削除しており、48枚の多くは「実装済み・テストは過去に存在したが main から消失」状態。同一マージで A033/A134/B092/C021/D038/E077 の実装、`remaining_rounds` 系ヘルパ、`Game::apply_with_decisions`、`Player::empty_rooms`、`Detail::Fence` の clay_segments、`scripts/sync_card_implementation_status.py` 等も消失している（スクリプト復旧は Hermes 担当のため触らない）。
-- **現在地**: 完了。f9cbb0e1 時点の card_scenarios 一式を復元し、現行 main の API に適応。48枚すべてをカバー（復元34枚: A012/A025/A026/A032/A038/A063/A067/A075/A078/A080/A085/A087/A088/A098/A110/A116/A119/A125/A133/A143、B013/B050/B057/B061/B077/B095/B098/B099/B107/B118/B121/B126、C076、D109 ＋ 新規14枚: A049/A050/A157、B016/B114、C006/C067/C083/C106/C111/C141/C147、D061/D081）。テスト 81 本が green、fmt/clippy 合格。push 済み、PR 作成済み。
-- **再開方法**: PR のレビュー・修正対応。`cargo test --test card_scenarios` を green に保つ。
+### 結果（2026-11-21 完了）
+
+- 成果物: `docs/audit/deepai-test-audit-deck-b.md`（新規、文書のみ。ソースと `data/` は変更なし）。
+- 分類内訳（54枚）: 十分22／部分的6／単体のみ15／単体（発動経路）6／単体のみ（薄い）4／Rustテストなし1（B162）。
+- 主な指摘: (1) B162 は契約3ケースのみで Rust テスト皆無。(2) ラウンド開始発動の B057・B118・B107・B114 と収穫発動の B050・B061 は本番経路（`Game::start_round` / 実際の収穫）を通す統合テストがなく、配線確認の水準まで（A157型の不発リスク）。(3) B077 は単体1件のみで前提未満・代価不足の独立ケースなし。(4) 契約ケース1件のみのカード7枚（B010・B013・B068・B095・B098・B099・B126）。
+- 未確定事項として5件を文書化（B106 の数え方 #817、B107 の配置方式 #785、B114 の野菜選択 #619、B007・B037 の partial 仕様）。断定せず選択肢と影響を記載。
+- Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py --report /tmp/catalog-report.json`）はいずれも errors 0 を確認。
+- 次の作業: 本章のコミットを push し、PR を作成する（マージしない）。
+
+## DeepAI — 実装×仕様JSON 突合監査（ブランチ `research/deepai-impl-spec-audit`）
+
+対象 `origin/main` = `89c38ab`。main にマージ済みの実装カード **77枚**（A29/B21/C10/D8/E9）を
+`registry::build_default_registry()` から同定し、仕様JSON・実装・テスト契約を突き合わせる。
+
+- 監査方針・対象同定手順・判定基準・全77枚のサマリ・横断所見・人間チェックリスト:
+  `docs/impl-spec-audit.md`
+- 章ごとの結果: `result-deepai-impl-spec-audit.md`（区切りごとに追記）
+- 章ブランチ（すべて基底 `research/deepai-impl-spec-audit` から分岐）:
+  - 第1章 A帯: `research/deepai-impl-spec-audit-A`
+  - 第2章 B帯: `research/deepai-impl-spec-audit-B`
+  - 第3章 C帯: `research/deepai-impl-spec-audit-C`
+  - 第4章 D帯: `research/deepai-impl-spec-audit-D`
+  - 第5章 E帯: `research/deepai-impl-spec-audit-E`
+
+### 現在地
+
+- [x] 基底: 監査方針・対象同定（77枚）・全体サマリ・横断所見・質問チェックリスト
+- [ ] 第1章 A帯（29枚）
+- [x] 第2章 B帯（21枚）: B050（印刷点1）・B061（前提 職業3）を修正（PR作成）
+- [ ] 第3章 C帯（10枚）
+- [ ] 第4章 D帯（8枚）
+- [ ] 第5章 E帯（9枚）
+
+再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。

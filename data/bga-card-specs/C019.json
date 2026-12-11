@@ -126,7 +126,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "4 field tiles go on the card; each Farmland use plows up to 2 of them (limited by remaining tiles)."
   }
 }

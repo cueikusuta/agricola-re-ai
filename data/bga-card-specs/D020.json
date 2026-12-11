@@ -50,73 +50,25 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "place_field_tiles_on_card",
-            "amount": 2
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "spaces": [
-              "farmland",
-              "cultivation"
-            ]
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "plow_extra_from_card",
-            "max": 2
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "Tiles are consumed from the card as they are plowed."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent field-placement + extra-plowing ability"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: \"このカードの上に畑タイル2枚を置く\" - card-as-field-storage needs formalization",
+      "effects: \"農地または耕作を使用するたび、このカードの畑2までを追加で耕してよい\" - extra plowing tied to action-space use needs definition",
+      "effects: whether the 2 extra plows are per-use and whether fields on card are consumed need confirmation"
+    ],
     "test_case_ids": [
       "D020-normal",
       "D020-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution. | Issue #595 engine: Resolved: PlaceFieldTilesOnCard(2) + PlowFieldTilesFromCard(WorkerSpaces[farmland, cultivation], max 2); tiles are consumed from the card as they are plowed."
+    "implementation_status": "not_started",
+    "notes": "Cost wood3. Prereq: 2 occupations. Effect: place 2 field tiles on this card; when using plow-field or cultivate, plow up to 2 additional fields from this card. Field tracking needs resolution."
   }
 }

@@ -67,10 +67,6 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_fence_build",
         "harvest_start",
         "when_buying",
-        "round_end",
-        "after_renovation",
-        "before_sow",
-        "after_sow",
         "before_bake_bread",
     }
 )
@@ -83,7 +79,6 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "modify_capacity",
         "build_stable",
         "exchange",
-        "spend_resource",
         "other",  # Checked further via other.kind.
     }
 )
@@ -123,15 +118,14 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "stone_rooms_exceed_people",
         "goods_in_fields_before_final_harvest_at_least",
         "round_has_no_harvest",
+        "round_in",
         "family_exactly",
         "lessons_occupants_at_least",
         "goods_on_upcoming_round_spaces",
-        "round_space_has_placed_good",
         "space_occupied",
         "other_player_uses",
         "min_players",
         "max_players",
-        "sow_unconditional",
     }
 )
 
@@ -142,7 +136,6 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
-        "place_on_round_spaces",
     }
 )
 

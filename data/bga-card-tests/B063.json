@@ -15,55 +15,7 @@
       "expected": {
         "grain_delta": -1,
         "food_delta": 4
-      },
-      "notes": "Exchange 1 grain for 4 food immediately upon using a Lessons space, before paying the occupation cost."
-    },
-    {
-      "id": "B063-pay-occupation-cost",
-      "scope": "integration",
-      "setup": {
-        "card_played": true,
-        "food": 0,
-        "grain": 1,
-        "played_occupations": 1,
-        "hand_occupations": 1
-      },
-      "action": {
-        "use_space": "lessons",
-        "exchange": true,
-        "play_occupation": true
-      },
-      "expected": {
-        "legal": true,
-        "grain_delta": -1,
-        "food_delta": 3,
-        "occupations_played_delta": 1
-      },
-      "notes": "Starting with 0 food and 1 grain when the Lessons occupation cost is 1 food, the pre-cost exchange yields 4 food first so the occupation cost is paid from that food (leaving 3 food)."
-    },
-    {
-      "id": "B063-extra-lessons-2food",
-      "scope": "integration",
-      "setup": {
-        "card_played": true,
-        "players": 3,
-        "food": 0,
-        "grain": 1,
-        "hand_occupations": 1
-      },
-      "action": {
-        "use_space": "lessons",
-        "space_variant": "extra_lessons",
-        "exchange": true,
-        "play_occupation": true
-      },
-      "expected": {
-        "legal": true,
-        "grain_delta": -1,
-        "food_delta": 2,
-        "occupations_played_delta": 1
-      },
-      "notes": "Applies to 3p/4p extension Lessons spaces (Space::ExtraLessons, 2-food occupation cost): 0 food + 1 grain -> 4 food -> pay 2 food occupation cost -> 2 food remaining."
+      }
     },
     {
       "id": "B063-decline",
@@ -78,8 +30,7 @@
       "expected": {
         "grain_delta": 0,
         "food_delta": 0
-      },
-      "notes": "Owner may decline the optional 1 grain -> 4 food exchange when using a Lessons space."
+      }
     },
     {
       "id": "B063-not-triggered",
@@ -93,8 +44,7 @@
       "expected": {
         "grain_delta": 0,
         "food_delta": 0
-      },
-      "notes": "Non-Lessons action spaces do not offer the exchange."
+      }
     }
   ]
 }

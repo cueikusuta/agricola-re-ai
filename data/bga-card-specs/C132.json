@@ -11,24 +11,10 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": {
-      "2": "no",
-      "3": "yes",
-      "4": "yes"
-    },
+    "eligibility": { "2": "no", "3": "yes", "4": "yes" },
     "references": [
-      {
-        "url": "https://agricola.cloudfree.jp/?p=2957",
-        "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
-      }
+      { "url": "https://agricola.cloudfree.jp/?p=2957", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
     ]
   },
   "play": {
@@ -51,7 +37,7 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "place_wood_from_supply_on_rooms",
+            "kind": "place_wood_from_personal_supply_on_rooms",
             "max_per_room": 1
           }
         }
@@ -62,10 +48,10 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When renovating to stone house, may place up to 1 wood from supply on each room"
+      "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. Wood placed this way stays on the room and gives 1 bonus point per wood at scoring."
     },
     {
-      "trigger": "passive",
+      "trigger": "scoring",
       "conditions": [],
       "steps": [
         {
@@ -83,27 +69,17 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, gain 1 bonus point per stone house room"
+      "notes": "At scoring, gain 1 bonus point per stone house room that has wood placed on it (from this card's effect)."
     }
   ],
-  "post_play": {
-    "destination": "played_area"
-  },
+  "post_play": { "destination": "played_area" },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether wood placement is from personal supply or common supply",
-      "effects: whether wood on rooms counts for other scoring effects",
-      "effects: exact timing of renovation trigger"
-    ],
-    "test_case_ids": [
-      "C132-normal",
-      "C132-renovation",
-      "C132-scoring"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": ["C132-normal", "C132-renovation", "C132-scoring"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "When renovating to stone house, may place up to 1 wood from supply on each room. At scoring, gain 1 bonus point per stone house room. Not available in 2-player games."
+    "implementation_status": "implemented",
+    "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. At scoring, gain 1 bonus point per stone house room with wood. Not available in 2-player games. Wood comes from personal supply (not common supply)."
   }
 }

@@ -18,6 +18,6 @@ cargo test --release --locked --all-targets
 ## 版と制約
 - 基準はLookout 2016 Revised付録の人数別アクションボード（特にpp.7–8）。公式原文・画像はリポジトリへ含めない。
 - 手札なしバリアントのため職業をプレイするLessonsは除外。Side Jobなし。
-- M4実装時点ではM3探索の井戸の将来配給予約を公開 `Observation` から厳密再現できない制限を継承していたが、現在は `PublicState::well_food_schedule`（`obs.public.well_food_schedule`）から `mcts::sample_game` で厳密に復元される（PR #267・`c3b1019`・`88b5594`）。
+- M3探索の井戸の将来配給予約は公開Observationから厳密再現できず、近似という制限を継承。
 - リモート公開、マルチユーザー同時接続、対人オンラインプレイ、全細部の手動選択は対象外。
 - UIに手作業の受け入れ・スクリーンショット検証は別途必要。

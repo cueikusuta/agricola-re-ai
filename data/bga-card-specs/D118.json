@@ -48,10 +48,7 @@
           "params": {
             "kind": "stack_goods_on_card",
             "goods": [
-              {
-                "good": "wood",
-                "amount": 6
-              }
+              {"good": "wood", "amount": 6}
             ]
           }
         }
@@ -108,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "implemented",
-    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 6 wood on card. after_improvement (including occupations via improvement_played_from_hand): take 1 wood from card. Stack depletes after 6 cards played. | Issue #595 engine: Implemented via PlaceGoodsOnCard(wood 6, from supply) + TakeGoodsFromCard(AfterCardPlayedAny) fired from the play dispatcher scans (occupations, minors) and the ClayConstruction scan (market purchases), including this card itself."
+    "implementation_status": "not_started",
+    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 6 wood on card. after_improvement (including occupations via improvement_played_from_hand): take 1 wood from card. Stack depletes after 6 cards played."
   }
 }
