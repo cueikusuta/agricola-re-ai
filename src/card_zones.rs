@@ -320,6 +320,42 @@ pub fn hand_to_played(
     Ok(())
 }
 
+/// Single canonical implementation of the hand -> hand transfer.
+///
+/// Used by pass-left effects whose card lands in a neighbour's hand rather
+/// than a played area (e.g. B003's pass branch). Mirrors `hand_to_played`
+/// for the two-hands case; both stay inside this module so ad-hoc Vec
+/// mutations do not reappear outside it (Issue #266: "card movement has a
+/// single source of truth, ad-hoc Vec mutations removed"). Fail-closed: a
+/// missing card is an error, never a silent drop.
+pub fn hand_to_hand(
+    hands: &mut [Vec<String>],
+    from: usize,
+    to: usize,
+    id: &str,
+) -> Result<(), CardZoneError> {
+    if from == to {
+        return Err(CardZoneError::InvalidMove(format!(
+            "source and destination hand are the same (player {from})"
+        )));
+    }
+    if to >= hands.len() || from >= hands.len() {
+        return Err(CardZoneError::InvalidMove(format!(
+            "hand index out of bounds (from {from}, to {to}, {} hands)",
+            hands.len()
+        )));
+    }
+    let Some(pos) = hands[from].iter().position(|x| x == id) else {
+        return Err(CardZoneError::CardNotInZone(
+            id.to_string(),
+            CardZone::Hand { player: from },
+        ));
+    };
+    let card = hands[from].remove(pos);
+    hands[to].push(card);
+    Ok(())
+}
+
 /// Convenience: move a card from a player's hand to their played area.
 /// This is the primary path for `cards::play`.
 pub fn play_from_hand(
@@ -349,11 +385,52 @@ pub fn deal_initial_hands(
     Ok(())
 }
 
+/// zone move; the engine play arms call this after the play chain completes).
+pub fn handle_post_play_destination(
+    ctx: &mut CardMoveCtx<'_>,
+    card_set: &crate::cards::CardSet,
+    player: usize,
+    card_id: &str,
+    num_players: usize,
+) -> Result<(), CardZoneError> {
+    use crate::cards::CardEffect;
+    let Some(card) = card_set.definition(card_id) else {
+        return Ok(());
+    };
+    if !card
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft))
+    {
+        return Ok(());
+    }
+    if num_players == 0 {
+        return Err(CardZoneError::InvalidMove(format!(
+            "post-play pass of {card_id} requires at least one player"
+        )));
+    }
+    let left_neighbor = (player + num_players - 1) % num_players;
+    // One-player game: no left neighbour, card stays in played area.
+    if num_players == 1 {
+        return Ok(());
+    }
+    let owner = &mut ctx.players[player];
+    let Some(pos) = owner.played_cards.iter().position(|x| x == card_id) else {
+        return Err(CardZoneError::CardNotInZone(
+            card_id.to_string(),
+            CardZone::Played { player },
+        ));
+    };
+    owner.played_cards.remove(pos);
+    ctx.cards.hands[left_neighbor].push(card_id.to_string());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{CardDefinition, CardKind, CardSet};
-    use crate::model::Player;
+    use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet};
+    use crate::model::{Good, Player};
 
     fn test_setup() -> (CardSet, CardState, Vec<Player>) {
         let set = CardSet {
@@ -365,6 +442,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
                 CardDefinition {
                     use_limit: None,
@@ -373,6 +451,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
             ],
         };
@@ -423,6 +502,7 @@ mod tests {
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         let err = validate_card_partition(&set, &cards, &players).unwrap_err();
         assert!(err.contains("missing"));
@@ -447,6 +527,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
                 CardDefinition {
                     use_limit: None,
@@ -455,6 +536,7 @@ mod tests {
                     cost: vec![],
                     points: 0,
                     effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
             ],
         };
@@ -646,6 +728,7 @@ mod tests {
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
         let mut cards = CardState {
@@ -663,6 +746,138 @@ mod tests {
         deal_initial_hands(&mut ctx, &[vec!["A001".into()]]).unwrap();
         assert!(ctx.cards.undealt.is_empty());
         assert_eq!(ctx.cards.hands[0], vec!["A001"]);
+        validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    #[test]
+    fn handle_post_play_destination_pass_left_three_players() {
+        // C006/C007 D007: 3 players, pass-left goes to (p + n - 1) % n = (p + 2) % 3
+        // Player 0 plays -> passes to player 2 (left neighbor)
+        // Player 1 plays -> passes to player 0
+        // Player 2 plays -> passes to player 1
+        let set = CardSet {
+            definitions: vec![CardDefinition {
+                use_limit: None,
+                id: "D007".into(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::PostPlayPassLeft],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            }],
+        };
+        let mut cards = CardState {
+            hands: vec![vec!["D007".into()], vec![], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
+        let mut market = vec![];
+
+        // Player 0 plays D007
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        play_from_hand(&mut ctx, 0, "D007").unwrap();
+        // Dispatch play (Before phase) - in real engine this runs before pass-left
+        // Now call the canonical pass-left handler
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "D007", 3).unwrap();
+        // Card should be in player 2's hand (left of player 0 in 3p)
+        assert!(
+            ctx.cards.hands[0].is_empty(),
+            "player 0 hand should be empty"
+        );
+        assert_eq!(
+            ctx.players[0].played_cards,
+            Vec::<String>::new(),
+            "player 0 played should be empty"
+        );
+        assert!(
+            ctx.cards.hands[1].is_empty(),
+            "player 1 hand should be empty"
+        );
+        assert_eq!(
+            ctx.cards.hands[2],
+            vec!["D007"],
+            "card should be in player 2's hand"
+        );
+        validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    #[test]
+    fn handle_post_play_destination_no_pass_left_for_non_pass_left_card() {
+        // Cards without PostPlayPassLeft should stay in played area
+        let set = CardSet {
+            definitions: vec![CardDefinition {
+                use_limit: None,
+                id: "A001".into(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                }],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            }],
+        };
+        let mut cards = CardState {
+            hands: vec![vec!["A001".into()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        let mut market = vec![];
+
+        // Player 0 plays A001
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        play_from_hand(&mut ctx, 0, "A001").unwrap();
+        // Call handler - should do nothing for non-pass-left card
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A001", 2).unwrap();
+        // Card should stay in player 0's played area
+        assert_eq!(ctx.players[0].played_cards, vec!["A001"]);
+        assert!(ctx.cards.hands[0].is_empty());
+        assert!(ctx.cards.hands[1].is_empty());
+        validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    #[test]
+    fn handle_post_play_destination_one_player_no_move() {
+        // Single player game: no left neighbor, card stays in played
+        let set = CardSet {
+            definitions: vec![CardDefinition {
+                use_limit: None,
+                id: "D007".into(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::PostPlayPassLeft],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            }],
+        };
+        let mut cards = CardState {
+            hands: vec![vec!["D007".into()]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 0)];
+        let mut market = vec![];
+
+        // Player 0 plays D007
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+        play_from_hand(&mut ctx, 0, "D007").unwrap();
+        // Call handler - should do nothing for 1 player
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "D007", 1).unwrap();
+        // Card should stay in player 0's played area
+        assert_eq!(ctx.players[0].played_cards, vec!["D007"]);
+        assert!(ctx.cards.hands[0].is_empty());
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
     }
 }

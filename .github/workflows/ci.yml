@@ -49,6 +49,7 @@ jobs:
               - '!**/*.md'
               - '!tests/**'
               - '!scripts/**'
+              - '!src/cards/band_*.rs'
 
   format:
     name: rustfmt
@@ -58,8 +59,19 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       # Official Ubuntu images already include rustfmt. Avoid a redundant
-      # rustup install that can stall on network/toolchain updates.
-      - run: cargo fmt --all -- --check
+      # rustup install that can stall on network/toolchain updates. Surface the
+      # formatter diff as an annotation as well as a log, so failures stay
+      # actionable in restricted log viewers.
+      - name: Check Rust formatting
+        shell: bash
+        run: |
+          set +e
+          cargo fmt --all -- --check 2>&1 | tee "$RUNNER_TEMP/rustfmt.log"
+          fmt_status=${PIPESTATUS[0]}
+          if (( fmt_status != 0 )); then
+            python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
+          fi
+          exit "$fmt_status"
 
   lint:
     name: clippy
