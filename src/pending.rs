@@ -348,7 +348,9 @@ pub enum PendingResolution {
     /// A149 House Artist: ordered farm-cell indices for rooms built during the
     /// additional action. Empty declines the optional action; sites are
     /// revalidated against the evolving farm and resources at resolution time.
-    BuildRooms { sites: Vec<usize> },
+    BuildRooms {
+        sites: Vec<usize>,
+    },
 }
 
 impl PendingKind {

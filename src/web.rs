@@ -13,8 +13,8 @@ use crate::harvest::{FeedingPlan, HarvestDetailPolicy};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, Space};
-use crate::policy::{CardChoiceDetails, DetailPolicy, SimpleDetails, SpacePolicy};
 use crate::pending::{PendingKind, PendingResolution, Transition};
+use crate::policy::{CardChoiceDetails, DetailPolicy, SimpleDetails, SpacePolicy};
 use crate::score::standings_with_cards;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -720,12 +720,8 @@ impl Session {
                         .iter()
                         .any(|card_id| card_id == "A149");
                 let transition = if a149_decision {
-                    next.game.apply_with_plans(
-                        action,
-                        Some(feeding),
-                        Some(breeding),
-                        &policy,
-                    )?
+                    next.game
+                        .apply_with_plans(action, Some(feeding), Some(breeding), &policy)?
                 } else {
                     next.game.apply_with_harvest_policy(action, &policy)?;
                     Transition::Completed

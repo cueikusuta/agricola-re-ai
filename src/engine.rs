@@ -730,10 +730,7 @@ pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
 /// Whether one room can be built now, applying a per-room reed discount to
 /// the ordinary room cost. The discount is local to this granted action; the
 /// player's normal Farm Expansion costs are not changed.
-pub(crate) fn can_build_room_with_reed_discount(
-    p: &Player,
-    reed_discount_per_room: u32,
-) -> bool {
+pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
     let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
     p.supply.get(room_material(p)) >= room_build_cost(p)
         && p.supply.reed >= reed_cost
@@ -764,19 +761,14 @@ pub(crate) fn build_room_with_reed_discount(
 /// Deterministic legal default for the headless one-shot API: build rooms in
 /// farm-cell order until no further room is affordable or reachable. Interactive
 /// callers can still choose any legal non-empty sequence from the candidates.
-pub(crate) fn default_room_build_sites(
-    p: &Player,
-    reed_discount_per_room: u32,
-) -> Vec<usize> {
+pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) -> Vec<usize> {
     let mut projected = p.clone();
     let mut sites = Vec::new();
     loop {
         if !can_build_room_with_reed_discount(&projected, reed_discount_per_room) {
             break;
         }
-        let Some(site) = (0..FARM_CELLS)
-            .find(|&i| room_build_site_available(&projected, i))
-        else {
+        let Some(site) = (0..FARM_CELLS).find(|&i| room_build_site_available(&projected, i)) else {
             break;
         };
         if build_room_with_reed_discount(&mut projected, site, reed_discount_per_room).is_err() {
