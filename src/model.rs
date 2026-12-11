@@ -51,6 +51,12 @@ fn default_player_count() -> usize {
 fn u32_is_zero(value: &u32) -> bool {
     *value == 0
 }
+fn bool_is_false(value: &bool) -> bool {
+    !*value
+}
+fn used_by_player_is_empty(sets: &[BTreeSet<Space>]) -> bool {
+    sets.iter().all(BTreeSet::is_empty)
+}
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -177,11 +183,11 @@ pub struct Cell {
     pub stable_animal: Option<Animal>,
     /// Clay tokens placed by A040 (Potter's Yard) on unused farm spaces.
     /// When the space is used, the clay is collected into the player's supply.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub clay_tokens: u32,
     /// Wood tokens placed by C132 (Timber Shingle Maker) on rooms during stone
     /// renovation. Each wood on a room gives 1 bonus point at scoring.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub wood_on_room: u32,
     /// Stones placed on this field (e.g. by C006 石取り作業 / Stone Clearing),
     /// harvested at the next field phase. Meaningful only for `Tile::Field`.
@@ -322,55 +328,55 @@ pub struct Player {
     pub begging: u32,
     /// B038 建設予定地 (Future Building Site): unused farm spaces adjacent to
     /// the house are locked until every other farm space is used.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub future_building_site: bool,
     /// B030 棒杭柵 (Wood Palisades): perimeter fence spots accept 2 wood from
     /// stock per fence (each such fence is worth 1 bonus point at scoring).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub palisade_perimeter_fences: bool,
     /// B030 scoring: number of perimeter fences paid with 2 wood.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub perimeter_fence_wood_substitutions: u32,
     /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_outer_edge_fences: bool,
     /// C016 畑の柵 (Field Fences): one-shot flag — the next fencing action
     /// builds fences adjacent to field tiles for free.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_field_fences_once: bool,
     /// C132 こけら葺き職人 (Timber Shingle Maker): wood may be placed on rooms
     /// when renovating to a stone house.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub timber_shingle_maker: bool,
     /// C035 ランタンの家 (Lantern House): history flag — has the player ever
     /// discarded unplayed cards from hand (a play-time guard for C035).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub has_discarded_from_hand: bool,
     /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub sheep_gained_excluding_breeding: u32,
     /// D036: whether any sheep were converted to food during the game.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
     /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
     /// empty of animals until game end.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub must_have_empty_stable_pasture: bool,
     /// E036 ハーブ園 (Herbal Garden): at least this many pastures must stay
     /// empty of animals until game end.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub must_have_empty_pasture: u32,
     /// C035 ランタンの家 (Lantern House): cards left in hand at scoring
     /// (-1 point each). Maintained by the card-zone move helpers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub hand_size: u32,
     /// C035 ランタンの家 (Lantern House): active flag — while this card is in play,
     /// the player cannot discard unplayed cards from hand.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub prohibit_hand_discard: bool,
     /// C117 補助作業員 (Legworker): gain 1 wood when using an action space
     /// orthogonally adjacent to a space where you already have a worker.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "bool_is_false")]
     pub orthogonal_adjacent_wood: bool,
     /// Snapshot of total crop goods in fields at the end of the final harvest
     /// field phase. Used by D032 (木のくまで / Wood Rake) to award bonus points
@@ -1080,7 +1086,7 @@ pub struct PublicState {
     pub used: BTreeSet<Space>,
     /// Per-player used spaces for C117 補助作業員 (Legworker): which spaces
     /// each player has workers on. Index matches player index.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "used_by_player_is_empty")]
     pub used_by_player: Vec<BTreeSet<Space>>,
     pub revealed: Vec<RoundCard>,
     pub accumulations: BTreeMap<Space, u32>,
@@ -1520,7 +1526,7 @@ impl Game {
             active_player: start_player,
             start_player,
             used: BTreeSet::new(),
-            used_by_player: vec![BTreeSet::new(); config.players],
+            used_by_player: Vec::new(),
             revealed: vec![],
             accumulations: BTreeMap::new(),
             animal_accumulations: BTreeMap::new(),
@@ -1949,6 +1955,7 @@ impl Game {
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         self.public.revealed.push(card);
         self.public.used.clear();
+        self.public.used_by_player.clear();
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;

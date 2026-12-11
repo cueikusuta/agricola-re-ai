@@ -1361,9 +1361,12 @@ impl Game {
             self.public.first_non_accum_space_used = Some(space);
         }
         self.public.used.insert(space);
-        if let Some(set) = self.public.used_by_player.get_mut(player) {
-            set.insert(space);
+        if self.public.used_by_player.len() <= player {
+            self.public
+                .used_by_player
+                .resize_with(player + 1, BTreeSet::new);
         }
+        self.public.used_by_player[player].insert(space);
         // A161 checks whether THIS card owner, rather than any opponent, has
         // already used a same-good accumulation space in the current work
         // phase. Keep the history only while that effect is relevant so
