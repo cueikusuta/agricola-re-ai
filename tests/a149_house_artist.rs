@@ -272,7 +272,11 @@ fn a149_builds_two_rooms_for_one_reed_each_in_one_extra_action() {
         other => panic!("expected A149 BuildRooms pending, got {other:?}"),
     };
     assert!(valid_sites.len() >= 2);
-    assert_eq!(default_sites.len(), 2, "10 wood and 2 discounted reed pay for two rooms");
+    assert_eq!(
+        default_sites.len(),
+        2,
+        "10 wood and 2 discounted reed pay for two rooms"
+    );
 
     let resolved = game
         .resolve_pending_and_resume(PendingResolution::BuildRooms {
@@ -283,7 +287,11 @@ fn a149_builds_two_rooms_for_one_reed_each_in_one_extra_action() {
     let player = &game.public.players[owner];
     assert_eq!(player.rooms(), rooms_before + 2);
     assert_eq!(player.supply.wood, wood_before - 10);
-    assert_eq!(player.supply.reed, reed_before - 2, "one reed is paid per room");
+    assert_eq!(
+        player.supply.reed,
+        reed_before - 2,
+        "one reed is paid per room"
+    );
     assert!(game.pending().is_none());
     game.validate().unwrap();
     assert_replays(&game);
@@ -345,7 +353,10 @@ fn a149_one_reed_pays_for_only_one_room_and_rejects_an_over_budget_sequence_atom
         })
         .is_err());
     assert_eq!(game.state_hash(), before_bad_resolution);
-    assert!(game.pending().is_some(), "invalid choices keep the decision resolvable");
+    assert!(
+        game.pending().is_some(),
+        "invalid choices keep the decision resolvable"
+    );
     assert_eq!(game.public.players[owner].rooms(), rooms_before);
     assert_eq!(game.public.players[owner].supply.wood, 10);
     assert_eq!(game.public.players[owner].supply.reed, 1);

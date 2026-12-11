@@ -760,7 +760,9 @@ impl Session {
                 .map_err(|e| format!("invalid room-site sequence: {e}"))?;
                 PendingResolution::BuildRooms { sites }
             }
-            _ => return Err("the pending card decision is not supported by this web action".into()),
+            _ => {
+                return Err("the pending card decision is not supported by this web action".into())
+            }
         };
 
         let mut next = self.clone();
@@ -1765,12 +1767,10 @@ mod tests {
     }
 
     fn a149_web_session() -> Session {
-        let mut definitions = vec![
-            crate::cards::verified_band_a_cards()
-                .into_iter()
-                .find(|card| card.id == "A149")
-                .expect("A149 definition"),
-        ];
+        let mut definitions = vec![crate::cards::verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A149")
+            .expect("A149 definition")];
         for index in 0..27 {
             definitions.push(crate::cards::CardDefinition {
                 use_limit: None,
@@ -1871,13 +1871,20 @@ mod tests {
         };
         assert_eq!(session.view()["decision"]["type"], "build_rooms");
         assert!(session.view()["available"].as_array().unwrap().is_empty());
-        assert!(session.play(&json!({"space":"forest","detail":"None"})).is_err());
-        assert!(session.free(&json!({"action":{"DiscardGood":{"good":"food","quantity":1}}})).is_err());
+        assert!(session
+            .play(&json!({"space":"forest","detail":"None"}))
+            .is_err());
+        assert!(session
+            .free(&json!({"action":{"DiscardGood":{"good":"food","quantity":1}}}))
+            .is_err());
 
         let pending_hash = session.game.state_hash();
         assert!(session.resolve_decision(&json!({"sites":[99]})).is_err());
         assert_eq!(session.game.state_hash(), pending_hash);
-        assert!(session.game.has_pending(), "an invalid click keeps the choice open");
+        assert!(
+            session.game.has_pending(),
+            "an invalid click keeps the choice open"
+        );
 
         assert_eq!(default_sites.len(), 1);
         session
