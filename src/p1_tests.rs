@@ -24,6 +24,7 @@ use crate::engine::{Action, Detail};
             let completion = Box::new(crate::pending::WorkCompletion {
                 action: Action { space: Space::Forest, detail: Detail::None },
                 previous_player: game.public.players[player].clone(),
+                placement: None,
                 harvest_plans: None,
                 breeding_plans: None,
                 logged_before: String::new(),
@@ -145,6 +146,7 @@ use crate::engine::{Action, Detail};
         let completion = Box::new(crate::pending::WorkCompletion {
             action: Action { space: Space::Forest, detail: Detail::None },
             previous_player: game.public.players[player].clone(),
+            placement: None,
             harvest_plans: None,
             breeding_plans: None,
             logged_before: String::new(),
@@ -219,6 +221,7 @@ use crate::engine::{Action, Detail};
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let mut set = crate::cards::verified_basic_card_set(2).expect("basic set");
         // Two simultaneous AfterClayConstructionGain effects -> the After phase
@@ -233,6 +236,7 @@ use crate::engine::{Action, Detail};
                 CardEffect::AfterClayConstructionGain { good: Good::Food, amount: 1 },
                 CardEffect::AfterClayConstructionGain { good: Good::Wood, amount: 1 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         for i in 0..13 {
             set.definitions.push(filler(i, "FILLER_OCC"));
@@ -245,6 +249,7 @@ use crate::engine::{Action, Detail};
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         let hands = vec![
@@ -345,6 +350,7 @@ use crate::engine::{Action, Detail};
                 CardEffect::AfterHarvestBakeGain { amount: 1 },
                 CardEffect::AfterHarvestBakeGain { amount: 1 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         // Clay-construction bonus: fires when the owner upgrades clay->stone.
         set.definitions.push(CardDefinition {
@@ -357,6 +363,7 @@ use crate::engine::{Action, Detail};
                 good: Good::Food,
                 amount: 1,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         for i in 0..12 {
             set.definitions.push(CardDefinition {
@@ -366,6 +373,7 @@ use crate::engine::{Action, Detail};
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         for i in 0..14 {
@@ -376,6 +384,7 @@ use crate::engine::{Action, Detail};
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         let hands = vec![
@@ -537,6 +546,7 @@ fn p1_1_replay_poststate_hash_matches_after_save_load() {
             effects: vec![CardEffect::PendingProbe {
                 options: vec![(Good::Food, 2), (Good::Wood, 1)],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         for i in 1..=13 {
             definitions.push(CardDefinition {
@@ -546,6 +556,7 @@ fn p1_1_replay_poststate_hash_matches_after_save_load() {
                 cost: vec![],
                 points: 0,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         for i in 1..=14 {
@@ -556,6 +567,7 @@ fn p1_1_replay_poststate_hash_matches_after_save_load() {
                 cost: vec![],
                 points: 1,
                 effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
         let set = CardSet { definitions };
@@ -878,6 +890,7 @@ fn p1_2_atomicity_extended_error_paths() {
         let completion = Box::new(WorkCompletion {
             action: Action { space: Space::Forest, detail: Detail::None },
             previous_player: game.public.players[player].clone(),
+            placement: None,
             harvest_plans: None,
             breeding_plans: None,
             logged_before: String::new(),
@@ -1000,6 +1013,7 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
     let completion = Box::new(WorkCompletion {
         action: Action { space: Space::Forest, detail: Detail::None },
         previous_player: game.public.players[player].clone(),
+        placement: None,
         // Invalid harvest plan count (5 plans for 2 players) -> post-take failure.
         harvest_plans: Some(vec![FeedingPlan::default(); 5]),
         breeding_plans: None,

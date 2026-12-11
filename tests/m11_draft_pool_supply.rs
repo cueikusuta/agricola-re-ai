@@ -33,11 +33,14 @@ fn implemented_two_player_pool_supports_normal_deal_and_seven_seven() {
 fn ten_seven_production_mode_is_blocked_until_the_pool_is_large_enough() {
     let set = verified_basic_card_set(2).unwrap();
     let pool = pool_from_card_set(&set);
-    // A 10-7 draft needs 20 of each kind. The implemented set is smaller, so
-    // the mode is rejected instead of padded with unverified cards.
-    assert!(pool.check_supply(DraftMode::Choose10_7, 2).is_err());
+    // A 10-7 draft needs 10 of each kind per player. The implemented set
+    // grew past the two-player requirement (21 occupations + 34 minors,
+    // PR #472), so the block is probed at four players (40 of each kind
+    // needed, still more than implemented): the mode is rejected instead
+    // of padded with unverified cards.
+    assert!(pool.check_supply(DraftMode::Choose10_7, 4).is_err());
     assert!(pool
-        .check_supply(DraftMode::Draft10_7Simultaneous, 2)
+        .check_supply(DraftMode::Draft10_7Simultaneous, 4)
         .is_err());
 }
 

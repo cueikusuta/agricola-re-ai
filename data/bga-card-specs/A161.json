@@ -44,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "grain_seeds"
+            "space": "any_accumulation"
           }
         },
         {
@@ -57,7 +57,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "grain",
+            "good": "vegetable",
             "amount": 1
           }
         }
@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Taking a good from an accumulation that was already taken from this work phase: 1 grain."
+    "implementation_status": "implemented",
+    "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable."
   }
 }

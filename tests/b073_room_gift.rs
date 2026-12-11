@@ -41,6 +41,7 @@ fn occ_def(id: &str) -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: agricola_re_ai::cards::PostPlayDestination::PlayedArea,
     }
 }
 
@@ -134,7 +135,6 @@ fn dispatch_b073(set: &CardSet, player: &mut Player) {
         &limits,
         &mut pending,
         true,
-        None, // play_space: no space (API-level dispatcher test)
     )
     .unwrap_or_else(|error| panic!("dispatch_play B073: {error}"));
     assert!(pending.is_none(), "B073 must not create a pending decision");
@@ -241,19 +241,19 @@ fn b073_requires_three_occupations_and_reed() {
     player.supply.reed = 1;
     player.played_cards = vec!["occ1".to_owned(), "occ2".to_owned()];
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "2 occupations must not satisfy MinimumOccupations(3)"
     );
 
     player.played_cards.push("occ3".to_owned());
     assert!(
-        can_play(&set, card, &player, 0),
+        can_play(&set, card, &player, 1, 0),
         "3 occupations and 1 reed make B073 playable"
     );
 
     player.supply.reed = 0;
     assert!(
-        !can_play(&set, card, &player, 0),
+        !can_play(&set, card, &player, 1, 0),
         "the printed 1-reed cost is still required"
     );
 }

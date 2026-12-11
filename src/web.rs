@@ -13,6 +13,7 @@ use crate::harvest::{FeedingPlan, HarvestDetailPolicy};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, Space};
+use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{CardChoiceDetails, DetailPolicy, SimpleDetails, SpacePolicy};
 use crate::score::standings_with_cards;
 use rand::SeedableRng;
@@ -125,6 +126,7 @@ impl Session {
         };
         for _ in 0..320 {
             if self.pending.is_some()
+                || self.game.has_pending()
                 || self.game.public.finished
                 || self.game.public.active_player == 0
             {
@@ -155,8 +157,27 @@ impl Session {
     }
     pub fn view(&self) -> Value {
         let human_turn = self.pending.is_none()
+            && !self.game.has_pending()
             && !self.game.public.finished
             && self.game.public.active_player == 0;
+        let decision = self.game.pending().map(|pending| match &pending.kind {
+            PendingKind::BuildRooms {
+                source_card,
+                valid_sites,
+                default_sites,
+                reed_discount_per_room,
+                trigger_space,
+            } => json!({
+                "type": "build_rooms",
+                "player": pending.player,
+                "source_card": source_card,
+                "valid_sites": valid_sites,
+                "default_sites": default_sites,
+                "reed_discount_per_room": reed_discount_per_room,
+                "trigger_space": trigger_space,
+            }),
+            _ => json!({"type": "unsupported"}),
+        });
         let harvest = match &self.pending {
             None => Value::Null,
             Some(PendingHarvest::Feeding(action)) => json!({
@@ -219,6 +240,7 @@ impl Session {
         };
         json!({
             "harvest": harvest,
+            "decision": decision,
             "hand": &self.game.cards.hands[0],
             "card_definitions": &self.game.card_set.definitions,
             "card_enabled": self.game.card_set.enabled(),
@@ -581,6 +603,7 @@ impl Session {
     }
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         if self.pending.is_some()
+            || self.game.has_pending()
             || self.game.public.finished
             || self.game.public.active_player != 0
         {
@@ -602,15 +625,38 @@ impl Session {
         let action = Action { space, detail };
         self.game.validate_action(&action)?;
         let mut next = self.clone();
-        next.queue_or_apply(action)?;
-        next.advance_cpu()?;
+        if next.game.will_harvest_after_work() {
+            // The existing web harvest preview intentionally postpones the
+            // worker action until feeding and breeding are specified.
+            next.queue_or_apply(action)?;
+            next.advance_cpu()?;
+        } else if action.space == Space::TravelingPlayers
+            && next.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card_id| card_id == "A149")
+        {
+            // A149's optional room-building follow-up is a real pending engine
+            // decision. Keep the normal one-shot path (and its deterministic
+            // defaults) for all other actions and cards.
+            match next.game.apply_with_decisions(action)? {
+                Transition::Completed => next.advance_cpu()?,
+                Transition::Paused(_) => {}
+            }
+        } else {
+            next.queue_or_apply(action)?;
+            next.advance_cpu()?;
+        }
         *self = next;
         Ok(())
     }
 
     pub fn free(&mut self, input: &Value) -> Result<(), String> {
-        if self.game.public.finished || self.pending.is_some() {
-            return Err("free action not available during harvest/final results".into());
+        if self.game.public.finished || self.pending.is_some() || self.game.has_pending() {
+            return Err(
+                "free action unavailable while a harvest/card decision is pending or after game end"
+                    .into(),
+            );
         }
         let action: FreeAction = serde_json::from_value(
             input
@@ -652,7 +698,7 @@ impl Session {
                 .map_err(|e| e.to_string())?;
                 let preview = next.game.preview_harvest(&action, Some(&feeding))?;
                 choice.apply(&mut preview.players[0].clone())?;
-                let breeding = preview
+                let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()
                     .enumerate()
@@ -664,11 +710,65 @@ impl Session {
                         }
                     })
                     .collect();
-                let policy = ManualHarvest { feeding, breeding };
-                next.game.apply_with_harvest_policy(action, &policy)?;
+                let policy = ManualHarvest {
+                    feeding: feeding.clone(),
+                    breeding: breeding.clone(),
+                };
+                let a149_decision = action.space == Space::TravelingPlayers
+                    && next.game.public.players[0]
+                        .played_cards
+                        .iter()
+                        .any(|card_id| card_id == "A149");
+                let transition = if a149_decision {
+                    next.game
+                        .apply_with_plans(action, Some(feeding), Some(breeding), &policy)?
+                } else {
+                    next.game.apply_with_harvest_policy(action, &policy)?;
+                    Transition::Completed
+                };
                 next.pending = None;
-                next.advance_cpu()?;
+                match transition {
+                    Transition::Completed => next.advance_cpu()?,
+                    Transition::Paused(_) => {}
+                }
             }
+        }
+        *self = next;
+        Ok(())
+    }
+
+    /// Resolve an A149 room-building decision from the human web client.
+    /// The engine performs the authoritative ordered-site, adjacency, payment,
+    /// and continuation checks; this endpoint only decodes the typed choice.
+    pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if self.pending.is_some() || self.game.public.finished {
+            return Err("no card decision can be resolved right now".into());
+        }
+        let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if pending.player != 0 || self.game.public.active_player != 0 {
+            return Err("the pending decision does not belong to the human player".into());
+        }
+        let resolution = match &pending.kind {
+            PendingKind::BuildRooms {
+                source_card,
+                trigger_space,
+                ..
+            } if source_card == "A149" && *trigger_space == Space::TravelingPlayers => {
+                let sites: Vec<usize> = serde_json::from_value(
+                    input.get("sites").cloned().ok_or("sites are required")?,
+                )
+                .map_err(|e| format!("invalid room-site sequence: {e}"))?;
+                PendingResolution::BuildRooms { sites }
+            }
+            _ => {
+                return Err("the pending card decision is not supported by this web action".into())
+            }
+        };
+
+        let mut next = self.clone();
+        match next.game.resolve_pending_and_resume(resolution)? {
+            Transition::Completed => next.advance_cpu()?,
+            Transition::Paused(_) => {}
         }
         *self = next;
         Ok(())
@@ -801,6 +901,7 @@ fn fixture_card_set(pool: &DraftPool) -> CardSet {
         cost: vec![],
         points: 0,
         effects: vec![],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
     };
     let mut definitions = Vec::new();
     for id in &pool.occupations {
@@ -981,7 +1082,8 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
         ("POST", "/api/new")
         | ("POST", "/api/play")
         | ("POST", "/api/free")
-        | ("POST", "/api/harvest") => {
+        | ("POST", "/api/harvest")
+        | ("POST", "/api/decision") => {
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             if path == "/api/new" {
                 session.reset(&value)?;
@@ -989,8 +1091,10 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
                 session.play(&value)?;
             } else if path == "/api/free" {
                 session.free(&value)?;
-            } else {
+            } else if path == "/api/harvest" {
                 session.harvest(&value)?;
+            } else {
+                session.resolve_decision(&value)?;
             }
             Ok(session.view())
         }
@@ -1549,10 +1653,13 @@ mod tests {
     #[test]
     fn draft_web_separates_fixture_and_verified_pools() {
         let mut session = Session::new(Config::default()).unwrap();
-        // 10-7 is blocked for the implemented pool instead of being padded.
+        // 10-7 stays blocked for the implemented pool instead of being padded.
+        // The pool grew past 2 x 10 occupations (21 with PR #472), so the
+        // probe uses 4 players (40 needed per kind, 21 implemented) where the
+        // supply gap still exists.
         assert!(session
             .start_draft(&json!({
-                "mode":"draft_10_7_simultaneous","players":2,"seed":1,
+                "mode":"draft_10_7_simultaneous","players":4,"seed":1,
                 "direction_occupation":"right","direction_minor":"right",
                 "pool":"verified_basic"
             }))
@@ -1657,6 +1764,138 @@ mod tests {
             let space = session.game.legal_spaces()[0];
             play_simple(session, space);
         }
+    }
+
+    fn a149_web_session() -> Session {
+        let mut definitions = vec![crate::cards::verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A149")
+            .expect("A149 definition")];
+        for index in 0..27 {
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: format!("WEB_A149_OCC_{index}"),
+                kind: crate::cards::CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        for index in 0..28 {
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: format!("WEB_A149_MINOR_{index}"),
+                kind: crate::cards::CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let card_set = crate::cards::CardSet { definitions };
+        let occupations: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == crate::cards::CardKind::Occupation)
+            .map(|card| card.id.clone())
+            .collect();
+        let minors: Vec<_> = card_set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+            .map(|card| card.id.clone())
+            .collect();
+        let hands = (0..4)
+            .map(|seat| {
+                let mut hand = occupations[seat * 7..(seat + 1) * 7].to_vec();
+                hand.extend_from_slice(&minors[seat * 7..(seat + 1) * 7]);
+                hand
+            })
+            .collect();
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 149_001,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            hands,
+            0,
+        )
+        .expect("valid four-player A149 web fixture");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A149".to_owned(),
+            },
+        })
+        .expect("A149 plays through Lessons");
+        game.public.players[0].supply.wood = 5;
+        game.public.players[0].supply.reed = 1;
+
+        while game.public.active_player != 0 {
+            let actor = game.public.active_player;
+            let space = game
+                .legal_spaces()
+                .into_iter()
+                .find(|space| *space != Space::TravelingPlayers)
+                .expect("a non-Traveling Players action remains available");
+            let detail = SimpleDetails
+                .produce(&game.observation(actor).unwrap(), space)
+                .expect("CPU fixture detail")
+                .detail;
+            game.apply(Action { space, detail })
+                .expect("advance the fixture to the human seat");
+        }
+        Session {
+            game,
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+        }
+    }
+
+    #[test]
+    fn a149_web_surfaces_and_resolves_the_optional_room_sequence() {
+        let mut session = a149_web_session();
+        let rooms_before = session.game.public.players[0].rooms();
+        session
+            .play(&json!({"space":"traveling_players","detail":"None"}))
+            .expect("human uses Traveling Players");
+        let pending = session.game.pending().expect("A149 room choice pauses");
+        let default_sites = match &pending.kind {
+            PendingKind::BuildRooms { default_sites, .. } => default_sites.clone(),
+            other => panic!("expected BuildRooms pending, got {other:?}"),
+        };
+        assert_eq!(session.view()["decision"]["type"], "build_rooms");
+        assert!(session.view()["available"].as_array().unwrap().is_empty());
+        assert!(session
+            .play(&json!({"space":"forest","detail":"None"}))
+            .is_err());
+        assert!(session
+            .free(&json!({"action":{"DiscardGood":{"good":"food","quantity":1}}}))
+            .is_err());
+
+        let pending_hash = session.game.state_hash();
+        assert!(session.resolve_decision(&json!({"sites":[99]})).is_err());
+        assert_eq!(session.game.state_hash(), pending_hash);
+        assert!(
+            session.game.has_pending(),
+            "an invalid click keeps the choice open"
+        );
+
+        assert_eq!(default_sites.len(), 1);
+        session
+            .resolve_decision(&json!({"sites":default_sites}))
+            .expect("the offered sequence resolves and resumes the work action");
+        let player = &session.game.public.players[0];
+        assert_eq!(player.rooms(), rooms_before + 1);
+        assert_eq!(player.supply.wood, 0);
+        assert_eq!(player.supply.reed, 0);
+        assert!(!session.game.has_pending());
+        assert!(session.view()["decision"].is_null());
     }
 
     fn seeded_session(seed: u64) -> Session {
