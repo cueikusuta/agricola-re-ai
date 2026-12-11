@@ -10,7 +10,7 @@ body:
       value: |
         Hermes Atelier v2 の入口ゲート（必須 4 項目: 完了条件・触る範囲・検証コマンド・難易度ラベル）を満たすためのテンプレートです。
         - 難易度が既定（`atelier:tier-2`）と異なる場合は右側のラベルを `atelier:tier-1` または `atelier:tier-3` に付け替えてください。
-        - 共通ホットファイル（`src/card_events.rs`, `src/cards/mod.rs`, `src/policy.rs`, `src/registry.rs`, `src/engine.rs`, `src/model.rs`, `data/bga-card-base-ledger.csv`）を触る場合は `atelier:serial` または `atelier:compose` ラベルを付与してください。
+        - 共通ホットファイル（`src/card_events.rs`, `src/card_events/*.rs`, `src/cards/mod.rs`, `src/policy.rs`, `src/registry.rs`, `src/engine.rs`, `src/engine/*.rs`, `src/model.rs`, `data/bga-card-base-ledger.csv`）を触る場合は `atelier:serial` または `atelier:compose` ラベルを付与してください。
         - 親 Issue として管理する場合は `atelier:ready` を外し、子 Issue（Sub-issues）に `atelier:ready` を付けてください。
 
   - type: textarea
