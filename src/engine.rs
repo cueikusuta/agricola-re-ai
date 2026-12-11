@@ -650,14 +650,16 @@ fn can_renovate(p: &Player) -> bool {
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
     1u32.saturating_sub(p.renovation_reed_discount)
 }
+pub(crate) fn room_build_site_available(p: &Player, i: usize) -> bool {
+    i < FARM_CELLS
+        && matches!(p.farm[i].tile, Tile::Empty)
+        && !p.farm[i].stable
+        && neighbors(i)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+}
 fn available_room(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    })
+    (0..FARM_CELLS).any(|i| room_build_site_available(p, i))
 }
 fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
@@ -679,6 +681,104 @@ fn room_build_cost(p: &Player) -> u32 {
         normal
     }
 }
+
+/// Candidate farm cells that can become room sites during one sequential
+/// Build Rooms action. Initially legal sites come first; later cells are
+/// reachable by building through the connected empty area from the existing
+/// house. The pending resolver still checks adjacency after every placement.
+pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
+    let mut reachable = [false; FARM_CELLS];
+    let mut queue = VecDeque::new();
+    for (i, cell) in p.farm.iter().enumerate() {
+        if matches!(cell.tile, Tile::Room) {
+            reachable[i] = true;
+            queue.push_back(i);
+        }
+    }
+
+    let mut candidates = Vec::new();
+    while let Some(cell) = queue.pop_front() {
+        for neighbor in neighbors(cell) {
+            if reachable[neighbor] {
+                continue;
+            }
+            let farm_cell = &p.farm[neighbor];
+            if matches!(farm_cell.tile, Tile::Room) {
+                reachable[neighbor] = true;
+                queue.push_back(neighbor);
+            } else if matches!(farm_cell.tile, Tile::Empty) && !farm_cell.stable {
+                reachable[neighbor] = true;
+                candidates.push(neighbor);
+                queue.push_back(neighbor);
+            }
+        }
+    }
+
+    let mut initially_legal: Vec<_> = candidates
+        .iter()
+        .copied()
+        .filter(|&i| room_build_site_available(p, i))
+        .collect();
+    for site in candidates {
+        if !initially_legal.contains(&site) {
+            initially_legal.push(site);
+        }
+    }
+    initially_legal
+}
+
+/// Whether one room can be built now, applying a per-room reed discount to
+/// the ordinary room cost. The discount is local to this granted action; the
+/// player's normal Farm Expansion costs are not changed.
+pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
+    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    p.supply.get(room_material(p)) >= room_build_cost(p)
+        && p.supply.reed >= reed_cost
+        && available_room(p)
+}
+
+/// Build one room with a one-action per-room reed discount. All material and
+/// site checks stay shared with ordinary room construction.
+pub(crate) fn build_room_with_reed_discount(
+    p: &mut Player,
+    i: usize,
+    reed_discount_per_room: u32,
+) -> Result<()> {
+    if !room_build_site_available(p, i) {
+        return Err("room location illegal".into());
+    }
+    let material = room_material(p);
+    let room_cost = room_build_cost(p);
+    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let mut supply = p.supply.clone();
+    supply.pay(material, room_cost)?;
+    supply.pay(Good::Reed, reed_cost)?;
+    p.supply = supply;
+    p.farm[i].tile = Tile::Room;
+    Ok(())
+}
+
+/// Deterministic legal default for the headless one-shot API: build rooms in
+/// farm-cell order until no further room is affordable or reachable. Interactive
+/// callers can still choose any legal non-empty sequence from the candidates.
+pub(crate) fn default_room_build_sites(p: &Player, reed_discount_per_room: u32) -> Vec<usize> {
+    let mut projected = p.clone();
+    let mut sites = Vec::new();
+    loop {
+        if !can_build_room_with_reed_discount(&projected, reed_discount_per_room) {
+            break;
+        }
+        let Some(site) = (0..FARM_CELLS).find(|&i| room_build_site_available(&projected, i)) else {
+            break;
+        };
+        if build_room_with_reed_discount(&mut projected, site, reed_discount_per_room).is_err() {
+            break;
+        }
+        sites.push(site);
+    }
+    sites
+}
+
 /// A stable does not occupy a room/field tile. A fenced pasture is still
 /// a legal site (2016 Lookout revised rulebook, p. 8).
 /// This predicate checks the site and stable supply, but not wood payment.
