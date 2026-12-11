@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Improvement, Space};
 
@@ -16,6 +16,29 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A007: reward growing fields on play, then pass to the left.
+        CardDefinition {
+            use_limit: None,
+            id: "A007".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::GrainFields,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::VegetableFields,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            // Pass-left is handled by the effect, as for E006 and C006.
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {

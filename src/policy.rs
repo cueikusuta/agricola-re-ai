@@ -889,6 +889,8 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::GrainFields => 1,
+                        crate::cards::CountKind::VegetableFields => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }
