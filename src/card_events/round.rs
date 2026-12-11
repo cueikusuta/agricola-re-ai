@@ -374,6 +374,97 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
 /// dispatch has no player-decision channel either, so the engine exchanges
 /// deterministically when the exchange is possible (fixed engine policy,
 /// B009 むち family) and applies it atomically.
+// B053 彫刻学科 / A058 アスパラガスナイフ: at the end of a round WITHOUT a
+// harvest, execute ONE exchange — the first fully-payable option in spec
+// options order. Pays `give_supply` from the owner's supply and/or takes 1
+// unit of `take_field_crop` from a standing field; grants `receive_food`
+// food and `receive_points` bonus points. NOT a feeding/breeding phase: no
+// feeding or breeding trigger fires from it. The round-end dispatcher cannot
+// represent a player decision, so the printed "may" is resolved greedily
+// (first payable option wins; none payable -> silent no-op).
+// A058's take-from-field option pays only on its printed rounds (8/10/12);
+// B053's give-supply options pay on every non-harvest round (the scan already
+// gates non-harvest).
+pub(super) fn handle_round_end_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::cards::RoundEndExchangeOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for option in options {
+        // A058-style take-from-field: only on its printed rounds (8/10/12).
+        if option.take_field_crop.is_some() && ![8u8, 10, 12].contains(&ctx.round) {
+            continue;
+        }
+        if option_give_available(p, option) && option_take_available(p, option) {
+            option_apply(p, option);
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn option_give_available(p: &Player, option: &crate::cards::RoundEndExchangeOption) -> bool {
+    option
+        .give_supply
+        .iter()
+        .all(|(good, amount)| p.supply.get(*good) >= *amount)
+}
+
+fn option_take_available(p: &Player, option: &crate::cards::RoundEndExchangeOption) -> bool {
+    let Some(crop) = option.take_field_crop else {
+        return true;
+    };
+    p.farm.iter().any(|cell| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: Some(c),
+                remaining,
+            } if c == crop && remaining >= 1
+        )
+    })
+}
+
+fn option_apply(p: &mut Player, option: &crate::cards::RoundEndExchangeOption) {
+    for (good, amount) in &option.give_supply {
+        let _ = p.supply.pay(*good, *amount);
+    }
+    if let Some(crop) = option.take_field_crop {
+        take_one_crop_from_field(p, crop);
+    }
+    if option.receive_food > 0 {
+        p.supply.gain(Good::Food, option.receive_food);
+    }
+    if option.receive_points > 0 {
+        p.bonus_points = p.bonus_points.saturating_add(option.receive_points);
+    }
+}
+
+fn take_one_crop_from_field(p: &mut Player, crop: Crop) {
+    for cell in &mut p.farm {
+        let Tile::Field {
+            crop: field_crop,
+            remaining,
+        } = &mut cell.tile
+        else {
+            continue;
+        };
+        if let Some(crop_kind) = field_crop.as_mut() {
+            if *crop_kind == crop && *remaining >= 1 {
+                *remaining -= 1;
+                if *remaining == 0 {
+                    *field_crop = None;
+                }
+                return;
+            }
+        }
+    }
+}
+
 pub(super) fn handle_work_phase_start_optional_exchange(
     ctx: &mut DispatchContext<'_>,
     give: Good,

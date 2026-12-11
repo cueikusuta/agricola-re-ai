@@ -480,6 +480,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             trigger.site == EventKind::WorkPhaseStart
         }
+        // B053 彫刻学科 / A058 アスパラガスナイフ: the round-end site without a
+        // harvest. Pay-ability (incl. A058's rounds 8/10/12) is judged inside
+        // the handler.
+        CardEffect::RoundEndOptionalExchange { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

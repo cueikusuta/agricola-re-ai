@@ -237,6 +237,83 @@ pub fn dispatch_work_phase_end(
     Ok(Transition::Completed)
 }
 
+// Dispatch the round-end trigger (`EventKind::RoundEnd`) for EVERY player
+// once the round is fully resolved (all workers placed, harvest resolved if
+// the round had one) — the round-end boundary the non-harvest round-end
+// cards (B053 彫刻学科 / A058 アスパラガスナイフ) trigger on. Fires in every
+// round; each card's own condition gates whether it does anything. Matches
+// the work-phase-end dispatcher: unconditional gains only, never a decision
+// this dispatcher cannot represent.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+pub fn dispatch_round_end(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::RoundEnd,
+        event_kind: EventKind::RoundEnd,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+    // The context borrows several `players` fields at once (`player` plus the
+    // `all_players` snapshot below), so an indexed loop is the only shape the
+    // borrow checker accepts here.
+    #[allow(clippy::needless_range_loop)]
+    for player in 0..players.len() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations: None,
+            well_food_schedule: None,
+            start_player: player,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
+        };
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // the round-end chain is not the post-work chain
+        )?;
+    }
+    Ok(Transition::Completed)
+}
+
 // --- Public Dispatcher Entry Points ---
 // Dispatch all phases for a card play action.
 //

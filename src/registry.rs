@@ -206,6 +206,12 @@ pub enum EventKind {
     /// `end_of_work_phase`). Appended at the enum tail for the same serde
     /// stability reason as `AfterSow`.
     WorkPhaseEnd,
+    /// The round fully resolved (all workers placed, harvest resolved if
+    /// the round had one) — the round-end boundary the non-harvest
+    /// round-end cards trigger on (B053 彫刻学科 / A058 アスパラガスナイフ).
+    /// Appended at the enum tail for the same serde stability reason as
+    /// `AfterSow` / `WorkPhaseEnd`.
+    RoundEnd,
 }
 
 impl EventKind {
@@ -222,6 +228,7 @@ impl EventKind {
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
             EventKind::WorkPhaseStart,
+            EventKind::RoundEnd,
         ]
     }
 }
@@ -531,6 +538,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
+                // B053 彫刻学科 / A058 アスパラガスナイフ: fire at the round-end
+                // dispatch (`EventKind::RoundEnd`), gated to non-harvest rounds
+                // by the condition scan.
+                crate::cards::CardEffect::RoundEndOptionalExchange { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
@@ -745,6 +756,13 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        // Round-end optional exchange: bound by the largest
+                        // food payout across options (neutral 1 when empty).
+                        crate::cards::CardEffect::RoundEndOptionalExchange { options, .. } => options
+                            .iter()
+                            .map(|option| option.receive_food)
+                            .max()
+                            .unwrap_or(1),
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

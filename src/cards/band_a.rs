@@ -1,9 +1,10 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, RoundEndExchangeOption,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Improvement, Space};
+use crate::model::{Animal, Crop, Good, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -727,6 +728,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A058 アスパラガスナイフ (Asparagus Knife): minor improvement, cost
+        // 1 wood, 0 points, post_play=played_area. At the end of rounds 8/10/12
+        // (non-harvest), may take 1 vegetable from one of the owner's fields
+        // and exchange it for 3 food and 1 bonus point.
+        // Spec: data/bga-card-specs/A058.json (round_end x take_vegetable +
+        // exchange).
+        CardDefinition {
+            use_limit: None,
+            id: "A058".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::RoundEndOptionalExchange {
+                options: vec![RoundEndExchangeOption {
+                    give_supply: vec![],
+                    take_field_crop: Some(Crop::Vegetable),
+                    receive_food: 3,
+                    receive_points: 1,
+                }],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

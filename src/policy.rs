@@ -1313,7 +1313,34 @@ fn card_priority(
                                         + i64::from(*points) * 6;
                                     per_hit * remaining
                                 }
-                                                                                            };
+                                // B053 彫刻学科 / A058 アスパラガスナイフ: a
+                                // recurring non-harvest round-end exchange;
+                                // value the best-case net payout at a
+                                // conditional quarter-horizon weight.
+                                CardEffect::RoundEndOptionalExchange { options, .. } => {
+                                    let best = options
+                                        .iter()
+                                        .map(|option| {
+                                            let give_cost: i64 = option
+                                                .give_supply
+                                                .iter()
+                                                .map(|(good, amount)| {
+                                                    card_good_value(*good) * i64::from(*amount)
+                                                })
+                                                .sum();
+                                            let take_cost =
+                                                i64::from(option.take_field_crop.is_some())
+                                                    * card_good_value(Good::Food);
+                                            let gain = card_good_value(Good::Food)
+                                                * i64::from(option.receive_food)
+                                                + i64::from(option.receive_points.max(0));
+                                            gain.saturating_sub(give_cost + take_cost)
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best * horizon / 4
+                                }
+                            };
     }
     Some(value)
 }

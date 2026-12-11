@@ -28,7 +28,7 @@ mod dispatch;
 pub use dispatch::{
     dispatch_after_clay_construction, dispatch_after_harvest_bake, dispatch_after_harvest_complete,
     dispatch_after_sow, dispatch_after_worker, dispatch_after_worker_with_board_context,
-    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play,
+    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play, dispatch_round_end,
     dispatch_start_round, dispatch_work_phase_end, dispatch_work_phase_start,
 };
 
@@ -249,6 +249,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A076 Cob fires at the work-phase-start dispatch, also in its
         // After phase (the work phase has just opened).
         | CardEffect::WorkPhaseStartOptionalExchange { .. } => TriggerPhase::After,
+        // B053 彫刻学科 / A058 アスパラガスナイフ: After phase of the round-end
+        // site (`EventKind::RoundEnd`); the condition scan keeps it to
+        // non-harvest rounds only (and A058 to rounds 8/10/12 inside the
+        // condition via the round range).
+        CardEffect::RoundEndOptionalExchange { .. } => TriggerPhase::After,
     }
 }
 

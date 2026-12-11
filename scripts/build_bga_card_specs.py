@@ -3506,6 +3506,7 @@ CARDS = {
                    optional=True, freq="every_round", dur="permanent", decision="owner"),
         ],
         "notes": "Returning home in rounds 8/10/12: may take 1 vegetable from 1 field and exchange it for 3 food and 1 point.",
+        "implementation_status": "tested",
         "tests": [
             case("A058-normal", {"round": 8, "vegetable_fields": 1}, {"use_card": True},
                  {"food_delta": 3, "points_delta": 1, "vegetable_delta": -1}),

@@ -810,6 +810,9 @@ pub(super) fn resolve_effect(
         CardEffect::StartRoundBuyGoodForFamilyFood { options } => {
             handle_start_round_buy_good_for_family_food(ctx, options)?
         }
+        CardEffect::RoundEndOptionalExchange { options, .. } => {
+            handle_round_end_optional_exchange(ctx, options, trigger_data)?
+        }
         CardEffect::WorkPhaseStartOptionalExchange {
             give,
             give_amount,
