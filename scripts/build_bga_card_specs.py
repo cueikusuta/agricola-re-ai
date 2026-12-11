@@ -4774,6 +4774,14 @@ update_cost_spec(
 )
 
 
+# C056's committed spec was re-reviewed on main after the V04 analysis; keep that
+# review block (richer effect gaps) instead of reverting it to the older text.
+CARDS["C056"]["unresolved"] = ["effects (V02 remaining)"]
+CARDS["C056"]["notes"] = (
+    "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
+)
+
+
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
     entry = CARDS[card_id]
