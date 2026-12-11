@@ -4643,11 +4643,12 @@ mod p1_2_repro_tests {
         // 後に再計測。
         // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
         // 後に再計測。
+        // A042 の森林限定と A077 の猪市場効果を反映した後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "dcee967d1bbc9ffa0546610768300c550c03261eed77fdd1d8c4169dcf9f20b6",
+            "2-player preset content hash"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。
