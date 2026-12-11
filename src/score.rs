@@ -74,11 +74,19 @@ pub fn score(p: &Player) -> Score {
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
+    // B038 建設予定地 (Future Building Site): while the card is in play and
+    // every other farm space is used, the unused spaces adjacent to the house
+    // count as used (they do not count against the unused-space penalty).
     c.insert(
         "unused".into(),
         -(p.farm
             .iter()
-            .filter(|x| matches!(x.tile, Tile::Empty) && !x.stable)
+            .enumerate()
+            .filter(|(i, x)| {
+                matches!(x.tile, Tile::Empty)
+                    && !x.stable
+                    && !crate::cards::future_site_score_exempt(p, *i)
+            })
             .count() as i32),
     );
     c.insert(
@@ -103,7 +111,11 @@ pub fn score(p: &Player) -> Score {
         p.improvements.iter().map(|i| i.points()).sum(),
     );
     c.insert("craft_bonus".into(), craft_bonus(p));
-    c.insert("cards".into(), p.card_points);
+    c.insert(
+        "cards".into(),
+        p.card_points + p.animal_acquisition_bonus_points,
+    );
+    c.insert("bonus_points".into(), p.bonus_points);
     c.insert("begging".into(), -(p.begging as i32) * 3);
     let total = c.values().sum();
     Score {

@@ -1,0 +1,75 @@
+name: Atelier タスク（自律実装・必須4項目）
+description: Hermes Atelier v2 の入口ゲートを満たすタスク Issue（1 Issue = 1 PR = 1 検証可能な完了条件）
+title: "[Atelier] "
+labels:
+  - "atelier:ready"
+  - "atelier:tier-2"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hermes Atelier v2 の入口ゲート（必須 4 項目: 完了条件・触る範囲・検証コマンド・難易度ラベル）を満たすためのテンプレートです。
+        - 難易度が既定（`atelier:tier-2`）と異なる場合は右側のラベルを `atelier:tier-1` または `atelier:tier-3` に付け替えてください。
+        - 共通ホットファイル（`src/card_events.rs`, `src/cards/mod.rs`, `src/policy.rs`, `src/registry.rs`, `src/engine.rs`, `src/model.rs`, `data/bga-card-base-ledger.csv`）を触る場合は `atelier:serial` または `atelier:compose` ラベルを付与してください。
+        - 親 Issue として管理する場合は `atelier:ready` を外し、子 Issue（Sub-issues）に `atelier:ready` を付けてください。
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: 完了条件
+      description: 検証可能な完了条件を箇条書きで記載してください（1 Issue = 1 PR の粒度）。
+      placeholder: |
+        - カード X / 機能 Y の挙動が 2016年改訂版 Lookout 公式ルールどおりに動作する
+        - 境界条件・エッジケースのユニットテストが追加されパスする
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 触る範囲・触ってはいけない範囲
+      description: 変更対象のファイル／モジュールと、変更禁止範囲を明記してください。
+      placeholder: |
+        - 触る範囲: `src/cards/...`, `docs/cards/...`
+        - 触ってはいけない範囲: `.github/workflows/`, `Cargo.toml`, `tests/`（原則保護パス）、他セッションのブランチ
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: 検証コマンド
+      description: ワーカーがローカル事前検査で実行すべきコマンドを記載してください（PR 全件テストは GitHub Actions で実行）。
+      placeholder: |
+        ```bash
+        cargo fmt --check
+        cargo clippy --all-targets --all-features --locked -- -D warnings
+        cargo test --lib <対象カードIDまたは変更モジュール>
+        ```
+      value: ""
+    validations:
+      required: true
+
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: 難易度ラベル確認（右側の Labels にも反映）
+      description: 想定難易度を選択し、必要に応じて右側の `atelier:tier-*` ラベルを変更してください。
+      options:
+        - "atelier:tier-1（低：単一ファイル・定型修正）"
+        - "atelier:tier-2（中：標準カードバッチ・機能実装）"
+        - "atelier:tier-3（高：エンジン・難関ルール・複数モジュール）"
+      default: 1
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景・公式ルール典拠・依存関係（任意）
+      description: 参照すべき docs/仕様、公式ルールページ、依存 Issue（blocked-by）があれば記載してください。
+      placeholder: |
+        - 関連ドキュメント: `docs/design.md`, `docs/roadmap-m7-onward.md`
+        - 依存 Issue: なし
+    validations:
+      required: false
