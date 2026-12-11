@@ -40,22 +40,8 @@
     "cost_expr": {
       "type": "one_of",
       "options": [
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "clay",
-            "amount": 2
-          }
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "stone",
-            "amount": 1
-          }
-        }
+        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 3 } },
+        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 2 } }
       ]
     }
   },
@@ -109,7 +95,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V09 remaining)"
+      "the wiki reports 3 wood / 2 clay as an alternative cost; the printed base resource cost is not stated",
+      "effects[0].steps[0].params: the mixed food/stone sequence across the next five round spaces and its overflow rule need the V09 schedule contract"
     ],
     "test_case_ids": [
       "B046-normal",
@@ -118,6 +105,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "V08 (OR cost 2 clay / 1 stone) resolved via play.cost_expr; remaining gap: V09."
+    "notes": "Place 1 food on each of the next 4 round spaces, and 1 stone on the following round space. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
