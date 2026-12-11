@@ -10,6 +10,8 @@ verification.  It checks that:
 * every per-card spec in ``data/bga-card-specs/`` points at a ledger id and
   agrees with the base ledger on identity, BGA status, cost and printed points;
 * every spec's test-case references exist in ``data/bga-card-tests/``;
+* structured ``play.cost_expr`` values match the closed V08 schema and have
+  ordered, non-overlapping round bands;
 * ``bga_checked`` specs have resolved play fields, effects, a known destination,
   at least one reference and no unresolved fields;
 * coverage is reported in separate buckets (base ledger / specs / BGA checked /
@@ -60,6 +62,27 @@ REQUIRED = {
 
 def expected_kind(card_type: str) -> str:
     return KINDS.get(card_type, "multi_type")
+
+
+def validate_cost_expr_rounds(expr: dict, card_id: str, path: str = "play.cost_expr") -> None:
+    """Reject ambiguous round tables after their recursive shape passed schema validation."""
+    expr_type = expr["type"]
+    if expr_type in ("all_of", "one_of"):
+        children = expr["items"] if expr_type == "all_of" else expr["options"]
+        for index, child in enumerate(children):
+            validate_cost_expr_rounds(child, card_id, f"{path}.{expr_type}[{index}]")
+    elif expr_type == "by_round":
+        previous_max = 0
+        for index, band in enumerate(expr["bands"]):
+            minimum = band["min_round"]
+            maximum = band["max_round"]
+            band_path = f"{path}.bands[{index}]"
+            if minimum > maximum:
+                raise ValueError(f"{card_id}: {band_path} has min_round greater than max_round")
+            if minimum <= previous_max:
+                raise ValueError(f"{card_id}: {band_path} is overlapping or out of round order")
+            previous_max = maximum
+            validate_cost_expr_rounds(band["cost"], card_id, f"{band_path}.cost")
 
 
 def load_base() -> tuple[list[dict], list[str]]:
@@ -230,6 +253,9 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            cost_expr = play.get("cost_expr")
+            if cost_expr is not None:
+                validate_cost_expr_rounds(cost_expr, card_id)
             if play["printed_points"] is not None and str(play["printed_points"]) != base_row["printed_points"]:
                 raise ValueError("printed_points differs from the base ledger")
             if play["cost"] is not None:
@@ -257,7 +283,20 @@ def run() -> int:
             if not cases.issubset(test_cases.get(card_id, set())):
                 raise ValueError("test case references are not present")
             if status == "bga_checked":
-                if any(play[key] is None for key in ("cost", "prerequisites", "printed_points")):
+                # play.cost may stay null only when cost_expr carries the whole cost.
+                # A card that still lists an "alternative cost" has no known base cost
+                # and must stay fail closed.
+                unresolved_cost = (
+                    play["cost"] is None
+                    and (
+                        play.get("cost_expr") is None
+                        or play.get("alternative_cost_notes") is not None
+                    )
+                )
+                unresolved_other_play_field = any(
+                    play[key] is None for key in ("prerequisites", "printed_points")
+                )
+                if unresolved_cost or unresolved_other_play_field:
                     raise ValueError("BGA checked card has unresolved play fields")
                 if item["effects"] is None or item["post_play"]["destination"] == "unknown":
                     raise ValueError("BGA checked card has unresolved effect/destination")
