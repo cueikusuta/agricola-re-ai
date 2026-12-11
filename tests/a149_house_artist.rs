@@ -242,13 +242,28 @@ fn a149_identity_cost_points_prerequisites_and_four_player_eligibility() {
 #[test]
 fn a149_builds_two_rooms_for_one_reed_each_in_one_extra_action() {
     let (mut game, owner) = game_with_a149(14901);
-    play_resource_space_for_owner(&mut game, Space::Forest);
-    play_resource_space_for_owner(&mut game, Space::Forest);
-    play_resource_space_for_owner(&mut game, Space::ReedBank);
-    play_resource_space_for_owner(&mut game, Space::Forest);
-    play_resource_space_for_owner(&mut game, Space::Forest);
-    assert!(game.public.players[owner].supply.wood >= 10);
-    assert!(game.public.players[owner].supply.reed >= 2);
+    for _ in 0..8 {
+        let supply = &game.public.players[owner].supply;
+        if supply.wood >= 10 && supply.reed >= 2 {
+            break;
+        }
+        if supply.wood < 10 {
+            play_resource_space_for_owner(&mut game, Space::Forest);
+        }
+        if game.public.players[owner].supply.reed < 2 {
+            play_resource_space_for_owner(&mut game, Space::ReedBank);
+        }
+    }
+    assert!(
+        game.public.players[owner].supply.wood >= 10,
+        "fixture should collect room wood: {}",
+        game.public.players[owner].supply.wood
+    );
+    assert!(
+        game.public.players[owner].supply.reed >= 2,
+        "fixture should collect room reed: {}",
+        game.public.players[owner].supply.reed
+    );
     let rooms_before = game.public.players[owner].rooms();
 
     advance_to_owner(&mut game);
@@ -387,8 +402,20 @@ fn a149_headless_default_uses_the_extra_action_but_other_spaces_do_not_trigger_i
     other_game.public.players[other_owner].supply.wood = 5;
     other_game.public.players[other_owner].supply.reed = 1;
     let other_rooms = other_game.public.players[other_owner].rooms();
+    let non_travel_space = other_game
+        .legal_spaces()
+        .into_iter()
+        .find(|space| *space != Space::TravelingPlayers)
+        .expect("a non-Traveling Players action remains available");
+    let detail = SimpleDetails
+        .produce(
+            &other_game.observation(other_owner).unwrap(),
+            non_travel_space,
+        )
+        .expect("valid non-Traveling Players detail")
+        .detail;
     other_game
-        .apply_with_decisions(work_action(Space::Fishing, Detail::None))
+        .apply_with_decisions(work_action(non_travel_space, detail))
         .unwrap();
     assert_eq!(other_game.public.players[other_owner].rooms(), other_rooms);
     assert_eq!(other_game.public.players[other_owner].supply.wood, 5);

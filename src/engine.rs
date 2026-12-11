@@ -687,7 +687,7 @@ fn room_build_cost(p: &Player) -> u32 {
 /// reachable by building through the connected empty area from the existing
 /// house. The pending resolver still checks adjacency after every placement.
 pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
-    let mut reachable = vec![false; FARM_CELLS];
+    let mut reachable = [false; FARM_CELLS];
     let mut queue = VecDeque::new();
     for (i, cell) in p.farm.iter().enumerate() {
         if matches!(cell.tile, Tile::Room) {
