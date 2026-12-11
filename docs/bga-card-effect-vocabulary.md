@@ -304,3 +304,29 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-11追補：カード畑のデータ語彙（Phase 3 非Rust契約）
+
+本節は仕様データとJSONスキーマの契約であり、**Rustエンジンでの実装完了を意味しない**。この差分はカード効果コードやRustテストを追加せず、対象カードの `review.implementation_status` は `not_started` のままとする。
+
+### カード畑の軸を分離する
+- カード畑は `FarmGrid` の `Tile::Field` ではなく、カードに結び付いた別の畑として表現する。`counts_as_fields`（通常の畑数/得点に寄与する枚数）と `plants_as_fields`（播種時に何畑相当として扱うか）は別の値であり、片方からもう片方を推定しない。
+- `sowable` はそのカードで播ける品目、`sown_like` / `harvested_like` は原文上の播種・収穫ルール類似を記録する。類似ルールだけから、収穫品の `Good` 型、得点カテゴリ、既存カードの閾値判定を推定しない。
+- `card_fields` の値を既存の全畑ルールへ自動的に合算する契約はまだない。隣接・耕作合法性、`FieldCountThresholds`、`HasWheatField`、収穫スナップショット、Web表示などは各呼び出し元の明示的な対応が必要であり、本差分ではRust側を変更しない。
+
+### 追加した操作・判定語彙
+| operation / predicate | params・意味 |
+|---|---|
+| `modify_capacity` / `kind=add_field_like` | `sowable`, `counts_as_fields`, `plants_as_fields`, `sown_like`, `harvested_like`。カード畑のソース上の属性を別々に保持する。Rustランタイムの実装完了を意味しない。 |
+| `other` / `kind=b072_pasture_sowing` | `eligible_pasture_space_counts`, `also_counts_as_field`, `animal_capacity_reduction_per_space`。B072の牧場サイズ・畑扱い・減容量を構造化する。ボーナス容量/既存家畜との相互作用とRust写像は未決。 |
+| `add_occupation` | `name`。複合カードが職業の役割も持つことをデータ化する。D025。 |
+| `add_major_improvement` | `improvement`, `has_effect`。市場の大進歩を消費するかどうかを含む仮想役割の記述。D025 の `Fireplace2` は「効果なし」と記録するが、調理・改築・カウント規則は未決。 |
+| `sow_on_card_field` | `card_field_name`, `crop`。所有者が選択した場合に指定カード畑へ作物を直接播く。E070 の `opposite_of_removed_type` は除去された最後の作物から決め、手元への作物獲得を追加しない。 |
+| `field_is` | `name`。カード畑を指定する判定。 |
+| `harvested_last_grain` / `harvested_last_vegetable` / `harvested_last_wood` | 当該カード畑から対応品目の最後の1個を収穫したイベント。 |
+| `harvested_any` | 当該カード畑からその収穫の畑フェイズ中に1個以上収穫した判定。E072 はカード畑・収穫フェイズごとに最大1回の食料効果を意図する。 |
+
+### カード別の未決事項（推測で確定しない）
+- **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
+- **D075 / E080**: 「木を小麦のように」「石を野菜のように」播種・収穫する原文を保持する。収穫資源型、得点/収穫条件への算入、`counts_as_fields` と `plants_as_fields` の既存ルールへの伝播は未決。
+- **E069 / E070**: E069 の耕作は任意（所有者判断）。E070 は最後の作物を取り除くたびの任意再播種であり、収穫限定ではなく、播種作物を手元へ別途獲得しない。これらの選択・イベント経路をRust側で実行可能にする作業は別途必要。

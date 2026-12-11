@@ -6,31 +6,44 @@
       "id": "E072-harvest-food",
       "scope": "effect_only",
       "setup": {
-        "this_card": "grain_2"
+        "card_played": true,
+        "goods_harvested_from_card": 1
       },
       "action": {
-        "play": "E072",
-        "harvest_phase": "harvest_1_from_this_card"
+        "harvest_field_phase": true
       },
       "expected": {
         "food_delta": 1
-      },
-      "notes": "At least 1 good harvested from this card during a field phase -> gain 1 food."
+      }
     },
     {
       "id": "E072-no-harvest-no-food",
       "scope": "effect_only",
       "setup": {
-        "this_card": "empty"
+        "card_played": true,
+        "goods_harvested_from_card": 0
       },
       "action": {
-        "play": "E072",
-        "harvest_phase": true
+        "harvest_field_phase": true
       },
       "expected": {
         "food_delta": 0
+      }
+    },
+    {
+      "id": "E072-multiple-goods-one-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "goods_harvested_from_card": 3
       },
-      "notes": "Nothing harvested from this card -> no food."
+      "action": {
+        "harvest_field_phase": true
+      },
+      "expected": {
+        "food_delta": 1,
+        "food_gains_per_card_field_phase": 1
+      }
     }
   ]
 }
