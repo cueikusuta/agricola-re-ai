@@ -80,7 +80,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Any clay/reed/stone accumulation space use, including additional spaces when enabled, stores 1 good determined by the space's resource type."
+      "notes": "Category-based, not toggle-based: a clay accumulation space (Clay Pit; Hollow on the 3/4-player boards, read the same way as B122/A140) stores 1 wood, a reed accumulation space (Reed Bank) stores 1 clay, and a stone accumulation space (both quarries) stores 1 reed. Wood-only spaces (Forest/Copse/Grove) and the resource market are out of scope."
     },
     {
       "trigger": "round_start",
@@ -127,6 +127,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Clay/reed/stone space uses stack wood/clay/reed respectively on the card; the card is emptied at round 7/11/14 starts."
+    "notes": "Clay/reed/stone accumulation spaces stack wood/clay/reed respectively on the card; the card is emptied at the start of rounds 7/11/14. The accumulation-space set is category-based (clay = Clay Pit + Hollow, reed = Reed Bank, stone = both quarries), per the third-party BGA wiki page named in bga.references (checked 2026-11-09). Hollow was added 2026-12-02 as the 3/4-player clay accumulation space; the earlier 'additional spaces when enabled' wording described the setup toggle rather than the printed category."
   }
 }
