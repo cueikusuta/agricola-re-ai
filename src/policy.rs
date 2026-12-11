@@ -642,6 +642,22 @@ impl DetailPolicy for SimpleDetails {
                                 },
                             });
                         }
+                        if card.effects.iter().any(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                            )
+                        }) {
+                            let units = crate::cards::max_optional_on_play_exchange_units(
+                                p,
+                                card,
+                                obs.public.round,
+                            );
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorExchange { card_id, units },
+                            });
+                        }
                     }
                     card_play_detail(obs, card_id, false, 0)?
                 }
@@ -843,6 +859,12 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
@@ -883,6 +905,7 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::MajorImprovements => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }

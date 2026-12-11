@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS = ROOT / "data" / "bga-card-specs"
 TESTS = ROOT / "data" / "bga-card-tests"
+RUST_SCENARIOS = ROOT / "tests" / "card_scenarios"
 JA_LIST = "https://agricola.cloudfree.jp/cardlist/"
 EN_LIST = "https://agricola.cloudfree.jp/cardlist_en/"
 CHECKED_ON = "2026-11-09"
@@ -768,10 +769,7 @@ CARDS = {
         "effects": [effect("on_play", [gain("food", 1)])],
         "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "play 前提条件（field_count n=6 + all_animal_types）を CardRequirement 語彙が表現できないため未施行。語彙追加の後続 issue まで play は無 guard のまま（food 付与は1回のみ、tests/ch03_onplay_per_count.rs の b037_* テストで固定）。推測で前提条件を実装しない（AGENTS.md 第3項）"
-        ],
+        "status": "bga_checked",
         "tests": [
             case("B037-normal", {"food": 0}, {"play": "B037"}, {"food_delta": 1}),
             case("B037-not-triggered", {"field_tiles": 5, "animal_types": 3},
@@ -1035,6 +1033,7 @@ CARDS = {
                    freq="every_round", dur="permanent", order=1),
         ],
         "notes": "Once the house is no longer wooden: place 2 clay on each of the next 5 round spaces and collect it at those round starts.",
+        "implementation_status": "in_progress",
         "tests": [
             case("A120-normal", {"house": "wood", "round": 5},
                  {"renovate_to": "clay"},
@@ -1220,14 +1219,11 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
-                               gain("clay", per(count("improvement"), 1))]),
+                               gain("clay", per(count("major_improvement"), 1))]),
         ],
-        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left.",
+        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned (minors and C005 itself excluded); pass left.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "count[improvement] の語義が spec notes「1 clay per major improvement owned」と実装（improvement_count_in_front = プレイ済み小進歩カード + 所有大進歩、A117 木材調達人 先行）で不一致。語義確定まで実装は improvement_count_in_front に固定（AGENTS §3・人間決定待ち、Issue #349）"
-        ],
+        "status": "bga_checked",
         "tests": [
             case("C005-normal", {"clay_rooms": 2, "major_improvements": 1},
                  {"play": "C005"}, {"clay_delta": 3}),
@@ -4693,6 +4689,20 @@ def build_spec(row: dict) -> dict:
     return spec
 
 
+
+def rust_scenario_migrated_cards() -> set[str]:
+    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired)."""
+    import re
+    covered: set[str] = set()
+    if not RUST_SCENARIOS.exists():
+        return covered
+    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
+            covered.add(match.group(1).upper())
+    return covered
+
+
 def build_tests(row: dict) -> dict:
     entry = CARDS[row["card_id"]]
     return {
@@ -4710,6 +4720,7 @@ def main(argv: list[str]) -> int:
     only = {c.strip() for c in args.cards.split(",") if c.strip()}
     with BASE.open(encoding="utf-8-sig", newline="") as handle:
         rows = {row["card_id"]: row for row in csv.DictReader(handle)}
+    migrated = rust_scenario_migrated_cards()
     written = 0
     skipped = []
     for card_id in sorted(CARDS):
@@ -4730,10 +4741,11 @@ def main(argv: list[str]) -> int:
             json.dumps(build_spec(row), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        test_path.write_text(
-            json.dumps(build_tests(row), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        if card_id not in migrated:
+            test_path.write_text(
+                json.dumps(build_tests(row), ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
         written += 1
     print(json.dumps({"written": written, "skipped": skipped}, ensure_ascii=False))
     return 0

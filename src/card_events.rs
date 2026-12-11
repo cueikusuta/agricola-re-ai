@@ -189,6 +189,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
+        // A120 レンガ大工: renovation-triggered placement — After phase, on
+        // the same ClayConstruction site as the D081/B016 follow-ups.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -560,6 +563,7 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            sow_unconditional: trigger_data.sow_unconditional,
         };
 
         // Collect all players for snapshot
@@ -1263,6 +1267,20 @@ fn resolve_phase_scan(
                     *points,
                     trigger_data,
                 )?,
+                // A120 レンガ大工: the renovation-triggered placement half of
+                // the round-space delivery family.
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good,
+                    amount,
+                    rounds,
+                } => handle_after_renovation_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    good,
+                    *amount,
+                    *rounds,
+                    trigger_data,
+                )?,
                 // B016 解体ハンマー (Mining Hammer): optional wood-0 stable
                 // after each renovation, decided through a PendingDecision
                 // (or declined when this dispatch cannot carry a decision).
@@ -1646,6 +1664,16 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Whether an `AfterSow` event came from an unconditional Sow action
+    /// (standard action spaces like GrainUtilization/Cultivation = `true`;
+    /// card-granted restricted/conditional Sow actions = `false`).
+    /// Omitted when `true` so existing saves stay byte-identical.
+    #[serde(skip_serializing_if = "is_sow_unconditional_true")]
+    pub sow_unconditional: bool,
+}
+
+fn is_sow_unconditional_true(value: &bool) -> bool {
+    *value
 }
 
 // Check if a space is a sow action space.
@@ -1698,6 +1726,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            sow_unconditional: Option<bool>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1717,6 +1746,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            sow_unconditional: h.sow_unconditional.unwrap_or(true),
         })
     }
 }
@@ -1881,6 +1911,15 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && rounds.matches(round)
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
+        }
+        // A120 レンガ大工: the same renovation gate plus the spec's negated
+        // `house_is: wood` condition (the house is no longer wooden after
+        // the event). A material change implies the new material is clay or
+        // stone, so the explicit negated gate documents the spec predicate
+        // instead of relying on the implication alone. Adding rooms to a
+        // clay house is not a renovation, so it never fires.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -2126,7 +2165,9 @@ fn effect_condition_holds(
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
         // counts the standing stables).
-        CardEffect::AfterSowGainPerStable { .. } => trigger.site == EventKind::AfterSow,
+        CardEffect::AfterSowGainPerStable { .. } => {
+            trigger.site == EventKind::AfterSow && trigger.sow_unconditional
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -2782,6 +2823,18 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => handle_after_renovation_place_on_round_spaces(
+                ctx,
+                &trigger.card_id,
+                good,
+                *amount,
+                *rounds,
+                trigger_data,
+            )?,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
@@ -3157,6 +3210,12 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::AllAnimalTypes => {
+            p.animal_count(Animal::Sheep) >= 1
+                && p.animal_count(Animal::Boar) >= 1
+                && p.animal_count(Animal::Cattle) >= 1
+        }
     };
 
     if !ok {
@@ -3300,6 +3359,13 @@ fn handle_on_play_exchange(
     optional: bool,
     cap: Option<u32>,
 ) -> Result<EffectResult, String> {
+    if optional {
+        // Optional on-play exchanges (e.g. A036 ファサード彫刻) are resolved
+        // explicitly via `Detail::PlayMinorExchange { card_id, units }` (0 to
+        // decline) or `cards::apply_optional_on_play_exchange`, never
+        // auto-exchanged inside `dispatch_play`.
+        return Ok(EffectResult::Resolved);
+    }
     let p = &mut ctx.player;
     let round = ctx.round;
 
@@ -3399,10 +3465,10 @@ fn handle_on_play_exchange(
             }
             crate::cards::ExchangeResource::Points => {
                 let next = p
-                    .card_points
+                    .bonus_points
                     .checked_add(total_receive as i32)
-                    .ok_or("card points overflow")?;
-                p.card_points = next;
+                    .ok_or("bonus points overflow")?;
+                p.bonus_points = next;
             }
         }
     }
@@ -3506,6 +3572,7 @@ fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
     };
     let bonus = count
         .checked_mul(amount)
@@ -5790,6 +5857,48 @@ fn handle_after_renovation_gain(
     Ok(EffectResult::Resolved)
 }
 
+// A120 レンガ大工 (Clay Hut Builder): schedule `amount` of `good` on each of
+// the next `rounds` round spaces, once per game, at the end of a renovation
+// that left the house no longer wooden. Written into the owner's public
+// schedule so the shared round-start collector
+// (`handle_start_round_collect_own_round_space`) pays this card's own
+// deliveries and nothing else; rounds past the last one are dropped by the
+// schedule helper.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    rounds: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the chosen-order
+    // executor): a renovation that left the house non-wooden.
+    if !renovation_qualifies(ctx.player, trigger) || ctx.player.house == House::Wood {
+        return Ok(EffectResult::Resolved);
+    }
+    // Spec frequency once_per_game. The game-wide counter is never cleared
+    // per round, and it is incremented before scheduling so a pause/resume
+    // (the engine stamps the pause into the state hash) cannot re-arm the
+    // card and schedule a second set of rounds.
+    if ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        ctx.player.schedule_round_space_delivery(
+            current + offset,
+            card_id,
+            crate::model::RoundSpacePayload::Good {
+                good: *good,
+                amount,
+            },
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 fn grant_goods_and_points(
@@ -5998,6 +6107,44 @@ pub fn dispatch_after_sow(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_unconditional(
+        card_set,
+        player,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        true,
+    )
+}
+
+/// Dispatch `EventKind::AfterSow` with an explicit `unconditional` flag so
+/// card-granted conditional Sow actions (`unconditional = false`) do not fire
+/// `sow_unconditional` triggers such as B054 肥料運搬車 (Tumbrel).
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_unconditional(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    unconditional: bool,
+) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
         card_set,
@@ -6035,6 +6182,7 @@ pub fn dispatch_after_sow(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: unconditional,
     };
     resolve_phase(
         &mut ctx,
@@ -6082,6 +6230,7 @@ pub fn dispatch_work_phase_end(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -6963,6 +7112,7 @@ pub fn dispatch_play(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -7428,6 +7578,7 @@ pub fn dispatch_after_worker_with_previous(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
+        sow_unconditional: true,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -7529,6 +7680,7 @@ pub fn dispatch_after_worker_with_previous(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail,
+        sow_unconditional: true,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -7603,6 +7755,7 @@ pub fn dispatch_start_round(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            sow_unconditional: true,
         };
 
         resolve_phase(
@@ -7695,6 +7848,7 @@ pub fn dispatch_after_clay_construction(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -7797,6 +7951,7 @@ pub fn dispatch_harvest_field(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     resolve_phase(
@@ -7889,6 +8044,7 @@ pub fn dispatch_after_harvest_complete(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     resolve_phase(
@@ -7971,6 +8127,7 @@ pub fn dispatch_after_harvest_bake(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        sow_unconditional: true,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -15211,6 +15368,7 @@ mod a052_throwing_axe_tests {
             revealed_round_cards: vec![],
             c066_take_food_instead: false,
             sow_detail: None,
+            sow_unconditional: true,
         };
         resolve_phase(
             &mut ctx,

@@ -453,7 +453,8 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                 // construction dispatch as the legacy family.
                 crate::cards::CardEffect::AfterRenovationGain { .. }
-                | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
+                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                     EventKind::ClayConstruction
                 }
                 crate::cards::CardEffect::AfterRenovationInRounds { .. } => {
@@ -690,8 +691,9 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                                                                        | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestGain { amount, .. }

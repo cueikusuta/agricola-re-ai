@@ -121,7 +121,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
         // major improvement in the bottom row (Joinery / Pottery / Basketry).
@@ -142,7 +142,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B037 大農場の称号 (Grange): minor improvement, no cost, 3 printed
         // points; on play the owner gains 1 food. Uses the existing
@@ -167,10 +167,18 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 3,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(6),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AllAnimalTypes,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B058 雑草掻き (Crack Weeder): cost 1 wood; on play gain 1 food, and

@@ -37,6 +37,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::PlayMinorWithRoundSpaces { .. } => "PlayMinorWithRoundSpaces",
         Detail::PlayMinorRoundSpaceOrder { .. } => "PlayMinorRoundSpaceOrder",
         Detail::PlayMinorChoice { .. } => "PlayMinorChoice",
+        Detail::PlayMinorExchange { .. } => "PlayMinorExchange",
         Detail::GrowWithMinor { .. } => "GrowWithMinor",
         Detail::Plow { .. } => "Plow",
         Detail::Build { .. } => "Build",

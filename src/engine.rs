@@ -422,6 +422,13 @@ pub enum Detail {
         card_id: String,
         option: usize,
     },
+    /// Play a minor improvement whose on-play effect offers an optional
+    /// exchange (`OnPlayExchange { optional: true, .. }`, e.g. A036 ファサード彫刻):
+    /// `units` is the chosen exchange count (`0` to decline).
+    PlayMinorExchange {
+        card_id: String,
+        units: u32,
+    },
     GrowWithMinor {
         card_id: String,
     },
@@ -2634,6 +2641,7 @@ impl Game {
                     }
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
+                    | Detail::PlayMinorExchange { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. } => (
                         RoundSpaceGrantedAction::MinorImprovement,
                         Space::MajorImprovement,
@@ -2913,6 +2921,17 @@ impl Game {
                                         .into(),
                                 );
                             }
+                            if card.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                                )
+                            }) {
+                                return Err(
+                                    "card requires an exchange choice: use PlayMinorExchange with chosen units (0 to decline)"
+                                        .into(),
+                                );
+                            }
                         }
                         // Validate and pay costs
                         crate::cards::play_validate_pay(
@@ -2952,6 +2971,75 @@ impl Game {
                         )?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
+                        {
+                            let num_players = self.public.players.len();
+                            let mut ctx = CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            crate::card_zones::handle_post_play_destination(
+                                &mut ctx,
+                                &self.card_set,
+                                id,
+                                card_id,
+                                num_players,
+                            )
+                            .map_err(|e| e.to_string())?;
+                        }
+                    }
+                    Detail::PlayMinorExchange { card_id, units } if self.card_set.enabled() => {
+                        let card = self
+                            .card_set
+                            .definition(card_id)
+                            .ok_or("unknown card")?
+                            .clone();
+                        if !card.effects.iter().any(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                            )
+                        }) {
+                            return Err("card does not offer an optional on-play exchange".into());
+                        }
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[id],
+                            &mut self.public.players[id],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, id, card_id)?;
+                        dispatch_play(
+                            &self.card_set,
+                            id,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true, // is_improvement_action
+                        )?;
+                        crate::cards::apply_optional_on_play_exchange(
+                            &mut self.public.players[id],
+                            &card,
+                            self.public.round,
+                            *units,
+                        )?;
                         {
                             let num_players = self.public.players.len();
                             let mut ctx = CardMoveCtx {
@@ -3359,6 +3447,17 @@ impl Game {
                                     .into(),
                             );
                         }
+                        if card.effects.iter().any(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                            )
+                        }) {
+                            return Err(
+                                "card requires an exchange choice: use PlayMinorExchange with chosen units (0 to decline)"
+                                    .into(),
+                            );
+                        }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
                     crate::cards::play_validate_pay(
@@ -3398,6 +3497,75 @@ impl Game {
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
+                    {
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            id,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                }
+                Detail::PlayMinorExchange { card_id, units } if self.card_set.enabled() => {
+                    let card = self
+                        .card_set
+                        .definition(card_id)
+                        .ok_or("unknown card")?
+                        .clone();
+                    if !card.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            crate::cards::CardEffect::OnPlayExchange { optional: true, .. }
+                        )
+                    }) {
+                        return Err("card does not offer an optional on-play exchange".into());
+                    }
+                    crate::cards::play_validate_pay(
+                        &self.card_set,
+                        &mut self.cards.hands[id],
+                        &mut self.public.players[id],
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
+                        0,
+                    )?;
+                    let mut ctx = CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    play_from_hand(&mut ctx, id, card_id)?;
+                    dispatch_play(
+                        &self.card_set,
+                        id,
+                        card_id,
+                        0,
+                        &mut self.cards,
+                        &mut self.public.players,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        self.public.round,
+                        &self.public.used,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                        true, // is_improvement_action
+                    )?;
+                    crate::cards::apply_optional_on_play_exchange(
+                        &mut self.public.players[id],
+                        &card,
+                        self.public.round,
+                        *units,
+                    )?;
                     {
                         let num_players = self.public.players.len();
                         let mut ctx = CardMoveCtx {

@@ -210,7 +210,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // A140 ショベル運搬人 (Shovel Bearer): after using ClayPit, food equal
         // to the clay left on Hollow; after using Hollow, food equal to the
@@ -724,6 +724,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                         good: Good::Food,
                         amount: 1,
                     }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A120 レンガ大工 (Clay Hut Builder): occupation, no cost, no
+        // prerequisites, 0 points. When a renovation leaves the house no
+        // longer wooden, place 2 clay on each of the next 5 round spaces and
+        // collect the clay when each of those rounds starts (once per game).
+        // Spec: data/bga-card-specs/A120.json (after_renovation with the
+        // negated house_is wood condition -> place_on_round_spaces clay 2
+        // rounds 5, frequency once_per_game; round_start -> gain clay 2 when
+        // the round space carries this card's clay). The placement half is
+        // AfterRenovationPlaceOnRoundSpaces; the round-start collection is
+        // the shared StartRoundCollectOwnRoundSpace variant. Rounds past 14
+        // are dropped by the schedule helper, and a second renovation does
+        // not reschedule (once per game). Source page: agricola.cloudfree.jp
+        // ?p=3305 (card cost/prereq/points/effect row).
+        CardDefinition {
+            use_limit: None,
+            id: "A120".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good: Good::Clay,
+                    amount: 2,
+                    rounds: 5,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
