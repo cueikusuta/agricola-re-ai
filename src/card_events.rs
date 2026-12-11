@@ -997,14 +997,12 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                     space,
                     max_food,
-                } => {
-                    handle_after_worker_accumulation_at_most_grant_improvement_action(
-                        ctx,
-                        *space,
-                        *max_food,
-                        trigger_data,
-                    )?
-                }
+                } => handle_after_worker_accumulation_at_most_grant_improvement_action(
+                    ctx,
+                    *space,
+                    *max_food,
+                    trigger_data,
+                )?,
                 // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
                 CardEffect::AfterWorkerGainIfOwnsAnimal {
                     space,
@@ -5232,7 +5230,11 @@ fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         // needs an option index the granted action has no channel for, so it is
         // not offered: the action would otherwise play it and silently skip the
         // printed gain.
-        if card.effects.iter().any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. })) {
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
             continue;
         }
         if !crate::cards::can_play(ctx.card_set, card, player, ctx.round, 0) {

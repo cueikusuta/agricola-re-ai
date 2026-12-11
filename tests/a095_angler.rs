@@ -244,7 +244,9 @@ fn a095_definition_matches_the_spec() {
             .projected_for_players(players)
             .unwrap_or_else(|error| panic!("A095 must project at {players} players: {error}"));
         assert_eq!(
-            projected.definition("A095").map(|card| card.effects.clone()),
+            projected
+                .definition("A095")
+                .map(|card| card.effects.clone()),
             Some(card.effects.clone()),
             "projection must keep the effect at {players} players"
         );
@@ -664,7 +666,12 @@ fn is_hand_minor(option: &MajorOrMinorOption, card_id: &str) -> bool {
 
 /// The offered options of the pending A095 decision.
 fn pending_options(game: &Game) -> &[MajorOrMinorOption] {
-    match &game.pending.as_ref().expect("a decision must be pending").kind {
+    match &game
+        .pending
+        .as_ref()
+        .expect("a decision must be pending")
+        .kind
+    {
         PendingKind::MajorOrMinorImprovementAction {
             source_card,
             options,
@@ -968,10 +975,7 @@ fn a095_playing_the_card_itself_grants_nothing() {
     // A095 prints no cost and no prerequisite, so the engine's own validate+pay
     // step has nothing to do here: the canonical zone move plus the play
     // dispatcher are the whole observable play chain this test needs.
-    let card_id = cards.hands[0]
-        .first()
-        .cloned()
-        .expect("seat 0 holds A095");
+    let card_id = cards.hands[0].first().cloned().expect("seat 0 holds A095");
     agricola_re_ai::card_zones::hand_to_played(&mut cards.hands[0], &mut players[0], &card_id)
         .expect("the zone move must succeed");
     dispatch_play(
@@ -993,7 +997,10 @@ fn a095_playing_the_card_itself_grants_nothing() {
     )
     .expect("playing A095 must succeed");
     assert!(pending.is_none(), "the play itself raises no decision");
-    assert!(players[0].improvements.is_empty(), "no improvement is bought");
+    assert!(
+        players[0].improvements.is_empty(),
+        "no improvement is bought"
+    );
     assert!(
         players[0].played_cards.iter().any(|id| id == "A095"),
         "the zone move put A095 into the played area"
