@@ -411,6 +411,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
+                    action: None,
+                    from_supply: false,
                     payloads: vec![
                         crate::model::RoundSpacePayload::Good {
                             good: Good::Food,

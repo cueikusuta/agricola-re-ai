@@ -1,6 +1,7 @@
 name: BGA Card Spec Contract
 
 on:
+  merge_group:
   pull_request:
     paths:
       - "data/bga-card-specs/**"
@@ -29,13 +30,17 @@ on:
       - "docs/bga-card-eligibility.md"
       - ".github/workflows/bga-card-contract.yml"
 
+concurrency:
+  group: bga-card-contract-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   bga-spec-contract:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Validate BGA card-spec coverage and references
         run: python3 scripts/validate_bga_card_specs.py
       - name: Check builder reproducibility against committed snapshots
