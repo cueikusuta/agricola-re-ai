@@ -1657,7 +1657,7 @@ impl Game {
         let p = &self.public.players[self.public.active_player];
         let free = p.free_fence_wood;
         let budget = p.supply.wood.saturating_add(free);
-        let remaining = 15usize.saturating_sub(p.fences.len());
+        let remaining = 15usize.saturating_sub(p.fence_budget_used());
         let mut proposals: Vec<FenceProposal> = Vec::new();
         let mut extendable = BTreeSet::new();
         for pasture in &p.pastures {
@@ -4290,7 +4290,7 @@ fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>>
     for pasture in p.pastures.iter().filter(|q| !affected.contains(&q.id)) {
         edges.extend(boundary(&pasture.cells));
     }
-    if edges.len() > 15 || !p.fences.is_subset(&edges) {
+    if edges.len() + p.fences_paid as usize > 15 || !p.fences.is_subset(&edges) {
         return None;
     }
     Some(edges)
@@ -4307,7 +4307,7 @@ fn fence_proposal(
 ) -> Option<crate::hints::FenceProposal> {
     let edges = fence_edges(p, &regions)?;
     let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || cost > budget || p.fences.len() + cost as usize > 15 {
+    if cost == 0 || cost > budget || p.fence_budget_used() + cost as usize > 15 {
         return None;
     }
     Some(crate::hints::FenceProposal {
@@ -4335,7 +4335,7 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
         extra <= (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-            && p.fences.len() + extra <= 15
+            && p.fence_budget_used() + extra <= 15
     })
 }
 fn connected(cells: &[usize]) -> bool {
@@ -4482,7 +4482,7 @@ fn build_pastures(
     if cost == 0 {
         return Err("fencing must place at least one new fence".into());
     }
-    if edges.len() > 15 {
+    if edges.len() + p.fences_paid as usize > 15 {
         return Err("fence limit 15".into());
     }
     p.supply
@@ -4589,7 +4589,7 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
         return Err("a stable cannot be fenced in by a free pasture build".into());
     }
     let edges = boundary(&[cell]);
-    if p.fences.len() + edges.iter().filter(|e| !p.fences.contains(*e)).count() > 15 {
+    if p.fence_budget_used() + edges.iter().filter(|e| !p.fences.contains(*e)).count() > 15 {
         return Err("fence limit 15".into());
     }
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {
@@ -4625,7 +4625,7 @@ pub(crate) fn free_single_cell_pasture_candidates(p: &Player) -> Vec<usize> {
 /// A deterministic candidate for an *empty* pasture split. An occupied
 /// pasture can also be split, but must provide a detailed animal allocation.
 pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
-    if p.fences.len() >= 15 {
+    if p.fence_budget_used() >= 15 {
         return None;
     }
     for pasture in &p.pastures {
@@ -4647,7 +4647,7 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
                 .filter(|e| !p.fences.contains(e))
                 .count();
             if cost <= (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-                && p.fences.len() + cost <= 15
+                && p.fence_budget_used() + cost <= 15
             {
                 return Some(vec![rest, vec![one]]);
             }
@@ -4663,7 +4663,7 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
 pub fn general_split_candidate(
     player: &Player,
 ) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if player.fences.len() >= 15 || player.supply.wood == 0 && player.free_fence_wood == 0 {
+    if player.fence_budget_used() >= 15 || player.supply.wood == 0 && player.free_fence_wood == 0 {
         return None;
     }
     for pasture in &player.pastures {
@@ -4690,7 +4690,7 @@ pub fn general_split_candidate(
             let mut edges = boundary(&first);
             edges.extend(boundary(&second));
             let added = edges.difference(&player.fences).count();
-            if player.fences.len() + added > 15
+            if player.fence_budget_used() + added > 15
                 || added > (player.supply.wood.saturating_add(player.free_fence_wood)) as usize
             {
                 continue;
@@ -4726,7 +4726,7 @@ pub fn general_split_candidate(
 }
 
 pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if p.fences.len() >= 15 {
+    if p.fence_budget_used() >= 15 {
         return None;
     }
     for pasture in &p.pastures {
@@ -4749,7 +4749,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 .copied()
                 .collect::<BTreeSet<_>>();
             let additional = new_edges.difference(&p.fences).count();
-            if p.fences.len() + additional > 15
+            if p.fence_budget_used() + additional > 15
                 || additional > (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
             {
                 continue;

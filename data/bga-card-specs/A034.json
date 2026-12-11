@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -90,7 +97,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A034-normal",
-      "A034-declined"
+      "A034-declined",
+      "A034_not_offered_without_a_fence_build",
+      "A034_not_offered_without_wood",
+      "A034_not_offered_when_the_fence_budget_is_exhausted",
+      "A034_fences_on_each_fence_building_action",
+      "A034_exchange_single_choice_per_action",
+      "A034_prereq_occupation_count_2",
+      "A034_fence_material_exhausted_pay_rejected",
+      "A034_replay_preserves_fences_paid"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

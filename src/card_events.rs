@@ -107,6 +107,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
         // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
+        // A034 剪定ばさみ: fence-build exchange — After phase.
+        CardEffect::AfterFenceBuildExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
         // Round start — After phase (happens after round begins)
@@ -1120,6 +1122,22 @@ fn resolve_phase_scan(
                         trigger_data,
                     )?
                 }
+                // A034 剪定ばさみ: offer the optional fence exchange after a
+                // fence-building action (both payments must fit; an unpayable
+                // cost is indistinguishable from a decline).
+                CardEffect::AfterFenceBuildExchange {
+                    wood_amount,
+                    fence_amount,
+                    food_amount,
+                    points,
+                } => handle_after_fence_build_exchange(
+                    ctx,
+                    *wood_amount,
+                    *fence_amount,
+                    *food_amount,
+                    *points,
+                    trigger_data,
+                )?,
                 // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
                 // >= min -> gain.
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -2065,6 +2083,14 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && a068_fence_count_reaches_round(trigger, player, round)
         }
+        // A034 剪定ばさみ: fence-BUILD trigger via the pre-action snapshot, the
+        // same gate as A068 (Fencing / FarmRedevelopment both build fences
+        // through worker actions). Without a snapshot the built count is
+        // unknowable, so the exchange is not offered.
+        CardEffect::AfterFenceBuildExchange { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && a034_fences_built_this_action(trigger, player) > 0
+        }
         // A052 手投げ斧: the accumulation threshold needs the animal-market
         // ledger, which this scan does not carry; the handler judges the count
         // (A140/E111 pattern), so the scan only gates the site and space.
@@ -2559,6 +2585,21 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerGainIfFencesAtLeastRound { good, amount, .. } => {
                 handle_after_worker_gain_if_fences_at_least_round(ctx, good, *amount, trigger_data)?
             }
+            // A034 剪定ばさみ: optional wood + fence-material exchange offered
+            // after a fence-building action (same gate as the phase scan).
+            CardEffect::AfterFenceBuildExchange {
+                wood_amount,
+                fence_amount,
+                food_amount,
+                points,
+            } => handle_after_fence_build_exchange(
+                ctx,
+                *wood_amount,
+                *fence_amount,
+                *food_amount,
+                *points,
+                trigger_data,
+            )?,
             // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
             // >= min -> gain.
             CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -4127,6 +4168,73 @@ fn handle_after_worker_gain_if_fences_at_least_round(
     Ok(EffectResult::Resolved)
 }
 
+/// A034 剪定ばさみ: how many fences THIS worker action built, measured as the
+/// fence-set difference against the pre-action snapshot the post-work
+/// dispatcher threads (the same measurement as A068). Unlike A068 there is no
+/// standing-count fallback: without the snapshot the built count is unknowable,
+/// so the exchange must not fire at all (fail closed).
+fn a034_fences_built_this_action(trigger: &PhaseTriggerData, player: &Player) -> usize {
+    trigger
+        .previous_player
+        .as_ref()
+        .map(|previous| player.fences.len().saturating_sub(previous.fences.len()))
+        .unwrap_or(0)
+}
+
+/// A034 剪定ばさみ (Loppers): after an action that built at least one fence
+/// for the owner, the owner MAY exchange 1 wood and 1 fence for 2 food and 1
+/// bonus point. `fence_amount` is an unbuilt fence MATERIAL from the stock
+/// (the common payment ledger), never a built segment. The decision is offered
+/// only when BOTH payments fit — 1 wood in supply AND an unbuilt material
+/// inside the 15-segment budget — because an unpayable cost and a decline are
+/// indistinguishable on the board (B063's precedent; spec
+/// data/bga-card-tests/A034.json A034-declined). The confirmation applies the
+/// shared resolver `apply_after_worker_optional_decision`.
+fn handle_after_fence_build_exchange(
+    ctx: &mut DispatchContext<'_>,
+    wood_amount: u32,
+    fence_amount: u32,
+    food_amount: u32,
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced
+        || a034_fences_built_this_action(trigger, ctx.player) == 0
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(Good::Wood) < wood_amount
+        || ctx.player.fence_materials_remaining() < fence_amount
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: "A034".to_string(),
+        // The parameters ride in the kind payload: the phase scan overwrites
+        // `context` with its resume bookkeeping (C147 keeps its parameters in
+        // the kind for the same reason).
+        payload: serde_json::json!({
+            "type": "after_worker_optional",
+            "card": "A034",
+            "action": "fence_exchange",
+            "cost_good": Good::Wood,
+            "cost_amount": wood_amount,
+            "cost_fence_amount": fence_amount,
+            "receive_good": Good::Food,
+            "receive_amount": food_amount,
+            "receive_points": points,
+        }),
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 // Derive an explicit [`crate::engine::AnimalPlan`] that accounts for exactly
 // `amount` animals of `animal`, honouring the same placement vocabulary the
 // animal-market path uses: cattle-compatible pastures (id order), empty
@@ -4754,6 +4862,8 @@ fn handle_after_worker_optional_exchange(
 //   BOTH the source of truth (`delayed_well`) and its public mirror
 //   (PR #265 Finding A), capped at round 14.
 // - B063: exchange the goods.
+// - A034: pay the wood AND one unbuilt fence material (booked on the common
+//   `Player::fences_paid` ledger), then gain the food and the bonus points.
 //
 // Shared by the engine's resolution arm (`Game::apply_pending_resolution`)
 // and the synthetic dispatch harness, so both paths apply identical behavior.
@@ -4861,6 +4971,45 @@ pub fn apply_after_worker_optional_decision(
                 .checked_add(receive_amount)
                 .ok_or("resource overflow")?;
             player.supply.set(receive_good, next);
+            Ok(())
+        }
+        ("A034", "fence_exchange") => {
+            // The common fence-payment mechanism: the `fence` this exchange
+            // pays is an UNBUILT fence MATERIAL, booked on the shared ledger
+            // `Player::fences_paid` (15-segment budget shared with built
+            // fences). `bonus_points` (not `card_points`) keeps the printed
+            // points invariant intact, like every other mid-game point grant.
+            let cost_fence_amount = payload
+                .get("cost_fence_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing cost_fence_amount")?
+                as u32;
+            let receive_good: Good = payload
+                .get("receive_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing receive_good")?;
+            let receive_amount = payload
+                .get("receive_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing receive_amount")?
+                as u32;
+            let receive_points = payload
+                .get("receive_points")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as i32;
+            player.supply.pay(cost_good, cost_amount)?;
+            player.pay_fence_material(cost_fence_amount)?;
+            let next = player
+                .supply
+                .get(receive_good)
+                .checked_add(receive_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(receive_good, next);
+            let next_points = player
+                .bonus_points
+                .checked_add(receive_points)
+                .ok_or("bonus points overflow")?;
+            player.bonus_points = next_points;
             Ok(())
         }
         _ => Err(format!(
@@ -10625,6 +10774,316 @@ mod tests {
             "a decline accumulates nothing"
         );
         assert!(game.public.used.contains(&Space::Forest), "space used");
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            game.log.initial_hands.clone(),
+            game.log.initial_start_player_override,
+            &game.log.events,
+        )
+        .expect("logged actions replay");
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.integrity_hash(), game.integrity_hash());
+    }
+
+    /// A034 剪定ばさみ optional decision on the real engine path: the Fencing
+    /// action pauses on a Custom PendingDecision;
+    /// `resolve_pending_and_resume` pays 1 wood and 1 fence MATERIAL (the
+    /// shared ledger, so the usable 15-segment budget drops to 14) and grants
+    /// 2 food + 1 bonus point when confirmed, and nothing when declined. The
+    /// driven game is logged end to end, so the paused+resolved state replays
+    /// byte-identically.
+    #[test]
+    fn a034_optional_decision_e2e_engine_path_pause_resume() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        /// Explicit hands with A034 seeded into seat 0's minor hand.
+        fn hands_with_a034_in_seat0() -> Vec<Vec<String>> {
+            let set = card_set_for_game(2, true);
+            assert!(
+                set.definition("A034").is_some(),
+                "A034 must be in the 2p pool"
+            );
+            let minors: Vec<String> = set
+                .definitions
+                .iter()
+                .filter(|c| matches!(c.kind, CardKind::MinorImprovement) && c.id != "A034")
+                .map(|c| c.id.clone())
+                .collect();
+            let occupations: Vec<String> = set
+                .definitions
+                .iter()
+                .filter(|c| matches!(c.kind, CardKind::Occupation))
+                .map(|c| c.id.clone())
+                .collect();
+            assert!(minors.len() >= 14, "pool needs 14 minors");
+            assert!(occupations.len() >= 14, "pool needs 14 occupations");
+            let mut minor_pool = vec!["A034".to_string()];
+            minor_pool.extend(minors);
+            let mut hands: Vec<Vec<String>> = vec![Vec::new(); 2];
+            let mut cursor = 0usize;
+            for hand in hands.iter_mut() {
+                for _ in 0..7 {
+                    hand.push(minor_pool[cursor].clone());
+                    cursor += 1;
+                }
+            }
+            let mut cursor = 0usize;
+            for hand in hands.iter_mut() {
+                for _ in 0..7 {
+                    hand.push(occupations[cursor].clone());
+                    cursor += 1;
+                }
+            }
+            hands
+        }
+
+        fn fresh_game() -> Game {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                card_set_for_game(2, true),
+                hands_with_a034_in_seat0(),
+                0,
+            )
+            .expect("game setup with A034 in seat 0's hand")
+        }
+
+        /// Rounds 1-5: two occupations (the 職業2 prerequisite), A034 played,
+        /// and enough wood banked for a four-segment fence plus the exchange
+        /// payment. seed 0 reveals Fencing as the round-2 card. One worker
+        /// action per step; each assertion names why the space is legal.
+        fn drive_to_fencing_ready(game: &mut Game) {
+            let occs: Vec<String> = game
+                .cards
+                .hands
+                .first()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|id| {
+                    game.card_set
+                        .definition(id)
+                        .is_some_and(|c| matches!(c.kind, CardKind::Occupation))
+                })
+                .take(2)
+                .collect();
+            assert_eq!(occs.len(), 2, "seat 0 holds two occupations to play");
+            fn step(game: &mut Game, space: Space, detail: Detail, what: &str) {
+                game.apply(Action { space, detail }).expect(what);
+            }
+            // Round 1: the first occupation is free at Lessons.
+            step(game, Space::Forest, Detail::None, "round 1 Forest");
+            step(game, Space::DayLaborer, Detail::None, "seat 1");
+            step(
+                game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: occs[0].clone(),
+                },
+                "the first occupation is free at Lessons",
+            );
+            step(
+                game,
+                Space::GrainSeeds,
+                Detail::None,
+                "seat 1 closes round 1",
+            );
+            assert_eq!(game.public.round, 2, "round 2 opened");
+            assert!(
+                game.public
+                    .revealed
+                    .contains(&crate::model::RoundCard::Fencing),
+                "seed 0 reveals Fencing in round 2"
+            );
+            // Round 2: the second occupation pays 1 food from the starting 2.
+            step(game, Space::Forest, Detail::None, "round 2 Forest");
+            step(game, Space::ClayPit, Detail::None, "seat 1");
+            step(
+                game,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: occs[1].clone(),
+                },
+                "the second occupation pays 1 food",
+            );
+            step(game, Space::ReedBank, Detail::None, "seat 1 closes round 2");
+            // Round 3: bank more wood.
+            step(game, Space::Forest, Detail::None, "round 3 Forest");
+            step(game, Space::DayLaborer, Detail::None, "seat 1");
+            step(game, Space::ClayPit, Detail::None, "seat 0's second worker");
+            step(
+                game,
+                Space::GrainSeeds,
+                Detail::None,
+                "seat 1 closes round 3",
+            );
+            // Round 4: play A034 (cost 1 wood) and bank the last wood.
+            step(
+                game,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A034".to_string(),
+                },
+                "A034 played with two occupations in front",
+            );
+            step(game, Space::ReedBank, Detail::None, "seat 1");
+            step(game, Space::Forest, Detail::None, "round 4 Forest");
+            step(
+                game,
+                Space::DayLaborer,
+                Detail::None,
+                "seat 1 closes round 4",
+            );
+            assert_eq!(game.public.round, 5, "round 5 opened");
+            // Round 5: the last wood, then the fencing action follows.
+            step(game, Space::Forest, Detail::None, "round 5 Forest");
+            step(game, Space::ClayPit, Detail::None, "seat 1");
+            assert!(
+                game.public.players[0].supply.wood >= 5,
+                "4 fence wood + 1 exchange wood, got {}",
+                game.public.players[0].supply.wood
+            );
+            assert!(game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A034"));
+        }
+        let confirm = serde_json::json!({ "confirmed": true });
+        let decline = serde_json::json!({ "confirmed": false });
+
+        // --- confirmed: wood + fence material paid, food + point granted ---
+        let mut game = fresh_game();
+        drive_to_fencing_ready(&mut game);
+        let transition = game.apply_with_plans(
+            Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![14]],
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        );
+        assert!(
+            matches!(transition, Ok(Transition::Paused(_))),
+            "an affordable A034 owner must get the choice, got: {transition:?}"
+        );
+        let decision = game.pending().expect("the pause is recorded");
+        match &decision.kind {
+            crate::pending::PendingKind::Custom { source_card, .. } => {
+                assert_eq!(source_card, "A034");
+            }
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+        // The fence build resolved inside the same action (4 segments, 4 wood).
+        assert_eq!(game.public.players[0].fences.len(), 4, "4 segments built");
+        let wood_at_pause = game.public.players[0].supply.wood;
+        assert!(wood_at_pause >= 1, "the exchange wood is still payable");
+        let food_at_pause = game.public.players[0].supply.food;
+        assert_eq!(game.public.players[0].fences_paid, 0, "nothing paid yet");
+
+        let outcome = game
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: confirm,
+            })
+            .expect("resolution must succeed");
+        assert_eq!(outcome, Transition::Completed, "resume must complete");
+        assert!(!game.has_pending(), "no pending after resume");
+        assert_eq!(
+            game.public.players[0].supply.wood,
+            wood_at_pause - 1,
+            "1 wood paid for the exchange"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food_at_pause + 2,
+            "2 food received"
+        );
+        assert_eq!(game.public.players[0].bonus_points, 1, "1 bonus point");
+        assert_eq!(
+            game.public.players[0].fences_paid, 1,
+            "one unbuilt fence material on the shared ledger"
+        );
+        assert_eq!(
+            game.public.players[0].fence_budget_used(),
+            5,
+            "built 4 + paid 1 share the 15-segment budget"
+        );
+        assert!(game.public.used.contains(&Space::Fencing), "space used");
+        game.validate()
+            .expect("game stays valid after the exchange");
+
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            game.log.initial_hands.clone(),
+            game.log.initial_start_player_override,
+            &game.log.events,
+        )
+        .expect("logged actions replay");
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.integrity_hash(), game.integrity_hash());
+        assert_eq!(
+            replay.public.players[0].fences_paid, 1,
+            "replay keeps the payment ledger"
+        );
+
+        // --- declined: nothing is paid or granted ---
+        let mut game = fresh_game();
+        drive_to_fencing_ready(&mut game);
+        let transition = game.apply_with_plans(
+            Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![14]],
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        );
+        assert!(
+            matches!(transition, Ok(Transition::Paused(_))),
+            "the optional exchange must be offered, got: {transition:?}"
+        );
+        let wood_at_pause = game.public.players[0].supply.wood;
+        let food_at_pause = game.public.players[0].supply.food;
+        let outcome = game
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: decline,
+            })
+            .expect("resolution must succeed");
+        assert_eq!(outcome, Transition::Completed, "resume must complete");
+        assert_eq!(
+            game.public.players[0].supply.wood, wood_at_pause,
+            "a decline pays nothing"
+        );
+        assert_eq!(
+            game.public.players[0].supply.food, food_at_pause,
+            "a decline receives nothing"
+        );
+        assert_eq!(
+            game.public.players[0].bonus_points, 0,
+            "a decline scores nothing"
+        );
+        assert_eq!(
+            game.public.players[0].fences_paid, 0,
+            "a decline pays no fence material"
+        );
+        assert_eq!(
+            game.public.players[0].fences.len(),
+            4,
+            "the built fences stay put"
+        );
+        game.validate().expect("game stays valid after a decline");
+
         let replay = Game::replay_with_setup_and_start_player(
             game.config.clone(),
             (*game.card_set).clone(),

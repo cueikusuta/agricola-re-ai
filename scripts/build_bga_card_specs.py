@@ -187,6 +187,7 @@ PREREQ = {
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    "A034": [cond("occupation_count", n=2)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
@@ -3205,6 +3206,67 @@ CARDS = {
                  {"wood_delta": -1, "food_delta": 2, "points_delta": 1}),
             case("A034-declined", {"wood": 1}, {"build_fences": 1, "exchange": False},
                  {"wood_delta": 0}),
+            case("A034_not_offered_without_a_fence_build",
+                 {"a034_played": True, "wood": 1},
+                 {"build_fences": 0},
+                 {"offered": False, "wood_delta": 0, "fences_paid_delta": 0},
+                 notes="The exchange is a fence-BUILD trigger: an action that builds "
+                       "no fence never offers it (built_fences == 0 resolves nothing)."),
+            case("A034_not_offered_without_wood",
+                 {"a034_played": True, "wood": 0, "fences_in_supply": 1},
+                 {"build_fences": 1},
+                 {"offered": False, "wood_delta": 0, "food_delta": 0, "points_delta": 0,
+                  "fences_paid_delta": 0},
+                 notes="An unpayable exchange cost (no wood left after the fence build) "
+                       "is indistinguishable from a decline: no offer, nothing paid, "
+                       "nothing gained."),
+            case("A034_not_offered_when_the_fence_budget_is_exhausted",
+                 {"a034_played": True, "built_fences": 15},
+                 {"build_fences": 1},
+                 {"offered": False, "build_rejected": True},
+                 notes="built_fences + fences_paid == 15 leaves "
+                       "fence_materials_remaining == 0: the build is rejected by the "
+                       "shared budget and no exchange offer can arise."),
+            case("A034_fences_on_each_fence_building_action",
+                 {"a034_played": True, "wood": 9, "fences_in_supply": 7},
+                 {"build_fences": 4, "exchange": True, "subsequent_build_fences": 3},
+                 {"offers": 2, "every_use": True},
+                 notes="frequency every_use: every fence-building action gets its own "
+                       "optional exchange offer; the offer is not once per game."),
+            case("A034_exchange_single_choice_per_action",
+                 {"a034_played": True, "wood": 5, "fences_in_supply": 4},
+                 {"build_fences": 4, "exchange": True},
+                 {"offers": 1, "wood_delta": -1, "food_delta": 2, "points_delta": 1,
+                  "fences_paid_delta": 1},
+                 notes="Building several fence segments in one action still offers "
+                       "exactly ONE optional exchange; payment and gain apply "
+                       "atomically in a single Pending resolution."),
+            case("A034_prereq_occupation_count_2",
+                 {"occupations_played": 1},
+                 {"play": {"card": "A034", "cost": {"good": "wood", "amount": 1}}},
+                 {"play_rejected": True},
+                 scope="legal_play",
+                 notes="cardlist condition column 職業2 (human decision 2026-11-30 "
+                       "approved the spec correction): MinimumOccupations(2); two "
+                       "played occupations allow the play."),
+            case("A034_fence_material_exhausted_pay_rejected",
+                 {"a034_played": True, "wood": 1, "built_fences": 4, "paid_fences": 11},
+                 {"exchange": True},
+                 {"fence_materials_remaining": 0, "pay_fence_material": "rejected",
+                  "wood_delta": 0, "fences_paid_delta": 0},
+                 notes="Budget boundary: built 4 + paid 11 == 15; pay_fence_material "
+                       "must Err and the exchange must not pay or gain anything."),
+            case("A034_replay_preserves_fences_paid",
+                 {"a034_played": True, "wood": 5, "fences_in_supply": 4},
+                 {"build_fences": 4, "exchange": True},
+                 {"fences_paid_after": 1, "replay_state_hash_equal": True,
+                  "replay_integrity_hash_equal": True,
+                  "save_load_fences_paid_preserved": True},
+                 scope="saved_replay",
+                 notes="The paid material survives save/load round trips and the "
+                       "logged replay byte-identically (state hash included); the "
+                       "executable authority is the in-crate e2e "
+                       "a034_optional_decision_e2e_engine_path_pause_resume."),
         ],
     },
     "A035": {
