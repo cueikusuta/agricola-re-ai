@@ -37,22 +37,50 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "skip_next_harvest",
+            "scope": "owner_only",
+            "skips_field_phase": true,
+            "skips_feeding_phase": true,
+            "skips_breeding_phase": true,
+            "feeding_not_required": true,
+            "consumed_after_one_harvest": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "until_next_harvest",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play: the owner skips the whole next harvest (field, feeding and breeding phases; no feeding is required). Other players harvest normally and the flag is consumed after that one harvest."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 「次の収穫をスキップする（その収穫では給餌も不要）」を表す既存の trigger/operation 語彙がない。フェイズ全体のスキップはゲーム状態の大変更であり E058 と同様に formal engine definition が必要。語彙運用規則5に従い effects: null のまま未確定"
+      "engine: skipping a whole harvest for one player needs a formal engine definition (same class as E058); the resolve_pending_and_resume path must also honour the skip flag (PR #681 review P1-5, Issue #714)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "C108-normal",
       "C108-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "When you play this card, you must skip the next harvest. (You also do not have to feed your family that harvest.)"
+    "notes": "Cost: none. Printed points: 0. On play the owner skips the next harvest (field, feeding and breeding; no feeding required) once, while other players harvest normally. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2981) and the ledger card_text. The engine implementation stays open (PR #681 review P1-5, Issue #714)."
   }
 }

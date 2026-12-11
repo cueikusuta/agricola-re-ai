@@ -14,7 +14,8 @@
         "empty_farmyard_spaces": 2
       },
       "action": {
-        "use_card_ability": "C094",
+        "free_action": "card_effect",
+        "card_id": "C094",
         "build_stables": 1
       },
       "expected": {
@@ -23,7 +24,7 @@
         "food_delta": -1,
         "persons_placed": 0
       },
-      "notes": "One stable through the card: 1 wood plus 1 food, and no person is consumed by the action."
+      "notes": "One stable through the card: 1 wood + 1 food, no person consumed."
     },
     {
       "id": "C094-two-stables-cost",
@@ -37,7 +38,8 @@
         "empty_farmyard_spaces": 2
       },
       "action": {
-        "use_card_ability": "C094",
+        "free_action": "card_effect",
+        "card_id": "C094",
         "build_stables": 2
       },
       "expected": {
@@ -46,7 +48,7 @@
         "food_delta": -2,
         "persons_placed": 0
       },
-      "notes": "The wood 1 plus food 1 price applies per stable, so two stables cost 2 wood and 2 food in total."
+      "notes": "The wood 1 + food 1 price applies per stable."
     },
     {
       "id": "C094-no-person-placed",
@@ -61,7 +63,8 @@
         "empty_farmyard_spaces": 1
       },
       "action": {
-        "use_card_ability": "C094",
+        "free_action": "card_effect",
+        "card_id": "C094",
         "build_stables": 1
       },
       "expected": {
@@ -69,7 +72,7 @@
         "persons_placed": 0,
         "workers_on_board_delta": 0
       },
-      "notes": "The action is taken without placing a person, so it stays available even with every person already placed."
+      "notes": "No person is placed, so the ability stays available after every person has been placed."
     },
     {
       "id": "C094-insufficient-resources",
@@ -83,7 +86,8 @@
         "empty_farmyard_spaces": 2
       },
       "action": {
-        "use_card_ability": "C094",
+        "free_action": "card_effect",
+        "card_id": "C094",
         "build_stables": 1
       },
       "expected": {
@@ -91,28 +95,7 @@
         "wood_delta": 0,
         "food_delta": 0
       },
-      "notes": "Both goods are required for each stable; missing one good blocks the build (begging cards are out of scope for this contract)."
-    },
-    {
-      "id": "C094-timing-pending",
-      "scope": "legal_play",
-      "setup": {
-        "occupation_in_play": [
-          "C094"
-        ],
-        "wood": 1,
-        "food": 1,
-        "phase": "work_phase_mid_turn"
-      },
-      "action": {
-        "use_card_ability": "C094",
-        "build_stables": 1
-      },
-      "expected": {
-        "outcome": "pending_free_action_api",
-        "stables_built": null
-      },
-      "notes": "The 'at any time' window (turn boundaries, chaining, cancellation, replay hashing) is not defined by the free-action API yet; expected outcome stays null until review.unresolved_fields is resolved."
+      "notes": "Both goods are required for each stable; missing one blocks the build (keeping the original one-good-short boundary instead of the both-zero case from PR #681, review P2-8)."
     }
   ]
 }

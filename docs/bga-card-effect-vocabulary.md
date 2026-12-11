@@ -284,7 +284,7 @@
 | `build_stable_alternate_cost` | `pay_good, pay_amount, once_per_build`。厩建設時に指定資源で代替支払い（1回の建設アクションで1棟まで）。C056 で使用。 |
 
 ### 未解決・保留
-- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは語彙未定義のため `needs_resolution` のまま。フリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）が定義されるまで実装禁止。
+- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは、2026-12-11追補（本ファイル末尾）で語彙と窓の仕様を定めた。ただしエンジン側のフリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）は未実装のため、いずれも `review.status: needs_resolution` / `implementation_status: not_started` のまま実装しない。
 - `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の厩返却コスト、柵支払い、after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。
 
 ## 2026-11-22追補：ラウンド開始時獲得カード7枚（A090/A151/A152/B097/B106/B135/C064）
@@ -305,6 +305,42 @@
 - 第2章（ch07）: `EventKind::WorkPhaseStart`（`dispatch_work_phase_start`）を新設し、`WorkPhaseStartOptionalExchange`（A076）、`StartRoundGainIfStoneStock`（B110）、`StartRoundGainIfStoneSpaceRevealed`（A096）、`StartRoundGainIfReedBedReceivedReed`（B116）、`StartRoundBuyCropsIfHarvestRound`（B070）、`StartRoundBuildStableIfStoneHouse`（B089）、`StartRoundChooseExchange`（C103）、`StartRoundBuyGoodForFamilyFood`（E102）を追加。`verified_round_start_phase_cards()` から既定レジストリへ登録済み。詳細な発火タイミング対応・任意選択の固定ポリシー・対象外 7 枚の理由は `docs/round-start-phase-chapter.md`。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
+
+PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
+
+### `effects[].trigger` の新語
+
+| trigger | 意味 | 使用カード |
+|---|---|---|
+| `any_time` | 所有者が任意の時点で使える恒久能力（V10 のいつでも・フリーアクション）。仕様データ上は既存の `any_time`（B032 / C139 など）と同じ綴りに統一する。 | `A071`（未確定のまま）, `C018`, `C057`, `C069`, `C094` |
+| `your_turn_in_work_phase` | 所有者自身の労働フェイズ中の手番（他プレイヤーの手番ではない）。既存語彙。 | `B024` |
+| `replace_action` | アクション置換（V05 `ReplaceAction`）。元のアクションを得るたび、代わりに別アクションを取れる権限。`params.original` / `params.replacement` を使う既存の `substitute_action` と同系だが、**ターン的境界ではなく「アクションを得るたび」**を表す。 | `C140` |
+
+### `operation: other` の `kind` 新語
+
+| kind | params・意味 | 使用カード |
+|---|---|---|
+| `place_multiple_persons` | `count`, `timing`, `next_turn_skipped`, `constraint`, `market_spaces`, `requires_remaining_workers`, `requires_livestock_market_available`。所有者の手番で複数人を連続配置する。`timing: "two_person_turns_in_a_row"` は「2人で1アクション」ではなく「所有者の2手番連続」を表し、カードのプレイ自体の手番を加えて**3人連続配置にしてはならない**。 | `B024` |
+| `skip_next_harvest` | `scope`, `skips_field_phase`, `skips_feeding_phase`, `skips_breeding_phase`, `feeding_not_required`, `consumed_after_one_harvest`。所有者だけ次の収穫を丸ごと飛ばす。 | `C108` |
+| `move_crop_between_fields` | `min_source_crops`, `amount`, `exclude_vegetable_only_fields`, `counts_as_sow`, `counts_as_harvest`。畑から畑へ農作物を移す。 | `A071` |
+| `field_internal_exchange` | `give_good`, `give_amount`, `receive_good`, `receive_amount`, `same_field`, `requires_exactly_three_grain`。同一畑内での置換。 | `C069` |
+| `grant_anytime_build_stables_without_person` | `stable_cost`, `max_stables_per_use`, `placement_scope`。人物を置かずに厩を建てる恒久権限。 | `C094` |
+
+### 共通パラメータ（`steps[].params`）
+
+| 語 | 意味 |
+|---|---|
+| `window: "any_time"` | その効果が「いつでも」窓に属することを明示する。エンジン側で窓判定に使う想定で、未実装の間は仕様データの注記にとどまる。 |
+| `frequency: "unlimited"` | 同一窓内で回数制限なく使える。 |
+| `take_top_of_stack: true` | 畑の最上段の品物だけを対象にする。 |
+
+### 仕様データのステータス方針
+
+- 対象9枚は `review.status: "needs_resolution"`（`A071`）または `bga_checked`（残り8枚）を維持し、**`implementation_status` はすべて `not_started`** とする。`main` にRust実装が存在しないため `tested` / `implemented` へは昇格させない。
+- `A071` は既存の回帰テスト（`tests/test_bga_card_batch1_review.py`）が「いつでも自由アクション契約が未確定」であることを固定しているため、本追補でも `effects: null` / `needs_resolution` のまま fail-closed を維持する。仕様本文（コスト・本文・参照URL）は台帳と一致していることを確認済みである。
+- `unresolved_fields` には、エンジン未統合・ハーベスト中のいつでも窓・状態ハッシュ保護など、PR #681 レビュー（Issue #714）の未解決点を明示的に残す。
 
 ## 2026-12-02追補：ラウンド開始時効果カードの現行 main 棚卸し
 

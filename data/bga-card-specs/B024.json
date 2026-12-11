@@ -11,49 +11,89 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "yes",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3233", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3233",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "reed", "amount": 1 } ],
+    "cost": [
+      {
+        "good": "reed",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "your_turn_in_work_phase",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
-          "params": { "description": "Place 2 family members consecutively. At least 1 must be placed on Sheep Market, Boar Market, or Cattle Market." }
+          "params": {
+            "kind": "place_multiple_persons",
+            "count": 2,
+            "timing": "two_person_turns_in_a_row",
+            "next_turn_skipped": false,
+            "constraint": "at_least_one_livestock_market",
+            "market_spaces": [
+              "sheep_market",
+              "pig_market",
+              "cattle_market"
+            ],
+            "requires_remaining_workers": 2,
+            "requires_livestock_market_available": true
+          }
         }
       ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "optional": true,
+      "frequency": "every_turn",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Place 2 people; at least 1 on livestock market space"
+      "notes": "Permanent optional ability, exercised only on the owner's own worker turn: place 2 family members on two consecutive turns of the owner (the two placements themselves), with at least 1 of them on Sheep, Boar (Pig) or Cattle Market. Playing the card spends a separate worker turn and does not start the ability, so the card never produces three placements in a row. Available only while the owner still has 2 unplaced family members and a livestock market space is available. Next turn is not skipped."
     }
   ],
-  "post_play": { "destination": "left_neighbor_hand", "notes": "Minor improvement passes to left neighbor" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays face up in front of the owner (not a traveling card)."
+  },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: double placement with market constraint needs formalization"
+      "engine: the two-person-turns-in-a-row placement (B5 V05 consecutive placement) is not implemented in the engine; only the spec contract is recorded here",
+      "engine: the at_least_one_livestock_market constraint must also hold for passive shared-space placements, not only for available_spaces()"
     ],
-    "test_case_ids": ["B024-valid-placement", "B024-invalid-placement"],
+    "test_case_ids": [
+      "B024-valid-placement",
+      "B024-invalid-placement",
+      "B024-play-does-not-start-ability"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 reed. 0 points. Effect: place 2 family members consecutively; at least 1 on Sheep/Boar/Cattle Market. Constraint needs formalization."
+    "notes": "Cost: 1 reed. Printed points: 0. Optional permanent ability on the owner's own turn: two placements on consecutive turns (not three), at least one on Sheep/Boar/Cattle Market; needs 2 remaining family members and an available livestock market. Stays in the played area (not a traveling card). Cross-checked against the Lookout appendix rule that only deck numbers 001-009 are traveling cards (PR #681 review P0-1, Issue #714). Rust implementation is not part of this PR."
   }
 }
