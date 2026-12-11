@@ -91,6 +91,15 @@ class MergeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 perf_merge.merge_reports(*pair)
 
+    def test_matching_invalid_hashes(self):
+        for value in ("  ", 123):
+            a, b = reports()
+            for report in (a, b):
+                for row in report["scenarios"]:
+                    row["position_identity"]["state_hash"] = value
+            with self.assertRaisesRegex(ValueError, "state_hash"):
+                perf_merge.merge_reports(a, b)
+
     def test_invalid_measurement(self):
         for value in (None, True, -1, float("inf"), float("nan")):
             a, b = reports()

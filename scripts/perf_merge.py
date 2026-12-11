@@ -84,6 +84,9 @@ def merge_reports(timing, alloc):
         other = counted[name]
         compare_fields(row, other, REQUIRED_SCENARIO_FIELDS, name)
         compare_fields(row["position_identity"], other["position_identity"], ("state_hash",), name)
+        state_hash = row["position_identity"]["state_hash"]
+        if not isinstance(state_hash, str) or not state_hash.strip():
+            raise ValueError(f"{name}: invalid state_hash")
         merged = row.copy()
         for field in ALLOC_FIELDS:
             value = other.get(field)
