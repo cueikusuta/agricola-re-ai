@@ -7,15 +7,13 @@
 - 日本語: https://agricola.cloudfree.jp/cardlist/
 - 英語（IDつき）: https://agricola.cloudfree.jp/cardlist_en/
 
-外部の画像は収録しない。仕様データ（`data/bga-card-specs/` ・ `data/bga-card-tests/`）は自作の構造化処理と短い説明・出典ポインタに限定する（`AGENTS.md` §6）。**例外として台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に限り、第三者のBGA向けWikiの日本語参照文を `source_url` 付きで原文どおり転記してよい**（`AGENTS.md` §6 の台帳層の例外。転記規則は `docs/card-text-transcription.md` を正本とする）。サイト側の利用規約と取得方法に従うこと。
+外部のカード説明全文・画像は収録しない。自作の構造化処理と短い説明・出典ポインタに限定する（`AGENTS.md` §6）。サイト側の利用規約と取得方法に従うこと。
 
 ## 保存形式
 
 | 内容 | 場所 | 更新単位 |
 |---|---|---|
 | 840件の既存基本台帳 | `docs/card-catalog-ae-preliminary.csv` | 既存ID保持 |
-| 840件の基本台帳（カードID・日英名称・適格情報） | `data/bga-card-base-ledger.csv` | 行追加と出典更新 |
-| 基本台帳のカード本文 | `data/bga-card-base-ledger.csv` の `card_text` 列（末尾） | 出典ページ本文どおりに転記 |
 | 840件の公式照合台帳（別管理） | `docs/card-catalog-ae-audit.csv` | #115 |
 | BGA参照の効果仕様 | `data/bga-card-specs/<ID>.json` | 1カード/ファイル |
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |

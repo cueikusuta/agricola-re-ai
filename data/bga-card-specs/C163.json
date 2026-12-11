@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C163 entry; effect semantics confirmed"
       }
     ]
   },
@@ -44,21 +38,21 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: predicate 'any player takes 5/6/7/8+ goods from an accumulation space' with positional 1 wood/clay/reed/stone reward is not in docs/bga-card-effect-vocabulary.md"
+      "effect: いずれかのプレイヤー（あなたも含む）が累積スペースから5/6/7/8以上の品物を取るたび、共通のストックから木材/レンガ/葦/石材1を得る。 - full effect semantics not yet encoded in established vocabulary"
     ],
     "test_case_ids": [
       "C163-normal"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: whenever any player (including owner) takes 5/6/7/8+ goods from an accumulation space, owner gains 1 wood/clay/reed/stone respectively. Kept needs_resolution due to missing take-count predicate."
+    "notes": "いずれかのプレイヤー（あなたも含む）が累積スペースから5/6/7/8以上の品物を取るたび、共通のストックから木材/レンガ/葦/石材1を得る。"
   }
 }

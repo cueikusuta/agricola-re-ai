@@ -10,7 +10,7 @@
         "wild_boar": 0
       },
       "action": {
-        "use_space": "pig_market"
+        "other_player_uses": "pig_market"
       },
       "expected": {
         "food_delta": 1
@@ -24,8 +24,8 @@
         "wild_boar": 0
       },
       "action": {
-        "boars_gained": 2,
-        "use_space": "pig_market"
+        "other_player_uses": "pig_market",
+        "boars_gained": 2
       },
       "expected": {
         "food_delta": 2
@@ -39,7 +39,7 @@
         "wild_boar": 0
       },
       "action": {
-        "use_space": "cattle_market"
+        "other_player_uses": "cattle_market"
       },
       "expected": {
         "food_delta": 0

@@ -30,12 +30,6 @@
         "checked_on": "2026-11-22",
         "page_version": null,
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C088 entry: 3rd and 4th stables cost 1 less wood (condition: 2+ stables already built)."
       }
     ]
   },
@@ -76,9 +70,7 @@
       "conditions": [
         {
           "predicate": "stable_count",
-          "params": {
-            "min": 2
-          },
+          "params": { "min": 3 },
           "negate": false
         }
       ],
@@ -108,9 +100,7 @@
       "conditions": [
         {
           "predicate": "fences_built_at_least",
-          "params": {
-            "n": 12
-          },
+          "params": { "n": 12 },
           "negate": false
         }
       ],
@@ -150,7 +140,7 @@
       "C088-combined-discounts"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-22",
     "implementation_status": "not_started",
     "notes": "Three independent permanent cost reductions: wood rooms -2 wood, 3rd/4th stables -1 wood each, 13th-15th fences free. All confirmed from BGA wiki Japanese and English pages. Stage 3 per classification (ROOM payload - room cost reduction)."
   }

@@ -5,7 +5,7 @@
 3. ルール解釈不明時は推測しない。該当規則のページ・選択肢・影響をIssueに残し、人間の決定待ち。
 4. 履歴上のM1では職業・小改善カード、Side Job、3人以上、UI、MCTS、高度な評価関数・定石ライブラリを作らない方針だった。**現在はM7が統合済み**であり、M1の段階制約を現在の機能禁止と誤解しない。Side Jobの非実装方針は継続。
 5. 追加スペースは初期OFF、ONで2人用4択を排他処理、林の貯蓄は非選択時も維持する。
-6. 公式PDF・カード画像・公式カード原文データは入れない。自作コードと自分の言葉による説明のみ。ただし、台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に限り、第三者のBGA向けWikiの日本語参照文を `source_url` 付きで原文どおり転記してよい（台帳層の例外。転記規則は `docs/card-text-transcription.md`）。
+6. 公式PDF・カード画像・カード原文データを入れない。自作コードと自分の言葉による説明のみ。
 7. ルールエンジンからAI・細部決定ポリシーを独立させ、AI観測から未公開カードと内部シードを排除する。
 8. テストを各PRに添え、Cargo fmt/clippy/testと固定シード再現をゲートにする。通常PRの軽量CIは60秒以内を目標（ホスト変動は絶対保証しない）。長時間の1,000試合評価・Playwright完走・学習は別ジョブで実施する。**大量シミュレーション・自己対戦・AI比較は原則GitHub ActionsのGitHub-hosted標準CPUランナーで実行**し、ローカルは小規模デバッグ用とする。
 9. ライセンスファイルは作成しない。
@@ -21,7 +21,10 @@
     - アプリ・サンドボックス・GitHubが承認を要求した場合は正規の承認フローに従う。本項を理由に要求を無視しない。承認が拒否された場合は回避・迂回せず、その事実と理由をPRまたは最終報告に記録して独立して実行可能な作業へ進む。
     - 引き続き禁止: `main` への直接コミット、force push、`git reset --hard`、`git clean -fd`、他セッションの作業ブランチの変更・上書き、外部サービスへの無断送信、秘密情報の読み出し・掲載。
 
-18. **PR検証のActions逃がし（2026-11-17）**：PR作成時の検証はGitHub Actionsを主体とし、ローカル実行は対象を絞る。ワーカーは `cargo fmt --check` / `cargo clippy --all-targets --all-features --locked -- -D warnings` と、自分が追加・変更したテスト（`cargo test --lib <カードID または 変更モジュール>`）のみをローカルで実行する。プール数・MCTSダイジェストを動かした場合に限り `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加で実行する。**`cargo test --locked` の全件実行はローカルの必須手順としない** — `ci.yml` の `cargo test` ジョブ（nextest `--release --locked --all-targets`）が全PRで全件を実行し、`pipeline-gates.yml` が仕様・台帳・ブロッカーのPythonゲート3本を全PRで実行する。PR本文のゲート欄にはローカル測定値ではなく**Actionsのチェック名・結論・run URL**を記録する。レビューとマージの判断も同じくActionsのチェック状態（review対象HEAD SHAの check-runs）を根拠とし、レビュー時のローカル全件再実行は行わない。Actionsが赤い場合は失敗ジョブのログをrun URLから読んで原因を直し、pushする。詳細は `docs/ci-performance.md` の「PR検証のActions逃がし」節。`Mode-wide Simulator Verification` / `G0 gate` などmain統合時の大量検証の扱いは第13項（[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)）のまま変更しない。
+18. **PR検証はGitHub Actionsを主体とする**。実行条件と混雑時の対応は [CIの運用手順](docs/ci-performance.md) を参照。
+    - ローカルでは `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings` と変更対象のテストを実行する。統合テストは `cargo test --locked --test <ファイル名から.rsを除いた名前>`、ライブラリは `cargo test --locked --lib <フィルター>`。対象が実際に通ったことを確認する。0件は合格に含めない。
+    - プール数・MCTSダイジェスト変更時のみ `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加する。通常はローカル全件再実行を求めない。
+    - PR本文にレビュー対象HEADのActionsチェック名・結論・run URLを記録する。Rustジョブは変更パスにより省略・限定される。レビュー・マージ時は同じSHAの必須チェック成功を確認し、失敗時はログを調べて修正・pushする。main統合時の大量検証は[第13項](docs/agents/ai-experiments.md)に従う。
 
 19. **カード実装供給・レビュー・作業単位の運用方針（Issue #530）**：詳細は [`docs/agents/operations-policy.md`](docs/agents/operations-policy.md) を参照。新規のカード実装 Issue・Kanban カードは仕組み単位の複数カードバッチを既定とし、**1枚だけの実装カードを新規に切らない**（即時適用）。補充・優先順位・復帰の決定スクリプト化と、仕様・テスト契約・CI を主役にするレビューへの移行は別セッションで実施する。移行が統合されるまでは現行の独立レビューとマージゲートを維持する。
 

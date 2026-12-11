@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -58,7 +52,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 残り全ラウンドスペースへレンガ1と猪1を交互に自動予約配置する操作（schedule_alternating_all_remaining_rounds）が語彙・エンジンに未定義"
+      "exact round space placement mechanics",
+      "whether player chooses which rounds"
     ],
     "test_case_ids": [
       "D040-cost-prereq"
@@ -66,6 +61,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時、残り全てのラウンドスペースにレンガ1と猪1を交互に自動配置（プレイヤー選択不可、レンガ開始）。各ラウンド開始時に獲得。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "Place 1 clay and 1 boar alternating on pre-round spaces, starting with clay. At the start of those rounds, gain the corresponding resource."
   }
 }

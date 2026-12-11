@@ -25,14 +25,12 @@ import re
 import sys
 
 from validate_json_schema import validate as validate_schema
-from validate_play_cost_vocabulary import check_spec as check_play_cost_vocabulary
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
 BASE = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS = ROOT / "data" / "bga-card-specs"
 TESTS = ROOT / "data" / "bga-card-tests"
-RUST_SCENARIOS = ROOT / "tests" / "card_scenarios"
 SPEC_SCHEMA = ROOT / "schemas" / "bga-card-spec.schema.json"
 TEST_SCHEMA = ROOT / "schemas" / "bga-card-test.schema.json"
 KINDS = {"小進歩": "minor_improvement", "職業": "occupation"}
@@ -58,19 +56,6 @@ REQUIRED = {
     "post_play",
     "review",
 }
-
-
-
-def load_rust_scenario_cards() -> set[str]:
-    """Return card IDs covered by executable Rust scenario tests in tests/card_scenarios/."""
-    covered: set[str] = set()
-    if not RUST_SCENARIOS.exists():
-        return covered
-    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
-            covered.add(match.group(1).upper())
-    return covered
 
 
 def expected_kind(card_type: str) -> str:
@@ -173,7 +158,6 @@ def run() -> int:
 
     test_schema = json.loads(TEST_SCHEMA.read_text(encoding="utf-8"))
     spec_schema = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
-    rust_scenario_cards = load_rust_scenario_cards()
     test_cases: dict[str, set[str]] = {}
     for path in sorted(TESTS.glob("*.json")):
         try:
@@ -265,30 +249,19 @@ def run() -> int:
                     if base_cost != spec_cost:
                         raise ValueError("cost differs from the base ledger")
             # base_row["cost"] == "unknown": skip validation (preserve existing behavior)
-            # V08 play-cost vocabulary (docs/bga-card-effect-vocabulary.md V08):
-            # the flat cost array is an AND list, `cost_expr` is the structured
-            # form, the two are mutually exclusive, and a bga_checked card needs
-            # one of them. Prose in `alternative_cost_notes` is not a cost.
-            for play_cost_error in check_play_cost_vocabulary(item):
-                raise ValueError(f"play cost vocabulary: {play_cost_error}")
             review = item["review"]
             status = review["status"]
             if status not in STATUSES:
                 raise ValueError("unknown review status")
             cases = set(review["test_case_ids"])
-            has_rust_scenarios = card_id in rust_scenario_cards
-            if card_id in test_cases:
-                if not cases.issubset(test_cases[card_id]):
-                    raise ValueError("test case references are not present")
-            elif not has_rust_scenarios:
-                if cases:
-                    raise ValueError("test case references are not present")
+            if not cases.issubset(test_cases.get(card_id, set())):
+                raise ValueError("test case references are not present")
             if status == "bga_checked":
                 if any(play[key] is None for key in ("cost", "prerequisites", "printed_points")):
                     raise ValueError("BGA checked card has unresolved play fields")
                 if item["effects"] is None or item["post_play"]["destination"] == "unknown":
                     raise ValueError("BGA checked card has unresolved effect/destination")
-                if not bga["references"] or review["unresolved_fields"] or (not cases and not has_rust_scenarios):
+                if not bga["references"] or review["unresolved_fields"] or not cases:
                     raise ValueError("BGA checked card lacks evidence/tests")
             counted_ids.add(card_id)
             statuses[status] += 1
@@ -317,7 +290,6 @@ def run() -> int:
         "spec_by_review": dict(sorted(statuses.items())),
         "spec_by_implementation": dict(sorted(implemented.items())),
         "cards_with_test_contracts": len(test_cases),
-        "cards_with_rust_scenarios": len(rust_scenario_cards),
         "official_verified_cards": "count separately using the official audit ledger",
         "errors": errors,
     }

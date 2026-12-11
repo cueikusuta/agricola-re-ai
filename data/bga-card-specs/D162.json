@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — いつでも任意変換（2レンガ→1石 / 3レンガ→2石）の常時変換能力（anytime_conversion）が語彙・エンジンに未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D162-on-play-clay",
@@ -59,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時にレンガ2獲得。いつでもレンガ2→石1、またはレンガ3→石2に変換できる。残課題は任意タイミング資源変換基盤不足のみ。"
+    "notes": "On-play gain 2 clay. Optional exchange 2 clay->1 stone or 3 clay->2 stone at any time. Exchange rate and timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

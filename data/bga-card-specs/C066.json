@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C066 entry: exactly 2 grain -> 1 food; 3+ grain -> 1 grain instead (mutually exclusive, mandatory)."
       }
     ]
   },
@@ -56,7 +50,7 @@
       "trigger": "after_harvest",
       "conditions": [
         {
-          "predicate": "resource_count",
+          "predicate": "resource_at_least",
           "params": {
             "good": "grain",
             "n": 2
@@ -79,7 +73,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "After each harvest, if you have exactly 2 grain in your supply, gain 1 food."
+      "notes": "After each harvest, if you have at least 2 grain in your supply, gain 1 food."
     },
     {
       "trigger": "after_harvest",
@@ -102,13 +96,13 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_harvest",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none",
-      "notes": "After each harvest, if you have 3 or more grain in your supply, gain 1 grain instead."
+      "decision_owner": "owner",
+      "notes": "2 grain in supply after the harvest: 1 food; 3+ grain: 1 additional grain instead of the food (the wiki's 'instead' is encoded as an optional second step and flagged in the notes)."
     }
   ],
   "post_play": {
@@ -123,7 +117,7 @@
       "C066-one"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-13",
     "implementation_status": "tested",
     "notes": "After each harvest, if you have 2 grain in your supply, gain 1 food; with 3 or more, gain 1 additional grain instead (owner may opt back into the food via the FeedingPlan flag). Fires at the harvest tail, not the field phase (PR #385 review fix)."
   }

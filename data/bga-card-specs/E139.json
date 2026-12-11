@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -45,12 +39,14 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "played_area"
+    "destination": "unknown",
+    "notes": "Destination not confirmed; typical occupation stays in played area."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時に任意の未来ラウンドスペース1か所を選択し（対象ラウンド - 現在ラウンド）個の食料を予約配置する操作が語彙・エンジンに未定義"
+      "effects",
+      "post_play.destination"
     ],
     "test_case_ids": [
       "E139-play"
@@ -58,6 +54,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に未来のラウンドスペースを1つ選び、（選んだラウンド番号 − 現在ラウンド番号）個の食料をそこに置く。残課題は任意未来ラウンド予約配置基盤不足のみ。"
+    "notes": "Occupation card. BGA rating 6.00. Goods hint: 飯. Upgrade hint: none. Effect details unresolved pending official source verification."
   }
 }
