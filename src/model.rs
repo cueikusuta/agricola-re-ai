@@ -3170,7 +3170,8 @@ impl Game {
                     crate::pending::Continuation::PostWork { completion, .. } => {
                         completion.placement.as_ref()
                     }
-                    crate::pending::Continuation::None => None,
+                    crate::pending::Continuation::None
+                    | crate::pending::Continuation::RoundSpace => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
