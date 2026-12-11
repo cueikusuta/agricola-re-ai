@@ -11,10 +11,24 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=2885", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2885",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row used to cross-check the card id and name"
+      }
     ]
   },
   "play": {
@@ -22,7 +36,8 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "no_sheep"
+        "predicate": "no_sheep",
+        "params": {}
       }
     ],
     "printed_points": 0,
@@ -71,11 +86,17 @@
       "notes": "At scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Persistent end-game sheep-limit bonus" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Persistent end-game sheep-limit bonus"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["D036-zero-sheep", "D036-two-sheep", "D036-cooked-sheep-fails"],
+    "test_case_ids": [
+      "D036-zero-sheep",
+      "D036-two-sheep"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",

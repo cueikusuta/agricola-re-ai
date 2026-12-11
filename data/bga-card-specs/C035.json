@@ -11,86 +11,96 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3054", "language": "ja", "checked_on": "2026-11-13", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-13", "note": "English list page cross-check" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3054",
+        "language": "ja",
+        "checked_on": "2026-11-24",
+        "page_version": null,
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-24",
+        "page_version": null,
+        "note": "English list page cross-check"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
-    "prerequisites": [],
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      }
+    ],
+    "prerequisites": [
+      {
+        "predicate": "occupations_played_count",
+        "params": {
+          "count": 0
+        },
+        "negate": false
+      }
+    ],
     "printed_points": 7,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "prohibit_hand_discard"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Cannot discard unplayed cards from hand while this card is in play."
-    },
-    {
-      "trigger": "scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": -1,
-            "source": "hand_size"
+            "points": {
+              "op": "multiply",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "hand_cards"
+                  ]
+                },
+                -1
+              ]
+            }
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
       "decision_owner": "none",
-      "notes": "At scoring, -1 point per card in hand."
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "hand_has_no_discarded_cards"
-        }
-      ],
-      "steps": [],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "Cannot play this card if you have already discarded cards from hand."
+      "notes": "At scoring: -1 point per card in hand. Cannot discard unplayed cards from hand."
     }
   ],
-  "post_play": { "destination": "played_area" },
+  "post_play": {
+    "destination": "played_area"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["C035-normal", "C035-hand-penalty", "C035-cannot-play-if-discarded"],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "test_case_ids": [
+      "C035-scoring-hand-penalty",
+      "C035-prereq-no-occupations",
+      "C035-cannot-discard-hand",
+      "C035-legal-play"
+    ],
+    "checked_by": "primary source verification (agricola.cloudfree.jp)",
+    "checked_on": "2026-11-24",
     "implementation_status": "implemented",
-    "notes": "Cost: 1 wood. 7 printed points. Effects: (1) -1 point per card in hand at scoring. (2) Cannot discard unplayed cards from hand while in play. (3) Cannot play if already discarded cards from hand. Requires hand discard history tracking."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3054. If already discarded from hand, cannot play this card."
   }
 }

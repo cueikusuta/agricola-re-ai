@@ -2,7 +2,7 @@
   "schema_version": 1,
   "card_id": "C117",
   "identity": {
-    "kind": "minor_improvement",
+    "kind": "occupation",
     "name_ja": "補助作業員",
     "name_en": "Legworker"
   },
@@ -11,49 +11,76 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=2976", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2972",
+        "language": "ja",
+        "checked_on": "2026-11-23",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-23",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      }
     ]
   },
   "play": {
-    "action": "minor_improvement",
+    "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
+    "printed_points": 0
   },
   "effects": [
     {
-      "trigger": "passive",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "the used action space is orthogonally adjacent to another action space occupied by one of your people"
+          }
+        }
+      ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "kind": "orthogonal_adjacent_wood"
+            "good": "wood",
+            "amount": 1
           }
         }
       ],
       "optional": false,
-      "frequency": "always",
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "When using an action space orthogonally adjacent to a space where you already have a worker, gain 1 wood. Includes additional action spaces for the player count."
+      "decision_owner": "none"
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area"
+  },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": ["C117-adjacent-wood", "C117-multiplayer-spaces"],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.conditions: 直交隣接（orthogonally adjacent）の定義・盤面モデルへのマッピング要確認"
+    ],
+    "test_case_ids": [
+      "C117-normal",
+      "C117-edge"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-11-23",
     "implementation_status": "implemented",
-    "notes": "Cost: free. 0 points. Effect: each time you use an action space orthogonally adjacent to a space where you already have a worker, gain 1 wood. Board geometry and additional spaces per player count implemented in model::action_board_orthogonal_neighbors; gain handled in card_events::dispatch_after_worker."
+    "notes": "Each time you use an action space that is orthogonally adjacent to another action space occupied by one of your people, you get 1 wood."
   }
 }

@@ -11,50 +11,66 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=2589", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2657",
+        "language": "ja",
+        "checked_on": "2026-11-20",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-20",
+        "note": "English list page row used to cross-check the card id and name"
+      }
     ]
   },
   "play": {
     "action": "occupation",
     "cost": [],
-    "prerequisites": [
-      {
-        "predicate": "round_one_labor_start",
-        "params": {}
-      }
-    ],
-    "printed_points": 0,
-    "alternative_cost_notes": null
+    "prerequisites": [],
+    "printed_points": 0
   },
   "effects": [
     {
-      "trigger": "on_play",
-      "conditions": [
+      "trigger": "round_1_work_phase_start",
+      "conditions": [],
+      "steps": [
         {
-          "predicate": "round_one_start"
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "action": "may_play_without_placing_person"
+          }
         }
       ],
-      "steps": [],
-      "optional": false,
-      "frequency": "once_per_play",
+      "optional": true,
+      "frequency": "once_per_game",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "This card can be played at the start of round 1 labor phase without placing a worker. Beyond counting as an occupation, it has no other effect."
+      "decision_owner": "owner"
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area; only counts as occupation" },
+  "post_play": {
+    "destination": "played_area"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["E096-free-play-round1"],
+    "test_case_ids": [
+      "E096-normal",
+      "E096-not-round1"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-11-20",
     "implementation_status": "implemented",
-    "notes": "Cost: free. Prereq: play at start of round 1 labor phase without placing a worker (round_one_labor_start predicate). 0 points. No effect beyond counting as an occupation. Special timing: free play at round 1 labor phase start without worker placement."
+    "notes": "May play at start of round 1 work phase without placing a person. No other effect besides counting as occupation. Stays in played area."
   }
 }

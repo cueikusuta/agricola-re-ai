@@ -11,10 +11,24 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=2720", "language": "ja", "checked_on": "2026-11-09", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-09", "note": "English list page row used to cross-check the card id and name" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2720",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
+      }
     ]
   },
   "play": {
@@ -23,7 +37,9 @@
     "prerequisites": [
       {
         "predicate": "fenced_stable_count",
-        "params": { "n": 1 }
+        "params": {
+          "n": 1
+        }
       }
     ],
     "printed_points": 1
@@ -54,14 +70,20 @@
       "conditions": [
         {
           "predicate": "worker_space_used",
-          "params": { "spaces": ["ReedBank"] }
+          "params": {
+            "spaces": [
+              "ReedBank"
+            ]
+          }
         }
       ],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
-          "params": { "points": 1 }
+          "params": {
+            "points": 1
+          }
         }
       ],
       "optional": false,
@@ -73,11 +95,17 @@
       "notes": "Each time you use the Reed Bank action space, gain 1 bonus point."
     }
   ],
-  "post_play": { "destination": "played_area" },
+  "post_play": {
+    "destination": "played_area"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["E033-normal", "E033-point", "E033-empty-pasture-constraint"],
+    "test_case_ids": [
+      "E033-normal",
+      "E033-point",
+      "E033-not-triggered"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
