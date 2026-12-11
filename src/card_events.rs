@@ -11,7 +11,9 @@
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
-use crate::cards::{AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet, OrdinalTier};
+use crate::cards::{
+    AccumulationCountMode, AccumulationMatcher, CardEffect, CardSet, CardState, OrdinalTier,
+};
 use crate::engine::Detail;
 use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
@@ -134,6 +136,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
+        // after_room_construction — After phase (fires after a room build;
+        // CollectRoomMarkers fires on round start, also After phase).
+        CardEffect::AfterRoomConstructionGain { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomConstructionDiscount { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomConstructionSpendAndGrant { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomConstructionExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomConstructionMarkers { .. } => TriggerPhase::After,
+        CardEffect::CollectRoomMarkers { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
@@ -557,6 +567,8 @@ fn resolve_phase_scan(
             used_spaces: trigger_data.used_spaces.clone(),
             site: trigger_data.site,
             event_kind: trigger_data.site,
+            rooms_built: trigger_data.rooms_built,
+            room_material: trigger_data.room_material,
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
@@ -1272,6 +1284,55 @@ fn resolve_phase_scan(
                 CardEffect::AfterHarvestBakeGain { amount } => {
                     handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
                 }
+                CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+                    handle_after_room_construction_gain(ctx, player, good, *amount)?
+                }
+                CardEffect::AfterRoomConstructionDiscount {
+                    good,
+                    amount,
+                    also_rebate,
+                    extra_cost,
+                    per_room,
+                    ..
+                } => handle_after_room_construction_discount(
+                    ctx,
+                    player,
+                    good,
+                    *amount,
+                    also_rebate,
+                    extra_cost,
+                    if *per_room {
+                        trigger_data.rooms_built.max(1) as u32
+                    } else {
+                        1
+                    },
+                )?,
+                CardEffect::AfterRoomConstructionSpendAndGrant { spend, action } => {
+                    handle_after_room_construction_spend_and_grant(ctx, player, spend, action)?
+                }
+                CardEffect::AfterRoomConstructionExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    ..
+                } => handle_after_room_construction_exchange(
+                    ctx,
+                    player,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                )?,
+                CardEffect::AfterRoomConstructionMarkers {
+                    good,
+                    amount_per_round,
+                    rounds,
+                    ..
+                } => handle_after_room_construction_markers(ctx, good, *amount_per_round, *rounds)?,
+                CardEffect::CollectRoomMarkers { good, .. } => {
+                    handle_collect_room_markers(ctx, good)?
+                }
                 CardEffect::HarvestFieldGain { rule, good, amount } => {
                     handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
                 }
@@ -1626,6 +1687,10 @@ pub struct PhaseTriggerData {
     // Not serialized; only used during deserialization to populate `site`.
     #[serde(skip_serializing, default = "EventKind::default")]
     pub event_kind: EventKind,
+    /// Rooms built in this construction event (after_room_construction).
+    pub rooms_built: usize,
+    /// Material of the rooms built in this event (None when none built).
+    pub room_material: Option<House>,
     /// Revealed round cards (for round-start effects that need to know the round action spaces).
     /// Only populated for RoundStart triggers.
     #[serde(default)]
@@ -1693,6 +1758,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             used_spaces: std::collections::BTreeSet<Space>,
             site: Option<EventKind>,
             event_kind: Option<EventKind>,
+            rooms_built: Option<usize>,
+            room_material: Option<House>,
             revealed_round_cards: Option<Vec<crate::model::RoundCard>>,
             c066_take_food_instead: Option<bool>,
             // After-sow payload; absent in pre-sow saves and in every
@@ -1714,6 +1781,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             used_spaces: h.used_spaces,
             site,
             event_kind: site, // Keep in sync for any downstream code that reads event_kind
+            rooms_built: h.rooms_built.unwrap_or(0),
+            room_material: h.room_material,
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
@@ -1881,6 +1950,45 @@ fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && rounds.matches(round)
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
+        }
+        // after_room_construction — any_player variants are resolved by the
+        // all-players scan, so the generic scan reports them as not-triggerable
+        // here (avoids double firing with the owner scan).
+        CardEffect::AfterRoomConstructionGain {
+            room_material,
+            min_rooms_built,
+            any_player,
+            ..
+        } => {
+            if *any_player {
+                return false;
+            }
+            trigger.site == EventKind::RoomConstruction
+                && trigger.rooms_built >= usize::from(*min_rooms_built)
+                && room_material.is_none_or(|m| trigger.room_material == Some(m))
+        }
+        CardEffect::AfterRoomConstructionDiscount {
+            material,
+            min_rooms_built,
+            ..
+        } => {
+            trigger.site == EventKind::RoomConstruction
+                && trigger.rooms_built >= usize::from(*min_rooms_built)
+                && material.is_none_or(|m| trigger.room_material == Some(m))
+        }
+        CardEffect::AfterRoomConstructionSpendAndGrant { .. } => {
+            trigger.site == EventKind::RoomConstruction && trigger.rooms_built >= 1
+        }
+        CardEffect::AfterRoomConstructionExchange { .. } => {
+            trigger.site == EventKind::RoomConstruction && trigger.rooms_built >= 1
+        }
+        CardEffect::AfterRoomConstructionMarkers { .. } => {
+            trigger.site == EventKind::RoomConstruction && trigger.rooms_built >= 1
+        }
+        // CollectRoomMarkers fires on round start when a marker is due.
+        CardEffect::CollectRoomMarkers { .. } => {
+            trigger.site == EventKind::RoundStart
+                && player.room_markers.get(&round).is_some_and(|n| *n > 0)
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
@@ -2785,6 +2893,53 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
+            CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+                handle_after_room_construction_gain(ctx, player, good, *amount)?
+            }
+            CardEffect::AfterRoomConstructionDiscount {
+                good,
+                amount,
+                also_rebate,
+                extra_cost,
+                per_room,
+                ..
+            } => handle_after_room_construction_discount(
+                ctx,
+                player,
+                good,
+                *amount,
+                also_rebate,
+                extra_cost,
+                if *per_room {
+                    trigger_data.rooms_built.max(1) as u32
+                } else {
+                    1
+                },
+            )?,
+            CardEffect::AfterRoomConstructionSpendAndGrant { spend, action } => {
+                handle_after_room_construction_spend_and_grant(ctx, player, spend, action)?
+            }
+            CardEffect::AfterRoomConstructionExchange {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+                ..
+            } => handle_after_room_construction_exchange(
+                ctx,
+                player,
+                give,
+                *give_amount,
+                receive,
+                *receive_amount,
+            )?,
+            CardEffect::AfterRoomConstructionMarkers {
+                good,
+                amount_per_round,
+                rounds,
+                ..
+            } => handle_after_room_construction_markers(ctx, good, *amount_per_round, *rounds)?,
+            CardEffect::CollectRoomMarkers { good, .. } => handle_collect_room_markers(ctx, good)?,
             CardEffect::HarvestFieldGain { rule, good, amount } => {
                 handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
             }
@@ -6032,6 +6187,8 @@ pub fn dispatch_after_sow(
         used_spaces: used_spaces.clone(),
         site: EventKind::AfterSow,
         event_kind: EventKind::AfterSow,
+        rooms_built: 0,
+        room_material: None,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
@@ -6079,6 +6236,8 @@ pub fn dispatch_work_phase_end(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkPhaseEnd,
         event_kind: EventKind::WorkPhaseEnd,
+        rooms_built: 0,
+        room_material: None,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
@@ -6178,6 +6337,169 @@ fn handle_after_harvest_bake_gain(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(Good::Food, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// after_room_construction gain: grant `amount` of `good` to the card owner.
+fn handle_after_room_construction_gain(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// Grant `amount` of `good` to a player's stock.
+fn grant_good(p: &mut Player, good: Good, amount: u32) -> Result<(), String> {
+    let next = p
+        .supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(good, next);
+    Ok(())
+}
+
+/// after_room_construction discount: rebate `amount` of `good` (plus
+/// `also_rebate`) after the build and charge `extra_cost` alongside it.
+/// `scale` is the rooms built in this event for per-room discounts (D015)
+/// and 1 for per-event discounts (A014). The rebate and the extra cost are
+/// applied atomically: when the extra cost is unaffordable nothing changes
+/// and the standard build cost stands.
+fn handle_after_room_construction_discount(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+    also_rebate: &[(Good, u32)],
+    extra_cost: &[(Good, u32)],
+    scale: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // Atomic pre-check: the extra cost must be payable for the whole
+    // discount to apply (otherwise the standard build cost stands).
+    for (extra_good, extra_amount) in extra_cost {
+        if p.supply.get(*extra_good) < extra_amount.saturating_mul(scale) {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    grant_good(p, *good, amount.saturating_mul(scale))?;
+    for (rebate_good, rebate_amount) in also_rebate {
+        grant_good(p, *rebate_good, rebate_amount.saturating_mul(scale))?;
+    }
+    for (extra_good, extra_amount) in extra_cost {
+        p.supply
+            .pay(*extra_good, extra_amount.saturating_mul(scale))?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// after_room_construction spend-and-grant: pay the listed resources and
+/// grant the named action, resolved automatically when both are legal
+/// (A093: wood + grain -> Family Growth). Optional: when the spend is
+/// unaffordable or the grant is not permitted, nothing happens.
+/// `"family_growth"` grants the room-requiring Family Growth and mirrors the
+/// engine's `grow(p, room_only = true)`; the room built by this event
+/// satisfies the room requirement. Other action names have no engine
+/// capability yet and fail closed (no spend).
+fn handle_after_room_construction_spend_and_grant(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    spend: &[(Good, u32)],
+    action: &str,
+) -> Result<EffectResult, String> {
+    if action != "family_growth" {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    // Room-requiring growth: the room just built satisfies the requirement.
+    let can_grow = p.family < 5 && p.rooms() + usize::from(p.extra_housing) > usize::from(p.family);
+    if !can_grow {
+        return Ok(EffectResult::Resolved);
+    }
+    // Optional: if the owner cannot afford the spend, nothing happens.
+    for (good, amount) in spend {
+        if p.supply.get(*good) < *amount {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    for (good, amount) in spend {
+        p.supply.pay(*good, *amount)?;
+    }
+    p.family += 1;
+    p.newborns += 1;
+    Ok(EffectResult::Resolved)
+}
+
+/// after_room_construction exchange: pay `give_amount` of `give` and gain
+/// `receive_amount` of `receive`. Clay-or-stone choice resolves clay-first.
+fn handle_after_room_construction_exchange(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.supply.get(*give) >= give_amount {
+        p.supply.pay(*give, give_amount)?;
+    } else if *give == Good::Clay && p.supply.get(Good::Stone) >= give_amount {
+        p.supply.pay(Good::Stone, give_amount)?;
+    } else {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = p
+        .supply
+        .get(*receive)
+        .checked_add(receive_amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*receive, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// after_room_construction markers: place `amount_per_round` of `good` on
+/// each of the next `rounds` rounds (A111).
+fn handle_after_room_construction_markers(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount_per_round: u32,
+    rounds: u8,
+) -> Result<EffectResult, String> {
+    let _ = good; // marker value is implicit in `good`; stored per-round below
+    let p = &mut ctx.player;
+    let mut r = ctx.round.saturating_add(1);
+    let end = ctx.round.saturating_add(rounds);
+    while r <= end {
+        *p.room_markers.entry(r).or_insert(0) += amount_per_round;
+        r = r.saturating_add(1);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// collect_room_markers: at round start, grant all markers due this round.
+fn handle_collect_room_markers(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let amount = p.room_markers.remove(&ctx.round).unwrap_or(0);
+    if amount > 0 {
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
     }
     Ok(EffectResult::Resolved)
 }
@@ -6957,6 +7279,8 @@ pub fn dispatch_play(
         improvement: None,
         baked: false,
         previous_player: None,
+        rooms_built: 0,
+        room_material: None,
         used_spaces: std::collections::BTreeSet::new(),
         site: EventKind::CardPlayed,
         event_kind: EventKind::CardPlayed,
@@ -7422,6 +7746,8 @@ pub fn dispatch_after_worker_with_previous(
         improvement: None,
         baked: false,
         previous_player,
+        rooms_built: 0,
+        room_material: None,
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
@@ -7526,6 +7852,8 @@ pub fn dispatch_after_worker_with_previous(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
+        rooms_built: 0,
+        room_material: None,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail,
@@ -7597,6 +7925,8 @@ pub fn dispatch_start_round(
             improvement: None,
             baked: false,
             previous_player: None,
+            rooms_built: 0,
+            room_material: None,
             used_spaces: used_spaces.clone(),
             site: EventKind::RoundStart,
             event_kind: EventKind::RoundStart,
@@ -7689,6 +8019,8 @@ pub fn dispatch_after_clay_construction(
         improvement,
         baked: false,
         previous_player: Some(previous.clone()),
+        rooms_built: 0,
+        room_material: None,
         used_spaces: used_spaces.clone(),
         site: EventKind::ClayConstruction,
         event_kind: EventKind::ClayConstruction,
@@ -7723,6 +8055,166 @@ pub fn dispatch_after_clay_construction(
         return Ok(Transition::Paused(p));
     }
     Ok(Transition::Completed)
+}
+
+/// Dispatch after_room_construction phase after a room is built.
+///
+/// `previous` is the pre-action state of the acting player; `rooms_built` is
+/// derived from it. `any_player` variants are resolved by the all-players
+/// scan below so a card like E049 fires when any player builds a wood room.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+pub fn dispatch_after_room_construction(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    cards: &mut CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let rooms_built = players[player].rooms().saturating_sub(previous.rooms());
+    if rooms_built == 0 {
+        return Ok(Transition::Completed);
+    }
+    let room_material = Some(players[player].house);
+    let all_players = players.to_vec();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: used_spaces.clone(),
+        site: EventKind::RoomConstruction,
+        event_kind: EventKind::RoomConstruction,
+        rooms_built,
+        room_material,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+
+    dispatch_after_room_construction_any_player(
+        card_set,
+        rooms_built,
+        room_material,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )?;
+
+    Ok(Transition::Completed)
+}
+
+/// All-players scan for `after_room_construction` effects with
+/// `any_player = true` (e.g. E049): every card owner gains when any player
+/// built a qualifying room.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
+fn dispatch_after_room_construction_any_player(
+    card_set: &CardSet,
+    rooms_built: usize,
+    room_material: Option<House>,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    _pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    if rooms_built == 0 {
+        return Ok(());
+    }
+    for owner in players.iter_mut() {
+        let played_cards = owner.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterRoomConstructionGain {
+                    good,
+                    amount,
+                    room_material: effect_material,
+                    min_rooms_built,
+                    any_player,
+                } = effect
+                else {
+                    continue;
+                };
+                if !*any_player {
+                    continue;
+                }
+                let material_mismatch = match (*effect_material, room_material) {
+                    (None, _) => false,
+                    (Some(m), Some(t)) => m != t,
+                    (Some(_), None) => true,
+                };
+                if material_mismatch || rooms_built < usize::from(*min_rooms_built) {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, &card_id, EventKind::RoomConstruction, limit)?;
+                grant_good(owner, *good, *amount)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 // Dispatch HarvestField phase during harvest.
@@ -7791,6 +8283,8 @@ pub fn dispatch_harvest_field(
         improvement: None,
         baked: false,
         previous_player: None,
+        rooms_built: 0,
+        room_material: None,
         used_spaces: used_spaces.clone(),
         site: EventKind::Harvest,
         event_kind: EventKind::Harvest,
@@ -7886,6 +8380,8 @@ pub fn dispatch_after_harvest_complete(
         used_spaces: used_spaces.clone(),
         site: EventKind::AfterHarvestComplete,
         event_kind: EventKind::AfterHarvestComplete,
+        rooms_built: 0,
+        room_material: None,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
@@ -7965,6 +8461,8 @@ pub fn dispatch_after_harvest_bake(
         improvement: None,
         baked: true,
         previous_player: None,
+        rooms_built: 0,
+        room_material: None,
         used_spaces: used_spaces.clone(),
         site: EventKind::Bake,
         event_kind: EventKind::Bake,
@@ -15208,6 +15706,8 @@ mod a052_throwing_axe_tests {
             used_spaces: BTreeSet::new(),
             site: EventKind::CardPlayed,
             event_kind: EventKind::CardPlayed,
+            rooms_built: 0,
+            room_material: None,
             revealed_round_cards: vec![],
             c066_take_food_instead: false,
             sow_detail: None,

@@ -992,6 +992,37 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Room-construction trigger: rooms built by this action (Farm
+        // Expansion Detail::Build). `previous` is the pre-action player so the
+        // room delta and the house material of the built room are known.
+        let rooms_built = self.public.players[player]
+            .rooms()
+            .saturating_sub(previous.rooms());
+        if rooms_built > 0 {
+            let result = crate::card_events::dispatch_after_room_construction(
+                &self.card_set,
+                player,
+                previous,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((
+                    result,
+                    Some(crate::pending::ChainStep::AfterRoomConstruction),
+                ));
+            }
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let sow_detail = if matches!(

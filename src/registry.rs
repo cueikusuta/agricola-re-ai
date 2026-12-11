@@ -184,6 +184,8 @@ pub enum EventKind {
     Harvest,
     /// Clay construction (room/stone upgrade)
     ClayConstruction,
+    /// Room construction (Farm Expansion build)
+    RoomConstruction,
     /// Baking
     Bake,
     /// End of a whole harvest: fields + feeding + breeding all resolved.
@@ -211,6 +213,7 @@ impl EventKind {
             EventKind::RoundStart,
             EventKind::Harvest,
             EventKind::ClayConstruction,
+            EventKind::RoomConstruction,
             EventKind::Bake,
             EventKind::AfterHarvestComplete,
             EventKind::ImprovementPlayed,
@@ -465,6 +468,15 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::AfterRoomConstructionGain { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionDiscount { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionSpendAndGrant { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionExchange { .. }
+                | crate::cards::CardEffect::AfterRoomConstructionMarkers { .. } => {
+                    EventKind::RoomConstruction
+                }
+                // CollectRoomMarkers fires on RoundStart, not RoomConstruction.
+                crate::cards::CardEffect::CollectRoomMarkers { .. } => EventKind::RoundStart,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                     EventKind::WorkerPlaced
@@ -690,7 +702,15 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
-                                                | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+| crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterRoomConstructionGain { amount, .. }
+                                                | crate::cards::CardEffect::AfterRoomConstructionDiscount {
+                                                    amount, ..
+                                                }
+                                                | crate::cards::CardEffect::AfterRoomConstructionMarkers {
+                                                    amount_per_round: amount,
+                                                    ..
+                                                }
                                                 | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -781,6 +801,16 @@ impl CardRegistryBuilder {
                             pay_amount,
                             ..
                         } => (*gain_amount).max(*pay_amount),
+crate::cards::CardEffect::AfterRoomConstructionSpendAndGrant {
+                            spend,
+                            ..
+                        } => spend.iter().map(|(_, a)| *a).max().unwrap_or(1),
+                        crate::cards::CardEffect::AfterRoomConstructionExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        crate::cards::CardEffect::CollectRoomMarkers { .. } => 1,
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,

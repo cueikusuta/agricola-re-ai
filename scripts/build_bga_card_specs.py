@@ -3035,10 +3035,11 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Building at least 2 rooms at once: 2 reed and 2 wood/3 clay/4 stone cheaper.",
-        "tests": [
-            case("A014-normal", {"rooms_built": 2, "house": "wood"}, {"build_rooms": 2},
-                 {"reed_discount": 2, "wood_discount": 2}),
-            case("A014-stone", {"rooms_built": 2, "house": "stone"}, {"build_rooms": 2},
+                "implementation_status": "in_progress",
+                "tests": [
+                    case("A014-normal", {"rooms_built": 2, "house": "wood"}, {"build_rooms": 2},
+                         {"reed_discount": 2, "wood_discount": 2}),
+                    case("A014-stone", {"rooms_built": 2, "house": "stone"}, {"build_rooms": 2},
                  {"stone_discount": 4}),
             case("A014-not-triggered", {"rooms_built": 1}, {"build_rooms": 1},
                  {"reed_discount": 0}),
@@ -3734,10 +3735,11 @@ CARDS = {
                    notes="once per room or action"),
         ],
         "notes": "Each room built or renovation: once, may replace 2 clay or 2 stone with 1 wood.",
-        "tests": [
-            case("A123-normal", {"clay": 2, "wood": 0}, {"build_rooms": 1, "use_card": True},
-                 {"clay_delta": -2, "wood_delta": 1}),
-            case("A123-once-per-room", {"clay": 4, "wood": 0}, {"build_rooms": 1, "use_card": True},
+                "implementation_status": "in_progress",
+                "tests": [
+                    case("A123-normal", {"clay": 2, "wood": 0}, {"build_rooms": 1, "use_card": True},
+                         {"clay_delta": -2, "wood_delta": 1}),
+                    case("A123-once-per-room", {"clay": 4, "wood": 0}, {"build_rooms": 1, "use_card": True},
                  {"clay_delta": -2, "wood_delta": 1}),
         ],
     },

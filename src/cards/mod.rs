@@ -1102,6 +1102,72 @@ pub enum CardEffect {
         space: Space,
         reed_discount_per_room: u32,
     },
+    /// after_room_construction: grant `amount` of `good` once per qualifying
+    /// room-building event. `room_material` restricts which room material
+    /// triggers (None = any). `min_rooms_built` requires that many rooms built
+    /// at once. `any_player` fires when any player builds (the owner still
+    /// gains); those variants are resolved by the all-players scan, not the
+    /// generic per-owner phase scan.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AfterRoomConstructionGain {
+        good: Good,
+        amount: u32,
+        room_material: Option<House>,
+        min_rooms_built: u8,
+        any_player: bool,
+    },
+    /// after_room_construction: rebate `amount` of `good` (a cost discount
+    /// paid back after the build) once per qualifying room-building event,
+    /// when the built room's material matches `material` (None = any).
+    /// `min_rooms_built` requires that many rooms built at once. `per_room`
+    /// scales every rebate and extra cost by the rooms built in this event
+    /// (D015) instead of once per event (A014). `also_rebate` adds further
+    /// goods to the rebate and `extra_cost` charges additional goods
+    /// alongside it (D015: +1 wood per clay room); the rebate and the extra
+    /// cost are applied atomically — when the extra cost is unaffordable the
+    /// whole discount is skipped and the standard cost stands.
+    AfterRoomConstructionDiscount {
+        good: Good,
+        amount: u32,
+        also_rebate: Vec<(Good, u32)>,
+        extra_cost: Vec<(Good, u32)>,
+        material: Option<House>,
+        min_rooms_built: u8,
+        per_room: bool,
+    },
+    /// after_room_construction: spend the listed resources, then grant the
+    /// named action (A093: wood + grain -> Family Growth). Optional; resolved
+    /// automatically when both the spend and the grant are legal — when
+    /// either fails nothing happens. `"family_growth"` grants the
+    /// room-requiring Family Growth (mirrors the engine's `grow`).
+    AfterRoomConstructionSpendAndGrant {
+        spend: Vec<(Good, u32)>,
+        action: String,
+    },
+    /// after_room_construction: exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` (A123: 2 clay/stones -> 1 wood).
+    /// Optional; the owner decides. Clay-or-stone choice is resolved
+    /// clay-first for deterministic replay.
+    AfterRoomConstructionExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// after_room_construction: place `amount_per_round` of `good` as a marker
+    /// on each of the next `rounds` rounds (A111). Markers live on the player
+    /// (`Player::room_markers`) and are collected at round start.
+    AfterRoomConstructionMarkers {
+        good: Good,
+        amount_per_round: u32,
+        rounds: u8,
+    },
+    /// round_start: collect all markers due this round placed by
+    /// `AfterRoomConstructionMarkers` (A111's second effect).
+    CollectRoomMarkers {
+        good: Good,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1466,6 +1532,14 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::AfterRoomConstructionGain { .. } => "after_room_construction_gain",
+            CardEffect::AfterRoomConstructionDiscount { .. } => "after_room_construction_discount",
+            CardEffect::AfterRoomConstructionSpendAndGrant { .. } => {
+                "after_room_construction_spend_and_grant"
+            }
+            CardEffect::AfterRoomConstructionExchange { .. } => "after_room_construction_exchange",
+            CardEffect::AfterRoomConstructionMarkers { .. } => "after_room_construction_markers",
+            CardEffect::CollectRoomMarkers { .. } => "collect_room_markers",
         }
     }
 }
@@ -1999,6 +2073,27 @@ impl CardSet {
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        // after_room_construction magnitudes: the per-event or
+                        // per-room rebate total (A014/D015), the largest single
+                        // resource moving through the spend-and-grant
+                        // (A093), the larger exchange side (A123), the
+                        // per-round marker amount (A111) and the flat gain
+                        // (E049). CollectRoomMarkers moves no new resources at
+                        // trigger time, so it reports the neutral unit.
+                        CardEffect::AfterRoomConstructionGain { amount, .. } => *amount,
+                        CardEffect::AfterRoomConstructionDiscount { amount, .. } => *amount,
+                        CardEffect::AfterRoomConstructionSpendAndGrant { spend, .. } => {
+                            spend.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        CardEffect::AfterRoomConstructionExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
+                        CardEffect::AfterRoomConstructionMarkers {
+                            amount_per_round, ..
+                        } => *amount_per_round,
+                        CardEffect::CollectRoomMarkers { .. } => 1,
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other

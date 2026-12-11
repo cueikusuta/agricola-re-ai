@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "After any own construction adding at least 1 room, pay 1 wood + 1 grain to take the room-requiring Family Growth action."
   }
 }

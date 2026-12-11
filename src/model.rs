@@ -341,6 +341,12 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Round-keyed food markers placed by `AfterRoomConstructionMarkers`
+    /// (A111 壁装飾人) and collected at round start by `CollectRoomMarkers`.
+    /// Key is the round the marker becomes available; value is the food amount.
+    /// Absent in older saves; defaults to empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub room_markers: BTreeMap<u8, u32>,
 }
 
 /// What a card places on a future round space.
@@ -448,6 +454,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            room_markers: BTreeMap::new(),
         }
     }
 
@@ -2252,6 +2259,9 @@ impl Game {
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
+                    crate::pending::ChainStep::AfterRoomConstruction => {
+                        crate::registry::EventKind::RoomConstruction
+                    }
                     crate::pending::ChainStep::AfterWorker => {
                         crate::registry::EventKind::WorkerPlaced
                     }
@@ -2450,6 +2460,7 @@ impl Game {
         let steps = [
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
+            crate::pending::ChainStep::AfterRoomConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
         let start_index = steps.iter().position(|s| *s == resume.step).unwrap_or(0);
@@ -2504,6 +2515,8 @@ impl Game {
                             improvement: None,
                             baked: true,
                             previous_player: None,
+                            rooms_built: 0,
+                            room_material: None,
                             used_spaces: used_spaces.clone(),
                             site: crate::registry::EventKind::Bake,
                             event_kind: crate::registry::EventKind::Bake,
@@ -2654,6 +2667,8 @@ impl Game {
                         improvement: bought,
                         baked: false,
                         previous_player: Some(completion.previous_player.clone()),
+                        rooms_built: 0,
+                        room_material: None,
                         used_spaces: used_spaces.clone(),
                         site: crate::registry::EventKind::ClayConstruction,
                         event_kind: crate::registry::EventKind::ClayConstruction,
@@ -2746,6 +2761,118 @@ impl Game {
                         return Err(format!("unexpected pause during resume: {p:?}"));
                     }
                 }
+                crate::pending::ChainStep::AfterRoomConstruction => {
+                    let rooms_built = players[player]
+                        .rooms()
+                        .saturating_sub(completion.previous_player.rooms());
+                    let room_material = if rooms_built > 0 {
+                        Some(players[player].house)
+                    } else {
+                        None
+                    };
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &card_set,
+                        player: &mut players[player],
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        delayed_well: &mut delayed_well,
+                        accumulations: Some(&mut next.public.accumulations),
+                        well_food_schedule: None,
+                        animal_accumulations: Some(&next.public.animal_accumulations),
+                        round,
+                        start_player: next.public.start_player,
+                        used_spaces: &used_spaces,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                        previous_accumulations: None,
+                        previous_animal_accumulations: None,
+                        worker_ordinal: 0,
+                    };
+                    let trigger = crate::card_events::PhaseTriggerData {
+                        space: None,
+                        improvement: None,
+                        baked: false,
+                        previous_player: Some(completion.previous_player.clone()),
+                        rooms_built,
+                        room_material,
+                        used_spaces: used_spaces.clone(),
+                        site: crate::registry::EventKind::RoomConstruction,
+                        event_kind: crate::registry::EventKind::RoomConstruction,
+                        revealed_round_cards: Vec::new(),
+                        c066_take_food_instead: false,
+                        sow_detail: None,
+                    };
+                    let after_transition = if is_paused_step
+                        && resume.phase == crate::card_events::TriggerPhase::After
+                    {
+                        crate::card_events::resolve_phase_from(
+                            &mut ctx,
+                            player,
+                            crate::card_events::TriggerPhase::After,
+                            &trigger,
+                            &played_cards,
+                            after,
+                            &all_players,
+                            true,
+                        )?
+                    } else if is_paused_step {
+                        crate::pending::Transition::Completed
+                    } else {
+                        crate::card_events::resolve_phase(
+                            &mut ctx,
+                            player,
+                            crate::card_events::TriggerPhase::After,
+                            &trigger,
+                            &all_players,
+                            true,
+                        )?
+                    };
+                    if let Transition::Paused(p) = after_transition {
+                        return Err(format!("unexpected pause during resume: {p:?}"));
+                    }
+                    let transition = if let Some(after) = after {
+                        if resume.phase == crate::card_events::TriggerPhase::Interrupt {
+                            crate::card_events::resolve_phase_from(
+                                &mut ctx,
+                                player,
+                                crate::card_events::TriggerPhase::Interrupt,
+                                &trigger,
+                                &played_cards,
+                                Some(after),
+                                &all_players,
+                                true,
+                            )?
+                        } else {
+                            crate::card_events::resolve_phase(
+                                &mut ctx,
+                                player,
+                                crate::card_events::TriggerPhase::Interrupt,
+                                &trigger,
+                                &all_players,
+                                true,
+                            )?
+                        }
+                    } else {
+                        crate::card_events::resolve_phase(
+                            &mut ctx,
+                            player,
+                            crate::card_events::TriggerPhase::Interrupt,
+                            &trigger,
+                            &all_players,
+                            true,
+                        )?
+                    };
+                    if let Transition::Paused(p) = transition {
+                        return Err(format!("unexpected pause during resume: {p:?}"));
+                    }
+                }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
                     let mut ctx = crate::card_events::DispatchContext {
@@ -2797,6 +2924,8 @@ impl Game {
                         // resumed post-worker trigger needs the same
                         // pre-action snapshot the original dispatch used.
                         previous_player: Some(completion.previous_player.clone()),
+                        rooms_built: 0,
+                        room_material: None,
                         used_spaces: used_spaces.clone(),
                         site: crate::registry::EventKind::WorkerPlaced,
                         event_kind: crate::registry::EventKind::WorkerPlaced,
