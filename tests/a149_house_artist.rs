@@ -405,8 +405,13 @@ fn a149_headless_default_uses_the_extra_action_but_other_spaces_do_not_trigger_i
     let non_travel_space = other_game
         .legal_spaces()
         .into_iter()
-        .find(|space| *space != Space::TravelingPlayers)
-        .expect("a non-Traveling Players action remains available");
+        .find(|space| {
+            !matches!(
+                *space,
+                Space::Forest | Space::ReedBank | Space::TravelingPlayers
+            )
+        })
+        .expect("a non-resource, non-Traveling Players action remains available");
     let detail = SimpleDetails
         .produce(
             &other_game.observation(other_owner).unwrap(),
