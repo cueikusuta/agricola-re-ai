@@ -9,11 +9,12 @@
         "same_good_taken_before": true
       },
       "action": {
-        "use_space": "forest"
+        "use_space": "copse"
       },
       "expected": {
         "vegetable_delta": 1
-      }
+      },
+      "notes": "A prior Forest wood accumulation was used earlier in the same work phase; the current Copse use grants one vegetable."
     },
     {
       "id": "A161-not-triggered",
@@ -22,11 +23,12 @@
         "same_good_taken_before": false
       },
       "action": {
-        "use_space": "forest"
+        "use_space": "clay_pit"
       },
       "expected": {
         "vegetable_delta": 0
-      }
+      },
+      "notes": "No earlier clay accumulation was taken; a prior accumulation of another good would not qualify."
     }
   ]
 }

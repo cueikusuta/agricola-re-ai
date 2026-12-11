@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 wood + one Minor Improvement action when played and whenever a new stone accumulation space appears in a preparation phase."
+    "implementation_status": "implemented",
+    "notes": "Gain 1 wood + one Minor Improvement action when played and whenever a new stone accumulation space appears in a preparation phase. (Implemented: on-play wood 1 + preparation-phase stone-space-reveal wood 1 (StartRoundGainIfStoneSpaceRevealed). The printed Minor Improvement action grant has no engine slot at this dispatch (recorded limitation). tests/ch07_round_start_phase_cards.rs)"
   }
 }
