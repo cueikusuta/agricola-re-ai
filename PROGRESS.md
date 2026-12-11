@@ -59,3 +59,43 @@
 - 文献で決まらない点は本文の「未確定」と §8 の確認リストに分離し、推測で埋めない。
 - 状態: 070〜120 帯の難易度4〜5（C/D/E/A/B の61枚）は**全件調査完了**。
 - 次にやる: なし（本タスクの範囲は完了）。121〜168 帯は範囲外。
+## docs/deepai-test-audit-deck-b — B帯54枚のテスト網羅性監査（文書のみ）
+
+- **目的**: 現在の main で Rust 実装済みの B帯54枚について、カード定義（`src/cards/*.rs`）・イベント配線（`src/card_events.rs` / `src/engine.rs`）・`src/cards/` 単体テスト・`tests/` 統合テスト・`data/bga-card-tests/` テスト契約の5点を突き合わせ、発動・非発動・コスト・前提条件・人数制限・境界条件のテスト抜け漏れを監査し、`docs/audit/deepai-test-audit-deck-b.md` にまとめる。ソースと `data/` は変更しない。1タスク＝1PR、マージしない。
+- **現在地**: 対象54枚の実測（`extract_implemented_card_ids` ＋収穫3枚、台帳の `implementation_status` は不使用）を確定し、5点突合の抽出スクリプトを書いている。基準コミットは main `2cd95f77`。
+- **次の一歩**: 抽出結果（定義・契約ケース・Rustテスト関数名）からカードごとの判定表を作り、不足の種類（シナリオなし／境界なし／前提条件なし等）と優先度を付けて文書化する。Pythonゲート3本を確認して push/PR。
+
+### 結果（2026-11-21 完了）
+
+- 成果物: `docs/audit/deepai-test-audit-deck-b.md`（新規、文書のみ。ソースと `data/` は変更なし）。
+- 分類内訳（54枚）: 十分22／部分的6／単体のみ15／単体（発動経路）6／単体のみ（薄い）4／Rustテストなし1（B162）。
+- 主な指摘: (1) B162 は契約3ケースのみで Rust テスト皆無。(2) ラウンド開始発動の B057・B118・B107・B114 と収穫発動の B050・B061 は本番経路（`Game::start_round` / 実際の収穫）を通す統合テストがなく、配線確認の水準まで（A157型の不発リスク）。(3) B077 は単体1件のみで前提未満・代価不足の独立ケースなし。(4) 契約ケース1件のみのカード7枚（B010・B013・B068・B095・B098・B099・B126）。
+- 未確定事項として5件を文書化（B106 の数え方 #817、B107 の配置方式 #785、B114 の野菜選択 #619、B007・B037 の partial 仕様）。断定せず選択肢と影響を記載。
+- Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py --report /tmp/catalog-report.json`）はいずれも errors 0 を確認。
+- 次の作業: 本章のコミットを push し、PR を作成する（マージしない）。
+
+## DeepAI — 実装×仕様JSON 突合監査（ブランチ `research/deepai-impl-spec-audit`）
+
+対象 `origin/main` = `89c38ab`。main にマージ済みの実装カード **77枚**（A29/B21/C10/D8/E9）を
+`registry::build_default_registry()` から同定し、仕様JSON・実装・テスト契約を突き合わせる。
+
+- 監査方針・対象同定手順・判定基準・全77枚のサマリ・横断所見・人間チェックリスト:
+  `docs/impl-spec-audit.md`
+- 章ごとの結果: `result-deepai-impl-spec-audit.md`（区切りごとに追記）
+- 章ブランチ（すべて基底 `research/deepai-impl-spec-audit` から分岐）:
+  - 第1章 A帯: `research/deepai-impl-spec-audit-A`
+  - 第2章 B帯: `research/deepai-impl-spec-audit-B`
+  - 第3章 C帯: `research/deepai-impl-spec-audit-C`
+  - 第4章 D帯: `research/deepai-impl-spec-audit-D`
+  - 第5章 E帯: `research/deepai-impl-spec-audit-E`
+
+### 現在地
+
+- [x] 基底: 監査方針・対象同定（77枚）・全体サマリ・横断所見・質問チェックリスト
+- [ ] 第1章 A帯（29枚）
+- [x] 第2章 B帯（21枚）: B050（印刷点1）・B061（前提 職業3）を修正（PR作成）
+- [ ] 第3章 C帯（10枚）
+- [ ] 第4章 D帯（8枚）
+- [ ] 第5章 E帯（9枚）
+
+再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。

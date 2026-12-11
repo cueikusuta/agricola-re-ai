@@ -190,6 +190,13 @@ PREREQ = {
     "A033": [cond("farmyard_all_used")],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
+    "A069": [
+        {
+            "predicate": "occupation_count_gte",
+            "params": {"count": 2},
+            "negate": False,
+        }
+    ],
     "B006": [cond("occupation_count", n=1)],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
@@ -232,6 +239,7 @@ PREREQ = {
 # --- curated card table --------------------------------------------------
 CARDS = {
     "A002": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [plow(1)])],
         "notes": "Plow 1 field, then pass the card to the left neighbour's hand.",
@@ -258,6 +266,7 @@ CARDS = {
         ],
     },
     "A008": {
+        "implementation_status": "tested",
             "post": "left_neighbor_hand",
             "effects": [effect("on_play", [gain("grain", 1), gain("vegetable", 1)])],
             "notes": "Gain 1 grain and 1 vegetable; pass left.",
@@ -284,6 +293,7 @@ CARDS = {
         ],
     },
     "A016": {
+        "implementation_status": "implemented",
                 "post": "played_area",
                 "effects": [
                     effect("on_play", [gain("clay", 1)]),
@@ -310,6 +320,7 @@ CARDS = {
                 ],
             },
     "A021": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -327,6 +338,7 @@ CARDS = {
         ],
     },
     "A024": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("bake_bread")],
@@ -342,6 +354,7 @@ CARDS = {
         ],
     },
     "A026": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [special("ignore_occupation", space="wish_for_children",
@@ -410,6 +423,7 @@ CARDS = {
         ],
     },
     "A041": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_upgrade_fireplace",
@@ -426,6 +440,7 @@ CARDS = {
         ],
     },
     "A054": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("food", 5)]),
@@ -476,6 +491,7 @@ CARDS = {
         ],
     },
     "A068": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_fence_build", [gain("vegetable", 1)],
@@ -493,6 +509,7 @@ CARDS = {
         ],
     },
     "A077": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
@@ -530,6 +547,7 @@ CARDS = {
         ],
     },
     "A112": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("grain", 1)]),
@@ -546,6 +564,7 @@ CARDS = {
         ],
     },
     "A117": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("wood", per(count("improvement"), 1))]),
@@ -559,6 +578,7 @@ CARDS = {
         ],
     },
     "A134": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("wood", 1), gain("clay", 1)]),
@@ -576,6 +596,7 @@ CARDS = {
         ],
     },
     "A153": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_animal_acquisition", [points(3)],
@@ -653,6 +674,7 @@ CARDS = {
         ],
     },
     "B005": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -670,6 +692,7 @@ CARDS = {
         ],
     },
     "B006": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("stone", per(count("person"), 1))])],
         "notes": "Gain 1 stone per person in the owner's supply.",
@@ -679,6 +702,7 @@ CARDS = {
         ],
     },
     "B007": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("food", 2),
@@ -695,6 +719,7 @@ CARDS = {
         ],
     },
     "B009": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -713,6 +738,7 @@ CARDS = {
         ],
     },
     "B016": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("food", 1)]),
@@ -744,6 +770,7 @@ CARDS = {
         ],
     },
     "B033": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [points(per(remaining_rounds(), 1))]),
@@ -761,6 +788,7 @@ CARDS = {
         ],
     },
     "B037": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [effect("on_play", [gain("food", 1)])],
         "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types.",
@@ -775,6 +803,7 @@ CARDS = {
         ],
     },
     "B054": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("food", 2)]),
@@ -790,6 +819,7 @@ CARDS = {
         ],
     },
     "B058": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("food", 1)]),
@@ -823,6 +853,7 @@ CARDS = {
         ],
     },
     "B071": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("food", 1), gain("grain", 1), gain("vegetable", 1)],
@@ -838,6 +869,7 @@ CARDS = {
         ],
     },
     "B073": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -899,6 +931,7 @@ CARDS = {
         ],
     },
     "C004": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("wood", per(count("occupation"), 1))])],
         "notes": "Gain 1 wood for each occupation already in front of the owner.",
@@ -989,6 +1022,7 @@ CARDS = {
                    order=1),
         ],
         "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food.",
+        "implementation_status": "tested",
         "tests": [
             case("A057-normal", {"sheep": 3, "cattle": 2}, {"play": "A057"},
                  {"food_delta": 6}),
@@ -1017,6 +1051,7 @@ CARDS = {
         ],
     },
     "A120": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_renovation",
@@ -1063,6 +1098,7 @@ CARDS = {
                                        must_be_adjacent=True)]),
         ],
         "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B002-normal", {"pastures": 1, "wood": 0}, {"play": "B002"},
                  {"pastures_delta": 1, "wood_delta": 0,
@@ -1072,6 +1108,7 @@ CARDS = {
         ],
     },
     "B105": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [special("gain_each_with_at_least",
@@ -1090,6 +1127,7 @@ CARDS = {
         ],
     },
     "B117": {
+        "implementation_status": "tested",
         "post": "played_area",
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -1162,6 +1200,7 @@ CARDS = {
         ],
     },
     "B151": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("stone", 1)]),
@@ -1179,6 +1218,7 @@ CARDS = {
         ],
     },
     "B154": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_animal_acquisition", [points(3), gain("food", 2)],
@@ -1211,6 +1251,7 @@ CARDS = {
         ],
     },
     "C002": {
+        "implementation_status": "in_progress",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [stable(1, wood_cost=0)])],
         "notes": "Build 1 stable for free (the card cost is still paid); pass left.",
@@ -1221,6 +1262,7 @@ CARDS = {
         ],
     },
     "C005": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
@@ -1239,6 +1281,7 @@ CARDS = {
         ],
     },
     "C007": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -1258,6 +1301,7 @@ CARDS = {
         ],
     },
     "C008": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [special("add_good_to_single_good_fields",
@@ -1275,6 +1319,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [plow(1, adjacent=False)])],
         "notes": "Immediately plow 1 field; it needs no adjacency to another field.",
+ "implementation_status": "tested",
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
@@ -1301,6 +1346,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [gain("cattle", 2)])],
         "notes": "Gain 2 cattle on play; the card prints -3 points.",
+ "implementation_status": "implemented",
         "tests": [
             case("C083-normal", {"cattle": 0}, {"play": "C083"}, {"cattle_delta": 2}),
             case("C083-capacity-full", {"cattle": 0, "free_cattle_capacity": 0},
@@ -1429,6 +1475,7 @@ CARDS = {
         ],
     },
     "C076": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("wood", 2)],
@@ -1564,6 +1611,7 @@ CARDS = {
         ],
     },
     "C084": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("returning_home_phase",
@@ -1689,6 +1737,7 @@ CARDS = {
         ],
     },
     "D004": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
@@ -1698,6 +1747,7 @@ CARDS = {
         ],
     },
     "D005": {
+        "implementation_status": "tested",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("clay", per(count("sown_field"), 1))])],
         "notes": "Gain 1 clay per planted field; pass left.",
@@ -1725,6 +1775,7 @@ CARDS = {
         ],
     },
     "D007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -1773,6 +1824,7 @@ CARDS = {
         ],
     },
     "D012": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("harvest_feeding", [gain("food", 1)],
@@ -1857,6 +1909,7 @@ CARDS = {
         ],
     },
     "D026": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [special("allow_major_via_minor",
@@ -1887,6 +1940,7 @@ CARDS = {
         ],
     },
     "D032": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring", [points(2)],
@@ -1902,6 +1956,7 @@ CARDS = {
         ],
     },
     "D034": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring", [points(4)],
@@ -1933,6 +1988,7 @@ CARDS = {
         ],
     },
     "D043": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1976,6 +2032,7 @@ CARDS = {
         ],
     },
     "D054": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("work_phase_start", [gain("food", 1)],
@@ -2016,6 +2073,7 @@ CARDS = {
         ],
     },
     "D061": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("harvest_start", [gain("food", 2)],
@@ -2031,6 +2089,7 @@ CARDS = {
         ],
     },
     "E001": {
+        "implementation_status": "in_progress",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [stable(3, wood_cost=0)],
@@ -2086,6 +2145,7 @@ CARDS = {
         ],
     },
     "E006": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [special("gain_each_with_at_least",
@@ -2102,6 +2162,7 @@ CARDS = {
         ],
     },
     "E007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("food", 4)])],
         "notes": "Gain 4 food; pass left.",
@@ -2110,6 +2171,7 @@ CARDS = {
         ],
     },
     "E008": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("vegetable", 1)])],
         "notes": "Gain 1 vegetable; pass left.",
@@ -2226,6 +2288,7 @@ CARDS = {
         ],
     },
     "E024": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [special("allow_major_via_minor", improvements="any")],
@@ -2311,6 +2374,7 @@ CARDS = {
         ],
     },
     "E032": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring", [points(per(count("column_with_room"), 1))],
@@ -2353,6 +2417,7 @@ CARDS = {
         ],
     },
     "E034": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring", [points(2)],
@@ -2368,6 +2433,7 @@ CARDS = {
         ],
     },
     "E035": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring",
@@ -2469,6 +2535,7 @@ CARDS = {
         ],
     },
     "D062": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [gain("food", 2)]),
@@ -2502,6 +2569,7 @@ CARDS = {
         ],
     },
     "D063": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("harvest_field_phase",
@@ -2517,6 +2585,7 @@ CARDS = {
         ],
     },
     "D065": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("harvest_field_phase", [gain("grain", 1)],
@@ -2580,6 +2649,7 @@ CARDS = {
         ],
     },
     "D081": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_renovation",
@@ -2615,6 +2685,7 @@ CARDS = {
         ],
     },
     "D084": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [gain("sheep", 1)]),
@@ -2749,6 +2820,7 @@ CARDS = {
         ],
     },
     "A001": {
+        "implementation_status": "in_progress",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [stable(1, wood_cost=0,
@@ -2780,6 +2852,7 @@ CARDS = {
                                {"improvement": "basketmakers_workshop", "good": "reed"}])]),
         ],
         "notes": "For each owned Well/Joinery/Pottery/Basketmaker's Workshop, gain 1 stone/wood/clay/reed; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("A006-normal", {"owned_majors": ["well", "pottery"]}, {"play": "A006"},
                  {"stone_delta": 1, "clay_delta": 1}),
@@ -2794,6 +2867,7 @@ CARDS = {
                              receive=[{"good": "vegetable", "amount": 1}])]),
         ],
         "notes": "Exchange 1 grain for 1 vegetable; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B008-normal", {"grain": 1}, {"play": "B008"},
                  {"grain_delta": -1, "vegetable_delta": 1}),
@@ -3125,6 +3199,7 @@ CARDS = {
         ],
     },
     "A015": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [stable(1, wood_cost=1)],
@@ -3141,6 +3216,7 @@ CARDS = {
         ],
     },
     "A018": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [plow(2)],
@@ -3157,6 +3233,7 @@ CARDS = {
         ],
     },
     "A019": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -3181,6 +3258,7 @@ CARDS = {
         ],
     },
     "A020": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [effect("on_play", [plow(2, max=True)])],
         "notes": "Immediately plow up to 2 fields.",
@@ -3212,6 +3290,7 @@ CARDS = {
         ],
     },
     "A023": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("improvement", must_spend_stone=True)],
@@ -3227,6 +3306,7 @@ CARDS = {
         ],
     },
     "A025": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("passive", [special("use_first_space_of_work_phase",
@@ -3388,6 +3468,7 @@ CARDS = {
         ],
     },
     "A042": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("wood", 1)],
@@ -3423,6 +3504,7 @@ CARDS = {
         ],
     },
     "A044": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("on_play", [special("place_on_round_spaces", good="food", amount=1, rounds=3)]),
@@ -3434,6 +3516,7 @@ CARDS = {
         ],
     },
     "A045": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_renovation",
@@ -3471,6 +3554,7 @@ CARDS = {
         ],
     },
     "A047": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -3509,6 +3593,7 @@ CARDS = {
         ],
     },
     "A049": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("round_start", [gain("food", 1)],
@@ -3525,6 +3610,7 @@ CARDS = {
         ],
     },
     "A050": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("food", 3), gain("food", 1, target="all_other_players")],
@@ -3541,6 +3627,7 @@ CARDS = {
         ],
     },
     "A051": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
@@ -3554,6 +3641,7 @@ CARDS = {
         ],
     },
     "A052": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
@@ -3647,6 +3735,7 @@ CARDS = {
         ],
     },
     "A062": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("harvest_feeding",
@@ -3687,6 +3776,7 @@ CARDS = {
         ],
     },
     "A065": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("before_sow", [gain("grain", 1)],
@@ -3701,6 +3791,7 @@ CARDS = {
         ],
     },
     "A066": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("grain", 1)],
@@ -3722,12 +3813,30 @@ CARDS = {
             effect("on_play", [special("place_on_round_spaces", good="vegetable", amount=1,
                                        offsets=[4, 7, 9])]),
         ],
-        "notes": "Place 1 vegetable on the round spaces current+4, +7 and +9.",
+        "notes": (
+            "The 14-round cutoff follows the generic engine convention. The "
+            "referenced 2016 rule sources do not explicitly state how A069 "
+            "targets beyond round 14 resolve; options and impact are "
+            "documented in the PR."
+        ),
+        "implementation_status": "implemented",
         "tests": [
             case("A069-normal", {"round": 3}, {"play": "A069"},
-                 {"marked_rounds": [7, 10, 12]}),
+                 {"marked_rounds": [7, 10, 12], "immediate_vegetable_gain": 0,
+                  "vegetable_per_round": {"7": 1, "10": 1, "12": 1}}),
             case("A069-late", {"round": 8}, {"play": "A069"},
-                 {"marked_rounds": [12, 15, 17]}),
+                 {"marked_rounds": [12], "omitted_rounds_after_game_end": [15, 17]}),
+            case("A069-final-round", {"round": 5}, {"play": "A069"},
+                 {"marked_rounds": [9, 12, 14], "round_14_is_collectable": True}),
+            case("A069-prerequisite", {"round": 3, "wood": 2, "occupations": 1},
+                 {"play": "A069"}, {"legal": False, "reason": "prerequisite"},
+                 scope="legal_play"),
+            case("A069-cost", {"round": 3, "wood": 1, "occupations": 2},
+                 {"play": "A069"}, {"legal": False, "reason": "insufficient_wood"},
+                 scope="legal_play"),
+            case("A069-player-counts", {"players": [2, 3, 4]},
+                 {"check_player_count_eligibility": "A069"},
+                 {"eligible_players": [2, 3, 4]}, scope="integration"),
         ],
     },
     "A115": {
@@ -3746,6 +3855,7 @@ CARDS = {
         ],
     },
     "A118": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("harvest_field_phase", [gain("wood", 1)], freq="every_harvest"),
@@ -3764,6 +3874,7 @@ CARDS = {
         ],
     },
     "A121": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
@@ -3780,6 +3891,7 @@ CARDS = {
         ],
     },
     "A122": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("clay", 2), gain("wood", 1)],
@@ -3959,6 +4071,7 @@ CARDS = {
         ],
     },
     "A135": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
@@ -4036,6 +4149,7 @@ CARDS = {
         ],
     },
     "A140": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -4087,6 +4201,7 @@ CARDS = {
         ],
     },
     "A145": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_harvest", [gain("reed", 1)],
@@ -4098,6 +4213,7 @@ CARDS = {
         ],
     },
     "A146": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -4152,28 +4268,57 @@ CARDS = {
     },
     "A149": {
         "post": "played_area",
-        "checked_on": "2026-12-04",
-        "extra_references": [
-            {
-                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-                "language": "en",
-                "checked_on": "2026-12-04",
-                "note": "Unofficial Compendium v4.1 A149 entry: Each time you use Traveling Players, you also get a Build Rooms action; each room built costs 1 reed less.",
-            },
-        ],
         "effects": [
             effect("after_worker_space",
-                   [action("build_rooms", discount={"reed": 1, "per_room": True})],
+                   [action("build_rooms", reed_discount_per_room=1)],
                    cond=[cond("worker_space_used", space="traveling_players")],
-                   optional=True, freq="every_use", dur="permanent", decision="owner"),
+                   optional=True, freq="every_use", dur="permanent", decision="owner",
+                   notes="The owner may decline; each room built in this extra action costs one fewer reed."),
         ],
-        "notes": "Each time using Traveling Players, also get a Build Rooms action with 1 reed discount per room.",
+        "notes": "Using Traveling Players grants an optional extra Build Rooms action. The owner may choose an ordered sequence of legal room sites and build each room for one fewer reed. Optionality follows the user's explicit rule decision; the 2016 rulebook does not independently settle it.",
         "tests": [
-            case("A149-normal", {"wood": 5, "reed": 1}, {"use_space": "traveling_players"},
-                 {"build_rooms_granted": True, "reed_discount_per_room": 1}),
-            case("A149-not-triggered", {"wood": 5, "reed": 1}, {"use_space": "forest"},
-                 {"build_rooms_granted": False}),
+            case("A149-normal-two-rooms",
+                 {"players": 4, "house": "wood", "played_card": "A149", "wood": 10,
+                  "reed": 2, "two_sequential_room_sites": True},
+                 {"use_space": "traveling_players",
+                  "build_rooms": ["first_legal_site", "next_legal_site"]},
+                 {"additional_action": "build_rooms", "rooms_built": 2, "wood_paid": 10,
+                  "reed_paid": 2, "reed_discount_per_room": 1}, "integration"),
+            case("A149-one-room-reed-boundary",
+                 {"players": 4, "house": "wood", "played_card": "A149", "wood": 10,
+                  "reed": 1, "two_sequential_room_sites": True},
+                 {"use_space": "traveling_players", "build_rooms": ["first_legal_site"]},
+                 {"rooms_built": 1, "wood_paid": 5, "reed_paid": 1,
+                  "second_room_unaffordable": True}, "integration"),
+            case("A149-declined",
+                 {"players": 4, "house": "wood", "played_card": "A149", "wood": 5,
+                  "reed": 1, "at_least_one_legal_room_site": True},
+                 {"use_space": "traveling_players", "build_rooms": []},
+                 {"additional_action_declined": True, "rooms_built": 0,
+                  "wood_paid": 0, "reed_paid": 0}, "integration"),
+            case("A149-not-triggered",
+                 {"players": 4, "house": "wood", "played_card": "A149", "wood": 5,
+                  "reed": 1},
+                 {"use_space": "fishing"},
+                 {"additional_action": False, "rooms_built": 0,
+                  "wood_paid_for_rooms": 0, "reed_paid_for_rooms": 0}, "integration"),
+            case("A149-normal-room-cost",
+                 {"players": 4, "house": "wood", "played_card": "A149", "wood": 5,
+                  "reed": 2},
+                 {"use_space": "farm_expansion", "build_rooms": ["first_legal_site"]},
+                 {"rooms_built": 1, "wood_paid": 5, "reed_paid": 2,
+                  "a149_discount_applied": False}, "integration"),
+            case("A149-player-count",
+                 {"card_kind": "occupation", "cost": [], "prerequisites": [],
+                  "printed_points": 0},
+                 {"player_counts": [2, 3, 4]},
+                 {"eligible": {"2": False, "3": False, "4": True}}, "legal_play"),
         ],
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "implemented",
+        "checked_on": "2026-12-10",
+        "checked_by": "AI source comparison and user rule decision",
     },
     "A150": {
         "post": "played_area",
@@ -4259,6 +4404,7 @@ CARDS = {
         ],
     },
     "A157": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("round_start", [gain("food", 1)],
@@ -4308,27 +4454,19 @@ CARDS = {
     },
     "A161": {
         "post": "played_area",
-        "checked_on": "2026-12-04",
-        "extra_references": [
-            {
-                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-                "language": "en",
-                "checked_on": "2026-12-04",
-                "note": "Unofficial Compendium v4.1 A161 entry: Each time you use an accumulation space for the same type of good already taken from another accumulation space that work phase, get 1 vegetable.",
-            },
-        ],
         "effects": [
             effect("after_worker_space", [gain("vegetable", 1)],
-                   cond=[cond("worker_space_used", space_kind="accumulation"),
+                   cond=[cond("worker_space_used", space="any_accumulation"),
                          cond("same_good_already_taken_this_work_phase")],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Using an accumulation space for the same good type already taken from another accumulation space this work phase gives 1 vegetable.",
+        "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable.",
+        "implementation_status": "implemented",
         "tests": [
-            case("A161-normal", {"same_good_taken_before": True}, {"use_space": "forest"},
-                 {"vegetable_delta": 1}),
+            case("A161-normal", {"same_good_taken_before": True}, {"use_space": "copse"},
+                 {"vegetable_delta": 1}, notes="A prior Forest wood accumulation was used earlier in the same work phase; the current Copse use grants one vegetable."),
             case("A161-not-triggered", {"same_good_taken_before": False},
-                 {"use_space": "forest"}, {"vegetable_delta": 0}),
+                 {"use_space": "clay_pit"}, {"vegetable_delta": 0}, notes="No earlier clay accumulation was taken; a prior accumulation of another good would not qualify."),
         ],
     },
     "A162": {
@@ -4357,6 +4495,7 @@ CARDS = {
         ],
     },
     "A163": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -4413,14 +4552,15 @@ CARDS = {
     "A165": {
         "post": "played_area",
         "effects": [
-            effect("on_play", [gain("food", 1)]),
+            effect("on_play", [gain("wild_boar", 1)]),
             effect("round_end", [special("free_breeding_if_room")],
                    cond=[cond("round_in", values=[12])],
                    freq="once_per_game", dur="permanent", order=1),
         ],
-        "notes": "Gain 1 food on play; at the end of round 12 breed for free if there is room.",
+        "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
         "tests": [
-            case("A165-normal", {"food": 0}, {"play": "A165"}, {"food_delta": 1}),
+            case("A165-normal", {"wild_boar": 0, "food": 0, "empty_pasture": True},
+                 {"play": "A165"}, {"wild_boar_delta": 1, "food_delta": 0}),
             case("A165-breed", {"round": 12, "empty_pasture": True}, {"run_round": True},
                  {"breeding_granted": True}),
             case("A165-not-triggered", {"round": 11}, {"run_round": True},
@@ -4516,6 +4656,7 @@ CARDS = {
                    notes="random selection; may pay 2 food to play it, or it goes to the left neighbour"),
         ],
         "notes": "Draw 1 random occupation; play it for 2 food or pass it left; the card also passes left.",
+        "implementation_status": "implemented",
         "tests": [
             case("B003-normal", {"hand_occupations": 4, "food": 2}, {"play": "B003", "pay": True},
                  {"food_delta": -2, "occupation_played": 1}),
@@ -4524,6 +4665,7 @@ CARDS = {
         ],
     },
     "B017": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -4574,6 +4716,7 @@ CARDS = {
         ],
     },
     "B020": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "checked_on": "2026-12-04",
         "extra_references": [
@@ -4788,6 +4931,7 @@ def parse_cost(raw: str):
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
     entry = CARDS[card_id]
+    checked_on = entry.get("checked_on", CHECKED_ON)
     play = {
         "action": row["action"],
         "cost": parse_cost(row["cost"]),
@@ -4801,12 +4945,9 @@ def build_spec(row: dict) -> dict:
         "status": entry.get("status", "bga_checked"),
         "unresolved_fields": entry.get("unresolved", []),
         "test_case_ids": [c["id"] for c in tests],
-        "checked_by": "AI source comparison",
-        "checked_on": entry.get("checked_on", CHECKED_ON),
-        "implementation_status": entry.get(
-            "implementation_status",
-            row.get("implementation_status") or "not_started",
-        ),
+        "checked_by": entry.get("checked_by", "AI source comparison"),
+        "checked_on": checked_on,
+        "implementation_status": entry.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
     spec = {
@@ -4831,13 +4972,13 @@ def build_spec(row: dict) -> dict:
                 {
                     "url": row["source_url"],
                     "language": "ja",
-                    "checked_on": CHECKED_ON,
+                    "checked_on": checked_on,
                     "note": "third-party BGA wiki card page; cost, prerequisite, points and effect",
                 },
                 {
                     "url": EN_LIST,
                     "language": "en",
-                    "checked_on": CHECKED_ON,
+                    "checked_on": checked_on,
                     "note": "English list page row used to cross-check the card id and name",
                 },
             ] + entry.get("extra_references", []),

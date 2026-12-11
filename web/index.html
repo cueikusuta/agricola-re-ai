@@ -548,13 +548,14 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={"A005":"粘土積み場","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={"A005":"粘土積み場","A149":"塗装美術家","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
  const [t,v]=enumValue(effect),good=g=>goods[g]||animals[g]||g,space=s=>names[s]||s;
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
+ if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";
  if(t==="OnPlayGainPerStored")return "使用時："+good(v.stored)+v.divisor+"個ごとに"+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfHouse")return "使用時：家の材質・部屋数条件で"+good(v.good)+v.amount+"個";
  if(t==="StartRoundGain")return "ラウンド開始："+good(v.good)+v.amount+"個"+(v.house||v.rooms?"（条件付き）":"");
@@ -604,7 +605,7 @@ function renderCardBrowser(player){
  section("手札",own);section("公開された使用済みカード",played);
 }
 const feeds={stored_food:"所持食料",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所",vegetables:"野菜",grain:"麦",sheep:"羊",boar:"猪",cattle:"牛"};
-let state=null,viewPlayer=0,busy=false,actionPage=0,mode=null,selectedSpace=null,feedOrder=Object.keys(feeds);
+let state=null,viewPlayer=0,busy=false,actionPage=0,mode=null,selectedSpace=null,feedOrder=Object.keys(feeds),roomBuildSelection=[];
 const $=id=>document.getElementById(id);
 $("quickSave").onclick=()=>$("saveGame").click();
 $("quickNew").onclick=()=>{
@@ -845,8 +846,8 @@ function renderAuxiliary(){
 function render(){
 if(!state)return;
 renderDraft();
-const p=state.public,scores=state.standings,harvest=state.harvest,shown=harvest?harvest.preview:p;
-$("turn").textContent=p.finished?"対戦終了":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
+const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
+$("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
 $("summary").textContent=p.players.length+"人戦 / 追加タイル "+(p.additional_action_space_enabled?"ON":"OFF")+" / "+(state.card_enabled?"カードあり":"カードなし");
 const nextHarvest=[4,7,9,11,13,14].find(round=>round>=p.round)||14;
 $("nextHarvest").textContent=p.finished?"最終収穫終了":(nextHarvest===p.round?"このラウンド終了後に収穫":"次の収穫まで "+(nextHarvest-p.round)+" ラウンド");
@@ -861,8 +862,15 @@ putStats("部屋",pl.farm.filter(c=>c.tile==="Room").length);putStats("柵",pl.f
 $("improvements").textContent=pl.improvements.length?"🔨 主要改善: "+pl.improvements.map(x=>improvements[x]||x).join(" / "):"";
 $("hand").textContent=viewPlayer===0?"手札: "+state.hand.length+"枚（カードを選ぶと効果を確認できます）":"手札: 非公開";
 renderCardHelp(pl);renderCardBrowser(pl);renderOpponentBoards(shown.players,p,scores);$("history").textContent=state.last_actions.slice(0,3).map(e=>(e.player===null?"-":e.player+1)+"P: "+(names[e.space]||e.kind)).join(" / ");
-$("actions").replaceChildren();$("actionNav").replaceChildren();$("usedActions").replaceChildren();$("boardSummary").textContent="";$("free").disabled=busy||!!harvest||p.finished;
+$("actions").replaceChildren();$("actionNav").replaceChildren();$("usedActions").replaceChildren();$("boardSummary").textContent="";$("free").disabled=busy||!!harvest||!!decision||p.finished;
 if(p.finished){$("notice").textContent="最終順位: "+scores.rank.map((r,i)=>(i+1)+"P "+r+"位").join("、");return;}
+if(decision){
+ if(decision.type==="build_rooms"){
+  $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
+  const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
+ }else $("notice").textContent="追加のカード選択を完了してください。現在のWeb操作ではこの選択を扱えません。";
+ return;
+}
 if(harvest){$("notice").textContent=harvest.phase==="feeding"?"収穫：給餌順と工房加工を選択":"収穫：繁殖する子の置き場所を選択";const b=document.createElement("button");b.textContent="収穫の詳細を指定";b.onclick=()=>openHarvest();$("actions").append(b);return;}
 $("notice").textContent="";
 const available=state.available||state.legal||[];const candidate=new Set(state.legal||[]);
@@ -930,6 +938,65 @@ default:return "None";
 }}
 let editorRestoreFocus=null;
 function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;$("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
+function openBuildRooms(){
+ const decision=state?.decision;
+ if(!decision||decision.type!=="build_rooms")return;
+ const player=state.public.players[decision.player];
+ if(!player)return;
+ roomBuildSelection=[];
+ openEditor("塗装美術家：部屋を建てる","マスをクリックした順に建築します。何も選ばず確定すると追加アクションを辞退します。","build_rooms",null);
+ const note=document.createElement("p");note.className="minor";
+ note.textContent="部屋ごとに葦"+decision.reed_discount_per_room+"個分が割引されます。部屋の材料は家の種類と現在の割引に従います。";
+ $("fields").append(note);
+ const picker=document.createElement("section");picker.className="farmPicker";
+ const title=document.createElement("h3");title.textContent="建築する順に農場マスを選択";picker.append(title);
+ const grid=document.createElement("div");grid.className="field pickerCells";picker.append(grid);
+ const summary=document.createElement("p");summary.className="pickerPreview";picker.append(summary);
+ const defaultButton=document.createElement("button");defaultButton.type="button";defaultButton.textContent="提示された最大数を選ぶ";
+ defaultButton.onclick=()=>{roomBuildSelection=decision.default_sites.slice();draw();};picker.append(defaultButton);
+ const canBuildAt=(farm,site)=>{
+  const cell=farm[site];if(!cell||cell.tile!=="Empty"||cell.stable)return false;
+  const row=Math.floor(site/5),col=site%5,near=[];
+  if(row>0)near.push(site-5);if(row<2)near.push(site+5);if(col>0)near.push(site-1);if(col<4)near.push(site+1);
+  return near.some(index=>farm[index]?.tile==="Room");
+ };
+ const costs=()=>{
+  const house=player.house,material=house==="wood"?"wood":house==="clay"?"clay":"stone";
+  const normal=player.room_material_cost??5;
+  const amount=house==="wood"?Math.min(normal,player.wooden_room_cost??5):house==="stone"?Math.max(0,normal-(player.stone_cost_discount??0)):normal;
+  return {material,amount,reed:Math.max(0,2-(decision.reed_discount_per_room??0))};
+ };
+ const draw=()=>{
+  const {material,amount,reed}=costs(),farm=player.farm.map(cell=>({tile:cell.tile,stable:cell.stable})),supply={...player.supply};
+  for(const site of roomBuildSelection){
+   if(farm[site])farm[site].tile="Room";
+   supply[material]=Math.max(0,(supply[material]??0)-amount);
+   supply.reed=Math.max(0,(supply.reed??0)-reed);
+  }
+  grid.replaceChildren();
+  for(let site=0;site<player.farm.length;site++){
+   const original=player.farm[site],selectedAt=roomBuildSelection.indexOf(site),selected=selectedAt>=0;
+   const current=farm[site],[label,cls]=tileName(current),button=document.createElement("button");
+   button.type="button";button.className="cell "+(selected?"room":cls);
+   button.setAttribute("aria-pressed",String(selected));
+   button.setAttribute("aria-label","農場マス"+site+" "+(selected?"追加建築":""+label)+(original.stable?"・厩あり":""));
+   button.textContent=site+" "+(selected?"🏠追加":label)+(original.stable?" ▣":"");
+   const candidate=decision.valid_sites.includes(site);
+   const affordable=(supply[material]??0)>=amount&&(supply.reed??0)>=reed;
+   button.disabled=selectedAt<0&&(!candidate||!canBuildAt(farm,site)||!affordable);
+   button.onclick=()=>{
+    if(selectedAt>=0)roomBuildSelection.splice(selectedAt);
+    else roomBuildSelection.push(site);
+    draw();grid.querySelector(`[data-site="${site}"]`)?.focus();
+   };
+   button.dataset.site=String(site);grid.append(button);
+  }
+  const remaining=roomBuildSelection.length?"選択順: "+roomBuildSelection.join(" → "):"建築なし（確定すると辞退）";
+  summary.textContent=remaining+"\n残り："+goods[material]+" "+(supply[material]??0)+"、葦 "+(supply.reed??0)+" / 1部屋あたり "+goods[material]+amount+"・葦"+reed;
+ };
+ draw();$("fields").append(picker);
+ picker.querySelector("[data-site]")?.focus();
+}
 $("editor").addEventListener("close",()=>{const target=editorRestoreFocus&&editorRestoreFocus.isConnected?editorRestoreFocus:$("actions").querySelector("button:not([disabled])")||$("free");if(target&&!target.disabled)target.focus();editorRestoreFocus=null;});
 function appendHint(space,hints){
 const parts=[];if(!(state.legal||[]).includes(space))parts.push("このスペースは現在のAI候補に含まれません。合法な詳細を入力すれば実行できます。");
@@ -1091,7 +1158,7 @@ const response=await fetch(path,opts),result=await response.json();if(!response.
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
 state=result;
-if(["/api/play","/api/free","/api/harvest"].includes(path)){
+if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  const newSupply=state?.public?.players?.[0]?.supply||{};
  const diff=oldSupply?Object.entries(goods).map(([key,label])=>{
   const amount=(newSupply[key]??0)-(oldSupply[key]??0);
@@ -1111,15 +1178,15 @@ function showAlert(message){const box=$("alert");box.textContent=message;box.hid
 function clearAlert(){const box=$("alert");box.hidden=true;box.textContent="";}
 function renderTurnBar(){
 if(!state)return;
-const p=state.public,active=p.active_player,harvest=state.harvest;
+const p=state.public,active=p.active_player,harvest=state.harvest,decision=state.decision;
 const quota=(p.work_quota||[])[active]||0,placed=(p.workers_placed||[])[active]||0;
 $("turnWorkers").textContent=p.finished?"対戦終了":"残りワーカー "+Math.max(0,quota-placed)+" / "+quota+"（"+(active+1)+"P）";
-const available=harvest?0:(state.available||[]).length;
-$("turnActions").textContent=p.finished?"":harvest?"収穫の詳細を指定してください":"使用可能アクション "+available+"件";
+const available=harvest||decision?0:(state.available||[]).length;
+$("turnActions").textContent=p.finished?"":decision?"追加アクションの選択を指定してください":harvest?"収穫の詳細を指定してください":"使用可能アクション "+available+"件";
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
-$("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=mode==="work"?{space:selectedSpace,detail:workDetail(selectedSpace)}:mode==="free"?{action:freeAction()}:harvestPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+$("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=mode==="work"?{space:selectedSpace,detail:workDetail(selectedSpace)}:mode==="free"?{action:freeAction()}:mode==="build_rooms"?{sites:roomBuildSelection}:harvestPayload();
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":mode==="build_rooms"?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

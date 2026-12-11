@@ -2,7 +2,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
-use agricola_re_ai::engine::Detail;
+use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
@@ -74,7 +74,10 @@ fn d009_rejected_with_zero_or_one_sheep() {
 }
 
 // ---------------------------------------------------------------------------
-// D109 種まきの達人 (Sowing Master): on_play +1 wood; after sow spaces +2 food.
+// D109 種まきの達人 (Sowing Master): on_play +1 wood; after sow-action
+// spaces (Grain Utilization / Cultivation) +2 food. Take-only Grain Seeds /
+// Vegetable Seeds do not carry the sow action and grant nothing (main spec
+// data/bga-card-specs/D109.json, PR #637 review follow-up).
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -87,21 +90,41 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // GrainUtilization (has the sow action) -> +2 food
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::GrainUtilization)
+            .place_played_card(0, "D109")
+            .set_good(0, Good::Food, 0)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, None);
+        s.must_apply(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                }],
+                bake: 0,
+            },
+        );
+        assert_eq!(s.good(0, Good::Food), 2);
+    }
+    // GrainSeeds (take-only, no sow action) -> 0 food
     {
         let mut s = Scenario::new(2);
         s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
         s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
-    // VegetableSeeds -> +2 food
+    // VegetableSeeds (take-only, no sow action) -> 0 food
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::VegetableSeeds)
             .place_played_card(0, "D109")
             .set_good(0, Good::Food, 0);
         s.must_apply(Space::VegetableSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
     // Cultivation -> +2 food
     {
