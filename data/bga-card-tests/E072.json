@@ -6,31 +6,66 @@
       "id": "E072-harvest-food",
       "scope": "effect_only",
       "setup": {
-        "this_card": "grain_2"
+        "card_played": true,
+        "card_field_vegetable": 1,
+        "owner_food": 0
       },
       "action": {
-        "play": "E072",
-        "harvest_phase": "harvest_1_from_this_card"
+        "run_harvest": true
       },
       "expected": {
-        "food_delta": 1
+        "owner_food_delta": 1,
+        "card_field_vegetable": 0
       },
-      "notes": "At least 1 good harvested from this card during a field phase -> gain 1 food."
+      "notes": "Harvesting at least 1 good from this card gives 1 food."
     },
     {
       "id": "E072-no-harvest-no-food",
       "scope": "effect_only",
       "setup": {
-        "this_card": "empty"
+        "card_played": true,
+        "card_field_vegetable": 0,
+        "owner_food": 0
       },
       "action": {
-        "play": "E072",
-        "harvest_phase": true
+        "run_harvest": true
       },
       "expected": {
-        "food_delta": 0
+        "owner_food_delta": 0
       },
-      "notes": "Nothing harvested from this card -> no food."
+      "notes": "An empty card yields no food in the field phase."
+    },
+    {
+      "id": "E072-many-goods-still-one-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_field_grain": 3,
+        "owner_food": 0
+      },
+      "action": {
+        "run_harvest": true
+      },
+      "expected": {
+        "owner_food_delta": 1
+      },
+      "notes": "The food is 1 flat, not 1 per harvested good."
+    },
+    {
+      "id": "E072-other-card-field-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "other_card_field_goods": 2,
+        "owner_food": 0
+      },
+      "action": {
+        "run_harvest": true
+      },
+      "expected": {
+        "owner_food_delta": 0
+      },
+      "notes": "The food needs a harvest from this card, not from another card field."
     }
   ]
 }
