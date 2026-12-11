@@ -285,7 +285,7 @@
 
 ### 未解決・保留
 - `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは語彙未定義のため `needs_resolution` のまま。フリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）が定義されるまで実装禁止。
-- `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の厩返却コスト、柵支払い、after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。
+- `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の柵支払いと after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。`C054` の厩返却コストは V08 の `play.cost_expr`（`return_stable`）で記録済み。
 
 ## 2026-11-22追補：ラウンド開始時獲得カード7枚（A090/A151/A152/B097/B106/B135/C064）
 
@@ -610,7 +610,7 @@
 
 ## 2026-12-04追補：未解決（`needs_resolution`）全346件に対する語彙・基盤追加案
 
-本節は、`data/bga-card-specs/*.json` のうち `review.status == "needs_resolution"` 全346件の `review.unresolved_fields` を全件集計（詳細は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md)）したうえで、実装側がそのままデータ契約・エンジン仕様として採用できる語彙追加案を定義する。
+本節は、`data/bga-card-specs/*.json` のうち `review.status == "needs_resolution"` 全346件（2026-12-04 時点のスナップショット。現行 main は 342 件で、差はその後 `bga_checked` へ進んだカード）の `review.unresolved_fields` を全件集計（詳細は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md)）したうえで、実装側がそのままデータ契約・エンジン仕様として採用できる語彙追加案を定義する。
 
 - **出典優先規則**: BGA と他出典（Compendium / 英語版一覧等）が食い違う場合は **BGA の記述を優先**する（2026-12-04 人間の決定）。
 - **実装ゲート**: 本節への追記は語彙のデータ契約案であり、Rust エンジン側の実装完了を意味しない。各カードの `review.status` はエンジン実装と回帰テストが揃うまで `needs_resolution` のまま維持する。
@@ -794,15 +794,20 @@
 
 `play.cost` は既存の固定資源AND配列として残し、それだけで表せない選択・動的・非資源コストは `play.cost_expr` に記録する。`schemas/bga-card-spec.schema.json` は下記の `type` / `kind` / フィールドを閉じた語彙として検証し、未知の種類や余分なキーを拒否する。これはカード仕様データの契約であり、Rustエンジンの実装済みを意味しない。各カードは対応コードと実行テストが揃うまで `review.implementation_status: "not_started"` のままとする。
 
+- **台帳 `cost` が `unknown` の行は `play.cost` を `null` のまま残す。** `cost_expr` は台帳・Wiki が報告する代替／選択コストの記録であり、確定した基本コストを意味しない。確定コストが判明するまで、該当カードの `review.status` は `needs_resolution` のままとする（`play.cost_expr` の存在だけで `bga_checked` に上げない）。
+- **家畜を支払うコストは `kind: "animal"`**（`animal` / `amount`）で書き、`kind: "good"` の `good` に家畜名を入れない。
+
 | 拡張形式（`play.cost_expr`） | 正規構造・意味 | 根拠カードと記述（BGA準拠） |
 |---|---|---|
-| 原子コスト | `{ "type": "item", "item": {"kind":"good", "good":"food", "amount":2} }`。`kind` は `good` / `animal` / `return_improvement` / `return_stable` / `spend_fence` / `return_or_cook_animal` | `A009` 子供の動物市場（1羊）、`A060` 東洋かまど（進歩返却）、`C054` 露店（厩返却）、`D102` 厩の見本作り（厩返却） |
+| 原子コスト | `{ "type": "item", "item": {"kind":"good", "good":"food", "amount":2} }`。`kind` は `good` / `animal` / `return_improvement` / `return_stable` / `spend_fence` / `return_or_cook_animal`。`amount` は非負整数、`{"source":"family_count"}` などの数量源、または `{"per":{"source":"family_count","factor":1}}` | `A009` 子供の動物市場（1羊）、`A060` 東洋かまど（かまど/調理場返却）、`B036` ガラスビン（家族1人につきレンガ1+食料1）、`C054` 露店（厩1返却） |
 | AND / OR コスト | `all_of` は `items`、`one_of` は `options` に再帰的なCostExpr配列を持つ。例: `{ "type":"one_of", "options":[{"type":"item","item":{"kind":"good","good":"food","amount":2}}, {"type":"item","item":{"kind":"good","good":"grain","amount":1}}] }`。複合（`(木1 + 粘土4 OR 石2)`）は `all_of` / `one_of` の入れ子 | `A004` 幅木（2飯/1小麦）、`A064` 大麦製粉機（木1+粘土4/石2）、`B043` 料理店、`B044` ひな小屋、`B046` 会館、`B048` 森の石、`B065` 小麦貯蔵庫、`C040` ズタ袋、`C044` 鶏小屋、`C065` 穀物倉庫、`D080` レンガハンマー、`D083` 残飯、`E002` 改築資材、`E021` 羊皮の絨毯、`E030` 子供のおもちゃ、`E047` 樹液採取器、`E048` 町役場 |
-| ラウンド別・動的数量 | `by_round.bands` は `min_round` / `max_round` / `cost` を持ち、範囲は昇順・非重複。品物の `amount` は非負整数、`{"source":"family_count"}` などの数量源、または `{"per":{"source":"family_count","factor":1}}`。 | `A020` 畝立て鋤（R1-3: 小麦1 / R4-5: 小麦1+食料1）、`B036` ガラスビン（家族1人につきレンガ1+食料1）、`C165` 獲物捕り（残収穫数分の食料） |
-| 非資源コスト | `return_improvement.options` は返却する進歩の候補、`return_stable.amount` は厩数、`spend_fence.amount` は手元柵消費、`return_or_cook_animal` は家畜種と数量を表す。 | `A060` 東洋かまど（かまど/調理場返却）、`C054` 露店（厩1返却・柵1支払）、`C060` 陶工の小窯（レンガ窯/石窯返却）、`D082` 狩りの記念品（猪1返却/調理）、`D102` 厩の見本作り（厩1返却） |
+| ラウンド別コスト | `by_round.bands` は `min_round` / `max_round` / `cost` を持ち、範囲は昇順・非重複（検証スクリプトが逆転・重複・順序外れを拒否する）。 | `A020` 畝立て鋤（R1-3: 小麦1 / R4-5: 小麦1+食料1） |
+| 非資源コスト | `return_improvement.options` は返却する進歩の候補、`return_stable.amount` は厩数、`spend_fence.amount` は手元柵消費、`return_or_cook_animal` は家畜種と数量を表す。**同じ `options` に入れても1枝は1種類のみ**とし、複数種類の候補は `one_of` の枝に分ける（後述の `C054` 例）。 | `A060` 東洋かまど（かまど/調理場返却）、`C054` 露店（厩1返却）、`C060` 陶工の小窯（レンガ窯/石窯返却・要対応） |
 | 支払った選択肢の参照 | 将来の効果がどのコスト枝を選んだかに依存する場合は、支払選択と後続効果の対応を別途仕様化する。`cost_expr` の構造だけで暗黙の効果を推測しない。 | `B065` 小麦貯蔵庫（木2→2R / レンガ2→3R / 石2→4R） |
 
-- **この語彙のみで確定可能になるカード（単独14件）**: `A004` 幅木 / `A009` 子供の動物市場 / `A020` 畝立て鋤 / `A064` 大麦製粉機 / `B036` ガラスビン / `C040` ズタ袋 / `C044` 鶏小屋 / `C165` 獲物捕り / `D083` 残飯 / `E002` 改築資材 / `E021` 羊皮の絨毯 / `E030` 子供のおもちゃ / `E047` 樹液採取器 / `E048` 町役場。複合関与を含む全27件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
+- **この語彙でコスト契約を記録したカード（全20枚）**: `A004` 幅木 / `A009` 子供の動物市場 / `A020` 畝立て鋤 / `A060` 東洋かまど / `A064` 大麦製粉機 / `B036` ガラスビン / `B044` ひな小屋 / `B046` 会館 / `C040` ズタ袋 / `C044` 鶏小屋 / `C054` 露店 / `C060` 陶工の小窯 / `C065` 穀物倉庫 / `D080` レンガハンマー / `D083` 残飯 / `E002` 改築資材 / `E021` 羊皮の絨毯 / `E030` 子供のおもちゃ / `E047` 樹液採取器 / `E048` 町役場。台帳の基本コストが `unknown` のカードは `review.status` を `needs_resolution` のまま維持する。`C165` 獲物捕りは台帳 `cost: none` と本文の「残り収穫数だけ食料を支払う」が食い違うため、この語彙ではコスト契約を追加せず未解決のまま残す。複合関与を含む全27件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
+- **非資源コストの正規表現例（A060 東洋かまど）**: 返却する候補は1枝1種類に分ける。
+  `{ "type": "one_of", "options": [ { "type": "item", "item": { "kind": "return_improvement", "options": ["fireplace_2"] } }, { "type": "item", "item": { "kind": "return_improvement", "options": ["fireplace_3"] } }, { "type": "item", "item": { "kind": "return_improvement", "options": ["hearth_4"] } }, { "type": "item", "item": { "kind": "return_improvement", "options": ["hearth_5"] } } ] }`
 
 ---
 
