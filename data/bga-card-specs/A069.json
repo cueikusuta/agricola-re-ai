@@ -39,7 +39,15 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count_gte",
+        "params": {
+          "count": 2
+        },
+        "negate": false
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -78,11 +86,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A069-normal",
-      "A069-late"
+      "A069-late",
+      "A069-final-round",
+      "A069-prerequisite",
+      "A069-cost",
+      "A069-player-counts"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Place 1 vegetable on the round spaces current+4, +7 and +9."
+    "implementation_status": "implemented",
+    "notes": "The 14-round cutoff follows the generic engine convention. The referenced 2016 rule sources do not explicitly state how A069 targets beyond round 14 resolve; options and impact are documented in the PR."
   }
 }

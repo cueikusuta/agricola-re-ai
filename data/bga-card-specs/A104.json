@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "At each harvest field phase: 1 wood per wood accumulation space holding exactly 2 wood and 1 food per space holding at least 3."
   }
 }

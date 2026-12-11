@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -45,12 +39,14 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "played_area"
+    "destination": "unknown",
+    "notes": "Destination not confirmed; typical occupation stays in played area."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 特定4スペース（小麦の種・農地・日雇い・農場の拡充）上への厩トークン配置と、他プレイヤー使用時の無料厩建設トリガーが語彙・エンジンに未定義"
+      "effects",
+      "post_play.destination"
     ],
     "test_case_ids": [
       "E148-play"
@@ -58,6 +54,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に小麦の種・農地・日雇い・農場の拡充の各スペースへ自分の厩を最大1つずつ置き、他プレイヤーがそのスペースを使うたびその厩を無料で建設する。残課題はスペース上トークン配置基盤不足のみ。"
+    "notes": "Occupation card. BGA rating 8.00. Goods hint: none. Upgrade hint: none. Effect details unresolved pending official source verification."
   }
 }

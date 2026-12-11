@@ -11,7 +11,7 @@
 
 ## 2. 変更許可ファイル限定
 レーンBのPRで変更してよいファイルは次に限定する（1目的=1ブランチ=1PR）：
-- `src/cards.rs`（対象カードの `CardDefinition` 定義および単体テスト）
+- `src/cards/band_*.rs` のうち対象カードを収録するファイル（例：A006 は `src/cards/band_a.rs`）。対象カードの `CardDefinition` 定義と単体テストに限る。
 - `tests/` 配下の対象カード用テストファイル（必要な場合のみ）
 - 対象カードの `data/bga-card-specs/{ID}.json`（`review.implementation_status` 等の状態更新が必要な場合のみ）
 - プール数や検証台帳の整合更新が必要な場合の該当ドキュメント／CSV（対象カード分のみ）
@@ -28,8 +28,7 @@
 
 ## 4. 推測実装の禁止・著作権配慮
 - 仕様の解釈に曖昧さ・矛盾・未定義タイミングがある場合は推測で実装しない。該当カードの `review.status` を無理に維持・昇格させず、疑問点と選択肢をIssueまたはPRに記録して人間の判断を待つ。
-- 公式PDF・カード画像・**公式**カード原文テキストはリポジトリおよびPR本文に含めない。自作コードと自分の言葉による要約のみを用いる。
-- 台帳 `data/bga-card-base-ledger.csv` の `card_text` 列（第三者のBGA向けWikiの日本語参照文、`source_url` 付き・原文どおり）は `AGENTS.md` §6 の台帳層の例外として許可される。仕様JSONの要約でこの列を代用しないこと。転記規則は `docs/card-text-transcription.md` を正本とする。
+- 公式PDF・カード画像・カード原文テキストはリポジトリおよびPR本文に含めない。自作コードと自分の言葉による要約のみを用いる。
 - 効果の未実装部分をダミー（空効果・無条件化・近似）でごまかさない。
 
 ## 5. 提出前ローカル必須ゲート4本
@@ -38,14 +37,14 @@ PR作成・push前に、次のローカル必須ゲート4本をすべて通過�
 1. **フォーマット検査**: `cargo fmt --all -- --check`
 2. **静的解析**: `cargo clippy --locked --all-targets --all-features -- -D warnings`
 3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`
-   - プール数やMCTSダイジェストを動かした場合に限り、`cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` も追加実行する。
+3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`。後者は大文字小文字を区別する部分一致。実行結果で対象テスト名を確認する。
 4. **Python仕様・台帳・ブロッカーゲート（3本一式）**:
    - `python3 scripts/validate_bga_card_specs.py`
    - `python3 scripts/card_verification_blockers.py`
    - `python3 scripts/validate_card_catalog.py`
 
-これらを一括実行する補助スクリプトを利用すること：
-- Linux / macOS / Git Bash: `scripts/pre_pr_gate.sh <test_target_or_card_id>`
-- Windows PowerShell: `scripts/pre_pr_gate.ps1 <test_target_or_card_id>`
+両環境とも [共通スクリプト](../../scripts/pre_pr_gate.py) を呼び出す。成功したテストが0件なら停止する。例えば `tests/a006_storage_barn.rs` の場合は次のように指定する。
+- Linux / macOS / Git Bash: `scripts/pre_pr_gate.sh a006_storage_barn`
+- Windows PowerShell: `.\scripts\pre_pr_gate.ps1 a006_storage_barn`
 
-全件Rustテスト（`cargo nextest run --release --locked --all-targets`）とパイプラインゲートは GitHub Actions（`CI required` / `Pipeline Gates`）で確認し、PR本文にはチェック名・結論・run URLを記録する（`AGENTS.md` 第18項参照）。
+PRでは[変更パス別の実行条件](../ci-performance.md)に沿って `CI required` と `Pipeline gates (spec/catalog/blockers)`、該当する各ジョブを確認し、PR本文にチェック名・結論・run URLを記録する（AGENTS.md 第18項）。

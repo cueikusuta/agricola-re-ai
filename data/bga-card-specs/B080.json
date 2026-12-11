@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B080 entry: played_area, optional anytime exchange, every_use."
       }
     ]
   },
@@ -92,16 +86,16 @@
           }
         }
       ],
-      "optional": true,
-      "frequency": "every_use",
+      "optional": false,
+      "frequency": "once",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "none"
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "left_neighbor_hand"
   },
   "review": {
     "status": "bga_checked",
@@ -112,7 +106,7 @@
       "B080-exchange-4"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
     "notes": "At any time you may exchange 2/3/4 clay for 1/2/3 stone."
   }

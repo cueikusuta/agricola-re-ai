@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -69,7 +63,7 @@
       "decision_owner": "owner"
     },
     {
-      "trigger": "end_scoring",
+      "trigger": "end_game_scoring",
       "conditions": [],
       "steps": [
         {
@@ -77,18 +71,8 @@
           "target": "owner",
           "params": {
             "conversion": {
-              "distinct_types_on_card": [
-                2,
-                3,
-                4,
-                5
-              ],
-              "points": [
-                3,
-                5,
-                7,
-                9
-              ]
+              "distinct_types_on_card": [2, 3, 4, 5],
+              "points": [3, 5, 7, 9]
             }
           }
         }
@@ -108,7 +92,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 各収穫で収穫作物または新生家畜1個をカード上へ保管し、ゲーム中1回限り保管した異なる種別数2/3/4/5種に応じて3/5/7/9点を得る機構が語彙・エンジンに未定義"
+      "effects: whether 'distinct types' includes both crops and animals mixed",
+      "effects: whether the conversion can be done once per game at any time or only at scoring",
+      "effects: exact list of goods that can be placed on card (crops: wheat/veg, animals: sheep/boar/cattle offspring)"
     ],
     "test_case_ids": [
       "E134-harvest",
@@ -117,6 +103,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各収穫で収穫した作物または新生家畜1個をカード上に置き、ゲーム中1回限り異なる2/3/4/5種で3/5/7/9ボーナス点を得る。残課題はカード上異種コレクション基盤不足のみ。"
+    "notes": "Each harvest: may place 1 harvested crop or animal offspring on card. Once at scoring: convert 2/3/4/5 distinct goods on card to 3/5/7/9 points. Occupations stay in play area."
   }
 }

@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B085 entry: you can use a Build Stables action to build a stable in the center of the 2x2 (optional)."
       }
     ]
   },
@@ -60,12 +54,12 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -80,7 +74,7 @@
       "B085-once-per-game"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
     "notes": "When you have 4 field tiles in a 2x2 arrangement and use the Build Stable action, once per game you may build 1 stable in the center of the 2x2. This stable holds 1 person but no animals."
   }

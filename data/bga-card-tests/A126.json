@@ -6,10 +6,10 @@
       "id": "A126-round1",
       "scope": "effect_only",
       "setup": {
-        "round": 6
+        "round": 1
       },
       "action": {
-        "use_round_space": 1
+        "use_space": "farmland"
       },
       "expected": {
         "wood_delta": 1
@@ -19,10 +19,10 @@
       "id": "A126-round4",
       "scope": "effect_only",
       "setup": {
-        "round": 6
+        "round": 4
       },
       "action": {
-        "use_round_space": 4
+        "use_space": "farmland"
       },
       "expected": {
         "stone_delta": 1
@@ -32,10 +32,10 @@
       "id": "A126-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "round": 6
+        "round": 5
       },
       "action": {
-        "use_round_space": 5
+        "use_space": "farmland"
       },
       "expected": {
         "wood_delta": 0

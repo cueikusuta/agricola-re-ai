@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — R1〜8アクションスペースカード使用ごとにカード上へ食料1を積み、3食料溜まるたびに個人ストックへ移すカウンタ基盤が未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D158-action-space-accumulate",
@@ -59,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: ラウンド1〜8のアクションスペースカードを使用するたびカード上に食料1を置き、3個溜まるたびに個人ストックへ移す。残課題はカード上カウンタ基盤不足のみ。"
+    "notes": "Accumulate 1 food per action space use in rounds 1-8. Convert 3 food -> supply. Round boundary and exact trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

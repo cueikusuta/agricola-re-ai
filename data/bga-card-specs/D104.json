@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -79,8 +73,11 @@
     "notes": "継続効果: 新しい畑タイル1枚獲得ごとに木材1・食料1獲得"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].trigger: after_field_gained は語彙に追加されたが、『新しい畑タイル1枚につき』が畑獲得アクション・耕作アクションの両方をカバーするか、また畑タイルの種類（通常/特殊）による違いはないか",
+      "classification: 段階外（単一サイト: 畑の獲得/獲得）だが、after_field_gained トリガーの発火条件（獲得手段・畑タイル種別）が要確認"
+    ],
     "test_case_ids": [
       "D104-gain-field-via-plow",
       "D104-gain-field-via-action",
@@ -89,6 +86,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Each time you gain a new field tile (via plowing or card effects placing a field tile, excluding field cards), gain 1 wood and 1 food per field tile. Verified against Compendium v4.1."
+    "notes": "Cost: none. Prereq: none. Points: 0. Effect: Each time you gain a new field tile, gain 1 wood and 1 food. Trigger: after_field_gained. Unresolved: trigger scope (plow action, field-gaining actions, field types)."
   }
 }

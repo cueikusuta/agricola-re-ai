@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,7 +57,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 野菜を種まきしたアクション終了時トリガー（end_of_vegetable_sow_action）と新規畑を含む野菜畑数参照が語彙・エンジンに未定義"
+      "whether it triggers on Sow action only",
+      "exact timing relative to field creation"
     ],
     "test_case_ids": [
       "D058-cost-prereq"
@@ -71,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 穀物活用に限らず、野菜を畑にまくアクション終了時に、そのとき新規にまいた畑を含む野菜畑1つにつき食料1を得る。残課題は語彙・エンジン基盤不足のみ。"
+    "notes": "At the end of an action where you plant vegetables in fields, gain 1 food per vegetable field (including new ones)."
   }
 }

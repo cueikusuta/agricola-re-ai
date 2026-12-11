@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-30",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -115,7 +109,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 各収穫に1回の変換（once_per_harvest: 1葦→2食料）および小進歩アクション経由での特定大進歩（カゴ製作所）の代替コスト建設（1葦+1石）が語彙・エンジンに未定義"
+      "effects[0]: the sources say 'each harvest' without naming the phase inside the harvest (harvest start, field phase or feeding phase) and do not state whether the conversion may be repeated within a single harvest; E153 keeps the same per-harvest repeatability ambiguity open",
+      "effects[1].steps[0].params.cost: a cost override on allow_major_via_minor has no precedent (D026/E024/E161 list improvements without a cost); only build_improvement carries a cost parameter (A027), so the 1 reed + 1 stone build cost needs an engine decision"
     ],
     "test_case_ids": [
       "E109-reed-to-food",
@@ -125,6 +120,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 各収穫中に1回のみ葦1→食料2に変換できる。また小進歩アクションで葦1・石1を支払ってカゴ製作所を建設できる。残課題は語彙・基盤不足のみ。"
+    "notes": "Each harvest, may exchange 1 reed for 2 food; Basketry may be built via a Minor Improvement action for 1 reed and 1 stone. Stays in played area."
   }
 }

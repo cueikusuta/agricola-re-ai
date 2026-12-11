@@ -45,50 +45,22 @@
     ],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "returning_home_phase",
-      "conditions": [
-        {
-          "predicate": "round_has_no_harvest",
-          "params": {}
-        }
-      ],
-      "steps": [
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action": "bake_bread"
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "every_round",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "At the end of each round without harvest (R1,2,3,5,6,8,10,12) the owner may take one Bake Bread action. The granted action keeps the standard conversion rate (1 grain -> 2 food); this card does not modify the rate."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "whether it works in rounds without harvest only",
+      "exact definition of 'round without harvest'"
+    ],
     "test_case_ids": [
-      "D064-cost-prereq",
-      "D064-granted-no-harvest",
-      "D064-bake-rate",
-      "D064-not-triggered-harvest",
-      "D064-declined",
-      "D064-no-grain"
+      "D064-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action. The granted action uses the standard rate 1 grain -> 2 food; the card itself does not change the rate."
+    "notes": "At the end of a round without harvest, you may take a 'Bake bread' action."
   }
 }

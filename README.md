@@ -92,7 +92,7 @@ cargo run --release --locked -- --web
 
 `cargo test --locked --test web_startup` が、実プロセスの起動・HTTP応答・終了・ポート解放と、ポート衝突時の原因/対処表示を自動確認します。
 
-公式資料（ルールブック本文・画像・公式カード原文はリポジトリへ収録しない。台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に転記した第三者Wikiの日本語参照文は除く）:
+公式資料（ルールブック本文・画像・カード原文はリポジトリへ収録しない）:
 
 - https://lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
 - https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf

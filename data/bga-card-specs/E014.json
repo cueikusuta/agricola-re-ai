@@ -63,7 +63,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "each_time",
       "duration": "instant",
       "snapshot": "live_state",
       "order": 0,

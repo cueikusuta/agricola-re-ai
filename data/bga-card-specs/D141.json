@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,15 +57,16 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "When played, immediately gain 1 grain."
     },
     {
-      "trigger": "after_worker_space",
+      "trigger": "on_action_use",
       "conditions": [
         {
-          "predicate": "worker_space_used",
+          "predicate": "action_space_name",
           "params": {
-            "space": "grain_seeds"
+            "name": "sow_and_or_bake_bread"
           }
         }
       ],
@@ -86,19 +81,23 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each time the Sow action space is used, gain 1 additional grain."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[1].conditions: action_space_name predicate needs to be in vocabulary (Sow action space name)",
+      "effects[1].trigger: whether this is the 'Sow' or 'Sow and/or Bake Bread' action space"
+    ],
     "test_case_ids": [
       "D141-on-play-grain",
       "D141-sow-action-grain",
@@ -107,6 +106,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. On play, gain 1 grain. Each time you use the Grain Seeds action space (not Sow / Grain Utilization), gain 1 additional grain. Verified against Compendium v4.1."
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: On play, gain 1 grain. Each time Sow action is used, gain 1 additional grain. Effect formalization needs resolution."
   }
 }
