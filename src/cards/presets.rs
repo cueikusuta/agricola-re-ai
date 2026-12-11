@@ -553,6 +553,13 @@ mod verified_minor_worker_tests {
         assert_eq!(p.supply.food, 0);
     }
     #[test]
+    fn a042_clay_pit_not_triggered() {
+        // Contract A042-not-triggered: ClayPit is neither Fishing nor Forest.
+        let p = owner("A042", 2, &[Space::ClayPit]);
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.food, 0);
+    }
+    #[test]
     fn a042_cost_requires_two_clay() {
         let set = CardSet {
             definitions: verified_minor_worker_cards(2),
@@ -896,6 +903,8 @@ mod verified_immediate_resource_tests {
         run(0, Space::PigMarket, 2);
         run(1, Space::PigMarket, 4);
         run(0, Space::SheepMarket, 4);
+        // Contract A077-not-triggered: other player using Forest (not Pig Market) grants no clay.
+        run(1, Space::Forest, 4);
     }
 
     #[test]
