@@ -448,38 +448,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D060: いつでも変換 / ワーカーなし自由アクション章
-        CardDefinition {
-            use_limit: None,
-            id: "D060".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
-            points: 3,
-            effects: vec![
-                CardEffect::AnytimeExchange {
-                    frequency: super::AnytimeFrequency::EachTime,
-                    options: vec![super::AnytimeExchangeOption {
-                        give: vec![(Good::Clay, 1)],
-                        give_animals: vec![],
-                        take_stacked_vegetable_min: 0,
-                        receive: vec![(Good::Food, 2)],
-                        receive_animals: vec![],
-                        points: 0,
-                        food_per_unfenced_stable: None,
-                        reserve: None,
-                        min_round_offset: 0,
-                    }],
-                },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::ResourceThresholds {
-                        good: Good::Clay,
-                        thresholds: [3, 5, 6, 7],
-                        amounts: [1, 2, 3, 4],
-                    },
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D087: いつでも変換 / ワーカーなし自由アクション章
         CardDefinition {
             use_limit: None,
