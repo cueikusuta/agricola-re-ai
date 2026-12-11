@@ -4970,9 +4970,10 @@ mod p1_2_repro_tests {
         // 後に再計測。
         // A121 の ExtraLessons 発火追加後と、B050 の印刷点・B061 の職業前提の修正後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
+        // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         assert_eq!(
             preset.content_hash(),
-            "38c963ff3899c188372534ae67f0af97c89fd025c0551de964820dd38ba74021",
+            "6aedb36b40b653b3b16ff0406283c3bee435d17efbe3ffe7fde73ce7f25d43dd",
             "2-player preset content hash"
         );
 

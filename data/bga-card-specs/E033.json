@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "yes",
-      "3": "yes",
-      "4": "yes"
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
     },
     "references": [
       {
@@ -62,17 +62,16 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "One pasture with a stable cannot hold animals for the rest of the game. This is a constraint on the pasture capacity solver."
+      "decision_owner": "none"
     },
     {
-      "trigger": "after_worker",
+      "trigger": "after_worker_space",
       "conditions": [
         {
           "predicate": "worker_space_used",
           "params": {
             "spaces": [
-              "ReedBank"
+              "reed_bank"
             ]
           }
         }
@@ -91,8 +90,7 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none",
-      "notes": "Each time you use the Reed Bank action space, gain 1 bonus point."
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -108,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Cost: free. Prereq: at least 1 fenced stable. 1 printed point. Passive: one pasture with a stable must remain empty (no animals) until game end. After-worker: each Reed Bank use gives 1 bonus point. Requires pasture capacity solver integration for empty pasture constraint."
+    "implementation_status": "not_started",
+    "notes": "One pasture with a stable cannot hold animals; each Reed Bank use gives 1 point."
   }
 }
