@@ -2758,6 +2758,7 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
+                    let placement = completion.placement.as_ref();
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -2783,9 +2784,9 @@ impl Game {
                         card_owner: player,
                         beneficiary: player,
                         pause_permitted: true,
-                        previous_accumulations: None,
-                        previous_animal_accumulations: None,
-                        worker_ordinal: 0,
+                        previous_accumulations: placement.map(|p| &p.accumulations),
+                        previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                        worker_ordinal: placement.map_or(0, |p| p.ordinal),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -2920,6 +2921,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.apply_work_phase_end_owner_gains()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -2937,6 +2939,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.apply_work_phase_end_owner_gains()?;
             preview.harvest_fields()?;
             preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -3176,6 +3179,14 @@ impl Game {
                 // Collect all players for snapshot
                 let all_players = self.public.players.clone();
 
+                let placement = match &pending.continuation {
+                    crate::pending::Continuation::PostWork { completion, .. } => {
+                        completion.placement.as_ref()
+                    }
+                    crate::pending::Continuation::None
+                    | crate::pending::Continuation::PreWork { .. }
+                    | crate::pending::Continuation::RoundSpace => None,
+                };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
                     card_set: &self.card_set,
@@ -3202,9 +3213,9 @@ impl Game {
                     card_owner,
                     beneficiary: card_owner,
                     pause_permitted: false,
-                    previous_accumulations: None,
-                    previous_animal_accumulations: None,
-                    worker_ordinal: 0,
+                    previous_accumulations: placement.map(|p| &p.accumulations),
+                    previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                    worker_ordinal: placement.map_or(0, |p| p.ordinal),
                 };
 
                 // Execute in chosen order
@@ -3433,6 +3444,35 @@ impl Game {
                 } else {
                     Ok(())
                 }
+            }
+            (
+                PendingKind::BuildRooms {
+                    valid_sites,
+                    reed_discount_per_room,
+                    ..
+                },
+                PendingResolution::BuildRooms { sites },
+            ) => {
+                let mut projected = self.public.players[pending.player].clone();
+                for &site in sites {
+                    if !valid_sites.contains(&site) {
+                        return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if !crate::engine::can_build_room_with_reed_discount(
+                        &projected,
+                        *reed_discount_per_room,
+                    ) {
+                        return Err("room is not affordable during the A149 action".into());
+                    }
+                    crate::engine::build_room_with_reed_discount(
+                        &mut projected,
+                        site,
+                        *reed_discount_per_room,
+                    )
+                    .map_err(|e| format!("A149 room build failed: {e}"))?;
+                }
+                self.public.players[pending.player] = projected;
+                Ok(())
             }
             (
                 PendingKind::ChooseAnimalPlacement { .. },

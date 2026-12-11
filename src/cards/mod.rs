@@ -692,6 +692,21 @@ pub enum CardEffect {
         threshold: u32,
         amount: u32,
     },
+    /// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with
+    /// each paired major improvement the owner already owns — the printed
+    /// 「大きい進歩の井戸、家具製作所、製陶所、カゴ製作所のいずれかがあれば、
+    /// すぐに石材、木材、レンガ、葦の対応する1つをそれぞれ得る」 is the
+    /// spec's `gain_matching_improvement` pair list (Well→stone,
+    /// Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed). Judged
+    /// against the owner's built majors (`Player::improvements`) at play
+    /// time: every owned pair grants exactly 1 of its good, unowned pairs
+    /// and other improvements (fireplaces, ovens) grant nothing. Mandatory
+    /// (spec `optional: false`), so no choice/decline branch exists.
+    /// Mirrored by `apply_on_play_effects` and the play dispatcher's
+    /// Before scan. Spec: data/bga-card-specs/A006.json.
+    OnPlayGainPerMatchingImprovement {
+        pairs: Vec<(Improvement, Good)>,
+    },
     /// D054 マスの池 (Trout Pool): at each round start, if the `space`
     /// accumulation holds at least `min`, gain `amount` of `good` from the
     /// general supply. Unlike A049 営巣地 (`StartRoundGainIfAccumulationGrew`)
@@ -1045,6 +1060,48 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Reusable `after_renovation` + `predicate: round_in` (+ optional
+    /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
+    /// Housebook Master). Fires when the owner completes a renovation in a
+    /// round matching `rounds` (and into `house` if specified), granting
+    /// `goods` and/or `points` (`Player::bonus_points`).
+    AfterRenovationInRounds {
+        rounds: RoundFilter,
+        house: Option<House>,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+        once_per_game: bool,
+    },
+    /// Reusable `on_play` + `predicate: round_in` effect: when played in a
+    /// round matching `rounds`, immediately grants `goods` and/or `points`.
+    OnPlayGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// Reusable `round_start` + `predicate: round_in` effect: at the start of
+    /// each round matching `rounds`, grants `goods` and/or `points`.
+    StartRoundGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// Reusable `after_worker_space` + `predicate: round_in` effect: after
+    /// using one of `spaces` (or any space if `spaces` is empty) in a round
+    /// matching `rounds`, grants `goods` and/or `points`.
+    AfterWorkerGainInRounds {
+        spaces: Vec<Space>,
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+    },
+    /// A149 House Artist: after the owner uses `space`, grant a Build Rooms
+    /// action that reduces the reed cost by `reed_discount_per_room` per room.
+    /// Appended to preserve the serialized order of existing effects.
+    AfterWorkerSpaceBuildRooms {
+        space: Space,
+        reed_discount_per_room: u32,
+    },
     /// C038 キリスト教 (Christianity): when played, every other player gains
     /// `amount` of `good`. Handled in the play dispatcher where the full
     /// players slice is available. Appended at the enum tail.
@@ -1084,6 +1141,41 @@ pub enum CardEffect {
         pay_good: Good,
         pay_amount: u32,
     },
+}
+
+/// Reusable predicate for `predicate: round_in` — checks whether the current
+/// round (`1..=14`) belongs to an explicit allowlist of rounds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundFilter {
+    pub rounds: Vec<u8>,
+}
+
+impl RoundFilter {
+    pub fn new(rounds: Vec<u8>) -> Self {
+        Self { rounds }
+    }
+
+    pub fn range(from: u8, to: u8) -> Self {
+        Self {
+            rounds: (from..=to).collect(),
+        }
+    }
+
+    pub fn matches(&self, round: u8) -> bool {
+        self.rounds.contains(&round)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.rounds.is_empty() {
+            return Err("round_in filter must not be empty".to_owned());
+        }
+        for &r in &self.rounds {
+            if !(1..=14).contains(&r) {
+                return Err(format!("round_in value {r} out of valid range 1..=14"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1242,6 +1334,10 @@ impl CardEffect {
             }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
+            CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
+            CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
+            CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
+            CardEffect::AfterWorkerGainInRounds { .. } => "after_worker_gain_in_rounds",
             CardEffect::AfterHarvestBakeGain { .. } => "after_harvest_bake_gain",
             CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                 "start_round_gain_if_food_at_least_round"
@@ -1280,6 +1376,9 @@ impl CardEffect {
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::OnPlayGainEachWithAtLeast { .. } => "on_play_gain_each_with_at_least",
+            CardEffect::OnPlayGainPerMatchingImprovement { .. } => {
+                "on_play_gain_per_matching_improvement"
+            }
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
@@ -1405,6 +1504,7 @@ impl CardEffect {
                 "on_play_place_alternating_payloads"
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
             CardEffect::OnPlayAllOtherPlayersGain { .. } => "on_play_all_other_players_gain",
             CardEffect::BeforePlayImprovementGain { .. } => "before_play_improvement_gain",
             CardEffect::BeforePlayOccupationOptionalExchange { .. } => {
@@ -1666,6 +1766,12 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// Play window (`predicate: round_in`): playable only when the current
+    /// round (`1..=14`) is in `rounds`. Supports arbitrary round sets
+    /// (including ranges like `7..=14` or non-contiguous round lists).
+    /// Appended as the final variant so existing variants' serialized
+    /// representation is unaffected.
+    RoundIn(RoundFilter),
     /// Exact species count ("exactly N"), the equality mirror of
     /// [`CardRequirement::AnimalCountLess`] (C038 キリスト教: exactly 1 sheep).
     /// Appended as the final variant so existing variants' serialized
@@ -1917,6 +2023,10 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        CardEffect::AfterWorkerSpaceBuildRooms {
+                            reed_discount_per_room,
+                            ..
+                        } => *reed_discount_per_room,
                         CardEffect::AfterHarvestGain { amount, .. }
                         | CardEffect::AfterHarvestGainIfAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfFamilyAndRooms { amount, .. }
@@ -1928,6 +2038,10 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
+                        // A006 納屋: every matching pair grants one unit, so
+                        // the per-effect ceiling is 1 (same convention as the
+                        // tier-row variants below).
+                        CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -2045,6 +2159,15 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        CardEffect::AfterRenovationInRounds { goods, points, .. }
+                        | CardEffect::OnPlayGainInRounds { goods, points, .. }
+                        | CardEffect::StartRoundGainInRounds { goods, points, .. }
+                        | CardEffect::AfterWorkerGainInRounds { goods, points, .. } => goods
+                            .iter()
+                            .map(|(_, a)| *a)
+                            .max()
+                            .unwrap_or(0)
+                            .max(*points),
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2063,6 +2186,18 @@ impl CardSet {
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(effect, CardEffect::OnPlayGainPerStored { divisor: 0, .. })
+                        || match effect {
+                            CardEffect::Prerequisite {
+                                rule: CardRequirement::RoundIn(filter),
+                            }
+                            | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
+                            | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
+                            | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
+                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. } => {
+                                filter.validate().is_err()
+                            }
+                            _ => false,
+                        }
                         || matches!(
                             effect,
                             CardEffect::AfterWorkerOptionalExchange {
@@ -2629,6 +2764,7 @@ pub fn can_play(
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::MinimumRound(min) => round >= *min,
+            CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -3074,6 +3210,18 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         None => opt.amount,
                     };
                     safe_gain(player, opt.good, amount)?;
+                }
+            }
+            // A006 納屋 (Storage Barn): gain 1 of the paired good for each
+            // paired major improvement already built in front of the owner
+            // (spec `gain_matching_improvement` pairs). Owned-pair check only,
+            // no hand or market dependency, so the projection path resolves
+            // the same gains as the play dispatcher.
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                for (improvement, good) in pairs {
+                    if player.improvements.contains(improvement) {
+                        safe_gain(player, *good, 1)?;
+                    }
                 }
             }
             CardEffect::PostPlayPassLeft => {
