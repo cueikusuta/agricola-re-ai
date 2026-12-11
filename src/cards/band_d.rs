@@ -395,6 +395,34 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D167 純血種の育成者 (Pure Breeder): no cost, 0 points. On play gain
+        // 1 wood. At the end of each round WITHOUT a harvest, breed exactly
+        // ONE species: the owner keeps 2+ of it and a pasture/stable/home slot
+        // can hold the newborn (BGA wiki D167 p=2754, spec D167.json). The
+        // birth resolves through the shared special-breed helper
+        // (`crate::breeding::breed_one_species_of_pair`) from the
+        // end-of-work-phase site and is NOT a breeding phase: no
+        // breeding-phase trigger fires and the harvest's own breeding plan is
+        // untouched. Spec eligibility (4 players only) is encoded as
+        // `MinimumPlayers(4)`, the same pattern A153/B154 use.
+        CardDefinition {
+            use_limit: None,
+            id: "D167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkPhaseBreedOneAnimal,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D043 ウサギ小屋 (Hutch): minor improvement costing 1 wood and 1 reed,
         // 1 printed point, no prerequisites. On play, place 0, 1, 2 and 3 food
         // on the next 4 round spaces in that order and gain each one when its
@@ -981,12 +1009,19 @@ mod verified_band_d_tests {
             // game-entry projection - so the two-player game builds on the
             // preset plus the band-D pool, the same shape as
             // `d007_full_game_with_pass_left_replays_identically`.
+            // D167 純血種の育成者 is 4-player-only, so a pool holding it
+            // cannot project at 2-3 players; the D007 pass-left fixtures
+            // exclude it (its own behaviour lives in tests/d167_pure_breeder.rs).
             definitions.extend(
                 verified_basic_card_set(2)
                     .expect("verified basic card set")
                     .definitions,
             );
-            definitions.extend(verified_band_d_cards());
+            definitions.extend(
+                verified_band_d_cards()
+                    .into_iter()
+                    .filter(|c| c.id != "D167"),
+            );
         } else {
             definitions.extend(verified_scoring_cards(players));
             definitions.extend(verified_minor_worker_cards(players));
@@ -1005,7 +1040,12 @@ mod verified_band_d_tests {
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
             definitions.extend(verified_band_c_cards());
-            definitions.extend(verified_band_d_cards());
+            // D167 is 4-player-only; keep the 3-player fixtures projectable.
+            definitions.extend(
+                verified_band_d_cards()
+                    .into_iter()
+                    .filter(|c| players == 4 || c.id != "D167"),
+            );
             definitions.extend(verified_band_e_cards());
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));

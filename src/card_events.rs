@@ -189,6 +189,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
+        // A120 レンガ大工: renovation-triggered placement — After phase, on
+        // the same ClayConstruction site as the D081/B016 follow-ups.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -202,6 +205,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        // D167 純血種の育成者: the end-of-non-harvest-round birth fires from
+        // the same WorkPhaseEnd site.
+        | CardEffect::AfterWorkPhaseBreedOneAnimal
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
     }
 }
@@ -1224,6 +1230,20 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                // A120 レンガ大工: the renovation-triggered placement half of
+                // the round-space delivery family.
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good,
+                    amount,
+                    rounds,
+                } => handle_after_renovation_place_on_round_spaces(
+                    ctx,
+                    card_id,
+                    good,
+                    *amount,
+                    *rounds,
+                    trigger_data,
+                )?,
                 CardEffect::AfterRenovationInRounds {
                     rounds,
                     house,
@@ -1497,6 +1517,9 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkPhaseBreedOneAnimal => {
+                    handle_after_work_phase_breed_one_animal(ctx)?
+                }
             };
 
             // Handle pending interrupt: pause with the resume position.
@@ -1866,6 +1889,15 @@ fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // A120 レンガ大工: the same renovation gate plus the spec's negated
+        // `house_is: wood` condition (the house is no longer wooden after
+        // the event). A material change implies the new material is clay or
+        // stone, so the explicit negated gate documents the spec predicate
+        // instead of relying on the implication alone. Adding rooms to a
+        // clay house is not a renovation, so it never fires.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
         CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
             renovation_qualifies(player, trigger)
                 && rounds.matches(round)
@@ -2139,6 +2171,16 @@ fn effect_condition_holds(
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
+        }
+        // D167 純血種の育成者: at the end of each round WITHOUT a harvest.
+        // `engine::next_worker_or_round` dispatches `EventKind::WorkPhaseEnd`
+        // BEFORE the harvest starts, so the current round number alone
+        // separates non-harvest homecoming boundaries (R1,2,3,5,6,8,10,12)
+        // from harvest rounds; judged here so the handler stays
+        // unconditional (B117 strict-inequality pattern).
+        CardEffect::AfterWorkPhaseBreedOneAnimal => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
@@ -2782,6 +2824,18 @@ pub fn execute_chosen_triggers(
                     &trigger.card_id,
                 )?
             }
+            CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => handle_after_renovation_place_on_round_spaces(
+                ctx,
+                &trigger.card_id,
+                good,
+                *amount,
+                *rounds,
+                trigger_data,
+            )?,
             CardEffect::AfterHarvestBakeGain { amount } => {
                 handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
             }
@@ -3007,6 +3061,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::AfterWorkPhaseBreedOneAnimal => {
+                handle_after_work_phase_breed_one_animal(ctx)?
+            }
         };
 
         // Handle pending interrupt: pause with the resume position.
@@ -5790,6 +5847,48 @@ fn handle_after_renovation_gain(
     Ok(EffectResult::Resolved)
 }
 
+// A120 レンガ大工 (Clay Hut Builder): schedule `amount` of `good` on each of
+// the next `rounds` round spaces, once per game, at the end of a renovation
+// that left the house no longer wooden. Written into the owner's public
+// schedule so the shared round-start collector
+// (`handle_start_round_collect_own_round_space`) pays this card's own
+// deliveries and nothing else; rounds past the last one are dropped by the
+// schedule helper.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    rounds: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the chosen-order
+    // executor): a renovation that left the house non-wooden.
+    if !renovation_qualifies(ctx.player, trigger) || ctx.player.house == House::Wood {
+        return Ok(EffectResult::Resolved);
+    }
+    // Spec frequency once_per_game. The game-wide counter is never cleared
+    // per round, and it is incremented before scheduling so a pause/resume
+    // (the engine stamps the pause into the state hash) cannot re-arm the
+    // card and schedule a second set of rounds.
+    if ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        ctx.player.schedule_round_space_delivery(
+            current + offset,
+            card_id,
+            crate::model::RoundSpacePayload::Good {
+                good: *good,
+                amount,
+            },
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 fn grant_goods_and_points(
@@ -5973,6 +6072,27 @@ fn handle_end_of_work_phase_gain_if_spaces_occupied(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D167 純血種の育成者 (Pure Breeder): the end-of-non-harvest-round birth. The
+// condition scan already enforced the WorkPhaseEnd site and the no-harvest
+// round; re-checked here for defense in depth (chosen-order executor parity).
+// The birth resolves through the shared special-breed helper
+// (`crate::breeding::breed_one_species_of_pair`) — NOT a breeding phase, so no
+// breeding-phase machinery runs and the harvest's own breeding plan is
+// untouched. A newborn is still an animal acquisition: the A153/B154
+// after-animal-acquisition bonus re-evaluates after the birth, the same
+// contract the harvest's breeding births follow (harvest.rs).
+fn handle_after_work_phase_breed_one_animal(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    if crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    if crate::breeding::breed_one_species_of_pair(ctx.player) {
+        crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    }
     Ok(EffectResult::Resolved)
 }
 
