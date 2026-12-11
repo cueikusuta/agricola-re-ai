@@ -2455,6 +2455,17 @@ impl Game {
                     return Err(err);
                 }
             },
+            crate::pending::Continuation::PreWork { player, completion } => {
+                // Before-work pause (B109/D017): the `work` event was recorded
+                // at pause time; the resume executes the frozen action now.
+                match self.resume_pre_work(player, *completion) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -3027,6 +3038,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.apply_work_phase_end_owner_gains()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3044,6 +3056,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.apply_work_phase_end_owner_gains()?;
             preview.harvest_fields()?;
             preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = completion.breeding_plans {
@@ -3162,6 +3175,73 @@ impl Game {
         resolution: &PendingResolution,
     ) -> Result<(), String> {
         match (&pending.kind, resolution) {
+            (
+                PendingKind::BeforeWorkerExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                    ..
+                },
+                PendingResolution::BeforeWorkerExchange { take },
+            ) => {
+                // B109 紙すき: pay the printed total and gain the food before
+                // the occupation play is charged, or decline untouched.
+                if !*take {
+                    return Ok(());
+                }
+                let player = &mut self.public.players[pending.player];
+                player.supply.pay(*pay_good, *pay_amount)?;
+                let next_val = player
+                    .supply
+                    .get(*gain_good)
+                    .checked_add(*gain_amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*gain_good, next_val);
+                Ok(())
+            }
+            (
+                PendingKind::BeforeSowOptionalPlow {
+                    pay_good,
+                    pay_amount,
+                    ..
+                },
+                PendingResolution::BeforeSowOptionalPlow { cell },
+            ) => {
+                // D017 ドリル鍬: pay and plow the chosen empty cell before the
+                // Sow executes (the cell may then be sown into by the same
+                // action), or decline untouched.
+                let Some(idx) = *cell else {
+                    return Ok(());
+                };
+                let player = &mut self.public.players[pending.player];
+                if idx >= player.farm.len() {
+                    return Err("invalid plow cell index".into());
+                }
+                if !matches!(player.farm[idx].tile, Tile::Empty)
+                    || player.farm[idx].stable
+                    || crate::cards::future_site_locked(player, idx)
+                {
+                    return Err("selected farmyard space is not empty".into());
+                }
+                let has_existing_field = player
+                    .farm
+                    .iter()
+                    .any(|c| matches!(c.tile, Tile::Field { .. }));
+                if has_existing_field
+                    && !crate::model::neighbors(idx)
+                        .iter()
+                        .any(|&j| matches!(player.farm[j].tile, Tile::Field { .. }))
+                {
+                    return Err("new field must be adjacent to an existing field".into());
+                }
+                player.supply.pay(*pay_good, *pay_amount)?;
+                player.farm[idx].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                Ok(())
+            }
             (
                 PendingKind::RoundSpace { round, entries },
                 PendingResolution::RoundSpace { entry, detail },
@@ -3288,6 +3368,7 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
+                    | crate::pending::Continuation::PreWork { .. }
                     | crate::pending::Continuation::RoundSpace => None,
                 };
                 // Build dispatch context for the card owner

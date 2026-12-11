@@ -1190,6 +1190,32 @@ fn card_priority(
                                                                                                 CardEffect::AfterSowGainPerStable { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
+                                                                                                // PR #968 batch (C038/B075/B109/B158/D017):
+                                                                                                // heuristic values mirroring the sibling
+                                                                                                // conditional arms. C038 only feeds opponents,
+                                                                                                // so it carries no owner value here.
+                                                                                                CardEffect::OnPlayAllOtherPlayersGain { .. } => -1,
+                                                                                                CardEffect::BeforePlayImprovementGain { good, amount, .. } => {
+                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                                                                                }
+                                                                                                CardEffect::BeforePlayOccupationOptionalExchange {
+                                                                                                    gain_good,
+                                                                                                    gain_per_occupation,
+                                                                                                    ..
+                                                                                                } => {
+                                                                                                    card_good_value(*gain_good)
+                                                                                                        * i64::from(*gain_per_occupation)
+                                                                                                        * horizon
+                                                                                                        / 2
+                                                                                                }
+                                                                                                CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => {
+                                                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                                                }
+                                                                                                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                                                                                                    good: gain,
+                                                                                                    amount,
+                                                                                                    ..
+                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                                                                                 // B117 情報屋 / B160 飲み屋の亭主: conditional
                                                                                                 // end-of-work-phase gains; value one grant per
                                                                                                 // remaining round at the same conditional

@@ -361,7 +361,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::OnPlayGain { .. }
+                crate::cards::CardEffect::OnPlayAllOtherPlayersGain { .. }
+                | crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
@@ -496,6 +497,17 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // PR #968 batch: before-occupation / before-sow optional
+                // exchanges fire at worker placement (engine pre-work scan).
+                crate::cards::CardEffect::BeforePlayOccupationOptionalExchange { .. }
+                | crate::cards::CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B075 木工作業場: indexed at card play (engine applies the
+                // gain inside the play/buy transaction).
+                crate::cards::CardEffect::BeforePlayImprovementGain { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterAnyWorkerOthersGain { .. } => {
                     EventKind::WorkerPlaced
@@ -528,7 +540,8 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => {
                     EventKind::WorkPhaseEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
@@ -786,9 +799,26 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                             amount, ..
+                        }
+                        | crate::cards::CardEffect::OnPlayAllOtherPlayersGain {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::BeforePlayImprovementGain {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                            amount, ..
                         } => {
                             *amount
                         }
+                        crate::cards::CardEffect::BeforePlayOccupationOptionalExchange {
+                            gain_per_occupation,
+                            ..
+                        } => *gain_per_occupation,
+                        crate::cards::CardEffect::BeforeUnconditionalSowOptionalPlow {
+                            pay_amount,
+                            ..
+                        } => *pay_amount,
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()

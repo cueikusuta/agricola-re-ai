@@ -76,6 +76,9 @@ fn b095_purchase_pays_discounted_stone_from_owner_supply() {
     let mut delayed_well = BTreeMap::new();
     let mut well_food_schedule = BTreeMap::new();
     buy_improvement(
+        &crate::cards::CardSet {
+            definitions: Vec::new(),
+        },
         &mut p,
         &mut market,
         &mut delayed_well,

@@ -128,6 +128,13 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// A before-work decision paused BEFORE the action executed (B109
+    /// 紙すき / D017 ドリル鍬): after the decision resolves, the frozen
+    /// action executes and its post-work chain runs.
+    PreWork {
+        player: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -261,6 +268,33 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// B109 紙すき (Paper Maker): immediately before playing an occupation,
+    /// the actor may pay `pay_amount` of `pay_good` to gain `gain_amount` of
+    /// `gain_good` (1 food per occupation already in front of them).
+    /// `auto_take` is the headless default: take the exchange only when the
+    /// gained food is needed to pay the occupation fee with the food on hand.
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        #[serde(default)]
+        auto_take: bool,
+    },
+    /// D017 ドリル鍬 (Drill Harrow): immediately before an unconditional Sow
+    /// action, the actor may pay `pay_amount` of `pay_good` to plow 1 empty
+    /// farmyard cell. `auto_take` is the headless default: plow only when no
+    /// empty field is available to sow into yet.
+    BeforeSowOptionalPlow {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        #[serde(default)]
+        auto_take: bool,
+        #[serde(default)]
+        default_cell: Option<usize>,
+    },
 }
 
 /// A single gain option.
@@ -361,6 +395,16 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// Resolution for `BeforeWorkerExchange` (B109): whether to perform the
+    /// exchange before the occupation is played.
+    BeforeWorkerExchange {
+        take: bool,
+    },
+    /// Resolution for `BeforeSowOptionalPlow` (D017): `Some(cell)` to pay and
+    /// plow that empty cell before sowing, or `None` to decline.
+    BeforeSowOptionalPlow {
+        cell: Option<usize>,
+    },
 }
 
 impl PendingKind {
@@ -413,6 +457,16 @@ impl PendingKind {
             }),
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
+            }),
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            Self::BeforeSowOptionalPlow {
+                auto_take,
+                default_cell,
+                ..
+            } => Some(PendingResolution::BeforeSowOptionalPlow {
+                cell: if *auto_take { *default_cell } else { None },
             }),
             _ => None,
         }
@@ -587,6 +641,14 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            )
+            | (
+                PendingKind::BeforeSowOptionalPlow { .. },
+                PendingResolution::BeforeSowOptionalPlow { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

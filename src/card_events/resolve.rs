@@ -42,6 +42,8 @@ pub(super) fn resolve_effect(
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
+        // C038: handled in dispatch_play where &mut [Player] is available.
+        CardEffect::OnPlayAllOtherPlayersGain { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainPerStored {
             stored,
             divisor,
@@ -766,6 +768,12 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
+        // PR #968 batch: engine-handled before-work / before-play and
+        // owner-used work-phase-end effects never resolve here.
+        CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,

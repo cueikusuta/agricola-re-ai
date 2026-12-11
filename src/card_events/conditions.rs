@@ -263,7 +263,7 @@ pub(super) fn effect_condition_holds(
         // resolution window (start_round rejects a carried pending), which
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
-        CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -442,7 +442,11 @@ pub(super) fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which

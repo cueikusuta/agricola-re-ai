@@ -1216,6 +1216,45 @@ pub enum CardEffect {
         require_good: Good,
         require_amount: u32,
     },
+    /// C038 キリスト教 (Christianity): when played, every other player gains
+    /// `amount` of `good`. Handled in the play dispatcher where the full
+    /// players slice is available. Appended at the enum tail.
+    OnPlayAllOtherPlayersGain {
+        good: Good,
+        amount: u32,
+    },
+    /// B075 木工作業場 (Wood Workshop): each time immediately before playing
+    /// a minor improvement or building a major improvement, gain `amount` of
+    /// `good` (usable to pay for that improvement). Appended at the enum tail.
+    BeforePlayImprovementGain {
+        good: Good,
+        amount: u32,
+    },
+    /// B109 紙すき (Paper Maker): immediately before playing each occupation
+    /// after this one, the owner may pay `pay_amount` of `pay_good` to gain
+    /// `gain_per_occupation` of `gain_good` for each occupation already in
+    /// front of them. Appended at the enum tail.
+    BeforePlayOccupationOptionalExchange {
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_per_occupation: u32,
+    },
+    /// B158 森林地区管理 (District Manager): at the end of each work phase
+    /// (before harvest), if the owner used all spaces in `spaces` this work
+    /// phase, gain `amount` of `good`. Appended at the enum tail.
+    EndOfWorkPhaseGainIfOwnerUsedSpaces {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// D017 ドリル鍬 (Drill Harrow): immediately before each unconditional
+    /// Sow action, the owner may pay `pay_amount` of `pay_good` to plow 1
+    /// field. Appended at the enum tail.
+    BeforeUnconditionalSowOptionalPlow {
+        pay_good: Good,
+        pay_amount: u32,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1635,6 +1674,17 @@ impl CardEffect {
             CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                 "work_phase_start_optional_exchange"
             }
+            CardEffect::OnPlayAllOtherPlayersGain { .. } => "on_play_all_other_players_gain",
+            CardEffect::BeforePlayImprovementGain { .. } => "before_play_improvement_gain",
+            CardEffect::BeforePlayOccupationOptionalExchange { .. } => {
+                "before_play_occupation_optional_exchange"
+            }
+            CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => {
+                "end_of_work_phase_gain_if_owner_used_spaces"
+            }
+            CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => {
+                "before_unconditional_sow_optional_plow"
+            }
         }
     }
 }
@@ -1922,6 +1972,14 @@ pub enum CardRequirement {
     /// C035 ランタンの家 (Lantern House): the player must not have discarded
     /// any unplayed cards from hand.
     NoHandDiscard,
+    /// Exact species count ("exactly N"), the equality mirror of
+    /// [`CardRequirement::AnimalCountLess`] (C038 キリスト教: exactly 1 sheep).
+    /// Appended as the final variant so existing variants' serialized
+    /// representation is unaffected.
+    ExactAnimals {
+        animal: Animal,
+        number: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2231,7 +2289,17 @@ impl CardSet {
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
-                        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::OnPlayAllOtherPlayersGain { amount, .. }
+                        | CardEffect::BeforePlayImprovementGain { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. } => *amount,
+                        CardEffect::BeforePlayOccupationOptionalExchange {
+                            gain_per_occupation,
+                            ..
+                        } => *gain_per_occupation,
+                        CardEffect::BeforeUnconditionalSowOptionalPlow { pay_amount, .. } => {
+                            *pay_amount
+                        }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
@@ -2962,7 +3030,26 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    affordable(card, player, extra_food) && prerequisites_met(set, card, player, round)
+    // B075 木工作業場: immediately before playing a minor improvement the
+    // owner gains 1 wood, which may pay for that improvement, so legality
+    // is judged against the post-gain supply. The card being played is not
+    // in `played_cards` yet, so it never gains from itself.
+    let affordable_now = if card.kind == CardKind::MinorImprovement {
+        let gains = before_play_improvement_gains(set, player);
+        if gains.is_empty() {
+            affordable(card, player, extra_food)
+        } else {
+            let mut effective = player.clone();
+            for (good, amount) in gains {
+                let next = effective.supply.get(good).saturating_add(amount);
+                effective.supply.set(good, next);
+            }
+            affordable(card, &effective, extra_food)
+        }
+    } else {
+        affordable(card, player, extra_food)
+    };
+    affordable_now && prerequisites_met(set, card, player, round)
 }
 
 fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
@@ -2990,6 +3077,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
+            }
+            CardRequirement::ExactAnimals { animal, number } => {
+                player.animal_count(*animal) == *number
             }
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
@@ -3026,6 +3116,35 @@ fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String>
         .checked_add(amount)
         .ok_or("card resource overflow")?;
     player.supply.set(good, next);
+    Ok(())
+}
+
+/// Goods granted immediately before playing a minor improvement or building
+/// a major improvement (B075 木工作業場: +1 wood before every improvement).
+pub(crate) fn before_play_improvement_gains(set: &CardSet, player: &Player) -> Vec<(Good, u32)> {
+    let mut gains = Vec::new();
+    for card_id in &player.played_cards {
+        let Some(def) = set.definition(card_id) else {
+            continue;
+        };
+        for effect in &def.effects {
+            if let CardEffect::BeforePlayImprovementGain { good, amount } = effect {
+                gains.push((*good, *amount));
+            }
+        }
+    }
+    gains
+}
+
+/// Apply all `BeforePlayImprovementGain` effects to `player` immediately
+/// before paying for a minor or major improvement.
+pub(crate) fn apply_before_play_improvement_gains(
+    set: &CardSet,
+    player: &mut Player,
+) -> Result<(), String> {
+    for (good, amount) in before_play_improvement_gains(set, player) {
+        safe_gain(player, good, amount)?;
+    }
     Ok(())
 }
 
@@ -3081,9 +3200,30 @@ pub(crate) fn play_validate_pay(
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    let costs = payable_costs(card, player, extra_food)
-        .filter(|_| prerequisites_met(set, card, player, round))
-        .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    if !prerequisites_met(set, card, player, round) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    // B075 木工作業場: gain before paying for a minor improvement (the wood
+    // may pay for it). The card being played is not in `played_cards` yet.
+    let costs = if kind == CardKind::MinorImprovement {
+        let gains = before_play_improvement_gains(set, player);
+        if gains.is_empty() {
+            payable_costs(card, player, extra_food)
+        } else {
+            let mut effective = player.clone();
+            for (good, amount) in gains {
+                let next = effective.supply.get(good).saturating_add(amount);
+                effective.supply.set(good, next);
+            }
+            payable_costs(card, &effective, extra_food)
+        }
+    } else {
+        payable_costs(card, player, extra_food)
+    }
+    .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    if kind == CardKind::MinorImprovement {
+        apply_before_play_improvement_gains(set, player)?;
+    }
     for (good, amount) in costs {
         player.supply.pay(good, amount)?;
     }

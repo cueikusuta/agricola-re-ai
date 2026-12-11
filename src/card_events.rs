@@ -73,7 +73,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
-        CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => {
+            TriggerPhase::Before
+        }
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -249,6 +251,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A076 Cob fires at the work-phase-start dispatch, also in its
         // After phase (the work phase has just opened).
         | CardEffect::WorkPhaseStartOptionalExchange { .. } => TriggerPhase::After,
+        // PR #968 batch: before-improvement / before-occupation / before-sow
+        // effects are engine-handled (never phase-scanned); the owner-used
+        // work-phase-end gain is applied by the engine dispatcher.
+        CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => TriggerPhase::After,
     }
 }
 
@@ -1166,6 +1175,9 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::ExactAnimals { animal, number } => {
+            p.animal_count(*animal) == *number
+        }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop

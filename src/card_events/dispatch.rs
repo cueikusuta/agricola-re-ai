@@ -546,6 +546,26 @@ pub fn dispatch_play(
                 .ok_or("card points underflow on pass-left")?;
         }
     }
+
+    // C038 キリスト教 (Christianity): when played, all other players gain
+    // `amount` of `good`. Runs after every phase (and after the pass-left
+    // zone move) where the full players slice is available again.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayAllOtherPlayersGain { good, amount } = effect {
+                for (other_idx, other) in players.iter_mut().enumerate() {
+                    if other_idx != player {
+                        let next = other
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        other.supply.set(*good, next);
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
 
