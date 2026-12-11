@@ -188,7 +188,11 @@ fn dispatch_with_a095(space: Space, pre_food: u32) -> Outcome {
 
 /// The offered candidate list of an A095 decision.
 fn offered(outcome: &Outcome) -> (Vec<MajorOrMinorOption>, bool) {
-    match outcome.pending.as_ref().expect("a decision must be pending") {
+    match outcome
+        .pending
+        .as_ref()
+        .expect("a decision must be pending")
+    {
         PendingKind::MajorOrMinorImprovementAction {
             source_card,
             options,
@@ -221,10 +225,12 @@ fn a095_definition_matches_the_spec() {
     );
     assert_eq!(
         card.effects,
-        vec![CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
-            space: Space::Fishing,
-            max_food: 2,
-        }],
+        vec![
+            CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                space: Space::Fishing,
+                max_food: 2,
+            }
+        ],
         "exactly the printed Fishing / at-most-2 effect"
     );
     assert_eq!(

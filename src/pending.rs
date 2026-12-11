@@ -585,7 +585,9 @@ impl PendingDecision {
             }
             (
                 PendingKind::MajorOrMinorImprovementAction {
-                    options, declinable, ..
+                    options,
+                    declinable,
+                    ..
                 },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {

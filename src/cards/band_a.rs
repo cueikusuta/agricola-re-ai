@@ -331,10 +331,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
-                space: Space::Fishing,
-                max_food: 2,
-            }],
+            effects: vec![
+                CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                    space: Space::Fishing,
+                    max_food: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A066 餌皿 (Feeding Dish): cost 1 wood, no prerequisites, 0 points.
