@@ -606,6 +606,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A149 塗装美術家 (House Artist): a 4-player occupation with no cost,
+        // printed prerequisite, or points. After the owner uses Traveling
+        // Players, grant a Build Rooms action with one less reed per room.
+        CardDefinition {
+            use_limit: None,
+            id: "A149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space: Space::TravelingPlayers,
+                    reed_discount_per_room: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
         // owner uses the 「資材市場」 (Resource Market) action space with their
         // 1st/2nd/3rd/4th/5th person, gain 1 wood/clay/reed/stone/stone (BGA

@@ -1095,6 +1095,13 @@ pub enum CardEffect {
         goods: Vec<(Good, u32)>,
         points: u32,
     },
+    /// A149 House Artist: after the owner uses `space`, grant a Build Rooms
+    /// action that reduces the reed cost by `reed_discount_per_room` per room.
+    /// Appended to preserve the serialized order of existing effects.
+    AfterWorkerSpaceBuildRooms {
+        space: Space,
+        reed_discount_per_room: u32,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1458,6 +1465,7 @@ impl CardEffect {
                 "on_play_place_alternating_payloads"
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
+            CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
         }
     }
 }
@@ -1957,6 +1965,10 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        CardEffect::AfterWorkerSpaceBuildRooms {
+                            reed_discount_per_room,
+                            ..
+                        } => *reed_discount_per_room,
                         CardEffect::AfterHarvestGain { amount, .. }
                         | CardEffect::AfterHarvestGainIfAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfFamilyAndRooms { amount, .. }

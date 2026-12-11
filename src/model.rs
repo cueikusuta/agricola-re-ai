@@ -3424,6 +3424,35 @@ impl Game {
                 }
             }
             (
+                PendingKind::BuildRooms {
+                    valid_sites,
+                    reed_discount_per_room,
+                    ..
+                },
+                PendingResolution::BuildRooms { sites },
+            ) => {
+                let mut projected = self.public.players[pending.player].clone();
+                for &site in sites {
+                    if !valid_sites.contains(&site) {
+                        return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if !crate::engine::can_build_room_with_reed_discount(
+                        &projected,
+                        *reed_discount_per_room,
+                    ) {
+                        return Err("room is not affordable during the A149 action".into());
+                    }
+                    crate::engine::build_room_with_reed_discount(
+                        &mut projected,
+                        site,
+                        *reed_discount_per_room,
+                    )
+                    .map_err(|e| format!("A149 room build failed: {e}"))?;
+                }
+                self.public.players[pending.player] = projected;
+                Ok(())
+            }
+            (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { plan },
             ) => {

@@ -149,6 +149,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
@@ -989,6 +990,16 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                     handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
                 }
+                // A149 塗装美術家: grant the discounted extra Build Rooms action.
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space,
+                    reed_discount_per_room,
+                } => handle_after_worker_space_build_rooms(
+                    ctx,
+                    space,
+                    *reed_discount_per_room,
+                    trigger_data,
+                )?,
                 // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
                 CardEffect::AfterWorkerGainIfOwnsAnimal {
                     space,
@@ -2016,6 +2027,10 @@ fn effect_condition_holds(
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
                 && player.supply.wood >= *min_wood
         }
+        // A149 House Artist: the card owner uses Traveling Players.
+        CardEffect::AfterWorkerSpaceBuildRooms { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // A018 車輪鋤: once per game, first person of round using Farmland/Cultivation
         // Note: first-person-of-round check is done in the handler (needs round state)
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
@@ -2494,6 +2509,16 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                 handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
             }
+            // A149 塗装美術家: grant the discounted extra Build Rooms action.
+            CardEffect::AfterWorkerSpaceBuildRooms {
+                space,
+                reed_discount_per_room,
+            } => handle_after_worker_space_build_rooms(
+                ctx,
+                space,
+                *reed_discount_per_room,
+                trigger_data,
+            )?,
             // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
             CardEffect::AfterWorkerGainIfOwnsAnimal {
                 space,
@@ -4842,6 +4867,54 @@ pub fn apply_after_worker_optional_decision(
             "unknown after-worker optional effect: card {card} action {action}"
         )),
     }
+}
+
+// A149 塗装美術家 (House Artist): after the owner uses Traveling Players,
+// offer an optional extra Build Rooms action. The discounted action uses the
+// owner's live post-worker resources, and an empty room-site sequence declines
+// it. The one-shot headless default takes the deterministic maximum legal
+// sequence; interactive callers can choose any legal sequence or decline.
+fn handle_after_worker_space_build_rooms(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    reed_discount_per_room: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let valid_sites = crate::engine::room_build_candidates(ctx.player);
+    let default_sites =
+        crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
+    if default_sites.is_empty() {
+        // No room can be built right now, so the optional action has no
+        // meaningful decision to present.
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::BuildRooms {
+        source_card: "A149".to_string(),
+        valid_sites: valid_sites.clone(),
+        default_sites: default_sites.clone(),
+        reed_discount_per_room,
+        trigger_space: *space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": "A149",
+            "space": space,
+            "valid_sites": valid_sites,
+            "default_sites": default_sites,
+            "reed_discount_per_room": reed_discount_per_room,
+            "optional": true
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 // A015 大工の手斧 (Carpenter's Axe): after using Forest/Copse/Grove with 7+ wood,

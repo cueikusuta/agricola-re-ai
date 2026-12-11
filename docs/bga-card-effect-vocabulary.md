@@ -53,7 +53,7 @@
 | `move_card` | `from`, `to` |
 | `modify_capacity` | `scope`, `animal`, `animal_capacity`, `any_type`, `ignore_stables` |
 | `discount_cost` | `good`, `amount`, `scope`, `segment_cap` |
-| `grant_action` | `action`, `must_pay_cost`, `without_room` など |
+| `grant_action` | `action`, `must_pay_cost`, `without_room` など。`reed_discount_per_room` は A149 の追加「Build Rooms」アクション内で、建てる各部屋の葦コストから減らす量。 |
 | `exchange` | `give`, `receive` |
 | `other` | `kind` で下記の特殊操作を識別 |
 
