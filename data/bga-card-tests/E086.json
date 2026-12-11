@@ -34,6 +34,42 @@
         "animals_on_card_capacity": 2
       },
       "notes": "Expected values follow the Japanese wiki reading (wood is discarded; capacity is 2x the discarded wood). Destination of the wood and the capacity rule remain open as MQ-06; re-check this case after resolution."
+    },
+    {
+      "id": "E086-two-animals-per-discarded-wood",
+      "scope": "effect_only",
+      "setup": {
+        "wood_discarded_on_card": 2
+      },
+      "action": {
+        "place_animals": {
+          "sheep": 3,
+          "wild_boar": 1
+        }
+      },
+      "expected": {
+        "animals_on_card": 4,
+        "animal_capacity": 4
+      },
+      "notes": "Discarding 1 wood from the supply stores it on the card (the wood is never returned) and allows 2 animals per stored wood; species may differ."
+    },
+    {
+      "id": "E086-mixed-species",
+      "scope": "effect_only",
+      "setup": {
+        "wood_discarded_on_card": 1
+      },
+      "action": {
+        "place_animals": {
+          "sheep": 1,
+          "wild_boar": 1
+        }
+      },
+      "expected": {
+        "animals_on_card": 2,
+        "mixed_species": true
+      },
+      "notes": "Different species may share the card."
     }
   ]
 }

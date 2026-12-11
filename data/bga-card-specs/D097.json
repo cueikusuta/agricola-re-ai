@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -93,9 +99,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].steps[0].params.kind=other: play_occupation_without_cost の詳細仕様（手札からのみか市場からも可か、コスト『なし』の正確な意味（食料・資源両方免除か）、同一収穫で複数回不可の制御）",
-      "effects[1].trigger: harvest_start で『各収穫の開始時』のタイミングと、収穫のないラウンドでの扱い",
-      "classification: 段階4（P1 出したとき＋収穫の開始）だが、職業コスト免除の範囲と手札/市場の区別が文献で確定できない"
+      "effects: 語彙・基盤不足 — プレイ時の物乞いカード1枚獲得（gain_begging_card）および各収穫開始時に手札から職業コストなしで職業1枚プレイ（play_occupation_without_cost）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D097-on-play-gain-food",
@@ -105,6 +109,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Ban: strong. Effect: On play, gain 1 food. Ongoing: at start of each harvest, may play 1 occupation without paying its cost. Trigger: on_play + harvest_start. Unresolved: occupation cost scope (food + resources?), hand vs market source, once per harvest enforcement."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に物乞いカード1枚を得る（食料1ではない）。各収穫の開始時に1回、手札の職業1枚を職業プレイコストなしで出せる。残課題は物乞いカード付与および収穫開始時職業プレイの基盤不足のみ。"
   }
 }

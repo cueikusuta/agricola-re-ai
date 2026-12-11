@@ -704,6 +704,60 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
+        // 1 food, 0 printed points, no prerequisites. Once the owner lives in
+        // a house that is no longer wooden, place 1 food on each of the next
+        // 6 round spaces and gain it when each of those rounds starts. The
+        // spec records `frequency: once_per_game`, so the shared
+        // AfterRenovationPlaceOnRoundSpaces handler fires at most once per
+        // game (a second renovation does not schedule a new batch).
+        // Source: agricola.cloudfree.jp ?p=3380 (BGA card page referenced by
+        // data/bga-card-specs/A045.json): 「住んでいるのが木の家でなくなり次第、
+        // その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」
+        // The planning card table (`gain_resource(wood, 1)`) disagrees with the
+        // spec JSON; the spec JSON is the source of truth
+        // (recorded human decision, 2026-11-30). Rounds past 14 are dropped by
+        // the schedule helper; the round-start collection is the shared
+        // StartRoundCollectOwnRoundSpace half below.
+        CardDefinition {
+            use_limit: None,
+            id: "A045".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
+        // 1 wood, 0 printed points, no prerequisites. Each time the owner
+        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
+        // retroactive: a hearth already owned when this card is played does
+        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
+        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
+        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
+        // The gain fires from the clay-construction After scan; the handler
+        // detects the upgrade by diffing the pre-action player snapshot's
+        // improvements against the post-action set.
+        CardDefinition {
+            use_limit: None,
+            id: "A041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFireplaceUpgradeGain {
+                wood: 2,
+                vegetable: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place 1 food on each of the next round
         // spaces up to the number of fences the owner has ALREADY built (the
@@ -724,6 +778,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                         good: Good::Food,
                         amount: 1,
                     }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A120 レンガ大工 (Clay Hut Builder): occupation, no cost, no
+        // prerequisites, 0 points. When a renovation leaves the house no
+        // longer wooden, place 2 clay on each of the next 5 round spaces and
+        // collect the clay when each of those rounds starts (once per game).
+        // Spec: data/bga-card-specs/A120.json (after_renovation with the
+        // negated house_is wood condition -> place_on_round_spaces clay 2
+        // rounds 5, frequency once_per_game; round_start -> gain clay 2 when
+        // the round space carries this card's clay). The placement half is
+        // AfterRenovationPlaceOnRoundSpaces; the round-start collection is
+        // the shared StartRoundCollectOwnRoundSpace variant. Rounds past 14
+        // are dropped by the schedule helper, and a second renovation does
+        // not reschedule (once per game). Source page: agricola.cloudfree.jp
+        // ?p=3305 (card cost/prereq/points/effect row).
+        CardDefinition {
+            use_limit: None,
+            id: "A120".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good: Good::Clay,
+                    amount: 2,
+                    rounds: 5,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
@@ -1092,7 +1175,11 @@ mod verified_band_a_tests {
         Some(crate::engine::Detail::Sow {
             plantings: plantings
                 .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    extra: false,
+                })
                 .collect(),
             bake: 0,
         })
@@ -1162,6 +1249,7 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 6,
                     crop: Crop::Vegetable,
+                    extra: false,
                 }],
             }),
         );
@@ -1186,6 +1274,7 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 1,
             }),

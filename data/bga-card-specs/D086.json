@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-02",
+        "note": "third-party BGA wiki card list row used to cross-check the card id and effect"
       }
     ]
   },
@@ -53,7 +59,9 @@
             "per_type": true,
             "amount": {
               "op": "count",
-              "args": ["occupations_cannot_hold_animals"]
+              "args": [
+                "occupations_cannot_hold_animals"
+              ]
             }
           }
         }
@@ -64,6 +72,29 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "1 sheep on each occupation in front of the owner (including this card) that cannot already hold animals.",
+      "steps": [
+        {
+          "operation": "modify_capacity",
+          "target": "board",
+          "params": {
+            "scope": "card",
+            "animal": "sheep",
+            "per": "occupation_without_animal_ability",
+            "animal_capacity": 1
+          }
+        }
+      ]
     }
   ],
   "post_play": {
@@ -71,20 +102,19 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params: capacity with scope='card' and per_type for sheep based on count of occupations that cannot hold animals - not in vocabulary",
-      "effects[0].steps[0].params.amount: dynamic count of 'occupations that cannot hold animals' needs formal definition",
-      "post_play.destination: 'played_area' for occupation with ongoing effect confirmed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D086-0-such-occupations",
       "D086-1-such-occupation",
-      "D086-3-such-occupations"
+      "D086-3-such-occupations",
+      "D086-normal",
+      "D086-capacity",
+      "D086-holding-occupations-excluded"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: For each occupation card that cannot hold animals, you may place 1 sheep on this card (card holds animals). Stage外: single site constant/on-card holding. Residual issue #25: card上収容 scope 未定義."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Cost: none. Prereq: none. Effect: 1 sheep on this card per occupation card in front of the owner that cannot itself hold animals. Resolved 2026-12-05: the dynamic count is now formally defined as SlotCapacity::PerOccupationWithoutHolding in src/card_animal_hold.rs (own occupations in front without an AnimalHolding effect), recomputed from live state; sheep on the card count as accommodated on the farm, and a shrinking count returns surplus sheep to the general supply immediately (deterministic default removes the most recently placed animal first). post_play 'played_area' confirmed for an occupation with an ongoing effect."
   }
 }
