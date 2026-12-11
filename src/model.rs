@@ -233,6 +233,12 @@ pub struct Player {
     pub improvements: Vec<Improvement>,
     #[serde(default)]
     pub played_cards: Vec<String>,
+    /// Action spaces this player has personally used in the current work phase.
+    /// Tracked only for owners of cards that inspect their prior work-phase
+    /// actions (currently A161); empty sets are omitted to keep legacy saves
+    /// and hashes unchanged for games that do not use such effects.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub work_phase_used_spaces: BTreeSet<Space>,
     #[serde(default)]
     pub card_points: i32,
     /// Bonus points earned during the game by card effects that grant points
@@ -322,7 +328,8 @@ pub struct Player {
     pub vegetable_only_fields: BTreeSet<usize>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
-    /// A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋): round number -> one entry
+    /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
+    /// round number -> one entry
     /// per card placement. Every entry names the card that placed it, so the
     /// round-start collector only takes that card's own markers, and entries
     /// are consumed when their round starts.
@@ -340,6 +347,8 @@ pub struct Player {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpacePayload {
+    /// Animals the owner acquires when that round starts (B041 Hauberg).
+    Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
     /// A047 格子垣 / D043 ウサギ小屋).
     Good { good: Good, amount: u32 },
@@ -416,6 +425,7 @@ impl Player {
             fences: BTreeSet::new(),
             improvements: vec![],
             played_cards: vec![],
+            work_phase_used_spaces: BTreeSet::new(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
@@ -454,10 +464,11 @@ impl Player {
         if round == 0 || round > 14 {
             return;
         }
-        if let RoundSpacePayload::Good { amount, .. } = payload {
-            if amount == 0 {
-                return;
-            }
+        if matches!(
+            payload,
+            RoundSpacePayload::Good { amount: 0, .. } | RoundSpacePayload::Animal { amount: 0, .. }
+        ) {
+            return;
         }
         if payload == RoundSpacePayload::Stable && self.stables_committed() >= 4 {
             return;
@@ -534,7 +545,11 @@ impl Player {
         if round <= current_round
             || round > 14
             || card_id.is_empty()
-            || matches!(payload, RoundSpacePayload::Good { amount: 0, .. })
+            || matches!(
+                payload,
+                RoundSpacePayload::Good { amount: 0, .. }
+                    | RoundSpacePayload::Animal { amount: 0, .. }
+            )
             || matches!(payload, RoundSpacePayload::Stable)
         {
             return Err("invalid bank-supplied round-space grant".into());
@@ -1857,6 +1872,7 @@ impl Game {
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
+            p.work_phase_used_spaces.clear();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
         // first-occupant identities).
@@ -2734,6 +2750,7 @@ impl Game {
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
+                    let placement = completion.placement.as_ref();
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -2759,9 +2776,9 @@ impl Game {
                         card_owner: player,
                         beneficiary: player,
                         pause_permitted: true,
-                        previous_accumulations: None,
-                        previous_animal_accumulations: None,
-                        worker_ordinal: 0,
+                        previous_accumulations: placement.map(|p| &p.accumulations),
+                        previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                        worker_ordinal: placement.map_or(0, |p| p.ordinal),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3153,6 +3170,13 @@ impl Game {
                 // Collect all players for snapshot
                 let all_players = self.public.players.clone();
 
+                let placement = match &pending.continuation {
+                    crate::pending::Continuation::PostWork { completion, .. } => {
+                        completion.placement.as_ref()
+                    }
+                    crate::pending::Continuation::None
+                    | crate::pending::Continuation::RoundSpace => None,
+                };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
                     card_set: &self.card_set,
@@ -3179,9 +3203,9 @@ impl Game {
                     card_owner,
                     beneficiary: card_owner,
                     pause_permitted: false,
-                    previous_accumulations: None,
-                    previous_animal_accumulations: None,
-                    worker_ordinal: 0,
+                    previous_accumulations: placement.map(|p| &p.accumulations),
+                    previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+                    worker_ordinal: placement.map_or(0, |p| p.ordinal),
                 };
 
                 // Execute in chosen order
@@ -3410,6 +3434,35 @@ impl Game {
                 } else {
                     Ok(())
                 }
+            }
+            (
+                PendingKind::BuildRooms {
+                    valid_sites,
+                    reed_discount_per_room,
+                    ..
+                },
+                PendingResolution::BuildRooms { sites },
+            ) => {
+                let mut projected = self.public.players[pending.player].clone();
+                for &site in sites {
+                    if !valid_sites.contains(&site) {
+                        return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if !crate::engine::can_build_room_with_reed_discount(
+                        &projected,
+                        *reed_discount_per_room,
+                    ) {
+                        return Err("room is not affordable during the A149 action".into());
+                    }
+                    crate::engine::build_room_with_reed_discount(
+                        &mut projected,
+                        site,
+                        *reed_discount_per_room,
+                    )
+                    .map_err(|e| format!("A149 room build failed: {e}"))?;
+                }
+                self.public.players[pending.player] = projected;
+                Ok(())
             }
             (
                 PendingKind::ChooseAnimalPlacement { .. },
@@ -3665,7 +3718,11 @@ pub fn validate_player_state(
         }
         for entry in entries {
             if entry.card_id.is_empty()
-                || matches!(entry.payload, RoundSpacePayload::Good { amount: 0, .. })
+                || matches!(
+                    entry.payload,
+                    RoundSpacePayload::Good { amount: 0, .. }
+                        | RoundSpacePayload::Animal { amount: 0, .. }
+                )
             {
                 return Err("invalid round-space delivery".into());
             }

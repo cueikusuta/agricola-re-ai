@@ -16,7 +16,13 @@
           7,
           10,
           12
-        ]
+        ],
+        "immediate_vegetable_gain": 0,
+        "vegetable_per_round": {
+          "7": 1,
+          "10": 1,
+          "12": 1
+        }
       }
     },
     {
@@ -30,9 +36,82 @@
       },
       "expected": {
         "marked_rounds": [
-          12,
+          12
+        ],
+        "omitted_rounds_after_game_end": [
           15,
           17
+        ]
+      }
+    },
+    {
+      "id": "A069-final-round",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5
+      },
+      "action": {
+        "play": "A069"
+      },
+      "expected": {
+        "marked_rounds": [
+          9,
+          12,
+          14
+        ],
+        "round_14_is_collectable": true
+      }
+    },
+    {
+      "id": "A069-prerequisite",
+      "scope": "legal_play",
+      "setup": {
+        "round": 3,
+        "wood": 2,
+        "occupations": 1
+      },
+      "action": {
+        "play": "A069"
+      },
+      "expected": {
+        "legal": false,
+        "reason": "prerequisite"
+      }
+    },
+    {
+      "id": "A069-cost",
+      "scope": "legal_play",
+      "setup": {
+        "round": 3,
+        "wood": 1,
+        "occupations": 2
+      },
+      "action": {
+        "play": "A069"
+      },
+      "expected": {
+        "legal": false,
+        "reason": "insufficient_wood"
+      }
+    },
+    {
+      "id": "A069-player-counts",
+      "scope": "integration",
+      "setup": {
+        "players": [
+          2,
+          3,
+          4
+        ]
+      },
+      "action": {
+        "check_player_count_eligibility": "A069"
+      },
+      "expected": {
+        "eligible_players": [
+          2,
+          3,
+          4
         ]
       }
     }

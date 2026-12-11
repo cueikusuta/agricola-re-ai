@@ -87,11 +87,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayExchangeGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainOrExchangeAnimal { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => TriggerPhase::Before,
+        // A006 納屋: per-matching-improvement gain is instantaneous at play
+        // time — Before phase, same as the other on-play gains.
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
         // Passive effects are continuous — model as Before (no choices)
         CardEffect::Passive { .. } => TriggerPhase::Before,
         // Worker completion triggers — After phase
         CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
@@ -124,6 +128,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
         // Clay construction purchase — After phase
         CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
+        CardEffect::AfterRenovationInRounds { .. }
+        | CardEffect::StartRoundGainInRounds { .. }
+        | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
@@ -141,6 +149,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
@@ -177,7 +186,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A019/A044/A047/B020/D043: the placement is instantaneous at play
         // time (Before phase, resolved by dispatch_play); the round-start
         // collection is the sibling variant below.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
         // A120 レンガ大工: renovation-triggered placement — After phase, on
         // the same ClayConstruction site as the D081/B016 follow-ups.
@@ -844,6 +854,9 @@ fn resolve_phase_scan(
                 } => {
                     handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?
                 }
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+                }
                 CardEffect::AfterWorkerGain {
                     space,
                     good,
@@ -863,6 +876,14 @@ fn resolve_phase_scan(
                     *amount,
                     trigger_data,
                 )?,
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
+                    handle_after_worker_gain_same_good_accumulation(
+                        ctx,
+                        good,
+                        *amount,
+                        trigger_data,
+                    )?
+                }
                 CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
                     handle_after_worker_gain_other_accumulation_food(
                         ctx,
@@ -973,6 +994,16 @@ fn resolve_phase_scan(
                 CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                     handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
                 }
+                // A149 塗装美術家: grant the discounted extra Build Rooms action.
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space,
+                    reed_discount_per_room,
+                } => handle_after_worker_space_build_rooms(
+                    ctx,
+                    space,
+                    *reed_discount_per_room,
+                    trigger_data,
+                )?,
                 // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
                 CardEffect::AfterWorkerGainIfOwnsAnimal {
                     space,
@@ -1197,6 +1228,45 @@ fn resolve_phase_scan(
                 CardEffect::AfterRenovationGain { good, amount } => {
                     handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
                 }
+                CardEffect::AfterRenovationInRounds {
+                    rounds,
+                    house,
+                    goods,
+                    points,
+                    once_per_game,
+                } => handle_after_renovation_in_rounds(
+                    ctx,
+                    card_id,
+                    rounds,
+                    *house,
+                    goods,
+                    *points,
+                    *once_per_game,
+                    trigger_data,
+                )?,
+                CardEffect::OnPlayGainInRounds {
+                    rounds,
+                    goods,
+                    points,
+                } => handle_on_play_gain_in_rounds(ctx, rounds, goods, *points)?,
+                CardEffect::StartRoundGainInRounds {
+                    rounds,
+                    goods,
+                    points,
+                } => handle_start_round_gain_in_rounds(ctx, rounds, goods, *points)?,
+                CardEffect::AfterWorkerGainInRounds {
+                    spaces,
+                    rounds,
+                    goods,
+                    points,
+                } => handle_after_worker_gain_in_rounds(
+                    ctx,
+                    spaces,
+                    rounds,
+                    goods,
+                    *points,
+                    trigger_data,
+                )?,
                 // A120 レンガ大工: the renovation-triggered placement half of
                 // the round-space delivery family.
                 CardEffect::AfterRenovationPlaceOnRoundSpaces {
@@ -1390,6 +1460,9 @@ fn resolve_phase_scan(
                     action.as_ref(),
                     *from_supply,
                 )?,
+                // B041's user choice is materialized by the action layer before
+                // play dispatch; a raw metadata effect is intentionally inert.
+                CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
                 // A019/B020 (+ A044/A047/D043): collect this card's own
                 // deliveries for the round that just opened.
                 CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -1719,6 +1792,18 @@ fn effect_condition_holds(
                 && trigger.space == Some(*space)
                 && used_spaces.contains(required_space)
         }
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space| {
+                    space.accumulation().is_some_and(|(trigger_good, _)| {
+                        player.work_phase_used_spaces.iter().any(|prior| {
+                            prior
+                                .accumulation()
+                                .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                        })
+                    })
+                })
+        }
         // A140 ショベル運搬人: fires on the owner's own use of either clay
         // accumulation space; the amount is read from accumulations in the
         // handler, so the condition only gates the site and space.
@@ -1810,6 +1895,22 @@ fn effect_condition_holds(
         // NOT renovations, so neither fires these cards.
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
+            renovation_qualifies(player, trigger)
+                && rounds.matches(round)
+                && house.is_none_or(|h| player.house == h)
+        }
+        CardEffect::OnPlayGainInRounds { rounds, .. } => {
+            trigger.site == EventKind::CardPlayed && rounds.matches(round)
+        }
+        CardEffect::StartRoundGainInRounds { rounds, .. } => {
+            trigger.site == EventKind::RoundStart && rounds.matches(round)
+        }
+        CardEffect::AfterWorkerGainInRounds { spaces, rounds, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && rounds.matches(round)
+                && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
         }
         // A120 レンガ大工: the same renovation gate plus the spec's negated
         // `house_is: wood` condition (the house is no longer wooden after
@@ -1927,7 +2028,10 @@ fn effect_condition_holds(
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
         // triggerable for the play that just resolved.
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+        | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
@@ -1961,6 +2065,10 @@ fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
                 && player.supply.wood >= *min_wood
+        }
+        // A149 House Artist: the card owner uses Traveling Players.
+        CardEffect::AfterWorkerSpaceBuildRooms { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         // A018 車輪鋤: once per game, first person of round using Farmland/Cultivation
         // Note: first-person-of-round check is done in the handler (needs round state)
@@ -2014,6 +2122,10 @@ fn effect_condition_holds(
         CardEffect::OnPlayChoiceGain { .. } => true,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
+        // A006 納屋: whether any pair matches needs the owner's built majors,
+        // which this scan does not carry; the handler performs the owned-pair
+        // check (E111/A140 pattern), so the scan holds trivially.
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
@@ -2303,6 +2415,9 @@ pub fn execute_chosen_triggers(
                 threshold,
                 amount,
             } => handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?,
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+            }
             CardEffect::AfterWorkerGain {
                 space,
                 good,
@@ -2322,6 +2437,9 @@ pub fn execute_chosen_triggers(
                 *amount,
                 trigger_data,
             )?,
+            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } => {
+                handle_after_worker_gain_same_good_accumulation(ctx, good, *amount, trigger_data)?
+            }
             CardEffect::AfterWorkerGainOtherAccumulationFood { space, good } => {
                 handle_after_worker_gain_other_accumulation_food(
                     ctx,
@@ -2432,6 +2550,16 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
                 handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
             }
+            // A149 塗装美術家: grant the discounted extra Build Rooms action.
+            CardEffect::AfterWorkerSpaceBuildRooms {
+                space,
+                reed_discount_per_room,
+            } => handle_after_worker_space_build_rooms(
+                ctx,
+                space,
+                *reed_discount_per_room,
+                trigger_data,
+            )?,
             // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
             CardEffect::AfterWorkerGainIfOwnsAnimal {
                 space,
@@ -2648,6 +2776,45 @@ pub fn execute_chosen_triggers(
             CardEffect::AfterRenovationGain { good, amount } => {
                 handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
             }
+            CardEffect::AfterRenovationInRounds {
+                rounds,
+                house,
+                goods,
+                points,
+                once_per_game,
+            } => handle_after_renovation_in_rounds(
+                ctx,
+                &trigger.card_id,
+                rounds,
+                *house,
+                goods,
+                *points,
+                *once_per_game,
+                trigger_data,
+            )?,
+            CardEffect::OnPlayGainInRounds {
+                rounds,
+                goods,
+                points,
+            } => handle_on_play_gain_in_rounds(ctx, rounds, goods, *points)?,
+            CardEffect::StartRoundGainInRounds {
+                rounds,
+                goods,
+                points,
+            } => handle_start_round_gain_in_rounds(ctx, rounds, goods, *points)?,
+            CardEffect::AfterWorkerGainInRounds {
+                spaces,
+                rounds,
+                goods,
+                points,
+            } => handle_after_worker_gain_in_rounds(
+                ctx,
+                spaces,
+                rounds,
+                goods,
+                *points,
+                trigger_data,
+            )?,
             CardEffect::AfterRenovationBuildStable { free_stables } => {
                 handle_after_renovation_build_stable(
                     ctx,
@@ -2841,6 +3008,9 @@ pub fn execute_chosen_triggers(
                 action.as_ref(),
                 *from_supply,
             )?,
+            // B041's user choice is materialized by the action layer before
+            // play dispatch; a raw metadata effect is intentionally inert.
+            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
             // A019/B020 (+ A044/A047/D043): collect this card's own
             // deliveries for the round that just opened.
             CardEffect::StartRoundCollectOwnRoundSpace => {
@@ -3023,6 +3193,7 @@ fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
+        crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
@@ -3517,6 +3688,24 @@ fn handle_after_worker_gain_if_used(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// A161 菜園の世話人: one vegetable when the current accumulation-space
+/// goods kind has already been taken earlier in this work phase.
+fn handle_after_worker_gain_same_good_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -4256,6 +4445,33 @@ fn handle_on_play_gain_each_with_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with each
+// paired major improvement the owner already owns (spec
+// `gain_matching_improvement` pairs: Well→stone, Joinery→wood, Pottery→clay,
+// Basketmaker's Workshop→reed). Each owned pair grants exactly 1; unowned
+// pairs and improvements outside the pair list grant nothing. The
+// owned-pair judgement needs `Player::improvements`, which the generic
+// condition scan does not carry (E111/A140 pattern), so it happens here.
+// Mandatory printed effect (spec `optional: false`), no player decision.
+fn handle_on_play_gain_per_matching_improvement(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    pairs: &[(crate::model::Improvement, Good)],
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for (improvement, good) in pairs {
+        if p.improvements.contains(improvement) {
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B005 経験の蓄積 (Store of Experience): on play, gain 1 of the good paired
 // with the first band whose threshold covers the number of occupations still
 // in the owner's hand. Bands are ascending `(max_count, good)` pairs; a count
@@ -4718,6 +4934,53 @@ pub fn apply_after_worker_optional_decision(
             "unknown after-worker optional effect: card {card} action {action}"
         )),
     }
+}
+
+// A149 塗装美術家 (House Artist): after the owner uses Traveling Players,
+// offer an optional extra Build Rooms action. The discounted action uses the
+// owner's live post-worker resources, and an empty room-site sequence declines
+// it. The one-shot headless default takes the deterministic maximum legal
+// sequence; interactive callers can choose any legal sequence or decline.
+fn handle_after_worker_space_build_rooms(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    reed_discount_per_room: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let valid_sites = crate::engine::room_build_candidates(ctx.player);
+    let default_sites = crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
+    if default_sites.is_empty() {
+        // No room can be built right now, so the optional action has no
+        // meaningful decision to present.
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::BuildRooms {
+        source_card: "A149".to_string(),
+        valid_sites: valid_sites.clone(),
+        default_sites: default_sites.clone(),
+        reed_discount_per_room,
+        trigger_space: *space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": "A149",
+            "space": space,
+            "valid_sites": valid_sites,
+            "default_sites": default_sites,
+            "reed_discount_per_room": reed_discount_per_room,
+            "optional": true
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 // A015 大工の手斧 (Carpenter's Axe): after using Forest/Copse/Grove with 7+ wood,
@@ -5633,6 +5896,113 @@ fn handle_after_renovation_place_on_round_spaces(
             },
         );
     }
+    Ok(EffectResult::Resolved)
+}
+
+/// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
+/// `predicate: round_in` effects.
+fn grant_goods_and_points(
+    player: &mut Player,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<(), String> {
+    for &(good, amount) in goods {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        player.supply.set(good, next);
+    }
+    if points > 0 {
+        let add = i32::try_from(points).map_err(|_| "bonus points overflow")?;
+        player.bonus_points = player
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus points overflow")?;
+    }
+    Ok(())
+}
+
+/// Reusable `after_renovation` + `predicate: round_in` handler (e.g., B134
+/// 名家録の編纂者 / Housebook Master).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_renovation_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    rounds: &crate::cards::RoundFilter,
+    house: Option<House>,
+    goods: &[(Good, u32)],
+    points: u32,
+    once_per_game: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) || !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(required_house) = house {
+        if ctx.player.house != required_house {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    if once_per_game {
+        let use_key = format!("{card_id}:after_renovation_in_rounds");
+        if ctx.card_uses_game.get(&use_key).copied().unwrap_or(0) >= 1 {
+            return Ok(EffectResult::Resolved);
+        }
+        ctx.card_uses_game.insert(use_key, 1);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `on_play` + `predicate: round_in` handler.
+fn handle_on_play_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `round_start` + `predicate: round_in` handler.
+fn handle_start_round_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `after_worker_space` + `predicate: round_in` handler.
+fn handle_after_worker_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.is_empty() && !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
     Ok(EffectResult::Resolved)
 }
 
@@ -6565,10 +6935,10 @@ fn handle_on_play_place_on_round_spaces(
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///
-/// Goods go to the owner's supply; a field tile is plowed with the engine's
-/// deterministic placement policy (`Player::plow_field` places the first
-/// legal cell, the same vocabulary `engine::auto_plow_fields` documents) so a
-/// full farm leaves the printed "may" unsatisfied without failing the round.
+/// Goods go to the owner's supply, animals use the deterministic automatic
+/// placement plan, and a field tile is plowed with the engine's deterministic
+/// policy (`Player::plow_field` places the first legal cell) so a full farm
+/// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched.
 fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
@@ -6595,6 +6965,10 @@ fn handle_start_round_collect_own_round_space(
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
                 ctx.player.supply.set(good, next);
+            }
+            crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                let plan = auto_animal_plan(ctx.player, animal, amount);
+                crate::engine::place_animals(ctx.player, &plan, amount)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
@@ -7871,6 +8245,21 @@ pub mod legacy {
                         .checked_add(bonus)
                         .ok_or("resource overflow")?;
                     player.supply.set(*good, next);
+                }
+                // A006 納屋: per-matching-improvement gain, mirrored from the
+                // dispatcher handler so the legacy equivalence path grants the
+                // same goods (owned pairs only, 1 unit each).
+                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                    for (improvement, good) in pairs {
+                        if player.improvements.contains(improvement) {
+                            let next = player
+                                .supply
+                                .get(*good)
+                                .checked_add(1)
+                                .ok_or("resource overflow")?;
+                            player.supply.set(*good, next);
+                        }
+                    }
                 }
                 CardEffect::Passive { rule } => match rule {
                     crate::cards::PassiveRule::PastureCapacity(n) => {
@@ -10403,6 +10792,111 @@ mod tests {
         .expect("logged actions replay");
         assert_eq!(replay.state_hash(), game.state_hash());
         assert_eq!(replay.integrity_hash(), game.integrity_hash());
+    }
+
+    #[test]
+    fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
+        use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingResolution, Transition};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A107")
+            .unwrap();
+        set.definitions.insert(0, card);
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "A107" | "A121"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 0,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A107".into(),
+            },
+        })
+        .unwrap();
+        let place = |game: &mut Game, space| {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap()
+        };
+        for space in [Space::Forest, Space::ReedBank, Space::DayLaborer] {
+            place(&mut game, space);
+        }
+        // A121 gives clay on Clay Pit and creates a simultaneous trigger with A107.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A121".into(),
+            },
+        })
+        .unwrap();
+        for space in [
+            Space::Forest,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::ReedBank,
+            Space::DayLaborer,
+        ] {
+            place(&mut game, space);
+        }
+        assert_eq!(game.public.round, 4);
+        place(&mut game, Space::GrainSeeds);
+        place(&mut game, Space::Forest);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.accumulations[&Space::ClayPit], 4);
+        let food = game.public.players[0].supply.food;
+        let mut interactive = game.clone();
+        place(&mut game, Space::ClayPit);
+        assert_eq!(game.public.players[0].supply.food, food + 1);
+        let transition = interactive
+            .apply_with_plans(
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+        let mut restored = Game::load_json(&interactive.save_json().unwrap()).unwrap();
+        assert_eq!(
+            restored
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: vec![1, 0],
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(restored.public.players[0].supply.food, food + 1);
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            game.state_hash()
+        );
     }
 
     // P0-3 reproduction: save/load/replay after ChooseTriggerOrder pause/resume
