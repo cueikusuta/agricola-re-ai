@@ -729,6 +729,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A084 穀物飼料 (Silage): minor improvement, cost 0, prerequisite 2 fields,
+        // 0 points. At the end of each round WITHOUT a harvest, the owner may
+        // pay 1 grain (from the supply OR from grain standing in the fields)
+        // to breed exactly one eligible species (1 offspring). This is not a
+        // breeding phase. The engine resolves the printed "may" greedily: it
+        // fires whenever the owner can pay and has at least one breedable species
+        // (>=2 animals and room for one more); species are picked in the fixed
+        // order sheep -> boar -> cattle. Spec: data/bga-card-specs/A084.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A084".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1312,5 +1337,287 @@ mod verified_band_a_tests {
             result.is_err(),
             "A002 should fail when no empty cell available"
         );
+    }
+}
+
+/// A084 穀物飼料 (Silage): minor improvement, cost 0, prerequisite 2 fields,
+/// 0 points. At the end of each non-harvest round, the owner may pay 1 grain
+/// (from supply or field) to breed exactly one eligible species.
+/// Tests mirror the C084 test suite but with allow_field_grain = true.
+#[cfg(test)]
+mod a084_silage_tests {
+    use super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{pasture_border, Animal, Config, Crop, Game, Pasture, Space, Tile};
+    use crate::registry::build_default_registry;
+
+    fn a084_set() -> CardSet {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.extend(
+            verified_band_a_cards()
+                .into_iter()
+                .filter(|c| c.id == "A084"),
+        );
+        set
+    }
+
+    fn game_with_a084() -> Game {
+        let config = Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, a084_set()).expect("game setup");
+        // Teleport A084 into player 0's played area.
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "A084");
+        }
+        game.cards.undealt.retain(|id| id != "A084");
+        game.public.players[0].played_cards.push("A084".to_owned());
+        // Player 0 is the active player; player 1 has already placed all workers,
+        // so player 0's next action ends round 1 (a non-harvest round).
+        game.public.active_player = 0;
+        game.public.workers_placed = game.public.work_quota.clone();
+        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        game.public.players[0].supply.food = 10;
+        game.public.players[1].supply.food = 10;
+        game
+    }
+
+    fn add_pasture(
+        game: &mut Game,
+        player: usize,
+        id: u8,
+        cells: Vec<usize>,
+        animal: Animal,
+        qty: u32,
+    ) {
+        for &cell in &cells {
+            game.public.players[player].farm[cell].tile = Tile::Pasture { id };
+        }
+        game.public.players[player]
+            .fences
+            .extend(pasture_border(&cells));
+        game.public.players[player].pastures.push(Pasture {
+            id,
+            cells,
+            animal: Some(animal),
+            quantity: qty,
+        });
+    }
+
+    fn place_day_laborer() -> Action {
+        Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn a084_definition_matches_the_spec() {
+        let set = a084_set();
+        let card = set.definition("A084").expect("A084 must be in band a");
+        assert_eq!(card.kind, crate::cards::CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+
+        let registry = build_default_registry().expect("default registry builds");
+        let registered = registry
+            .get_by_external("A084")
+            .expect("A084 must be reachable through the default registry");
+        assert_eq!(registered.to_card_definition(), card.clone());
+
+        // Eligible at 2, 3 and 4 players.
+        for players in [2usize, 3, 4] {
+            assert!(crate::cards::card_set_for_game(players, true)
+                .definition("A084")
+                .is_some());
+        }
+    }
+
+    #[test]
+    fn a084_requires_two_fields_to_play() {
+        let set = a084_set();
+        let card = set.definition("A084").unwrap();
+        // 0 fields -> cannot play
+        let player = crate::model::Player::new(0, 10);
+        assert!(!can_play(&set, card, &player, 1, 0), "A084 needs 2 fields");
+        // 1 field -> cannot play
+        let mut player = crate::model::Player::new(0, 10);
+        player.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(!can_play(&set, card, &player, 1, 0), "A084 needs 2 fields");
+        // 2 fields -> can play
+        let mut player = crate::model::Player::new(0, 10);
+        player.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(
+            can_play(&set, card, &player, 1, 0),
+            "2 fields: A084 is playable"
+        );
+    }
+
+    #[test]
+    fn a084_breeds_one_grain_for_one_offspring_at_non_harvest_round_end() {
+        let mut game = game_with_a084();
+        add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
+        game.public.players[0].supply.grain = 1;
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(game.public.round, 2, "round advanced past round 1");
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Sheep),
+            3,
+            "one offspring joins the flock at round end"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 0, "1 grain paid");
+    }
+
+    #[test]
+    fn a084_does_not_fire_in_harvest_rounds() {
+        let mut game = game_with_a084();
+        // Advance to round 4, the first harvest round. Round-start dispatches
+        // fire along the way; A084 must not breed on any of them.
+        while game.public.round < 4 {
+            game.start_round().expect("round start succeeds");
+        }
+        game.public.active_player = 0;
+        game.public.workers_placed = game.public.work_quota.clone();
+        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
+        game.public.players[0].supply.grain = 1;
+
+        game.apply(place_day_laborer())
+            .expect("harvest round applies");
+
+        // The harvest's own breeding phase breeds the 2 sheep into 3; A084 must
+        // not add a second offspring nor charge grain on top.
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
+        assert_eq!(game.public.players[0].supply.grain, 1, "A084 must not fire");
+    }
+
+    #[test]
+    fn a084_does_nothing_without_grain() {
+        let mut game = game_with_a084();
+        add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
+        game.public.players[0].supply.grain = 0;
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
+        assert_eq!(game.public.players[0].supply.grain, 0);
+    }
+
+    #[test]
+    fn a084_can_pay_from_a_field() {
+        let mut game = game_with_a084();
+        add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Cattle, 2);
+        game.public.players[0].supply.grain = 0;
+        game.public.players[0].farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Cattle),
+            3,
+            "field grain pays for A084"
+        );
+        assert_eq!(
+            game.public.players[0].farm[3].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            },
+            "the field's grain is consumed"
+        );
+    }
+
+    #[test]
+    fn a084_breeds_cattle_when_sheep_have_no_room() {
+        let mut game = game_with_a084();
+        // One-cell sheep pasture at full capacity (2 sheep, capacity 2) ...
+        add_pasture(&mut game, 0, 0, vec![12], Animal::Sheep, 2);
+        // ... and a cattle pasture with room.
+        add_pasture(&mut game, 0, 1, vec![13, 14], Animal::Cattle, 2);
+        // The pet slot is occupied, so the sheep have nowhere to go and the
+        // single eligible species is cattle.
+        game.public.players[0].pet = Some(Animal::Boar);
+        game.public.players[0].supply.grain = 1;
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 3);
+        assert_eq!(game.public.players[0].supply.grain, 0);
+    }
+
+    #[test]
+    fn a084_does_nothing_without_room_for_anyone() {
+        let mut game = game_with_a084();
+        // One-cell sheep pasture at full capacity, no stables, no other species
+        // with room, and the pet slot occupied: nothing can breed.
+        add_pasture(&mut game, 0, 0, vec![12], Animal::Sheep, 2);
+        game.public.players[0].pet = Some(Animal::Boar);
+        game.public.players[0].supply.grain = 1;
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
+        assert_eq!(
+            game.public.players[0].supply.grain, 1,
+            "grain is not paid when nothing breeds"
+        );
+    }
+
+    #[test]
+    fn a084_bred_offspring_can_come_from_a_free_stable() {
+        let mut game = game_with_a084();
+        // Full one-cell sheep pasture; no second pasture; a free stable in the farm.
+        add_pasture(&mut game, 0, 0, vec![12], Animal::Sheep, 2);
+        game.public.players[0].farm[7].stable = true;
+        assert!(game.public.players[0].farm[7].stable_animal.is_none());
+        game.public.players[0].supply.grain = 1;
+
+        game.apply(place_day_laborer()).expect("action applies");
+
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
+        assert_eq!(
+            game.public.players[0].farm[7].stable_animal,
+            Some(Animal::Sheep)
+        );
+        assert_eq!(game.public.players[0].supply.grain, 0);
+    }
+
+    #[test]
+    fn a084_fires_again_at_the_next_non_harvest_round_end() {
+        let mut game = game_with_a084();
+        add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
+        game.public.players[0].supply.grain = 2;
+
+        game.apply(place_day_laborer()).expect("round 1 applies");
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
+
+        // Round 2 is also a non-harvest round; seat the players the same way.
+        game.public.active_player = 0;
+        game.public.workers_placed = game.public.work_quota.clone();
+        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        game.apply(place_day_laborer()).expect("round 2 applies");
+
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 4);
+        assert_eq!(game.public.players[0].supply.grain, 0);
     }
 }

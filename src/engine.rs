@@ -1472,6 +1472,29 @@ impl Game {
         Ok(())
     }
 
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
     /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
@@ -2798,6 +2821,13 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
         }
         if self.public.round == 14 {
             self.public.finished = true

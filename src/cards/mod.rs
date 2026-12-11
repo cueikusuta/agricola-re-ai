@@ -1102,6 +1102,12 @@ pub enum CardEffect {
         space: Space,
         reed_discount_per_room: u32,
     },
+    /// Breed one eligible animal species at the end of a non-harvest round.
+    /// The grain payment may include grain growing in fields when permitted.
+    SpecialBreed {
+        grain: u32,
+        allow_field_grain: bool,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1408,6 +1414,7 @@ impl CardEffect {
                 "after_worker_gain_other_accumulation_food"
             }
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
+            CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
@@ -1722,6 +1729,8 @@ pub enum CardRequirement {
     /// Appended as the final variant so existing variants' serialized
     /// representation is unaffected.
     RoundIn(RoundFilter),
+    /// At least this many field tiles, whether planted or empty.
+    MinimumFields(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2100,6 +2109,7 @@ impl CardSet {
                             .max()
                             .unwrap_or(0)
                             .max(*points),
+                        CardEffect::SpecialBreed { grain, .. } => (*grain).max(1),
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2676,6 +2686,7 @@ pub fn can_play(
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MinimumFields(n) => player.fields() >= usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
