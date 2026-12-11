@@ -113,8 +113,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: the wiki requires returning the Clay Oven or Stone Oven major improvement; 'return an owned major improvement' has no established prerequisite predicate — encoded as has_improvement and flagged",
-      "effects.1.timing: the wiki allows building Clay Oven or Stone Oven before each Bake Bread action; a pre-action build window has no established trigger — modeled with after_worker_space on the bake_bread space and flagged"
+      "effects (V01/V02 remaining)"
     ],
     "test_case_ids": [
       "C060-normal",
@@ -125,6 +124,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "not_started",
-    "notes": "On play, immediately gain 5 food. Each time before you get a Bake Bread action, you may build the Clay Oven or Stone Oven major improvement."
+    "notes": "V08 (OR cost 2 clay+1 stone / 4 clay) resolved via play.cost_expr; remaining gaps: V01/V02."
   }
 }

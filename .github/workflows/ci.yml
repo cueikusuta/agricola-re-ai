@@ -185,7 +185,7 @@ jobs:
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
         if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --test a006_storage_barn --test ch02_b_onplay_simple --test ch03_onplay_per_count
+        run: python3 scripts/run_spec_tests.py
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"

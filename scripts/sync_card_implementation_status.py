@@ -608,9 +608,23 @@ def analyze_effect_handlers(src_dir: Path) -> tuple[set[str], set[str], dict[str
                 all_variants.add(vm.group(1))
         depth += s.count("{") - s.count("}")
 
-    # 1. Inspect src/card_events.rs for no-op handlers and CardEffect -> handler bindings
-    ce_clean = clean_rust((src_dir / "card_events.rs").read_text(encoding="utf-8"))
-    ce_fns = {name: body for name, _, _, body in find_functions(ce_clean, only_pub=False)}
+    # 1. Inspect src/card_events.rs (and its post-split submodules) for no-op
+    # handlers and CardEffect -> handler bindings. Handler functions moved
+    # into src/card_events/*.rs by the #1101 split must be visible here,
+    # otherwise calls to them look like opaque inline execution and dormant
+    # no-op handlers are misclassified as active. Test modules are excluded:
+    # assertions over CardEffect patterns are not effect execution.
+    ce_fns: dict[str, str] = {}
+    ce_paths = [src_dir / "card_events.rs"]
+    ce_dir = src_dir / "card_events"
+    if ce_dir.is_dir():
+        ce_paths.extend(
+            p for p in sorted(ce_dir.glob("*.rs")) if p.name != "tests.rs"
+        )
+    for ce_path in ce_paths:
+        ce_clean = clean_rust(ce_path.read_text(encoding="utf-8"))
+        for name, _, _, body in find_functions(ce_clean, only_pub=False):
+            ce_fns.setdefault(name, body)
     noop_fns = {
         name
         for name, body in ce_fns.items()

@@ -36,7 +36,49 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "1 小麦 (+1 飯)"
+    "alternative_cost_notes": "1 小麦 (+1 飯)",
+    "cost_expr": {
+      "type": "by_round",
+      "bands": [
+        {
+          "min_round": 1,
+          "max_round": 3,
+          "cost": {
+            "type": "item",
+            "item": {
+              "kind": "good",
+              "good": "grain",
+              "amount": 1
+            }
+          }
+        },
+        {
+          "min_round": 4,
+          "max_round": 5,
+          "cost": {
+            "type": "all_of",
+            "items": [
+              {
+                "type": "item",
+                "item": {
+                  "kind": "good",
+                  "good": "grain",
+                  "amount": 1
+                }
+              },
+              {
+                "type": "item",
+                "item": {
+                  "kind": "good",
+                  "good": "food",
+                  "amount": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -64,10 +106,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A020-normal",
       "A020-boundary"
@@ -75,6 +115,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "Immediately plow up to 2 fields."
+    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
   }
 }

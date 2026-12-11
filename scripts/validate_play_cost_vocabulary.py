@@ -277,7 +277,13 @@ def check_spec(spec: dict) -> list[str]:
 
     # (6) prose notes are not a machine-readable cost
     notes = play.get("alternative_cost_notes")
-    if status == "bga_checked" and cost is None and isinstance(notes, str) and notes.strip():
+    if (
+        status == "bga_checked"
+        and cost is None
+        and cost_expr is None
+        and isinstance(notes, str)
+        and notes.strip()
+    ):
         errors.append(
             f"{card_id}: bga_checked card has only alternative_cost_notes; "
             "the note is prose, so play.cost or play.cost_expr is required"

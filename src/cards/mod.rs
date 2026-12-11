@@ -878,6 +878,20 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A135 家畜官 (Animal Reeve): on play, if the number of remaining
+    /// rounds (including the current round) exactly equals `remaining_rounds`,
+    /// gain `amount` of `good`. The printed table (1->1, 3->2, 6->3, 9->4 wood)
+    /// is expressed as four effects of this variant, and only the one row whose
+    /// remaining-rounds count matches the owner exactly resolves. A dedicated
+    /// variant (instead of widening `OnPlayGainIfHouse`) keeps the serialized
+    /// shape of existing variants byte-identical for saves and content hashes.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    OnPlayGainIfRemainingRounds {
+        remaining_rounds: u8,
+        good: Good,
+        amount: u32,
+    },
     /// B054 肥料運搬車 (Tumbrel): after each unconditional Sow resolved through
     /// the engine's sow sites (`engine::sow`), the owner gains `amount` of
     /// `good` per stable standing on their farm (printed: 1 food per stable).
@@ -1744,6 +1758,7 @@ impl CardEffect {
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
+            CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             CardEffect::OnPlayGainByRemainingRounds { .. } => "on_play_gain_by_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
@@ -2467,6 +2482,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
+                        CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
@@ -3380,6 +3396,21 @@ fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String>
     Ok(())
 }
 
+/// Apply pairs in printed order, retaining each caller's existing overflow diagnostic.
+pub(crate) fn gain_per_matching_improvement(
+    player: &mut Player,
+    pairs: &[(crate::model::Improvement, Good)],
+    overflow: &'static str,
+) -> Result<(), String> {
+    for &(improvement, good) in pairs {
+        if player.improvements.contains(&improvement) {
+            let next = player.supply.get(good).checked_add(1).ok_or(overflow)?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
+}
+
 /// Execute one prevalidated card play; the containing Game transaction provides rollback.
 /// This function validates the play, pays costs, applies on-play effects (Before phase),
 /// moves the card from hand to played, and updates card_points.
@@ -3813,11 +3844,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // no hand or market dependency, so the projection path resolves
             // the same gains as the play dispatcher.
             CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
-                for (improvement, good) in pairs {
-                    if player.improvements.contains(improvement) {
-                        safe_gain(player, *good, 1)?;
-                    }
-                }
+                gain_per_matching_improvement(player, pairs, "card resource overflow")?;
             }
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
