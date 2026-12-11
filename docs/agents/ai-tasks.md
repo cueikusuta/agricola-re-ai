@@ -46,7 +46,8 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 - **verify_already_integrated** は仮マージのtreeがベースと一致した場合。元Issueの完了条件、既存コミット、テストを照合し、残る作業を記録する。ツールからはcloseしない。
 - **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。
 - **resolve_and_retest** は競合パスを担当者に渡す。権限を持つ担当だけが、対象HEADから専用のクリーンな作業ツリーを用意し、`git merge --no-commit --no-ff BASE_SHA` を実行する。`git diff --name-only --diff-filter=U` で列挙し、`git show :1:path`（共通祖先）、`:2:path`（PR）、`:3:path`（ベース）で双方の意図を比較する。削除・改名では一部が存在しない。旧 `src/card_events.rs` と `src/engine.rs` の変更は [設計](../design.md) と分割先を照合し、旧ファイルを丸ごと復元しない。判断不能なら作業を止め、開始時にクリーンだった自分のマージだけ `git merge --abort` で戻す。
-- 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。リモートの対象HEADが変わっていないことを再確認してから自分の許可済みブランチに通常pushする。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
+- 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
+- リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
 ## 4. 別のAIへ渡す記録
 
