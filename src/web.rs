@@ -698,7 +698,7 @@ impl Session {
                 .map_err(|e| e.to_string())?;
                 let preview = next.game.preview_harvest(&action, Some(&feeding))?;
                 choice.apply(&mut preview.players[0].clone())?;
-                let breeding = preview
+                let breeding: Vec<BreedingPlan> = preview
                     .players
                     .iter()
                     .enumerate()
