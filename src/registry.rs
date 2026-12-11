@@ -370,6 +370,9 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayExchangeGain { .. }
                                 | crate::cards::CardEffect::OnPlayGainOrExchangeAnimal { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { .. }
+                                // A006 納屋: per-matching-improvement gain is a
+                                // play-time event.
+                                | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -377,7 +380,10 @@ impl CardRegistryBuilder {
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
-                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                    ..
+                                } => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -454,8 +460,19 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. } => {
                     EventKind::ClayConstruction
                 }
+                crate::cards::CardEffect::AfterRenovationInRounds { .. } => {
+                    EventKind::ClayConstruction
+                }
+                crate::cards::CardEffect::OnPlayGainInRounds { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::StartRoundGainInRounds { .. } => EventKind::RoundStart,
+                crate::cards::CardEffect::AfterWorkerGainInRounds { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
-                crate::cards::CardEffect::AfterWorkerGainIfUsed { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // A001/C002/E001: free stable builds fire at play time.
@@ -666,6 +683,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOccupationGain { amount, .. }
                         | crate::cards::CardEffect::HarvestFieldGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
@@ -751,6 +772,9 @@ impl CardRegistryBuilder {
                             *food_cost
                         }
                         crate::cards::CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
+                        // A006 納屋: every matching pair grants one unit, so
+                        // the per-effect ceiling is 1.
+                        crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
                         crate::cards::CardEffect::OnPlayExchangeGain {
                             give_amount,
                             receive_amount,
@@ -793,11 +817,26 @@ impl CardRegistryBuilder {
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
+                        crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                            first,
+                            second,
+                            ..
+                        } => {
+                            let amount = |payload: &crate::model::RoundSpacePayload| match payload {
+                                crate::model::RoundSpacePayload::Good { amount, .. }
+                                | crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
+                                _ => 1,
+                            };
+                            amount(first).max(amount(second))
+                        },
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {
-                                    crate::model::RoundSpacePayload::Good { amount, .. } => *amount,
+                                    crate::model::RoundSpacePayload::Good { amount, .. }
+                                    | crate::model::RoundSpacePayload::Animal {
+                                        amount, ..
+                                    } => *amount,
                                     crate::model::RoundSpacePayload::FieldTile
                                     | crate::model::RoundSpacePayload::Stable
                                     | crate::model::RoundSpacePayload::Room
@@ -807,6 +846,21 @@ impl CardRegistryBuilder {
                                 .unwrap_or(1)
                         }
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        crate::cards::CardEffect::AfterRenovationInRounds {
+                            goods, points, ..
+                        }
+                        | crate::cards::CardEffect::OnPlayGainInRounds { goods, points, .. }
+                        | crate::cards::CardEffect::StartRoundGainInRounds {
+                            goods, points, ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerGainInRounds {
+                            goods, points, ..
+                        } => goods
+                            .iter()
+                            .map(|(_, a)| *a)
+                            .max()
+                            .unwrap_or(0)
+                            .max(*points),
                         // B132: no good-amount to validate (points only)
                         crate::cards::CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         | crate::cards::CardEffect::HarvestFeedingGain { amount, .. } => *amount,
@@ -843,7 +897,24 @@ impl CardRegistryBuilder {
                     matches!(
                         effect,
                         crate::cards::CardEffect::OnPlayGainPerStored { divisor: 0, .. }
-                    ) || matches!(
+                    ) || match effect {
+                        crate::cards::CardEffect::Prerequisite {
+                            rule: crate::cards::CardRequirement::RoundIn(filter),
+                        }
+                        | crate::cards::CardEffect::AfterRenovationInRounds {
+                            rounds: filter, ..
+                        }
+                        | crate::cards::CardEffect::OnPlayGainInRounds {
+                            rounds: filter, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainInRounds {
+                            rounds: filter, ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerGainInRounds {
+                            rounds: filter, ..
+                        } => filter.validate().is_err(),
+                        _ => false,
+                    } || matches!(
                         effect,
                         crate::cards::CardEffect::HarvestFieldGain {
                             rule: crate::cards::HarvestFieldRule::Animals { sheep_per: 0, .. }
