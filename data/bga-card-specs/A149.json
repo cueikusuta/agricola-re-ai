@@ -20,20 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3276",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-10",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-10",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 A149 entry: Each time you use Traveling Players, you also get a Build Rooms action; each room built costs 1 reed less."
       }
     ]
   },
@@ -60,10 +54,7 @@
           "target": "owner",
           "params": {
             "action": "build_rooms",
-            "discount": {
-              "reed": 1,
-              "per_room": true
-            }
+            "reed_discount_per_room": 1
           }
         }
       ],
@@ -72,7 +63,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "The owner may decline; each room built in this extra action costs one fewer reed."
     }
   ],
   "post_play": {
@@ -82,12 +74,16 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A149-normal",
-      "A149-not-triggered"
+      "A149-normal-two-rooms",
+      "A149-one-room-reed-boundary",
+      "A149-declined",
+      "A149-not-triggered",
+      "A149-normal-room-cost",
+      "A149-player-count"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Each time using Traveling Players, also get a Build Rooms action with 1 reed discount per room."
+    "checked_by": "AI source comparison and user rule decision",
+    "checked_on": "2026-12-10",
+    "implementation_status": "implemented",
+    "notes": "Using Traveling Players grants an optional extra Build Rooms action. The owner may choose an ordered sequence of legal room sites and build each room for one fewer reed. Optionality follows the user's explicit rule decision; the 2016 rulebook does not independently settle it."
   }
 }

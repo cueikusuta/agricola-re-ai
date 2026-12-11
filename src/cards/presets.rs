@@ -1,7 +1,8 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope,
+    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
+    StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -1157,7 +1158,7 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             id: "B050".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MaximumOccupations(3),
@@ -1193,11 +1194,16 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestFieldGain {
-                rule: HarvestFieldRule::MixedFields,
-                good: Good::Food,
-                amount: 3,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::MixedFields,
+                    good: Good::Food,
+                    amount: 3,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -1536,6 +1542,46 @@ mod round_and_harvest_card_tests {
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
     }
+    #[test]
+    fn b050_printed_point_is_one() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 1;
+        let mut hand = vec!["B050".into()];
+        play(
+            &set(),
+            &mut hand,
+            &mut player,
+            "B050",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(player.card_points, 1);
+    }
+
+    #[test]
+    fn b061_requires_three_occupations_before_play() {
+        let mut definitions = set();
+        for i in 1..=3 {
+            definitions.definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("occ{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let card = definitions.definition("B061").unwrap();
+        let mut player = Player::new(0, 0);
+        player.played_cards.extend(["occ1".into(), "occ2".into()]);
+        assert!(!can_play(&definitions, card, &player, 1, 0));
+        player.played_cards.push("occ3".into());
+        assert!(can_play(&definitions, card, &player, 1, 0));
+    }
+
     #[test]
     fn b061_requires_three_different_field_states() {
         let mut p = Player::new(0, 0);
@@ -2355,9 +2401,9 @@ pub fn verified_passive_cards() -> Vec<CardDefinition> {
 mod passive_cards_tests {
     use super::super::*;
     fn activate(id: &str, p: &mut Player) {
-        let set = CardSet {
-            definitions: verified_passive_cards(),
-        };
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(2));
+        let set = CardSet { definitions };
         let mut hand = vec![id.into()];
         let kind = set.definition(id).unwrap().kind;
         play(&set, &mut hand, p, id, kind, 1, 0).unwrap();
@@ -2416,6 +2462,140 @@ mod passive_cards_tests {
         p.supply.wood = 1;
         activate("B013", &mut p);
         assert_eq!(p.wooden_room_cost, Some(2));
+    }
+
+    #[test]
+    fn new_mechanism_passives_set_their_engine_flags() {
+        let cases = [
+            ("B030", "palisade_perimeter_fences"),
+            ("B038", "future_building_site"),
+            ("C016", "free_field_fences_once"),
+            ("E016", "free_outer_edge_fences"),
+            ("E033", "must_have_empty_stable_pasture"),
+        ];
+        for (card, field) in cases {
+            let mut p = Player::new(0, 0);
+            p.supply.wood = 5;
+            p.supply.reed = 5;
+            p.supply.food = 5;
+            activate(card, &mut p);
+            let set = match field {
+                "palisade_perimeter_fences" => p.palisade_perimeter_fences,
+                "future_building_site" => p.future_building_site,
+                "free_field_fences_once" => p.free_field_fences_once,
+                "timber_shingle_maker" => p.timber_shingle_maker,
+                "free_outer_edge_fences" => p.free_outer_edge_fences,
+                "must_have_empty_stable_pasture" => p.must_have_empty_stable_pasture,
+                _ => unreachable!(),
+            };
+            assert!(set, "{card} passive must set its engine flag");
+        }
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        activate("E036", &mut p);
+        assert_eq!(
+            p.must_have_empty_pasture, 1,
+            "E036 requires one empty pasture"
+        );
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(4));
+        let set = CardSet { definitions };
+        play(
+            &set,
+            &mut vec!["C132".into()],
+            &mut p,
+            "C132",
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .unwrap();
+        assert!(
+            p.timber_shingle_maker,
+            "C132 passive sets its flag (4p pool)"
+        );
+    }
+
+    #[test]
+    fn b100_scores_later_cumulative_space_cards_only() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B100".into(), "C051".into(), "A099".into()];
+        assert_eq!(end_game_bonus(&set, &p), 1, "C051 carries the text tag");
+        p.played_cards = vec!["C051".into(), "B100".into(), "C154".into()];
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "cards played before B100 do not count"
+        );
+        p.played_cards = vec!["B100".into(), "C154".into(), "C156".into()];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+    }
+
+    #[test]
+    fn c035_scores_minus_one_per_hand_card() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C035".into()];
+        p.hand_size = 4;
+        assert_eq!(end_game_bonus(&set, &p), -4);
+    }
+
+    #[test]
+    fn d036_scores_three_only_within_the_sheep_limit() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["D036".into()];
+        p.sheep_gained_excluding_breeding = 2;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        p.sheep_gained_excluding_breeding = 3;
+        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
+        p.sheep_gained_excluding_breeding = 1;
+        p.sheep_converted_to_food = true;
+        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
+    }
+
+    #[test]
+    fn b030_and_c132_score_from_their_tracked_state() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(3),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B030".into()];
+        p.perimeter_fence_wood_substitutions = 3;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C132".into()];
+        p.house = House::Stone;
+        p.farm[1].tile = Tile::Room;
+        p.farm[1].wood_on_room = 1;
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "one stone-house room with wood scores 1"
+        );
+        p.house = House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0, "clay house scores nothing");
+    }
+
+    #[test]
+    fn perimeter_edge_geometry_covers_the_board_border() {
+        // 3x5 board: 10 border segments (5 top + 5 bottom + 3 left + 3 right).
+        assert_eq!(crate::model::perimeter_edges().len(), 16);
+        assert!(crate::model::is_perimeter_edge((0, 1)));
+        assert!(crate::model::is_perimeter_edge((18, 19)));
+        assert!(crate::model::is_perimeter_edge((6, 12)));
+        assert!(crate::model::is_perimeter_edge((11, 17)));
+        // An interior edge (shared by cells 0 and 1) is not perimeter.
+        assert!(!crate::model::is_perimeter_edge((1, 7)));
     }
     #[test]
     fn a088_fence_discount_three() {
@@ -2781,9 +2961,11 @@ mod simple_occupation_tests {
         // A025/A026 (minors) + A085/A087 (occupations) join via
         // verified_passive_cards (PR #472): 51 -> 55 total (occupations
         // 19 -> 21, minors 32 -> 34).
-        assert_eq!(total, 55);
-        assert_eq!(occ, 21);
-        assert_eq!(minor, 34);
+        // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1):
+        // 55 -> 59 total (occupations 21 -> 22, minors 34 -> 37).
+        assert_eq!(total, 59);
+        assert_eq!(occ, 22);
+        assert_eq!(minor, 37);
         assert!(verified_basic_card_set(3).is_err());
     }
 }
@@ -2970,6 +3152,237 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                 grain_cost: 1,
                 food_per_space: 1,
                 num_spaces: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
+/// Chapter 2 round-start / preparation-phase / work-phase-start cards
+/// (A076 わら粘土, A096 受注生産職人, B070 新規購入, B089 馬手,
+/// B110 路面舗装工, B116 岸辺の林業者, C103 青果商, E102 獲得者).
+///
+/// Kept as its own function (not folded into `verified_round_start_cards`)
+/// because the chapter-1 function's exact card list is pinned by
+/// `tests/ch06_round_start_gains.rs`. Like the band pools, these cards are
+/// registered in the default registry but stay out of the A/B two-player
+/// preset.
+pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    let occupation = CardKind::Occupation;
+    vec![
+        // A076 わら粘土 (Cob): at the start of each work phase, while the
+        // owner's stock holds at least 1 clay, exchange exactly 1 grain for
+        // 2 clay + 1 food. Optional; the work-phase-start dispatch has no
+        // player-decision channel, so the engine exchanges deterministically
+        // when the exchange is possible (see
+        // card_events::handle_work_phase_start_optional_exchange).
+        // Spec: data/bga-card-specs/A076.json (trigger work_phase_start).
+        CardDefinition {
+            use_limit: None,
+            id: "A076".into(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseStartOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: vec![(Good::Clay, 2), (Good::Food, 1)],
+                require_good: Good::Clay,
+                require_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A096 受注生産職人 (Task Artisan): when played, gain 1 wood and one
+        // Minor Improvement action; and each time a NEW stone accumulation
+        // space (Western/Eastern Quarry round card) appears in a preparation
+        // phase, gain 1 wood again. The action-grant half has no engine slot
+        // at this dispatch point (recorded limitation), so only the material
+        // gain is carried. Spec: data/bga-card-specs/A096.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A096".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfStoneSpaceRevealed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B070 新規購入 (New Purchase): before each round that ends with a
+        // harvest starts, buy up to 1 of each crop kind: 2 food -> 1 grain,
+        // 4 food -> 1 vegetable. Spec: data/bga-card-specs/B070.json
+        // (trigger harvest_start, offers with max_per_type 1). The card is
+        // passed to the left neighbour after play (post_play).
+        CardDefinition {
+            use_limit: None,
+            id: "B070".into(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyCropsIfHarvestRound {
+                offers: vec![
+                    StartRoundPurchaseOffer {
+                        cost_food: 2,
+                        gain_good: Good::Grain,
+                        gain_amount: 1,
+                    },
+                    StartRoundPurchaseOffer {
+                        cost_food: 4,
+                        gain_good: Good::Vegetable,
+                        gain_amount: 1,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // B089 馬手 (Groom): when played, immediately gain 1 wood; once the
+        // owner lives in a stone house, at the start of each round they may
+        // build exactly 1 stable for 1 wood. Spec:
+        // data/bga-card-specs/B089.json (trigger on_play plus the stone-house
+        // round half).
+        CardDefinition {
+            use_limit: None,
+            id: "B089".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B110 路面舗装工 (Pavior): each preparation-phase end with 1+ stone in
+        // stock gains 1 food (round 14: 1 vegetable instead). Spec:
+        // data/bga-card-specs/B110.json (trigger setup_phase_end).
+        CardDefinition {
+            use_limit: None,
+            id: "B110".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainIfStoneStock {
+                good: Good::Food,
+                amount: 1,
+                round14_good: Good::Vegetable,
+                round14_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B116 岸辺の林業者 (Shoreforester): when played, gain 1 wood; and each
+        // time the empty Reed Bank accumulation space receives its reeds in
+        // the preparation phase, gain 1 wood. Spec:
+        // data/bga-card-specs/B116.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B116".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfReedBedReceivedReed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C103 青果商 (Green Grocer): at the start of each round, exactly one
+        // of the printed exchanges: 2 food <-> 1 grain (both directions),
+        // cattle <-> vegetable and 2 sheep <-> vegetable (both directions).
+        // The animal-side options are carried in the definition for catalog
+        // fidelity but the engine can only resolve the goods-side ones: the
+        // round-start channel cannot carry the animal placement plan the
+        // printed animal exchanges need, so an animal option is skipped by
+        // the handler (recorded limitation) instead of being guessed. The
+        // goods-side options are resolved with the first-affordable policy.
+        // Spec: data/bga-card-specs/C103.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C103".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundChooseExchange {
+                options: vec![
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Grain, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Food, 2)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Cattle, 1)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Cattle, 1)],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Sheep, 2)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Sheep, 2)],
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E102 獲得者 (Acquirer): at the start of each round, pay food equal
+        // to the family size to buy 1 good of choice from the general supply.
+        // PR #490's fix is honored: an unaffordable payment spends nothing.
+        // The printed animal options (sheep/boar/cattle) need an animal
+        // placement plan this dispatch cannot carry, so the engine's option
+        // list holds the six material/crop goods and the animal half is a
+        // recorded limitation. Spec: data/bga-card-specs/E102.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E102".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyGoodForFamilyFood {
+                options: vec![
+                    Good::Wood,
+                    Good::Clay,
+                    Good::Reed,
+                    Good::Stone,
+                    Good::Grain,
+                    Good::Vegetable,
+                ],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

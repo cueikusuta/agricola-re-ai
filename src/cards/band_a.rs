@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -258,6 +258,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A161 菜園の世話人 (Patch Caretaker): each time the owner uses an
+        // accumulation space, gain 1 vegetable if they already used an
+        // accumulation space for the same good earlier this work phase. The
+        // 2016 Consul Dirigens eligibility rule makes A161 a 4-player card;
+        // cost, prerequisite, and printed points are none/none/0.
+        CardDefinition {
+            use_limit: None,
+            id: "A161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
         // gain 1 grain. Minor improvement, 0 points.
         CardDefinition {
@@ -408,6 +430,33 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A069 大温室 (Large Greenhouse): cost 2 wood, requires 2 occupations,
+        // and awards no printed points. On play, schedule one vegetable at
+        // offsets +4/+7/+9; the shared round-space collector pays each live
+        // marker at its round start, while rounds beyond 14 are discarded.
+        CardDefinition {
+            use_limit: None,
+            id: "A069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![4, 7, 9]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).
@@ -520,6 +569,38 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A006 納屋 (Storage Barn): minor improvement, no cost, no
+        // prerequisite, 0 points. On play, gain 1 of the good paired with each
+        // major improvement already built in front of the owner — Well→stone,
+        // Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed (printed
+        // text anchor in data/bga-card-base-ledger.csv: 「大きい進歩の井戸、
+        // 家具製作所、製陶所、カゴ製作所のいずれかがあれば、すぐに石材、木材、
+        // レンガ、葦の対応する1つをそれぞれ得る。このカードはあなたの前に置かず、
+        // 左隣のプレイヤーの手札に入れる。」; BGA wiki ?p=3419). Each owned
+        // pair grants exactly 1 of its good, unowned pairs and other
+        // improvements (fireplaces, ovens) grant nothing; the effect is
+        // mandatory (spec `optional: false`). The card does not stay in front
+        // of the owner: after play it passes to the left neighbour's hand
+        // (spec `post_play.destination = "left_neighbor_hand"`, expressed as
+        // `post_play: LeftNeighborHand` — the B002/B008-style mechanism that
+        // `dispatch_play` resolves). Spec: data/bga-card-specs/A006.json,
+        // test contract: data/bga-card-tests/A006.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A006".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainPerMatchingImprovement {
+                pairs: vec![
+                    (Improvement::Well, Good::Stone),
+                    (Improvement::Joinery, Good::Wood),
+                    (Improvement::Pottery, Good::Clay),
+                    (Improvement::Basketry, Good::Reed),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
         // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
         // Each time the owner's 1st/2nd/3rd person of the round is placed on a
         // building-material accumulation space that held EXACTLY 5/4/3 goods
@@ -567,6 +648,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 ],
                 bonus_same_good: 0,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A149 塗装美術家 (House Artist): a 4-player occupation with no cost,
+        // printed prerequisite, or points. After the owner uses Traveling
+        // Players, grant a Build Rooms action with one less reed per room.
+        CardDefinition {
+            use_limit: None,
+            id: "A149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space: Space::TravelingPlayers,
+                    reed_discount_per_room: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
@@ -894,7 +995,7 @@ mod verified_band_a_tests {
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002",
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A006", "A069",
         ] {
             assert!(
                 preset.definition(id).is_none(),

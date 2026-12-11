@@ -87,21 +87,23 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // GrainSeeds -> 0 food: take-only space without the sow action.
+    // Merge resolution: origin/main (#1057) bounds D109 to the sow-action
+    // spaces (GrainUtilization / Cultivation); see the band_d unit tests.
     {
         let mut s = Scenario::new(2);
         s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
         s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
-    // VegetableSeeds -> +2 food
+    // VegetableSeeds -> 0 food: take-only space without the sow action.
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::VegetableSeeds)
             .place_played_card(0, "D109")
             .set_good(0, Good::Food, 0);
         s.must_apply(Space::VegetableSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
     // Cultivation -> +2 food
     {
