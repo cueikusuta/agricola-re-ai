@@ -5145,14 +5145,18 @@ fn handle_on_play_beneficiary_plays(
     minors.sort();
     let chosen = minors.into_iter().find(|id| {
         ctx.card_set.definition(id).is_some_and(|card| {
-            crate::cards::card_costs(card, ctx.player, ctx.round, 0)
-                .iter()
-                .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+            crate::cards::card_costs(card, ctx.player, ctx.round, 0).is_some_and(|costs| {
+                costs
+                    .iter()
+                    .all(|(good, amount)| ctx.player.supply.get(*good) >= *amount)
+            })
         })
     });
     if let Some(id) = chosen {
         let card = ctx.card_set.definition(&id).expect("filtered above");
-        for (good, amount) in crate::cards::card_costs(card, ctx.player, ctx.round, 0) {
+        for (good, amount) in crate::cards::card_costs(card, ctx.player, ctx.round, 0)
+            .ok_or_else(|| "card cost overflow".to_string())?
+        {
             ctx.player.supply.pay(good, amount)?;
         }
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &id)
