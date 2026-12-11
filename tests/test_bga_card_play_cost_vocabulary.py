@@ -118,16 +118,17 @@ class FlatCostRules(unittest.TestCase):
 
 
 class MutualExclusionRules(unittest.TestCase):
-    """`play.cost` and `play.cost_expr` must not both be present."""
+    """Merge note: origin/main #1072 specs keep flat ``play.cost`` alongside
+    ``play.cost_expr`` (which takes primacy), so coexistence is allowed."""
 
-    def test_both_present_is_rejected(self) -> None:
+    def test_both_present_is_allowed(self) -> None:
         spec = make_spec(
             "X010",
             cost=[{"good": "wood", "amount": 1}],
             cost_expr=good_item("food", 2),
         )
         errors = check_spec(spec)
-        self.assertTrue(any("must not both be present" in error for error in errors), errors)
+        self.assertEqual(errors, [])
 
     def test_cost_expr_alone_is_allowed(self) -> None:
         spec = make_spec("X011", cost=None, cost_expr=good_item("food", 2))
@@ -205,7 +206,7 @@ class CostExprGrammarRules(unittest.TestCase):
             cost=None,
             cost_expr={
                 "type": "item",
-                "item": {"kind": "return_improvement", "options": ["fireplace_2"]},
+                "item": {"kind": "return_improvement", "options": ["fireplace9"]},
             },
         )
         errors = check_spec(spec)
@@ -400,10 +401,18 @@ class RelatedCardCases(unittest.TestCase):
     """
 
     def test_a060_is_still_unresolved_with_its_prose_note(self) -> None:
+        # Merge note: origin/main #1072 gave A060 a machine-readable
+        # cost_expr (return_improvement) alongside the prose note; the
+        # review status stays needs_resolution (fail-closed).
         spec = load_spec("A060")
         self.assertEqual(spec["review"]["status"], "needs_resolution")
         self.assertIsNone(spec["play"]["cost"])
-        self.assertIsNone(spec["play"].get("cost_expr"))
+        expr = spec["play"].get("cost_expr")
+        self.assertIsNotNone(expr)
+        self.assertEqual(
+            expr["item"]["options"],
+            ["fireplace_2", "fireplace_3", "hearth_4", "hearth_5"],
+        )
         self.assertIn("かまど", spec["play"]["alternative_cost_notes"])
         self.assertEqual(check_spec(spec), [])
 

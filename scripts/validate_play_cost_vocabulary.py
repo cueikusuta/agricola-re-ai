@@ -11,7 +11,9 @@ What it checks (per card spec):
 
 1. ``play.cost`` entries are exactly ``{"good", "amount"}`` with a positive
    integer amount, and no ``good`` repeats (the flat array is an AND list).
-2. ``play.cost`` and ``play.cost_expr`` are mutually exclusive.
+2. ``play.cost`` and ``play.cost_expr`` may coexist (merge note: origin/main
+   #1072 specs keep the flat ``play.cost`` as a summary alongside the
+   structured ``play.cost_expr``, which takes primacy when both are present).
 3. ``play.cost_expr`` matches the V08 JSON grammar (item / all_of / one_of /
    by_round) with the allowed item kinds, quantity sources and improvement
    option tokens.
@@ -19,9 +21,11 @@ What it checks (per card spec):
    ``by_round`` bands do not overlap and keep ``min_round <= max_round``.
 5. A ``bga_checked`` card has its play cost decided: ``cost`` or ``cost_expr``
    is present (not both ``null``).
-6. A card with ``cost == null`` and a non-empty ``alternative_cost_notes`` is
-   never ``bga_checked``: the note is prose, not a machine-readable cost, so
-   the card stays fail-closed until the cost expression lands.
+6. A card with ``cost == null``, no ``cost_expr``, and a non-empty
+   ``alternative_cost_notes`` is never ``bga_checked``: the note is prose,
+   not a machine-readable cost, so the card stays fail-closed until a
+   machine-readable cost lands. (With a ``cost_expr`` present the note is
+   provenance prose and is allowed, per origin/main #1072.)
 
 The script is stdlib-only and deliberately does not try to judge whether a
 card's *game semantics* are right; that is the reviewer and the card
@@ -71,6 +75,11 @@ IMPROVEMENT_OPTIONS = {
     "fireplace3",
     "hearth4",
     "hearth5",
+    # Underscored tokens used by the origin/main #1072 spec snapshots.
+    "fireplace_2",
+    "fireplace_3",
+    "hearth_4",
+    "hearth_5",
     "clay_oven",
     "stone_oven",
     "well",
@@ -263,9 +272,8 @@ def check_spec(spec: dict) -> list[str]:
                 if not _is_positive_int(entry["amount"]):
                     errors.append(f"{card_id}: play.cost[{index}].amount must be a positive integer")
 
-    # (2) cost and cost_expr are mutually exclusive
-    if cost is not None and cost_expr is not None:
-        errors.append(f"{card_id}: play.cost and play.cost_expr must not both be present")
+    # (2) cost and cost_expr may coexist; cost_expr takes primacy
+    # (origin/main #1072 convention — see the module docstring).
 
     # (3)/(4) cost expression grammar
     if cost_expr is not None:
@@ -277,7 +285,13 @@ def check_spec(spec: dict) -> list[str]:
 
     # (6) prose notes are not a machine-readable cost
     notes = play.get("alternative_cost_notes")
-    if status == "bga_checked" and cost is None and isinstance(notes, str) and notes.strip():
+    if (
+        status == "bga_checked"
+        and cost is None
+        and cost_expr is None
+        and isinstance(notes, str)
+        and notes.strip()
+    ):
         errors.append(
             f"{card_id}: bga_checked card has only alternative_cost_notes; "
             "the note is prose, so play.cost or play.cost_expr is required"
