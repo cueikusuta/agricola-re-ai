@@ -10637,6 +10637,111 @@ mod tests {
         assert_eq!(replay.integrity_hash(), game.integrity_hash());
     }
 
+    #[test]
+    fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
+        use crate::cards::{verified_band_a_cards, verified_basic_card_set, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingResolution, Transition};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A107")
+            .unwrap();
+        set.definitions.insert(0, card);
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "A107" | "A121"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 0,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A107".into(),
+            },
+        })
+        .unwrap();
+        let place = |game: &mut Game, space| {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap()
+        };
+        for space in [Space::Forest, Space::ReedBank, Space::DayLaborer] {
+            place(&mut game, space);
+        }
+        // A121 gives clay on Clay Pit and creates a simultaneous trigger with A107.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A121".into(),
+            },
+        })
+        .unwrap();
+        for space in [
+            Space::Forest,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::ReedBank,
+            Space::DayLaborer,
+        ] {
+            place(&mut game, space);
+        }
+        assert_eq!(game.public.round, 4);
+        place(&mut game, Space::GrainSeeds);
+        place(&mut game, Space::Forest);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.accumulations[&Space::ClayPit], 4);
+        let food = game.public.players[0].supply.food;
+        let mut interactive = game.clone();
+        place(&mut game, Space::ClayPit);
+        assert_eq!(game.public.players[0].supply.food, food + 1);
+        let transition = interactive
+            .apply_with_plans(
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+        let mut restored = Game::load_json(&interactive.save_json().unwrap()).unwrap();
+        assert_eq!(
+            restored
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: vec![1, 0],
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(restored.public.players[0].supply.food, food + 1);
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            game.state_hash()
+        );
+    }
+
     // P0-3 reproduction: save/load/replay after ChooseTriggerOrder pause/resume
     // with A078 (Canoe, two AfterWorkerGain on Fishing).
     // This test should FAIL before the fix (double recording breaks replay)
