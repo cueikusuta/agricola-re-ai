@@ -47,6 +47,24 @@
   `cargo clippy --all-targets --all-features --locked -- -D warnings` 成功。
   仕様JSONはビルダー出力と意味的に一致（CIの再生成一致ゲートで確認）。
 
+## 第2章 B帯（21枚・ブランチ `research/deepai-impl-spec-audit-B`）
+
+- 監査枚数21。判定: 一致11 / 不一致2 / 他PR進行中2 / 基盤2 / 表現差2 / 文献未確定1 / post_playのみ1。
+- 不一致（修正）2件。いずれも**仕様が正しく実装が誤り**で、仕様JSONは変更していない。
+  - **B050 撹乳器**: 印刷点は文献・台帳とも1点だが実装が0点だった。`points: 1` に修正し、
+    プレイ時に `card_points` が1増えることを回帰テストで固定。
+  - **B061 三圃式農業**: 文献の前提「職業3」が実装に欠落（仕様JSONには記載済み）。
+    `Prerequisite::MinimumOccupations(3)` を追加し、職業2枚では打てず3枚で打てることを固定。
+- 修正せず記録:
+  - B121（3人以上の粘土坑）と B102（3/4人版）は、カード定義側は文献どおりで、
+    `build_default_registry()` の人数別重複除去が2人用定義を採用する基盤の問題（#368）。
+  - B013/B126 は仕様の「割引」表現が文献の「固定費」と異なる。実装は文献どおりで、
+    仕様側は #386 が修正中。
+  - B142/B144 は人数適格の表現差。B006 は Issue #351（人間決定待ち）。
+  - B098/B099 の `trigger: game_end` / `params.amount` は語彙の揺れ（§5.4）。
+- 検証: `cargo test --lib`（457件）・`cargo test --tests`（全ターゲット）成功、
+  `cargo clippy --all-targets --all-features --locked -- -D warnings` 成功。
+
 ## 第4章 D帯（8枚・ブランチ `research/deepai-impl-spec-audit-D`）
 
 - 監査枚数8。判定: 一致3 / 不一致4 / 仕様未作成1（D109 は #401 が作成中）。

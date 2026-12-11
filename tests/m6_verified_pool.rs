@@ -21,20 +21,21 @@ fn verified_pool_has_fourteen_unique_occupations_and_minors() {
     // verified_passive_cards: 51 -> 55 total (minors +2, occupations +2).
     // (Union of both sides' intentional pool changes; counts re-measured
     // on the merge tree below.)
-    assert_eq!(set.definitions.len(), 55);
+    // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1): 55 -> 59 total.
+    assert_eq!(set.definitions.len(), 59);
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
             .count(),
-        21
+        22
     );
     assert_eq!(
         set.definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement)
             .count(),
-        34
+        37
     );
     assert!(verified_basic_card_set(3).is_err());
 }

@@ -654,6 +654,7 @@ pub(crate) fn room_build_site_available(p: &Player, i: usize) -> bool {
     i < FARM_CELLS
         && matches!(p.farm[i].tile, Tile::Empty)
         && !p.farm[i].stable
+        && !crate::cards::future_site_locked(p, i)
         && neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Room))
@@ -665,6 +666,7 @@ fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
             && !c.stable
+            && !crate::cards::future_site_locked(p, i)
             && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
                 || neighbors(i)
                     .iter()
@@ -787,6 +789,7 @@ pub(crate) fn stable_site_available(p: &Player, i: usize) -> bool {
         && p.stables_committed() < 4
         && !p.farm[i].stable
         && matches!(p.farm[i].tile, Tile::Empty | Tile::Pasture { .. })
+        && !crate::cards::future_site_locked(p, i)
 }
 
 /// Build one stable for a card effect (A001 雨除け / C002 厩 / E001 簡易納屋),
@@ -1006,7 +1009,7 @@ impl Game {
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_worker_with_previous(
+        let result = crate::card_events::dispatch_after_worker_with_board_context(
             &self.card_set,
             player,
             action.space,
@@ -1018,6 +1021,9 @@ impl Game {
             self.public.round,
             self.public.start_player,
             &self.public.used,
+            &self.public.used_by_player,
+            self.config.players,
+            self.config.additional_action_space_enabled,
             &mut self.public.accumulations,
             &self.public.animal_accumulations,
             &mut self.event_budget,
@@ -1355,6 +1361,12 @@ impl Game {
             self.public.first_non_accum_space_used = Some(space);
         }
         self.public.used.insert(space);
+        if self.public.used_by_player.len() <= player {
+            self.public
+                .used_by_player
+                .resize_with(player + 1, BTreeSet::new);
+        }
+        self.public.used_by_player[player].insert(space);
         // A161 checks whether THIS card owner, rather than any opponent, has
         // already used a same-good accumulation space in the current work
         // phase. Keep the history only while that effect is relevant so
@@ -3737,6 +3749,11 @@ impl Game {
                 let worth = cook_value(p, *animal).ok_or("no cooking improvement")?;
                 take_animals(p, *animal, source, *quantity)?;
                 p.supply.food += quantity * worth;
+                if *animal == Animal::Sheep {
+                    // D036 品種登録 (Breed Registry): converting sheep to food
+                    // forfeits its bonus.
+                    p.sheep_converted_to_food = true;
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,
@@ -3867,10 +3884,14 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     {
         return Err("field must touch existing field".into());
     }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,
     };
+    take_clay_from_cells(p, &[i]);
     Ok(())
 }
 
@@ -3926,11 +3947,15 @@ fn build_room(p: &mut Player, i: usize) -> Result<()> {
     {
         return Err("room location illegal".into());
     }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
     p.supply.pay(material, room_cost)?;
     p.supply.pay(Good::Reed, 2)?;
     p.farm[i].tile = Tile::Room;
+    take_clay_from_cells(p, &[i]);
     Ok(())
 }
 fn build_stable(p: &mut Player, i: usize) -> Result<()> {
@@ -3943,8 +3968,59 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
     if !stable_site_available(p, i) {
         return Err("stable location illegal".into());
     }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
     p.supply.pay(Good::Wood, wood)?;
     p.farm[i].stable = true;
+    take_clay_from_cells(p, &[i]);
+    Ok(())
+}
+
+/// A040 陶工の中庭 (Potter's Yard): when a farm space carrying clay becomes
+/// used, the clay is taken into the owner's supply and may be exchanged
+/// for 2 food. This implementation automatically exchanges for food,
+/// which is the typical optimal choice.
+pub(crate) fn take_clay_from_cells(p: &mut Player, cells: &[usize]) {
+    for &i in cells {
+        if i < FARM_CELLS && p.farm[i].clay_tokens > 0 {
+            let taken = p.farm[i].clay_tokens;
+            p.farm[i].clay_tokens = 0;
+            // A040: may exchange clay for 2 food. Auto-exchange as it's
+            // almost always optimal (2 food > 1 clay for most situations).
+            if p.played_cards.iter().any(|id| id == "A040") {
+                p.supply.gain(Good::Food, taken * 2);
+            } else {
+                p.supply.gain(Good::Clay, taken);
+            }
+        }
+    }
+}
+
+/// Whether a fence edge borders at least one field tile (C016 畑の柵).
+fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
+    (0..FARM_CELLS).any(|i| {
+        matches!(p.farm[i].tile, Tile::Field { .. }) && crate::model::cell_edges(i).contains(&edge)
+    })
+}
+
+/// B149 屋外飼育人 (Open Air Farmer): build a pasture on exactly `region`
+/// (the caller validated two adjacent empty cells), paying `wood` flat for the
+/// fences as the card text demands (not per fence segment).
+pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u32) -> Result<()> {
+    p.supply.pay(Good::Wood, wood)?;
+    p.fences.extend(crate::model::pasture_border(region));
+    let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
+    for &i in region {
+        p.farm[i].tile = Tile::Pasture { id };
+    }
+    p.pastures.push(crate::model::Pasture {
+        id,
+        cells: region.to_vec(),
+        animal: None,
+        quantity: 0,
+    });
+    take_clay_from_cells(p, region);
     Ok(())
 }
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
@@ -3972,6 +4048,21 @@ fn renovate(p: &mut Player) -> Result<()> {
     // (`can_renovate`) and the payment can never disagree about the reed due.
     p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
     p.house = new;
+    if new == House::Stone && p.timber_shingle_maker {
+        // C132 こけら葺き職人: place up to 1 wood from the personal supply on
+        // each room when renovating to a stone house. The engine applies the
+        // maximum placement (wood on rooms is worth 1 bonus point each); the
+        // per-room choice is not modelled interactively.
+        for i in 0..p.farm.len() {
+            if matches!(p.farm[i].tile, Tile::Room)
+                && p.farm[i].wood_on_room == 0
+                && p.supply.get(Good::Wood) > 0
+            {
+                let _ = p.supply.pay(Good::Wood, 1);
+                p.farm[i].wood_on_room = 1;
+            }
+        }
+    }
     Ok(())
 }
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
@@ -4325,6 +4416,9 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         if !matches!(p.farm[i].tile, Tile::Empty) {
             return false;
         }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
         if !p.pastures.is_empty()
             && !neighbors(i)
                 .iter()
@@ -4382,6 +4476,9 @@ fn build_pastures(
         for &i in region {
             if !visited.insert(i) {
                 return Err("overlapping proposed pastures".into());
+            }
+            if crate::cards::future_site_locked(p, i) {
+                return Err("future building site locks this space".into());
             }
             match p.farm[i].tile {
                 Tile::Empty => {}
@@ -4478,15 +4575,58 @@ fn build_pastures(
     if !p.fences.is_subset(&edges) {
         return Err("fences cannot be demolished".into());
     }
-    let cost = edges.difference(&p.fences).count();
-    if cost == 0 {
+    let new_edges: Vec<(u8, u8)> = edges.difference(&p.fences).copied().collect();
+    if new_edges.is_empty() {
         return Err("fencing must place at least one new fence".into());
     }
     if edges.len() > 15 {
         return Err("fence limit 15".into());
     }
+    // Fence cost depends on edge attributes:
+    // - C016 畑の柵 (one-shot flag): an edge bordering a field tile costs nothing.
+    // - E016 茨の垣根: an outer-perimeter edge costs nothing.
+    // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
+    //   of a fence piece and is worth 1 bonus point at scoring.
+    let field_free = p.free_field_fences_once;
+    p.free_field_fences_once = false;
+    let mut wood = 0u32;
+    // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
+    let mut perimeter_edges = Vec::new();
+    for &edge in &new_edges {
+        if field_free && edge_touches_field(p, edge) {
+            continue;
+        }
+        if crate::model::is_perimeter_edge(edge) {
+            if p.free_outer_edge_fences {
+                continue;
+            }
+            if p.palisade_perimeter_fences {
+                perimeter_edges.push(edge);
+                wood += 1;
+                continue;
+            }
+        }
+        wood += 1;
+    }
+
+    if p.palisade_perimeter_fences && !perimeter_edges.is_empty() {
+        let mut substitutions = 0;
+        for _ in perimeter_edges {
+            let extra_wood = 1;
+            let total_wood_with_sub = wood + extra_wood;
+            let effective_cost = total_wood_with_sub.saturating_sub(p.free_fence_wood);
+            if p.supply.get(Good::Wood) >= effective_cost {
+                wood += extra_wood;
+                substitutions += 1;
+            } else {
+                break;
+            }
+        }
+        p.perimeter_fence_wood_substitutions += substitutions;
+    }
+
     p.supply
-        .pay(Good::Wood, (cost as u32).saturating_sub(p.free_fence_wood))?;
+        .pay(Good::Wood, wood.saturating_sub(p.free_fence_wood))?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();
@@ -4566,6 +4706,8 @@ fn build_pastures(
     if afterward != previous_animals {
         return Err("fencing must conserve existing animals".into());
     }
+    // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
+    take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
     Ok(())
 }
 
@@ -4858,6 +5000,15 @@ pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
     if plan.cook > 0 && cook_value(p, plan.animal).is_none() {
         return Err("cannot cook without improvement".into());
     }
+    // D036 品種登録 (Breed Registry): animals taken from a market space are
+    // gained outside the breeding phase, and cooking here converts them to food.
+    // Breeding-phase gains flow through a different path and stay untracked.
+    if plan.animal == Animal::Sheep {
+        p.sheep_gained_excluding_breeding += n;
+        if plan.cook > 0 {
+            p.sheep_converted_to_food = true;
+        }
+    }
     let mut seen = BTreeSet::new();
     for (id, n) in &plan.to_pastures {
         if *n == 0 || !seen.insert(*id) {
@@ -5012,6 +5163,135 @@ mod advanced_fencing_and_baking_tests {
         // Adjacent new pastures *without* removing fences remain legal.
         build_pastures(&mut player, &[vec![12]], None).unwrap();
         assert_eq!(player.pastures.len(), 2);
+    }
+
+    /// B030 棒杭柵: a perimeter fence spot accepts 2 wood from stock instead
+    /// of a fence piece and is worth 1 bonus point each (cells 13/14 border 2
+    /// perimeter edges and 2 ordinary edges).
+    #[test]
+    fn b030_palisade_perimeter_fences_cost_two_wood_and_score() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 20;
+        player.palisade_perimeter_fences = true;
+        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+        assert_eq!(player.supply.wood, 11, "3 perimeter x 2 wood + 3 x 1 wood");
+        assert_eq!(player.perimeter_fence_wood_substitutions, 3);
+    }
+
+    /// E016 茨の垣根: outer-perimeter fences cost no wood (cells 13/14 keep
+    /// only their two ordinary edges chargeable).
+    #[test]
+    fn e016_free_outer_edge_fences_skip_perimeter_cost() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 20;
+        player.free_outer_edge_fences = true;
+        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+        assert_eq!(
+            player.supply.wood, 17,
+            "only the 3 non-perimeter edges cost"
+        );
+        assert_eq!(player.perimeter_fence_wood_substitutions, 0);
+    }
+
+    /// C016 畑の柵: the one-shot flag makes fences bordering a field tile
+    /// free and is consumed by that fencing action.
+    #[test]
+    fn c016_free_field_fences_are_one_shot() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 20;
+        player.farm[12].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        player.free_field_fences_once = true;
+        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+        // Border of the two cells: (15,16)/(16,17)/(15,21) ordinary and
+        // (21,22)/(22,23)/(17,23) perimeter; (15,21) borders the field at cell
+        // 12 and is free, so 5 of the 6 edges are paid.
+        assert_eq!(player.supply.wood, 15);
+        assert!(!player.free_field_fences_once, "flag is consumed");
+    }
+
+    /// B038 建設予定地: house-adjacent unused spaces stay locked while any
+    /// other farm space is unused; non-adjacent spaces stay usable.
+    #[test]
+    fn b038_locks_house_adjacent_unused_spaces() {
+        let mut player = Player::new(0, 0);
+        player.supply.reed = 10;
+        player.supply.stone = 10;
+        player.supply.wood = 10;
+        player.future_building_site = true;
+        assert!(crate::cards::future_site_locked(&player, 1));
+        assert!(crate::cards::future_site_locked(&player, 6));
+        assert!(!crate::cards::future_site_locked(&player, 2));
+        assert!(
+            plow(&mut player, 1).is_err(),
+            "locked space cannot be plowed"
+        );
+        assert!(
+            build_room(&mut player, 1).is_err(),
+            "locked space cannot be built"
+        );
+        build_room(&mut player, 2).unwrap_err();
+        // Rooms at 0/5 plus cells 1/6/2/... used: once every other space is
+        // used, the last adjacent space unlocks.
+        player.future_building_site = false;
+        build_room(&mut player, 1).unwrap();
+        player.future_building_site = true;
+        for cell in player.farm.iter_mut() {
+            if matches!(cell.tile, Tile::Empty) {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        assert!(
+            !crate::cards::future_site_locked(&player, 6),
+            "the last unused adjacent space unlocks when all others are used"
+        );
+    }
+
+    /// A040 陶工の中庭: the clay on a space is taken when the space is used.
+    #[test]
+    fn a040_clay_is_taken_when_the_space_is_used() {
+        let mut player = Player::new(0, 0);
+        player.farm[13].clay_tokens = 1;
+        plow(&mut player, 13).unwrap();
+        assert_eq!(player.supply.clay, 1);
+        assert_eq!(player.farm[13].clay_tokens, 0);
+    }
+
+    /// B149 屋外飼育人 pasture helper: exactly 2 spaces, flat 2 wood, and the
+    /// resulting state passes the state validator.
+    #[test]
+    fn b149_build_specified_pasture_charges_flat_two_wood() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 5;
+        build_specified_pasture(&mut player, &[13, 14], 2).unwrap();
+        assert_eq!(player.supply.wood, 3);
+        assert_eq!(player.pastures.len(), 1);
+        assert_eq!(player.pastures[0].cells, vec![13, 14]);
+        assert_eq!(player.fences.len(), 6);
+        crate::model::validate_player_state(&[0u8, 0], &[0u8, 0], 0, &player).unwrap();
+    }
+
+    /// E036 ハーブ園: the state validator rejects an animal placement that
+    /// leaves no empty pasture while the constraint is active.
+    #[test]
+    fn e036_empty_pasture_constraint_is_validated() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 20;
+        player.must_have_empty_pasture = 1;
+        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+        player.pastures[0].animal = Some(Animal::Sheep);
+        player.pastures[0].quantity = 2;
+        assert!(
+            crate::model::validate_player_state(&[0u8, 0], &[0u8, 0], 0, &player).is_err(),
+            "filling the only pasture must violate the herbal garden constraint"
+        );
+        player.must_have_empty_pasture = 0;
+        crate::model::validate_player_state(&[0u8, 0], &[0u8, 0], 0, &player).unwrap();
     }
 
     #[test]
